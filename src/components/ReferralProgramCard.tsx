@@ -18,6 +18,7 @@ import { ProgressFill } from "@/components/ui/ProgressBar";
 
 interface ReferralProgramCardProps {
   activeProfile: StudentProfile;
+  shareCardLink?: string;
 }
 
 /**
@@ -53,7 +54,7 @@ interface ReferralStatus {
   }[];
 }
 
-export function ReferralProgramCard({ activeProfile }: ReferralProgramCardProps) {
+export function ReferralProgramCard({ activeProfile, shareCardLink }: ReferralProgramCardProps) {
   const t = useTranslations("rewards");
   const [status, setStatus] = useState<ReferralStatus | null>(null);
   const [loading, setLoading] = useState(true);
@@ -168,30 +169,31 @@ export function ReferralProgramCard({ activeProfile }: ReferralProgramCardProps)
           </p>
         </div>
 
-        {/* Referral link */}
-        <div>
-          <p className="text-sm text-slate-500 font-semibold uppercase tracking-wide mb-1.5">
-            {t("refYourLink")}
-          </p>
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="flex min-w-0 flex-1 items-center gap-2 rounded-surface border border-slate-200 bg-slate-50 px-3 py-2.5">
-              <Link2 className="h-3.5 w-3.5 text-slate-500 shrink-0" />
-              <span className="min-w-0 break-all font-mono text-xs font-bold text-slate-700">
-                {status.link}
-              </span>
+        {(!shareCardLink || status.link !== absolutizeLink(shareCardLink)) && (
+          <div>
+            <p className="text-sm text-slate-500 font-semibold uppercase tracking-wide mb-1.5">
+              {t("refYourLink")}
+            </p>
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="flex min-w-0 flex-1 items-center gap-2 rounded-surface border border-slate-200 bg-slate-50 px-3 py-2.5">
+                <Link2 className="h-3.5 w-3.5 text-slate-500 shrink-0" />
+                <span className="min-w-0 break-all font-mono text-xs font-bold text-slate-700">
+                  {status.link}
+                </span>
+              </div>
+              <Button variant="unstyled"
+                onClick={copy}
+                className="flex min-h-11 shrink-0 items-center gap-1.5 rounded-surface bg-indigo-600 px-3.5 py-2.5 text-xs font-bold text-white transition-colors hover:bg-indigo-700"
+              >
+                {copied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
+                {copied ? t("copied") : t("copy")}
+              </Button>
             </div>
-            <Button variant="unstyled"
-              onClick={copy}
-              className="flex min-h-11 shrink-0 items-center gap-1.5 rounded-surface bg-indigo-600 px-3.5 py-2.5 text-xs font-bold text-white transition-colors hover:bg-indigo-700"
-            >
-              {copied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
-              {copied ? t("copied") : t("copy")}
-            </Button>
+            <p className="text-sm text-slate-500 mt-1.5">
+              {t("refHow")}
+            </p>
           </div>
-          <p className="text-sm text-slate-500 mt-1.5">
-            {t("refHow")}
-          </p>
-        </div>
+        )}
 
         {/* Referred users */}
         <div>

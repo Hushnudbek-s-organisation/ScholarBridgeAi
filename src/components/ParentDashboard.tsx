@@ -215,6 +215,35 @@ export function ParentDashboard({ activeProfile }: { activeProfile: StudentProfi
               </p>
             )}
 
+            <div className="mt-4 grid gap-3 sm:grid-cols-2">
+              <div className="rounded-surface border border-slate-200 p-4 dark:border-slate-700">
+                <h3 className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-emerald-800 dark:text-emerald-300">
+                  <ShieldCheck aria-hidden="true" className="h-4 w-4" /> {t("whatTheySee")}
+                </h3>
+                <ul className="mt-2 space-y-2 text-sm leading-5 text-slate-700 dark:text-slate-300">
+                  <li>{t("visibleProfileContext")}</li>
+                  <li>{t("visibleApplicationCounts")}</li>
+                  <li>{t("visibleReportedOutcomes")}</li>
+                </ul>
+              </div>
+              <div className="rounded-surface border border-slate-200 p-4 dark:border-slate-700">
+                <h3 className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-rose-800 dark:text-rose-300">
+                  <Lock aria-hidden="true" className="h-4 w-4" /> {t("whatTheyDoNotSee")}
+                </h3>
+                <ul className="mt-2 space-y-2 text-sm leading-5 text-slate-700 dark:text-slate-300">
+                  <li>{t("hiddenCredentials")}</li>
+                  <li>{t("hiddenEssays")}</li>
+                  <li>{t("hiddenScores")}</li>
+                  <li>{t("hiddenDecisionDetails")}</li>
+                  <li>{t("hiddenPrivateMessages")}</li>
+                </ul>
+              </div>
+            </div>
+
+            <div className="mt-4 flex items-start gap-2 rounded-surface border border-sky-200 bg-sky-50/70 p-4 text-sm leading-5 text-sky-950 dark:border-sky-900 dark:bg-sky-950/30 dark:text-sky-100">
+              <Info aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0 text-sky-700 dark:text-sky-300" />
+              <p>{t("scopeNote")}</p>
+            </div>
             <div className="mt-4 rounded-surface border border-slate-200 p-3 sm:p-4 dark:border-slate-700">
               <label className="flex min-h-11 items-start gap-3 py-2">
                 <input
@@ -294,35 +323,6 @@ export function ParentDashboard({ activeProfile }: { activeProfile: StudentProfi
               {error && <p role="alert" className="mt-3 rounded-control bg-rose-50 p-3 text-sm text-rose-800 dark:bg-rose-950/40 dark:text-rose-200">{t("updateError")}</p>}
             </div>
 
-            <div className="mt-4 grid gap-3 sm:grid-cols-2">
-              <div className="rounded-surface border border-slate-200 p-4 dark:border-slate-700">
-                <h3 className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-emerald-800 dark:text-emerald-300">
-                  <ShieldCheck aria-hidden="true" className="h-4 w-4" /> {t("whatTheySee")}
-                </h3>
-                <ul className="mt-2 space-y-2 text-sm leading-5 text-slate-700 dark:text-slate-300">
-                  <li>{t("visibleProfileContext")}</li>
-                  <li>{t("visibleApplicationCounts")}</li>
-                  <li>{t("visibleReportedOutcomes")}</li>
-                </ul>
-              </div>
-              <div className="rounded-surface border border-slate-200 p-4 dark:border-slate-700">
-                <h3 className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-rose-800 dark:text-rose-300">
-                  <Lock aria-hidden="true" className="h-4 w-4" /> {t("whatTheyDoNotSee")}
-                </h3>
-                <ul className="mt-2 space-y-2 text-sm leading-5 text-slate-700 dark:text-slate-300">
-                  <li>{t("hiddenCredentials")}</li>
-                  <li>{t("hiddenEssays")}</li>
-                  <li>{t("hiddenScores")}</li>
-                  <li>{t("hiddenDecisionDetails")}</li>
-                  <li>{t("hiddenPrivateMessages")}</li>
-                </ul>
-              </div>
-            </div>
-
-            <div className="mt-4 flex items-start gap-2 rounded-surface border border-sky-200 bg-sky-50/70 p-4 text-sm leading-5 text-sky-950 dark:border-sky-900 dark:bg-sky-950/30 dark:text-sky-100">
-              <Info aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0 text-sky-700 dark:text-sky-300" />
-              <p>{t("scopeNote")}</p>
-            </div>
             {busy && (
               <p role="status" aria-live="polite" className="mt-3 flex items-center gap-2 text-sm text-slate-600 dark:text-slate-300">
                 <Loader2 aria-hidden="true" className="h-4 w-4 animate-spin" /> {t("loadSettings")}

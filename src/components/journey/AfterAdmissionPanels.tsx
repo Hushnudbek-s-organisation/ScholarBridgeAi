@@ -337,13 +337,16 @@ export function PostAdmissionOfferMatrix({
           />
         ) : (
           <>
-            <p className="mb-3 text-sm leading-relaxed text-slate-600 dark:text-slate-300">{t("pamMethodNote")}</p>
+            <details className="mb-3 rounded-surface border border-border bg-well px-3">
+              <summary className="min-h-11 cursor-pointer py-2.5 text-sm font-semibold text-ink-heading">{t("pamMethodTitle")}</summary>
+              <p className="pb-3 text-sm leading-relaxed text-ink-secondary">{t("pamMethodNote")}</p>
+            </details>
             <div className="overflow-x-auto rounded-surface border border-slate-200 dark:border-slate-700">
-              <table className="min-w-[920px] w-full border-collapse text-left text-xs">
+              <table className="w-full border-collapse text-left text-xs">
                 <caption className="sr-only">{t("pamCaption")}</caption>
                 <thead className="bg-slate-50 dark:bg-slate-800">
                   <tr>
-                    <th scope="col" className="sticky left-0 z-10 min-w-44 bg-slate-50 px-3 py-3 font-bold text-slate-700 dark:bg-slate-800 dark:text-slate-200">{t("pamField")}</th>
+                    <th scope="col" className="sticky left-0 z-10 min-w-32 bg-slate-50 px-3 py-3 font-bold text-slate-700 dark:bg-slate-800 dark:text-slate-200">{t("pamField")}</th>
                     {data.offers.map((offer) => (
                       <th key={offer.id} scope="col" className="min-w-44 px-3 py-3 align-top font-bold text-slate-800 dark:text-slate-100">
                         <span className="block break-words">{offer.application?.universityName ?? t("opOfferFallback")}</span>
@@ -354,6 +357,9 @@ export function PostAdmissionOfferMatrix({
                 </thead>
                 <tbody className="divide-y divide-slate-100 dark:divide-slate-700">
                   <MatrixRow label={t("pamStatus")} offers={data.offers} value={(offer) => OFFER_STATUSES.includes(offer.status)?t(`opStatus_${offer.status}` as never):t("opAmountUnknown")} />
+                </tbody>
+                <tbody className="divide-y divide-slate-100 dark:divide-slate-700">
+                  <tr><th scope="rowgroup" colSpan={data.offers.length + 1} className="bg-well px-3 py-2 text-left text-sm font-bold text-ink-heading">{t("pamCostsGroup")}</th></tr>
                   <MatrixRow label={t("opTuitionBasisLabel")} offers={data.offers} value={offer=>t(offer.funding.tuitionBasis==="published_annual_usd"?"opTuitionBasisAnnual":offer.funding.tuitionBasis==="offer_recorded_usd"?"opTuitionBasisRecorded":"opTuitionBasisUnknown")} />
                   <MatrixRow label={t("pamTuition")} offers={data.offers} value={(offer) => amount(offer.funding.tuition)} numeric />
                   <MatrixRow
@@ -370,9 +376,14 @@ export function PostAdmissionOfferMatrix({
                   />
                   <MatrixRow label={t("opTuitionAllocated")} offers={data.offers} value={(offer)=>amount(offer.funding.confirmedAllocatedToTuition)} numeric />
                   <MatrixRow label={t("opRepayableLoans")} offers={data.offers} value={(offer)=>amount(offer.funding.repayableTotal)} numeric />
+                </tbody>
+                <tbody className="divide-y divide-slate-100 dark:divide-slate-700">
+                  <tr><th scope="rowgroup" colSpan={data.offers.length + 1} className="bg-well px-3 py-2 text-left text-sm font-bold text-ink-heading">{t("pamDatesGroup")}</th></tr>
                   <MatrixRow label={t("pamDeposit")} offers={data.offers} value={(offer) => amount(offer.funding.deposit)} numeric />
                   <MatrixRow label={t("pamDepositDue")} offers={data.offers} value={(offer) => offer.funding.depositDueDate ?? t("opAmountUnknown")} />
                   <MatrixRow label={t("pamResponseDeadline")} offers={data.offers} value={(offer) => offer.responseDeadline ?? t("opAmountUnknown")} />
+                </tbody>
+                <tbody>
                   <MatrixRow label={t("pamPostStudyWork")} offers={data.offers} value={(offer) => visaYears(offer.application?.postStudyWorkVisaYears)} />
                 </tbody>
               </table>
@@ -402,7 +413,7 @@ function MatrixRow({
 }) {
   return (
     <tr>
-      <th scope="row" className="sticky left-0 z-[1] min-w-44 bg-white px-3 py-3 font-semibold text-slate-600 dark:bg-slate-900 dark:text-slate-300">{label}</th>
+      <th scope="row" className="sticky left-0 z-[1] min-w-32 bg-white px-3 py-3 font-semibold text-slate-600 dark:bg-slate-900 dark:text-slate-300">{label}</th>
       {offers.map((offer) => (
         <td key={offer.id} className={`min-w-44 break-words px-3 py-3 text-slate-800 dark:text-slate-100 ${numeric ? "tabular-nums font-semibold" : ""}`}>
           {value(offer)}

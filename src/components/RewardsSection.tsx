@@ -122,15 +122,16 @@ export function RewardsSection({ activeProfile }: RewardsSectionProps) {
             pointsForLevel={gamification.pointsForLevel}
             nextLevelName={gamification.nextLevel?.name}
           />
-          {referral && (
-            <ReferralShareCard code={referral.code} link={referral.link} onApplyCode={handleApplyCode} />
-          )}
+
         </div>
 
         <div className="lg:col-span-2 space-y-6">
           {/* Referral program v2: link, points, progress bar, premium badge,
               referred users list */}
-          <ReferralProgramCard activeProfile={activeProfile} />
+          {referral && (
+            <ReferralShareCard code={referral.code} link={referral.link} onApplyCode={handleApplyCode} />
+          )}
+          <ReferralProgramCard activeProfile={activeProfile} shareCardLink={referral?.link} />
           <BadgeShowcase badges={gamification.badges} />
           <Leaderboard entries={leaderboard} />
         </div>

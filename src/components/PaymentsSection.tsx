@@ -147,7 +147,7 @@ export function PaymentsSection({ activeProfile }: PaymentsSectionProps) {
           </ul>
         </div>
 
-        <div className="rounded-overlay border-2 border-amber-300 bg-gradient-to-br from-amber-50 to-orange-50 p-5 shadow-md">
+        <div className="rounded-overlay border border-indigo-300 bg-surface p-5 shadow-xs dark:border-indigo-500/50">
           <div className="flex items-center justify-between">
             <h2 className="flex items-center gap-1.5 text-base font-extrabold text-slate-900">
               <Crown className="h-4 w-4 text-amber-500" /> {t("proTitle")}
@@ -185,16 +185,17 @@ export function PaymentsSection({ activeProfile }: PaymentsSectionProps) {
           )}
           <div className="grid gap-3 sm:grid-cols-3">
             {packages.map((pack) => {
-              const active = selectedPackage === pack.id;
+              const active = selected?.id === pack.id;
               return (
                 <Button variant="unstyled"
                   key={pack.id}
                   type="button"
+                  aria-pressed={active}
                   onClick={() => setSelectedPackage(pack.id)}
                   className={`relative rounded-surface border-2 p-4 text-left transition ${
                     active
-                      ? "border-amber-500 bg-amber-50 shadow-sm"
-                      : "border-slate-200 bg-white hover:border-amber-300"
+                      ? "border-indigo-500 bg-indigo-50 shadow-sm dark:bg-indigo-500/15"
+                      : "border-border bg-surface hover:border-indigo-300"
                   }`}
                 >
                   {pack.badge && (
@@ -245,7 +246,7 @@ export function PaymentsSection({ activeProfile }: PaymentsSectionProps) {
         isOpen={showCheckout}
         onClose={() => setShowCheckout(false)}
         profileId={activeProfile.id}
-        packageId={selectedPackage}
+        packageId={selected?.id ?? selectedPackage}
         packageMeta={selected}
         onPaid={() => {
           setShowCheckout(false);

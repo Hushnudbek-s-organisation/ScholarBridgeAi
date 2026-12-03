@@ -201,6 +201,33 @@ function SessionNotice({
   );
 }
 
+function NotificationPanels({ telegram, scholly, sessions }: {
+  telegram: React.ReactNode;
+  scholly: React.ReactNode;
+  sessions: React.ReactNode;
+}) {
+  const notifyText = useTranslations("hubs");
+  const [selected, setSelected] = useState<"telegram" | "scholly" | "sessions">("telegram");
+  const panels = [
+    { id: "telegram", label: "Telegram", content: telegram },
+    { id: "scholly", label: "Scholly", content: scholly },
+    { id: "sessions", label: notifyText("devicesPane"), content: sessions },
+  ] as const;
+  const current = selected === "scholly" && !scholly ? "telegram" : selected;
+  return (
+    <div className="min-w-0 space-y-4">
+      <div role="group" aria-label={notifyText("notificationPanes")} className="flex flex-wrap gap-2">
+        {panels.filter(panel => panel.content).map(({ id, label }) => (
+          <Button key={id} type="button" variant={id === current ? "secondary" : "outline"} aria-pressed={id === current} onClick={() => setSelected(id)}>
+            {label}
+          </Button>
+        ))}
+      </div>
+      {panels.map(({ id, content }) => content && <div key={id} hidden={id !== current}>{content}</div>)}
+    </div>
+  );
+}
+
 function ParentDashboardGate({
   activeProfile,
   onUpgrade,
@@ -1393,11 +1420,11 @@ export function Home({
 
 
           {activeTab === "notifications" && (
-            <div className="space-y-6">
-              <TelegramSettings activeProfile={activeProfile} onNavigate={handleNavigateTab} />
-              {activeProfile && <SchollySettings key={activeProfile.id} profileId={activeProfile.id} />}
-              <SessionsPanel />
-            </div>
+            <NotificationPanels
+              telegram={<TelegramSettings activeProfile={activeProfile} onNavigate={handleNavigateTab} />}
+              scholly={activeProfile && <SchollySettings key={activeProfile.id} profileId={activeProfile.id} />}
+              sessions={<SessionsPanel />}
+            />
           )}
 
           {activeTab === "parent" && (

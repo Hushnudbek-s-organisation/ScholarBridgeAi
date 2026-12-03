@@ -208,6 +208,7 @@ export function ProfileModal({ isOpen, isNew, onClose, profile, onSave }: Profil
 
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState("");
+  const [invalidField, setInvalidField] = useState<string | null>(null);
   const [activeSection, setActiveSection] = useState<ProfileSectionId>("account");
   // Preferred-destinations picker: 12 ranked pills + search + Show more —
   // the same pattern as the visa simulator and the compare panel, so no
@@ -344,6 +345,7 @@ export function ProfileModal({ isOpen, isNew, onClose, profile, onSave }: Profil
     void Promise.resolve().then(() => {
       if (!live) return;
       setErrorMsg("");
+      setInvalidField(null);
       setActiveSection("account");
     });
     return () => {
@@ -427,11 +429,17 @@ export function ProfileModal({ isOpen, isNew, onClose, profile, onSave }: Profil
     return Object.keys(patch).length;
   };
 
+  const fieldError = (id: string) => invalidField === id && errorMsg ? (
+    <p id={`${id}-error`} role="alert" className="mt-1 text-sm font-medium text-rose-700 dark:text-rose-300">{errorMsg}</p>
+  ) : null;
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    setInvalidField(null);
     setErrorMsg("");
     const showValidationError = (section: ProfileSectionId, message: string, fieldId: string) => {
       setActiveSection(section);
+      setInvalidField(fieldId);
       setErrorMsg(message);
       window.requestAnimationFrame(() => document.getElementById(fieldId)?.focus());
     };
@@ -557,6 +565,7 @@ export function ProfileModal({ isOpen, isNew, onClose, profile, onSave }: Profil
                     onClick={() => {
                       setActiveSection(section.id);
                       setErrorMsg("");
+                      setInvalidField(null);
                     }}
                     onKeyDown={(event) => {
                       let nextIndex = index;
@@ -602,21 +611,26 @@ export function ProfileModal({ isOpen, isNew, onClose, profile, onSave }: Profil
             </h3>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
-                <label className="block text-sm font-semibold text-slate-700 mb-1">{te("fullName")}</label>
+                <label htmlFor="profile-name" className="block text-sm font-semibold text-slate-700 mb-1">{te("fullName")}</label>
                 <input
                   type="text"
                   id="profile-name"
+                  aria-invalid={invalidField === "profile-name" && !!errorMsg || undefined}
+                  aria-describedby={invalidField === "profile-name" && errorMsg ? "profile-name-error" : undefined}
                   required
                   value={formData.name}
                   onChange={(e) => setFormData({ ...formData, name: e.target.value })}
                   className="sb-field min-h-11 w-full rounded-control border px-3 py-2 text-sm text-slate-900 focus:outline-none"
                   placeholder={te("fullNamePlaceholder")}
                 />
+                {fieldError("profile-name")}
               </div>
               <div>
-                <label className="block text-sm font-semibold text-slate-700 mb-1">{te("emailAddress")}</label>
+                <label htmlFor="profile-email" className="block text-sm font-semibold text-slate-700 mb-1">{te("emailAddress")}</label>
                 <input
                   id="profile-email"
+                  aria-invalid={invalidField === "profile-email" && !!errorMsg || undefined}
+                  aria-describedby={invalidField === "profile-email" && errorMsg ? "profile-email-error" : undefined}
                   type="email"
                   required={!tgOnlyAccount}
                   value={formData.email}
@@ -624,6 +638,7 @@ export function ProfileModal({ isOpen, isNew, onClose, profile, onSave }: Profil
                   className="sb-field min-h-11 w-full rounded-control border px-3 py-2 text-sm text-slate-900 focus:outline-none"
                   placeholder={te("emailPlaceholder")}
                 />
+                {fieldError("profile-email")}
                 {tgOnlyAccount && (
                   <p className="mt-1 text-sm text-slate-500">
                     {te("telegramEmailHint")}
@@ -632,9 +647,12 @@ export function ProfileModal({ isOpen, isNew, onClose, profile, onSave }: Profil
               </div>
               {isNew && (
                 <div>
-                  <label className="block text-sm font-semibold text-slate-700 mb-1">{te("passwordRequired")}</label>
+                  <label htmlFor="profile-password" className="block text-sm font-semibold text-slate-700 mb-1">{te("passwordRequired")}</label>
                   <input
                     type="password"
+                    id="profile-password"
+                    aria-invalid={invalidField === "profile-password" && !!errorMsg || undefined}
+                    aria-describedby={invalidField === "profile-password" && errorMsg ? "profile-password-error" : undefined}
                     required
                     minLength={8}
                     value={formData.password}
@@ -643,6 +661,7 @@ export function ProfileModal({ isOpen, isNew, onClose, profile, onSave }: Profil
                     placeholder={te("passwordPlaceholder")}
                     autoComplete="new-password"
                   />
+                  {fieldError("profile-password")}
                   <p className="mt-1 text-sm text-slate-500">
                     {te("passwordHelp")}
                   </p>
@@ -650,15 +669,19 @@ export function ProfileModal({ isOpen, isNew, onClose, profile, onSave }: Profil
               )}
               {!isNew && (
                 <div>
-                  <label className="block text-sm font-semibold text-slate-700 mb-1">{te("newPasswordOptional")}</label>
+                  <label htmlFor="profile-password" className="block text-sm font-semibold text-slate-700 mb-1">{te("newPasswordOptional")}</label>
                   <input
                     type="password"
+                    id="profile-password"
+                    aria-invalid={invalidField === "profile-password" && !!errorMsg || undefined}
+                    aria-describedby={invalidField === "profile-password" && errorMsg ? "profile-password-error" : undefined}
                     value={formData.password}
                     onChange={(e) => setFormData({ ...formData, password: e.target.value })}
                     className="sb-field min-h-11 w-full rounded-control border px-3 py-2 text-sm text-slate-900 focus:outline-none"
                     placeholder={te("newPasswordPlaceholder")}
                     autoComplete="new-password"
                   />
+                  {fieldError("profile-password")}
                   <p className="mt-1 text-sm text-slate-500">
                     {te("newPasswordHelp")}
                   </p>
@@ -741,6 +764,7 @@ export function ProfileModal({ isOpen, isNew, onClose, profile, onSave }: Profil
                 showError={false}
                 idPrefix="profile-modal-study-interests"
               />
+              {fieldError("profile-modal-study-interests-search")}
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
               <div>
@@ -1186,7 +1210,7 @@ export function ProfileModal({ isOpen, isNew, onClose, profile, onSave }: Profil
 
           {/* Validation and actions never scroll out of reach. */}
           <div className="shrink-0 border-t border-slate-200 bg-white px-4 py-3 dark:border-slate-700 dark:bg-surface sm:px-6">
-            {errorMsg && (
+            {errorMsg && !invalidField && (
               <div role="alert" className="mb-3 rounded-surface border border-rose-200 bg-rose-50 px-3 py-2 text-sm font-semibold text-rose-700 dark:border-rose-800 dark:bg-rose-950/40 dark:text-rose-200">
                 {errorMsg}
               </div>
