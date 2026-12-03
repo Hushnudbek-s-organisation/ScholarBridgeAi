@@ -203,6 +203,7 @@ export function HubPanel({
 export function HubPage({
   title,
   intro,
+  compactHeader = false,
   primaryLabel,
   onPrimary,
   panes,
@@ -216,6 +217,7 @@ export function HubPage({
 }: {
   title: string;
   intro: string;
+  compactHeader?: boolean;
   primaryLabel?: string;
   onPrimary?: () => void;
   panes?: HubPaneDef[];
@@ -266,7 +268,7 @@ export function HubPage({
           <li aria-current="page" className="min-w-0 break-words font-bold text-slate-900 dark:text-white">{title}</li>
         </ol>
       </nav>
-      <JourneyCard tone="hero">
+      <JourneyCard tone={compactHeader ? "plain" : "hero"}>
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="min-w-0 flex-1">
             <h1 className="sb-type-h1 text-slate-900 dark:text-white">{title}</h1>

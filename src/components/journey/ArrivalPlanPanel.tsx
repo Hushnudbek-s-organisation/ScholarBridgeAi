@@ -70,6 +70,7 @@ export function ArrivalPlanPanel({
 }) {
   const t = useTranslations("arrival");
   const { locale } = useLocaleContext();
+  const [period, setPeriod] = useState<ArrivalWindow>("d7");
   const [busy, setBusy] = useState<string | null>(null);
 
   const resource = useResource<ArrivalState>(
@@ -191,7 +192,15 @@ export function ArrivalPlanPanel({
             <ProgressBar pct={pct} tone="good" label={t("progressLabel", { done, total })} />
           </JourneyCard>
 
-          {resource.data.windows.map((w) => (
+          <div role="group" aria-label={t("title")} className="flex flex-wrap gap-2">
+            {resource.data.windows.map(({ window, progress }) => (
+              <Button key={window} type="button" size="sm" variant={period === window ? "secondary" : "outline"} aria-pressed={period === window} onClick={() => setPeriod(window)}>
+                {t(`windows.${window}`)}
+                <span className="tabular-nums">{progress.done}/{progress.total}</span>
+              </Button>
+            ))}
+          </div>
+          {resource.data.windows.filter((w) => w.window === period).map((w) => (
             <JourneyCard
               key={w.window}
               title={t(`windows.${w.window}`)}

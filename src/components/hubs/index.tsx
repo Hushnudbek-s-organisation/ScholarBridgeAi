@@ -13,7 +13,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import dynamic from "next/dynamic";
 import { useLocale, useTranslations } from "next-intl";
-import { ArrowRight, BookOpen, ClipboardList, FileText, Folder, GraduationCap, Mail, MessageSquare, Mic, PenLine, type LucideIcon } from "lucide-react";
+import { ArrowRight, BookOpen, CircleHelp, Files, Globe, LayoutList, Plane, Users, ClipboardList, FileText, Folder, GraduationCap, Mail, MessageSquare, Mic, PenLine, type LucideIcon } from "lucide-react";
 import { Empty } from "@/components/ui/journey";
 import { PremiumGate } from "@/components/PremiumGate";
 import { HubPage, HubEmpty, PanelSkeleton, usePaneSelection, type HubPaneDef } from "@/components/ui/hubs";
@@ -124,11 +124,18 @@ export interface HubProps {
   onOpenProfileModal?: (isNew?: boolean) => void;
 }
 
+const interiorPaneIcons: Record<string, LucideIcon> = {
+  tracker: LayoutList, workspace: Folder, speaking: Mic, visa: Globe, apostille: Files,
+  departure: Plane, mentor: MessageSquare, consulting: Users, faq: CircleHelp, forum: MessageSquare, courses: BookOpen,
+};
+
 /** Resolve a destination's panes with their translated labels. */
 function usePanes(sectionId: string): { panes: HubPaneDef[]; visible: { id: string }[]; label: string } {
   const tn = useTranslations("nav");
   const tp = useTranslations("navPanes");
+  const th = useTranslations("hubs");
   const section = NAV_SECTIONS.find((s) => s.id === sectionId);
+  const interior = section?.group === "applications" || section?.group === "after" || section?.group === "help";
   const panes = useMemo(
     () =>
       // `has` first: a pane whose message key is missing falls back to the
@@ -136,13 +143,16 @@ function usePanes(sectionId: string): { panes: HubPaneDef[]; visible: { id: stri
       // (belt and braces next to the provider-level getMessageFallback).
       (section?.panes ?? []).map((p) => ({
         id: p.id,
-        label: tp.has(p.id as never) ? tp(p.id as never) : p.label,
+        label: (interior && p.id === "speaking") ? th("speakingPane")
+          : (interior && p.id === "consulting") ? th("consultingPane")
+          : tp.has(p.id as never) ? tp(p.id as never) : p.label,
+        icon: interior ? interiorPaneIcons[p.id] : undefined,
         premium: p.premium,
         // NEW is a badge on a feature, never an extra destination: it travels
         // with the tab into whichever destination the feature now lives in.
         isNew: p.isNew,
       })),
-    [section, tp]
+    [section, tp, th, interior]
   );
   const label = section
     ? tn.has(NAV_SECTION_LABEL_KEYS[section.id] as never)
@@ -176,18 +186,20 @@ function MissingProfile() {
  * reads a simple two-choice control.
  */
 export function SubPills({
+  wrap = false,
   options,
   value,
   onChange,
   ariaLabel,
 }: {
+  wrap?: boolean;
   options: { id: string; label: string }[];
   value: string;
   onChange: (id: string) => void;
   ariaLabel?: string;
 }) {
   return (
-    <div className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1" role="group" aria-label={ariaLabel}>
+    <div className={wrap ? "flex flex-wrap gap-2" : "-mx-1 flex gap-2 overflow-x-auto px-1 pb-1"} role="group" aria-label={ariaLabel}>
       {options.map((o) => {
         const isActive = o.id === value;
         return (
@@ -494,6 +506,7 @@ export function ApplicationsHub({ profile, pane, setPane, navigate, hidden, work
 
   return (
     <HubPage
+      compactHeader
       title={label}
       intro={t("introApplications")}
       primaryLabel={active !== "tracker" ? t("primaryApplications") : undefined}
@@ -546,11 +559,11 @@ function MaterialToolPicker<T extends string>({ label, value, onChange, tools }:
   label: string;
   value: T;
   onChange: (id: T) => void;
-  tools: { id: T; title: string; hint: string; icon: LucideIcon }[];
+  tools: { id: T; title: string; hint: string; icon: LucideIcon; badge?: string }[];
 }) {
   return (
     <div role="group" aria-label={label} className={`grid gap-2 min-[400px]:grid-cols-2 ${tools.length > 2 ? "xl:grid-cols-4" : ""}`}>
-      {tools.map(({ id, title, hint, icon: Icon }) => (
+      {tools.map(({ id, title, hint, icon: Icon, badge }) => (
         <Button
           key={id}
           variant="unstyled"
@@ -565,7 +578,10 @@ function MaterialToolPicker<T extends string>({ label, value, onChange, tools }:
             <Icon className="size-4" aria-hidden />
           </span>
           <span className="min-w-0 break-words">
-            <span className="block text-sm font-bold">{title}</span>
+            <span className="flex flex-wrap items-center gap-1.5 text-sm font-bold">
+              {title}
+              {badge && <span className="rounded-control bg-amber-100 px-1.5 text-xs text-amber-900 dark:bg-amber-500/15 dark:text-amber-200">{badge}</span>}
+            </span>
             <span className="mt-0.5 block text-xs leading-relaxed opacity-90">{hint}</span>
           </span>
         </Button>
@@ -578,6 +594,7 @@ export function MaterialsHub({ profile, pane, setPane, navigate, hidden, workspa
   const t = useTranslations("hubs");
   const tp = useTranslations("navPanes");
   const tm = useTranslations("materials");
+  const tn = useTranslations("nav");
   const locale = useLocale();
   const td = useTranslations("disclaimers");
   const { panes, visible, label } = usePanes("materials");
@@ -752,6 +769,7 @@ export function MaterialsHub({ profile, pane, setPane, navigate, hidden, workspa
 
   return (
     <HubPage
+      compactHeader
       title={label}
       intro={t("introMaterials")}
       panes={materialsPanes}
@@ -812,8 +830,8 @@ export function MaterialsHub({ profile, pane, setPane, navigate, hidden, workspa
             value={essayTool}
             onChange={setEssayTool}
             tools={[
-              { id: "sop", title: tm("sop"), hint: tm("sopHint"), icon: PenLine },
-              { id: "rubric", title: tm("rubric"), hint: tm("rubricHint"), icon: ClipboardList },
+              { id: "sop", title: tm("sop"), hint: tm("sopHint"), badge: tn("proBadge"), icon: PenLine },
+              { id: "rubric", title: tm("rubric"), hint: tm("rubricHint"), badge: tn("proBadge"), icon: ClipboardList },
               { id: "recommendations", title: tm("recommendations"), hint: tm("recommendationsHint"), icon: FileText },
               { id: "outreach", title: tm("outreach"), hint: tm("outreachHint"), icon: Mail },
             ]}
@@ -884,6 +902,7 @@ export function OffersHub({ profile, pane, setPane, navigate, hidden }: HubProps
   if (!profile) return <MissingProfile />;
   return (
     <HubPage
+      compactHeader
       title={label}
       intro={t("introOffers")}
       panes={panes}
@@ -906,6 +925,7 @@ export function PostAdmissionFundingHub({ profile, navigate, workspaceId }: HubP
   if (!profile) return <MissingProfile />;
   return (
     <HubPage
+      compactHeader
       title={label}
       intro={t("introPostAdmissionFunding")}
       primaryLabel={t("primaryPostAdmissionFunding")}
@@ -943,6 +963,7 @@ export function VisaHub({ profile, pane, setPane, navigate, hidden }: HubProps) 
 
   return (
     <HubPage
+      compactHeader
       title={label}
       intro={t("introVisa")}
       primaryLabel={active !== "visa" ? t("primaryVisa") : undefined}
@@ -963,7 +984,7 @@ export function VisaHub({ profile, pane, setPane, navigate, hidden }: HubProps) 
       {active === "apostille" && <ApostilleReadinessCard profileId={profile.id} />}
       {active === "departure" && (
         <div className="space-y-4">
-          <SubPills
+          <SubPills wrap
             ariaLabel={label}
             value={departureView}
             onChange={(id) => setDepartureView(id as "pre" | "arrival")}
@@ -1000,6 +1021,7 @@ export function GuidanceHub({ profile, pane, setPane, navigate, hidden }: HubPro
 
   return (
     <HubPage
+      compactHeader
       title={label}
       intro={t("introGuidance")}
       primaryLabel={active !== "mentor" ? t("primaryGuidance") : undefined}
@@ -1015,7 +1037,7 @@ export function GuidanceHub({ profile, pane, setPane, navigate, hidden }: HubPro
           <AiChatMentor activeProfile={profile} />
         ) : (
           <div className="space-y-4">
-            <SubPills
+            <SubPills wrap
               ariaLabel={label}
               value={mentorTool}
               onChange={(id) => setMentorTool(id as "chat" | "advisor")}
@@ -1032,7 +1054,7 @@ export function GuidanceHub({ profile, pane, setPane, navigate, hidden }: HubPro
           <ConsultingSection key={profile.id} activeProfile={profile} />
         ) : (
           <div className="space-y-4">
-            <SubPills
+            <SubPills wrap
               ariaLabel={label}
               value={consultTool}
               onChange={(id) => setConsultTool(id as "consulting" | "mentors")}
@@ -1066,6 +1088,7 @@ export function CommunityHub({ profile, pane, setPane, hidden }: HubProps) {
 
   return (
     <HubPage
+      compactHeader
       title={label}
       intro={t("introCommunity")}
       primaryLabel={active !== "forum" ? t("primaryCommunity") : undefined}
@@ -1079,7 +1102,7 @@ export function CommunityHub({ profile, pane, setPane, hidden }: HubProps) {
       {active === "forum" && <ForumSection activeProfile={profile} isModerator={profile.isAdmin ?? false} />}
       {active === "courses" && (
         <div className="space-y-4">
-          <SubPills
+          <SubPills wrap
             ariaLabel={label}
             value={courseTool}
             onChange={(id) => setCourseTool(id as "courses" | "providers")}

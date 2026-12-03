@@ -404,7 +404,7 @@ export function ApplicationWorkspacePanel({
         <div className="min-w-0">
           {tab === "overview" && (
             <div className="space-y-4">
-              <JourneyCard title={t("awNextStep")}>
+              <JourneyCard tone="accent" title={t("awNextStep")}>
                 <div className="grid gap-3 lg:grid-cols-2">
                   <section className="min-w-0 space-y-2 rounded-surface bg-slate-50 p-3 dark:bg-slate-800/60">
                     {app.status === "withdrawn" ? <p className="text-sm">{ta("result.withdrawn")}</p> : !stillPreparing ? (

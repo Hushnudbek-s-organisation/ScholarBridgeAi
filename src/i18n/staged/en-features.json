@@ -8,7 +8,7 @@
     "inputPlaceholder": "Ask anything about admissions, scholarships, SOP, or visa processes...",
     "networkError": "I encountered a brief network glitch. Please try asking again!",
     "sopTitle": "AI SOP Studio",
-    "sopStudioSubtitle": "Build a working draft from details you provide, then verify every factual claim, or review an essay against a text-based writing rubric.",
+    "sopStudioSubtitle": "Draft a statement from your notes or review an existing one. Verify every fact.",
     "sopPersonalHookPlaceholder": "Describe a real moment or question that led you to this field. Leave out details you cannot verify.",
     "sopCareerGoalPlaceholder": "Describe your own next step after the degree; keep the plan realistic and specific.",
     "sopExampleLabel": "One real project, research, or work example",
@@ -38,7 +38,7 @@
     "essayRubricDisclaimer": "This score reflects simple text checks, not admission chances or a committee decision. Review the quoted passages against the prompt; automated rules can miss context.",
     "essayExcerptLabel": "Your text",
     "essayStudioTitle": "Essay rubric & version history",
-    "essayStudioSubtitle": "A deterministic writing rubric helps you compare drafts. It does not measure admission likelihood or replace the programme's prompt.",
+    "essayStudioSubtitle": "Compare drafts against the writing rubric and check the program prompt. The score measures writing quality only.",
     "essaySignedOut": "Sign in to score your essays.",
     "essayTypeSop": "Statement of Purpose",
     "essayTypePersonal": "Personal Statement",
@@ -94,7 +94,7 @@
       "prompt_coverage_missing": "{element} was not detected in the draft. Check the exact prompt; this text check may miss a valid response."
     },
     "advisorTitle": "AI Admissions Advisor",
-    "advisorSubtitle": "Ask anything about your applications. The advisor reads your real profile and shows fit scores — not admission probabilities.",
+    "advisorSubtitle": "Ask about your profile. Scores describe program fit.",
     "advisorPlaceholder": "e.g. Is my list balanced for Fall 2027?",
     "advisorAsk": "Ask",
     "advisorSuggestion1": "Is my university list balanced?",
@@ -116,7 +116,7 @@
     "advisorStrategy": "Strategy",
     "advisorThisWeek": "This week",
     "advisorDisclaimer": "Fit scores compare your saved profile with available catalogue data, which may be incomplete. Admission probabilities are not available because there is no validated methodology. Nothing here is an admission decision or guarantee.",
-    "advisorIdle": "Ask a question above, or press Enter, to get an assessment of your applications.",
+    "advisorIdle": "Write a question or choose a suggestion.",
     "advisorRules": {
       "summaryEmpty": "No universities are currently being compared. Add programmes you would genuinely consider, then review their subject, requirements, total cost, funding and deadlines. We do not provide admission probabilities.",
       "summaryNoScores": "{count} university record(s) are available, but no profile-to-catalogue comparison could be computed from current data. Check the recorded details and catalogue coverage; missing scores do not establish eligibility or admission likelihood.",
@@ -331,7 +331,7 @@
   },
   "visa": {
     "title": "Visa Speaking Assistant",
-    "subtitle": "Practice a realistic student-visa interview with an AI consular officer — live questions, follow-ups and a final score.",
+    "subtitle": "Practice with AI and get feedback on your answers.",
     "stepSetup": "Setup",
     "stepInterview": "Interview",
     "stepResult": "Result",
@@ -498,7 +498,7 @@
   },
   "recLetter": {
     "title": "Recommendation letter brief",
-    "subtitle": "Create an editable brief from your profile. It separates details recorded in your profile from student-suggested examples the recommender should verify before use.",
+    "subtitle": "Prepare a brief for your recommender. Separate profile facts from examples they still need to verify.",
     "talkingPoints": "Profile facts to consider",
     "outline": "Professional letter outline",
     "outlineNote": "This outline is a starting point, not a script. The recommender should revise it in their own voice and remove every detail they cannot verify.",
@@ -517,7 +517,7 @@
     "exampleLabel": "A concrete example they could consider",
     "examplePlaceholder": "Describe a real class, project, or moment, your role, and an outcome that can be checked",
     "writingAdviceTitle": "How to make the letter specific and credible",
-    "writingAdviceSubtitle": "Use these profile-based checks to prepare useful context; the recommender remains responsible for every claim in the final letter.",
+    "writingAdviceSubtitle": "Your recommender checks each claim before including it in the letter.",
     "letterLanguageNote": "The outline is in English for admissions use. Adapt the final letter to the institution's required language and the recommender's own voice.",
     "advice": {
       "relationshipMissing": "Before sharing the brief, identify the recommender's role, how long they have known your work, and the class, project, or setting in which they observed you. This context lets an admissions reader judge how closely the writer can evaluate your abilities.",
@@ -3001,7 +3001,7 @@
   },
   "outreach": {
     "title": "Professor Cold-Email Outreach Studio",
-    "subtitle": "Build the first email to a supervisor from the paper you actually read, then grade any draft 0–100 on the things that decide whether it gets an answer.",
+    "subtitle": "Write to a professor about a paper you read. Review your draft on a 100-point scale.",
     "factsTitle": "The facts this email is built from",
     "attachmentsTitle": "What you attach",
     "buildButton": "Build the email",
@@ -3199,7 +3199,7 @@
   },
   "apostille": {
     "title": "e-Apostille & Bank-Statement Readiness",
-    "subtitle": "Pick a destination and the date you plan to apply for the visa. This turns them into the exact dates your apostille, your certified translation and your bank statement have to exist by — with the official rule behind each figure.",
+    "subtitle": "Choose a country and application date to see available rules and dates for apostilles, translations and bank documents.",
     "portalButton": "my.gov.uz e-Apostille",
     "countryLabel": "Destination",
     "yourDestination": "your destination",

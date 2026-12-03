@@ -2,7 +2,7 @@
 
 import { useCallback, useState } from "react";
 import { useFormatter, useLocale, useTranslations } from "next-intl";
-import { ArrowRight, CalendarDays, Plus, Search, Trash2, Trophy } from "lucide-react";
+import { ArrowRight, Plus, Search, Trash2, Trophy } from "lucide-react";
 import type { StudentProfile } from "./Navbar";
 import { RecLetterPanel } from "./RecLetterPanel";
 import { Button } from "@/components/ui/Button";
@@ -15,6 +15,9 @@ import { announceSchollyPointsChanged } from "@/lib/scholly-points-client";
 import { APPLICATION_DECISIONS, applicationDaysTo, applicationDeadlineOrder, applicationDecision, applicationPhase, type ApplicationDecision, type WorkspaceSummary } from "@/lib/journey/workspace";
 
 const STATUSES = ["not_started", "preparing", "essay", "documents", "recommendations", "fee_paid", "submitted", "interview", "decision", "withdrawn"] as const;
+// Some browsers return ICU placeholders (M01–M12) for Uzbek month names.
+const UZ_MONTHS = ["yanvar", "fevral", "mart", "aprel", "may", "iyun", "iyul", "avgust", "sentabr", "oktabr", "noyabr", "dekabr"];
+
 const ROUNDS = ["RD", "ED", "EA", "Rolling", "Winter", "Summer", "Spring"];
 
 const PHASES = [
@@ -110,7 +113,14 @@ export function ApplicationCenter({ activeProfile, onOpenWorkspace }: {
   });
 
   const nearestSummary = nearest ? byId.get(nearest.id) : undefined;
-  const formatDeadline = (date: string) => format.dateTime(new Date(`${date.slice(0, 10)}T00:00:00Z`), { dateStyle: "medium", timeZone: "UTC" });
+  const formatDeadline = (date: string, monthOnly = false) => {
+    const day = new Date(`${date.slice(0, 10)}T00:00:00Z`);
+    if (locale === "uz") {
+      const month = UZ_MONTHS[day.getUTCMonth()];
+      if (month) return monthOnly ? month : `${day.getUTCDate()}-${month}, ${day.getUTCFullYear()}`;
+    }
+    return format.dateTime(day, monthOnly ? { month: "short", timeZone: "UTC" } : { dateStyle: "medium", timeZone: "UTC" });
+  };
 
   const mutate = async (action: () => Promise<void>, fallback: string) => {
     if (busy || profileId == null) return;
@@ -171,41 +181,49 @@ export function ApplicationCenter({ activeProfile, onOpenWorkspace }: {
       {actionError && !dialog && <div role="alert"><ErrorNote message={actionError} /></div>}
       {error && <div className="space-y-2" role="alert"><ErrorNote message={error} /><Button variant="outline" onClick={() => void reload()}>{tj("awTryAgain")}</Button></div>}
 
-      {!error && (!loading || applications.length > 0) && (
-        <JourneyCard tone="hero" title={t("trackerOverview")}>
-          <div className="grid gap-4 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)]">
-            <div className="min-w-0 space-y-3">
-              <dl className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-                {[{ label: t("trackerTotal"), value: applications.length }, ...PHASES.map(({ key }) => ({ label: t(`trackerPhases.${key}`), value: counts[key] }))].map(({ label, value }) => (
-                  <div key={label} className="min-w-0 rounded-surface border border-slate-200 bg-white p-2.5 dark:border-slate-700 dark:bg-slate-900">
-                    <dt className="break-words text-xs font-semibold text-slate-600 dark:text-slate-300">{label}</dt>
-                    <dd className="text-xl font-extrabold tabular-nums text-slate-900 dark:text-white">{value}</dd>
+      {!error && applications.length > 0 && (
+        <div className="grid min-w-0 gap-3 md:grid-cols-2">
+          <JourneyCard tone="accent" title={t("trackerNearest")}>
+            {nearest?.deadline ? (
+              <div className="flex min-w-0 items-start gap-3">
+                <div className="shrink-0 overflow-hidden rounded-surface border border-indigo-200 bg-surface text-center dark:border-indigo-500/40" aria-hidden="true">
+                  <div className="bg-indigo-100 px-3 py-1 text-xs font-bold text-indigo-800 dark:bg-indigo-500/20 dark:text-indigo-200">
+                    {formatDeadline(nearest.deadline, true)}
                   </div>
-                ))}
-              </dl>
-              {applications.length > 0 && <div className="flex h-2 overflow-hidden rounded-full bg-slate-200 dark:bg-slate-700" aria-hidden>
-                {PHASES.map(({ key, bar }) => <span key={key} className={bar} style={{ width: `${counts[key] / applications.length * 100}%` }} />)}
-              </div>}
-            </div>
-            <section className="min-w-0 space-y-2 rounded-surface border border-slate-200 bg-white p-3 dark:border-slate-700 dark:bg-slate-900">
-              <h3 className="flex items-center gap-2 text-sm font-bold"><CalendarDays aria-hidden className="size-4 shrink-0 text-indigo-600 dark:text-indigo-300" />{t("trackerNearest")}</h3>
-              {nearest?.deadline ? (
-                <>
-                  <p className="break-words font-semibold text-slate-900 dark:text-white">{nearest.universityName}</p>
-                  <div className="flex flex-wrap items-center gap-2 text-sm text-slate-600 dark:text-slate-300">
+                  <div className="py-1 text-2xl font-bold tabular-nums text-ink-heading">{Number(nearest.deadline.slice(8, 10))}</div>
+                </div>
+                <div className="min-w-0 space-y-2">
+                  <p className="break-words text-lg font-bold text-ink-heading">{nearest.universityName}</p>
+                  <div className="flex flex-wrap items-center gap-2 text-sm text-ink-secondary">
                     <time dateTime={nearest.deadline}>{formatDeadline(nearest.deadline)}</time>
                     <Pill tone={toneForDays(applicationDaysTo(nearest.deadline))}>{daysLabel(applicationDaysTo(nearest.deadline), locale)}</Pill>
                   </div>
-                  {nearestSummary && nearestSummary.blockers > 0 && <p className="text-sm text-slate-600 dark:text-slate-300">{t("trackerOpenItems", { count: nearestSummary.blockers })}</p>}
-                  {onOpenWorkspace && <Button size="sm" variant="secondary" onClick={() => onOpenWorkspace(nearest.id)}>{t("openWorkspace")}<ArrowRight aria-hidden className="size-4" /></Button>}
-                </>
-              ) : <p className="text-sm text-slate-600 dark:text-slate-300">{t("trackerNoNearest")}</p>}
-            </section>
-          </div>
-        </JourneyCard>
+                  {nearestSummary && nearestSummary.blockers > 0 && <p className="text-sm text-ink-secondary">{t("trackerOpenItems", { count: nearestSummary.blockers })}</p>}
+                  {onOpenWorkspace && <Button size="sm" onClick={() => onOpenWorkspace(nearest.id)}>{t("openWorkspace")}</Button>}
+                </div>
+              </div>
+            ) : <p className="text-sm text-ink-muted">{t("trackerNoNearest")}</p>}
+          </JourneyCard>
+          <JourneyCard title={t("trackerOverview")}>
+            <p className="flex items-baseline gap-2 text-sm text-ink-secondary">
+              <strong className="text-3xl tabular-nums text-ink-heading">{applications.length}</strong>{t("trackerTotal")}
+            </p>
+            <div className="my-3 flex h-2 overflow-hidden rounded-full bg-well" aria-hidden="true">
+              {PHASES.map(({ key, bar }) => <span key={key} className={bar} style={{ width: `${counts[key] / applications.length * 100}%` }} />)}
+            </div>
+            <dl className="flex flex-wrap gap-x-4 gap-y-2 text-sm">
+              {PHASES.map(({ key, bar }) => (
+                <div key={key} className="flex items-baseline gap-1.5">
+                  <dt className="text-ink-secondary"><span aria-hidden="true" className={`mr-1.5 inline-block size-2 rounded-sm ${bar}`} />{t(`trackerPhases.${key}`)}</dt>
+                  <dd className="font-bold tabular-nums text-ink-heading">{counts[key]}</dd>
+                </div>
+              ))}
+            </dl>
+          </JourneyCard>
+        </div>
       )}
 
-      <JourneyCard title={t("title")} action={<Button onClick={() => openDialog({ type: "add" })} disabled={busy}><Plus aria-hidden className="size-4" />{t("add")}</Button>}>
+      <JourneyCard title={t("listTitle")} action={<Button onClick={() => openDialog({ type: "add" })} disabled={busy}><Plus aria-hidden className="size-4" />{t("add")}</Button>}>
         {loading && applications.length === 0 ? <Loading label={t("loading")} /> : !error && applications.length === 0 ? <Empty title={t("empty")} /> : applications.length > 0 && (
           <div className="space-y-3">
             <div className="grid gap-2 sm:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)_minmax(0,1fr)]">
