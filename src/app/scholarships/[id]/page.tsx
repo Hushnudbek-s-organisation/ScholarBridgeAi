@@ -1,3 +1,4 @@
+import { postgresId } from "@/lib/pagination";
 import { PublicStructuredData } from "@/components/PublicStructuredData";
 import { cache } from "react";
 import type { Metadata } from "next";
@@ -88,8 +89,10 @@ export async function generateMetadata({ params }: DetailPageProps): Promise<Met
   const { id } = await params;
   const locale = await getPageLocale();
   const t = dictionaries[locale].scholarshipDetail;
+  const numericId = postgresId(id);
+  if (numericId === null) return { title: t.notFoundTitle };
   const bundle = await scholarshipBundleForRequest();
-  const scholarship = bundle?.entries.find((entry) => entry.id === Number(id));
+  const scholarship = bundle?.entries.find((entry) => entry.id === numericId);
   if (!scholarship) return { title: t.notFoundTitle };
   const title = localizeScholarshipTitle(scholarship.title, locale);
   const provider = localizeScholarshipProvider(scholarship.provider, locale);
@@ -114,15 +117,13 @@ export default async function ScholarshipDetailPage({ params, searchParams }: De
    */
   const fromApp = rawFrom === "app";
   const backHref = fromApp ? "/#scholarships" : "/scholarships";
-  const numericId = Number.parseInt(id, 10);
+  const numericId = postgresId(id);
   const locale = await getPageLocale();
   const copy = dictionaries[locale];
   const t = copy.scholarshipDetail;
 
-  const bundle = await scholarshipBundleForRequest();
-  const scholarship = Number.isFinite(numericId)
-    ? bundle?.entries.find((entry) => entry.id === numericId) ?? null
-    : null;
+  const bundle = numericId === null ? null : await scholarshipBundleForRequest();
+  const scholarship = bundle?.entries.find((entry) => entry.id === numericId);
 
   if (!scholarship) {
     return (

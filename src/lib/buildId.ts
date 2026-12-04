@@ -1,6 +1,8 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
+let productionBuildId: string | undefined;
+
 /**
  * The build identifier of the server process that is answering THIS request.
  *
@@ -17,9 +19,13 @@ import { join } from "node:path";
  * standalone desktop bundle we fall back to a stable, non-secret marker.
  */
 export function currentBuildId(): string {
+  if (productionBuildId !== undefined) return productionBuildId;
   try {
     const id = readFileSync(join(process.cwd(), ".next", "BUILD_ID"), "utf8").trim();
-    if (id && /^[A-Za-z0-9_-]{1,128}$/.test(id)) return id;
+    if (id && /^[A-Za-z0-9_-]{1,128}$/.test(id)) {
+      if (process.env.NODE_ENV === "production") productionBuildId = id;
+      return id;
+    }
   } catch {
     // No build artifact (next dev, or a relocated standalone output).
   }

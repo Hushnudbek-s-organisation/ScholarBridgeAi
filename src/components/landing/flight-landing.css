@@ -3,7 +3,7 @@
   font-style: normal;
   font-weight: 400;
   font-display: swap;
-  src: url(/landing/flight/barlow-normal-400-latin.woff2) format('woff2');
+  src: url(../../../public/landing/flight/barlow-normal-400-latin.woff2) format('woff2');
   unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
 }
 @font-face {
@@ -11,7 +11,7 @@
   font-style: normal;
   font-weight: 500;
   font-display: swap;
-  src: url(/landing/flight/barlow-normal-500-latin.woff2) format('woff2');
+  src: url(../../../public/landing/flight/barlow-normal-500-latin.woff2) format('woff2');
   unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
 }
 @font-face {
@@ -19,7 +19,7 @@
   font-style: normal;
   font-weight: 600;
   font-display: swap;
-  src: url(/landing/flight/barlow-normal-600-latin.woff2) format('woff2');
+  src: url(../../../public/landing/flight/barlow-normal-600-latin.woff2) format('woff2');
   unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
 }
 @font-face {
@@ -27,7 +27,7 @@
   font-style: normal;
   font-weight: 700;
   font-display: swap;
-  src: url(/landing/flight/barlow-normal-700-latin.woff2) format('woff2');
+  src: url(../../../public/landing/flight/barlow-normal-700-latin.woff2) format('woff2');
   unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
 }
 @font-face {
@@ -35,7 +35,7 @@
   font-style: italic;
   font-weight: 400;
   font-display: swap;
-  src: url(/landing/flight/instrument-serif-italic-400-latin.woff2) format('woff2');
+  src: url(../../../public/landing/flight/instrument-serif-italic-400-latin.woff2) format('woff2');
   unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
 }
 @font-face {
@@ -43,7 +43,7 @@
   font-style: normal;
   font-weight: 400;
   font-display: swap;
-  src: url(/landing/flight/instrument-serif-normal-400-latin.woff2) format('woff2');
+  src: url(../../../public/landing/flight/instrument-serif-normal-400-latin.woff2) format('woff2');
   unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
 }
 @font-face {
@@ -51,7 +51,7 @@
   font-style: normal;
   font-weight: 500;
   font-display: swap;
-  src: url(/landing/flight/jetbrains-mono-normal-500-cyrillic.woff2) format('woff2');
+  src: url(../../../public/landing/flight/jetbrains-mono-normal-500-cyrillic.woff2) format('woff2');
   unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116;
 }
 @font-face {
@@ -59,7 +59,7 @@
   font-style: normal;
   font-weight: 700;
   font-display: swap;
-  src: url(/landing/flight/jetbrains-mono-normal-500-cyrillic.woff2) format('woff2');
+  src: url(../../../public/landing/flight/jetbrains-mono-normal-500-cyrillic.woff2) format('woff2');
   unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116;
 }
 @font-face {
@@ -67,7 +67,7 @@
   font-style: normal;
   font-weight: 500;
   font-display: swap;
-  src: url(/landing/flight/jetbrains-mono-normal-500-latin.woff2) format('woff2');
+  src: url(../../../public/landing/flight/jetbrains-mono-normal-500-latin.woff2) format('woff2');
   unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
 }
 @font-face {
@@ -75,7 +75,7 @@
   font-style: normal;
   font-weight: 700;
   font-display: swap;
-  src: url(/landing/flight/jetbrains-mono-normal-500-latin.woff2) format('woff2');
+  src: url(../../../public/landing/flight/jetbrains-mono-normal-500-latin.woff2) format('woff2');
   unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
 }
 .sb-flight-landing {
@@ -1529,7 +1529,6 @@
     }
 
 .sb-flight-landing { isolation: isolate; min-height:100vh; }
-.sb-flight-landing #sceneLayer0 { background-image:url("/landing/flight/bg0.webp"); }
 .sb-flight-landing .flight-mobile-menu { display:inline-grid; place-items:center; min-width:44px; min-height:44px; }
 .sb-flight-landing .flight-sign-in { flex:none; white-space:nowrap; min-height:44px; }
 .sb-flight-landing :is(a,button,input):focus-visible { outline:2px solid var(--accent); outline-offset:4px; }
@@ -1576,7 +1575,11 @@
 .sb-flight-landing .scholly-avatar-orb .sb-scholly-portrait { visibility: hidden; }
 .sb-flight-landing .scholly-avatar-orb:has([data-rendering="3d"]) > img { visibility: hidden; }
 
-.sb-flight-landing #sceneLayer0 { background-image: url("/landing/flight/bg1.webp"); }
+.sb-flight-landing #sceneLayer0 { background-image: url("../../../public/landing/flight/bg1.webp"); }
+.sb-flight-landing #sceneLayer0[data-loaded] { background-image: url("../../../public/landing/flight/bg0.webp"); }
+.sb-flight-landing #sceneLayer1[data-loaded] { background-image: url("../../../public/landing/flight/bg1.webp"); }
+.sb-flight-landing #sceneLayer2[data-loaded] { background-image: url("../../../public/landing/flight/bg2.webp"); }
+.sb-flight-landing #sceneLayer3[data-loaded] { background-image: url("../../../public/landing/flight/bg3.webp"); }
 .sb-flight-landing .flight-theme,
 .sb-flight-landing .flight-mobile-menu,
 .sb-flight-landing .lang-btn,
