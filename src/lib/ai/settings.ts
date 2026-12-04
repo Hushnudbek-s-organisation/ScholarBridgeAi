@@ -225,7 +225,13 @@ export function acceptsReasoningEffort(id: AIProviderId, model: string): boolean
 }
 
 export function isAIProviderId(value: string | null | undefined): value is AIProviderId {
-  return !!value && value in AI_PROVIDERS;
+  return !!value && Object.hasOwn(AI_PROVIDERS, value);
+}
+
+/** The same Google AI Studio credential can serve Gemini chat and Live. */
+export function geminiCredentialPeer(provider: AIProviderId): AIProviderId | undefined {
+  if (provider === "google") return "gemini";
+  if (provider === "gemini") return "google";
 }
 
 // ---------------------------------------------------------------------------
@@ -531,6 +537,7 @@ export function resolveCredential(
   secret?: string
 ): ResolvedCredential {
   const meta = AI_PROVIDERS[providerId];
+  const model = dbCredential?.model?.trim() || env[meta.modelEnvVar]?.trim() || meta.defaultModel;
 
   if (dbCredential?.apiKeyEnc) {
     const decrypted = secret
@@ -540,22 +547,23 @@ export function resolveCredential(
       return {
         apiKey: decrypted,
         apiKeySource: "db",
-        model: dbCredential.model?.trim() || env[meta.modelEnvVar] || meta.defaultModel,
+        model,
       };
     }
   }
 
+  const peer = geminiCredentialPeer(providerId);
   const envKey = env[meta.keyEnvVar]?.trim() ||
-    (providerId === "google" ? env.GEMINI_API_KEY?.trim() : providerId === "gemini" ? env.GOOGLE_AI_API_KEY?.trim() : undefined);
+    (peer && (env[AI_PROVIDERS[peer].keyEnvVar]?.trim() || env.GOOGLE_API_KEY?.trim()));
   if (envKey) {
     return {
       apiKey: envKey,
       apiKeySource: "env",
-      model: dbCredential?.model?.trim() || env[meta.modelEnvVar] || meta.defaultModel,
+      model,
     };
   }
 
-  return { apiKey: undefined, apiKeySource: "none", model: env[meta.modelEnvVar] || meta.defaultModel };
+  return { apiKey: undefined, apiKeySource: "none", model };
 }
 
 /** Whether the task's resolved provider has a usable key (db or env). */

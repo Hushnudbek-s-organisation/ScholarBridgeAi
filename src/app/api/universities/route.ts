@@ -287,13 +287,10 @@ export async function GET(req: Request) {
         ? toAdmissionComparison(evaluateResolvedAcademicCriteria(academic, academicProfile, asOfDate))
         : null;
       const hasFitEvidence = hasUniversityMatchEvidence(matchInfo.breakdown);
-      // Discovery returns an actual catalogue programme identity.
-      const {programmeDiscovery}=universityProgrammeDiscovery(uni,bundle.programsByUni?.get(uni.id)??[],profileData,chancingProfile,false);
       return {
         ...uni,
         programFields: progFields,
         admissionComparison,
-        programmeDiscovery,
         estimatedChance: {
           percentage: null,
           reason: profileData ? "insufficient_validated_outcomes" : "profile_required",
@@ -384,8 +381,12 @@ export async function GET(req: Request) {
     // shape instead of re-interpreting raw columns.
     payload.universities = rows.map(({ admissionComparison: _comparison, ...university }) => {
       const raw = university as unknown as Record<string, unknown>;
+      const { programmeDiscovery } = universityProgrammeDiscovery(
+        university, bundle.programsByUni?.get(university.id) ?? [], profileData, chancingProfile, false,
+      );
       return {
         ...localizeUniversityRow(university, locale),
+        programmeDiscovery,
         catalogueTuition: tuitionFor(university),
         cardSummary: selectUniversityCardSummary(university, bundle.cardEvidence.programmes.get(university.id) ?? [], bundle.cardEvidence.deadlines.get(university.id) ?? [], {
           degreeLevel: degreeLevel && degreeLevel !== "All" ? degreeLevel : profileData?.degreeLevel,

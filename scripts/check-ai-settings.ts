@@ -437,10 +437,6 @@ check("gemini is registered for credentials but has no chat adapter", () => {
   assert.equal((aiCore.PROVIDERS as Record<string, unknown>).gemini, undefined);
 });
 
-await checkAsync("isAiConfigured resolves without a DB and reports false", async () => {
-  assert.equal(await aiCore.isAiConfigured("essay"), false);
-});
-
 check("credential API timestamps normalize Date/string values to ISO and reject invalid dates", () => {
   assert.equal(credentials.normalizeCredentialUpdatedAt(new Date("2026-01-02T03:04:05.000Z")), "2026-01-02T03:04:05.000Z");
   assert.equal(credentials.normalizeCredentialUpdatedAt("2026-01-02T03:04:05Z"), "2026-01-02T03:04:05.000Z");
@@ -657,10 +653,11 @@ check("categorizeStatus + transient classification", () => {
 const AI_ENV_KEYS = [
   ...AI_PROVIDER_IDS.flatMap((id) => [AI_PROVIDERS[id].keyEnvVar, AI_PROVIDERS[id].modelEnvVar]),
   ...Object.values(TASK_PROVIDER_ENV),
-  "AI_PROVIDER_DEFAULT", "AI_PROVIDER_FALLBACK", "AI_PROVIDERS_DISABLED", "AI_CUSTOM_BASE_URL", "AI_CUSTOM_CAPABILITIES",
+  "AI_PROVIDER_DEFAULT", "AI_PROVIDER_FALLBACK", "AI_PROVIDERS_DISABLED", "AI_CUSTOM_BASE_URL", "AI_CUSTOM_CAPABILITIES", "GOOGLE_API_KEY",
 ];
 const KEYS = {
   openai: "sk-proj-openaiTESTKEY000000000001",
+  google: "AIzaExampleCredentialForRoutingTests0123",
   groq: "gsk_groqTESTKEY00000000000000000002",
   anthropic: "sk-ant-anthropicTESTKEY000000000003",
 };
@@ -710,6 +707,13 @@ const okReply = (text: string) => ({ status: 200, body: { model: "m", choices: [
 const noSleep = async () => {};
 const SECRET_PROMPT = "PROMPT-CONTENT-MUST-NOT-BE-LOGGED";
 
+await checkAsync("isAiConfigured reports false without keys or a database", async () => {
+  await withRouter({}, () => okReply("unexpected"), async (calls) => {
+    assert.equal(await aiCore.isAiConfigured("essay"), false);
+    assert.equal(calls.length, 0);
+  });
+});
+
 await checkAsync("aiChat: explicit provider, success, request shaped per capability", async () => {
   await withRouter({ GROQ_API_KEY: KEYS.groq, AI_PROVIDER_GENERAL: "groq" }, () => okReply("hello"), async (calls, logs) => {
     const r = await aiCore.aiChat({ taskType: "general", prompt: SECRET_PROMPT, jsonMode: true, reasoningEffort: "low" });
@@ -733,6 +737,40 @@ await checkAsync("aiChat: anthropic gets no response_format (no JSON mode)", asy
       assert.ok(r.ok);
       assert.equal(calls[0].body.response_format, undefined);
       assert.equal(calls[0].auth, KEYS.anthropic);
+    });
+});
+
+await checkAsync("OpenAI reasoning uses the supported token limit and omits temperature", async () => {
+  await withRouter({ OPENAI_API_KEY: KEYS.openai }, () => okReply("hello"), async (calls) => {
+    assert.ok((await aiCore.aiChat({ prompt: "Hello", maxTokens: 1000, reasoningEffort: "low" })).ok);
+    assert.equal(calls[0].body.model, "gpt-6-luna");
+    assert.equal(calls[0].body.max_completion_tokens, 1000);
+    assert.equal(calls[0].body.max_tokens, undefined);
+    assert.equal(calls[0].body.temperature, undefined);
+    assert.equal(calls[0].body.reasoning_effort, "low");
+  });
+});
+
+await checkAsync("a standard Google API key can serve chat and an invalid one can use the explicit fallback", async () => {
+  await withRouter({ GOOGLE_API_KEY: KEYS.google, OPENAI_API_KEY: KEYS.openai, AI_PROVIDER_FALLBACK: "openai" },
+    (call) => call.url.includes("googleapis.com")
+      ? { status: 400, body: { error: { details: [{ reason: "API_KEY_INVALID" }] } } }
+      : okReply("fallback"), async (calls) => {
+      const result = await aiCore.aiChat({ taskType: "essay", prompt: "Hello" });
+      assert.equal(result.ok && result.fallbackUsed, true);
+      assert.equal(calls.length, 2);
+      assert.equal(calls[0].auth, `Bearer ${KEYS.google}`);
+      assert.equal(calls[1].auth, `Bearer ${KEYS.openai}`);
+    });
+});
+
+await checkAsync("a ready explicit fallback can serve a task whose primary key is missing", async () => {
+  await withRouter({ AI_PROVIDER_DEFAULT: "openai", AI_PROVIDER_FALLBACK: "google", GOOGLE_API_KEY: KEYS.google },
+    () => okReply("fallback"), async (calls) => {
+      assert.equal(await aiCore.isAiConfigured("general"), true);
+      assert.ok((await aiCore.aiChat({ prompt: "Hello" })).ok);
+      assert.equal(calls.length, 1);
+      assert.equal(calls[0].auth, `Bearer ${KEYS.google}`);
     });
 });
 

@@ -31,12 +31,16 @@ test('real four-surface award scope parity and localized unknown disclosure acro
   for(const [locale,messages] of [['en',en],['uz',uz],['ru',ru]] as const){
    await page.context().addCookies([{name:'scholarbridge_locale',value:locale,url:process.env.E2E_BASE_URL!}]);
    await page.setViewportSize({width:locale==='uz'?390:1440,height:900});await page.reload();
+   const card=page.locator(`[data-scholarship-id="${f.scholarshipId}"]`);
+   const note=card.locator('[data-award-coverage="unknown"]');
+   const disclosure=card.locator('details').filter({has:page.locator('[data-award-coverage="unknown"]')});
+   await expect(disclosure).toBeVisible();
+   if(!await disclosure.evaluate((element:HTMLDetailsElement)=>element.open))await disclosure.locator(':scope > summary').click();
    for(const theme of ['dark','light','system']){
     // A real second same-origin tab produces the native storage event. This
     // tests existing cross-tab theme sync without nine expensive app reloads
     // or bypassing the provider by directly changing document classes.
     await preferenceTab.evaluate(value=>localStorage.setItem('scholarbridge_theme',value),theme);
-    const card=page.locator(`[data-scholarship-id="${f.scholarshipId}"]`),note=card.locator('[data-award-coverage="unknown"]');
     await expect(note).toHaveText(messages.common.awardCoverageUnknown);await expect(page.locator('html')).toHaveAttribute('lang',locale);
     if(theme==='light')await expect(page.locator('html')).not.toHaveClass(/dark/);else await expect(page.locator('html')).toHaveClass(/dark/);
     await note.scrollIntoViewIfNeeded();await expect(note).toBeVisible();

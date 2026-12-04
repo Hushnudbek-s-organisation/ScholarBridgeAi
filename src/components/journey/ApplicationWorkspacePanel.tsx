@@ -387,9 +387,9 @@ export function ApplicationWorkspacePanel({
       <div className="grid min-w-0 items-start gap-4 xl:grid-cols-[minmax(10rem,12rem)_minmax(0,1fr)]">
         <nav className="hidden min-w-0 space-y-1 rounded-surface border border-slate-200 bg-white p-2 dark:border-slate-700 dark:bg-slate-900 xl:block" aria-label={t("awTabsAria")}>
           {workspaceLinks(["overview"])}
-          <p className="px-3 pt-2 text-xs font-semibold text-slate-600 dark:text-slate-300">{t("awPrepareGroup")}</p>
+          <small className="block px-3 pt-2 text-xs font-semibold text-slate-600 dark:text-slate-300">{t("awPrepareGroup")}</small>
           {workspaceLinks(PREP_TABS)}
-          <p className="px-3 pt-2 text-xs font-semibold text-slate-600 dark:text-slate-300">{t("awFinishGroup")}</p>
+          <small className="block px-3 pt-2 text-xs font-semibold text-slate-600 dark:text-slate-300">{t("awFinishGroup")}</small>
           {workspaceLinks(FINAL_TABS)}
         </nav>
         <div className="rounded-surface border border-slate-200 bg-white p-3 dark:border-slate-700 dark:bg-slate-900 xl:hidden">

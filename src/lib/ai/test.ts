@@ -17,6 +17,7 @@
 import { fetchBoundedResponse } from "@/lib/boundedBody";
 import {
   AI_PROVIDERS,
+  acceptsReasoningEffort,
   providerBaseUrl,
   redactSecrets,
   supportsCapability,
@@ -174,8 +175,10 @@ export async function testProviderConnection(
     // 3: tiny real completion through the SAME adapter the app uses.
     const { PROVIDERS } = await import("./index");
     const adapter = PROVIDERS[provider as keyof typeof PROVIDERS];
+    const reasoning = (provider === "openai" || provider === "google") && acceptsReasoningEffort(provider, model);
+    const probeOptions = reasoning ? { maxTokens: 1024, reasoningEffort: "low" as const } : { maxTokens: 256, temperature: 0 };
     try {
-      const reply = await adapter.call({ prompt: "Reply with the single word OK.", maxTokens: 256, temperature: 0 }, { apiKey: key, model });
+      const reply = await adapter.call({ prompt: "Reply with the single word OK.", ...probeOptions }, { apiKey: key, model });
       const ok = Boolean(reply?.text.trim());
       checks.push({ name: "chat", status: ok ? "ok" : "failed", detail: ok ? "Completion received" : "Empty completion" });
       if (!ok) return done(false, "Chat request returned an empty reply", model);
@@ -192,7 +195,7 @@ export async function testProviderConnection(
     }
     try {
       const reply = await adapter.call(
-        { prompt: 'Return the JSON object {"ok": true} and nothing else.', maxTokens: 256, temperature: 0, jsonMode: true },
+        { prompt: 'Return the JSON object {"ok": true} and nothing else.', ...probeOptions, jsonMode: true },
         { apiKey: key, model }
       );
       const parsed = JSON.parse(String(reply?.text ?? "").trim().replace(/^```(?:json)?\s*|\s*```$/g, "")) as { ok?: unknown };

@@ -1,5 +1,5 @@
 import { readSseData } from "@/lib/sseData";
-import { fetchBoundedResponse } from "@/lib/boundedBody";
+import { fetchBoundedResponse, readBoundedBytes } from "@/lib/boundedBody";
 /**
  * AI provider abstraction — the ONE path every AI feature uses
  * (website, Telegram bot and Mini App all reach it through the same API
@@ -10,7 +10,7 @@ import { fetchBoundedResponse } from "@/lib/boundedBody";
  * Provider per TASK, priority:
  *   1. admin panel (app_config: ai_provider_<task>, ai_default_provider)
  *   2. environment: AI_PROVIDER_<TASK>, AI_PROVIDER_DEFAULT
- *   3. auto: the first chat provider that has a key
+ *   3. auto: a chat provider with a saved key, then an environment key
  *      (openrouter → groq → openai → anthropic → google → custom)
  *   4. "openrouter" (unconfigured — requests fail as not_configured)
  * Visa follows an explicit task mapping; otherwise it prefers configured OpenRouter and can fall back to Groq on transient outages.
@@ -225,18 +225,26 @@ function chatMessages(req: AIRequest): AIChatMessage[] {
   ];
 }
 
-async function readError(provider: string, res: Response, apiKey: string): Promise<AIProviderError> {
-  const body = await res.text().catch(() => "");
+async function readError(provider: string, res: Response, apiKey: string, signal?: AbortSignal): Promise<AIProviderError> {
+  const text = signal
+    ? readBoundedBytes(res.body, 64 * 1024, signal).then((bytes) => new TextDecoder().decode(bytes))
+    : res.text();
+  const body = await text.catch(() => "");
   let detail = body;
+  let category = categorizeStatus(res.status);
   try {
-    const parsed = JSON.parse(body) as { error?: { message?: string } | string };
+    const parsed = JSON.parse(body) as { error?: { message?: string; details?: { reason?: string }[] } | string };
     const msg = typeof parsed?.error === "string" ? parsed.error : parsed?.error?.message;
     if (msg) detail = msg;
+    if (provider === "google" && res.status === 400 && typeof parsed.error === "object"
+      && Array.isArray(parsed.error?.details) && parsed.error.details.some((error) => error?.reason === "API_KEY_INVALID")) {
+      category = "auth";
+    }
   } catch {
     // keep raw body
   }
   const safe = redactSecrets(detail.split("\n")[0].replace(/\s+/g, " ").trim(), [apiKey]).slice(0, 200);
-  return new AIProviderError(provider, categorizeStatus(res.status), `HTTP ${res.status}${safe ? ` — ${safe}` : ""}`, res.status);
+  return new AIProviderError(provider, category, `HTTP ${res.status}${safe ? ` — ${safe}` : ""}`, res.status);
 }
 
 async function timedFetch(provider: string, url: string, init: RequestInit, timeoutMs = REQUEST_TIMEOUT_MS): Promise<Response> {
@@ -326,6 +334,8 @@ function openAICompatible(name: AIProviderName): AIProviderAdapter {
         if (remaining <= 0) throw new AIProviderError(name, "timeout", "AI request deadline exceeded");
         const candidateModel = candidates[index];
         const stream = name === "custom" ? undefined : req.stream;
+        const acceptsEffort = acceptsReasoningEffort(name, candidateModel);
+        const maxTokens = req.maxTokens ?? 4096;
         stream?.signal.throwIfAborted();
         const request: RequestInit = {
           method: "POST",
@@ -333,25 +343,25 @@ function openAICompatible(name: AIProviderName): AIProviderAdapter {
           body: JSON.stringify({
             model: candidateModel,
             messages: chatMessages(req),
-            temperature: req.temperature ?? 0.6,
-            max_tokens: req.maxTokens ?? 4096,
+            ...(name === "openai" && acceptsEffort ? {} : { temperature: req.temperature ?? 0.6 }),
+            ...(name === "openai" ? { max_completion_tokens: maxTokens } : { max_tokens: maxTokens }),
             ...(req.jsonMode && supportsCapability(name, "structured") ? { response_format: { type: "json_object" } } : {}),
-            ...(req.reasoningEffort && acceptsReasoningEffort(name, candidateModel) ? { reasoning_effort: req.reasoningEffort } : {}),
+            ...(req.reasoningEffort && acceptsEffort ? { reasoning_effort: req.reasoningEffort } : {}),
             ...(name === "openrouter" ? { usage: { include: true } } : {}),
             ...(stream ? { stream: true, ...(name === "openai" || name === "google" ? { stream_options: { include_usage: true } } : {}) } : {}),
           }),
         };
         const url = `${base}/chat/completions`;
-        const res = stream
-          ? await fetch(url, { ...request, redirect: "error", signal: AbortSignal.any([stream.signal, AbortSignal.timeout(Math.ceil(remaining))]) })
+        const signal = stream && AbortSignal.any([stream.signal, AbortSignal.timeout(Math.ceil(remaining))]);
+        const res = signal
+          ? await fetch(url, { ...request, redirect: "error", signal })
           : await timedFetch(name, url, request, remaining);
         if (res.ok) {
           data = stream ? await readOpenAIStream(res, stream, name) : await res.json();
           usedModel = candidateModel;
           break;
         }
-        const error = stream ? new AIProviderError(name, categorizeStatus(res.status), `HTTP ${res.status}`, res.status) : await readError(name, res, cfg.apiKey);
-        if (stream) await res.body?.cancel().catch(() => {});
+        const error = await readError(name, res, cfg.apiKey, signal);
         const retryableFreeModelStatus = [402, 404, 429, 503].includes(error.status ?? 0);
         if (!shouldTryFreeChatModels || !retryableFreeModelStatus || index === candidates.length - 1) throw error;
         fallbackError = error;
@@ -518,25 +528,27 @@ export async function resolveRuntimeProvider(taskType: string, runtime?: Runtime
   const explicit = hasExplicitProviderChoice(taskType, cfg.dbProviders, process.env);
   let name: AIProviderId;
   let selection: RuntimeProvider["selection"];
+  let resolved: Awaited<ReturnType<typeof resolveProviderCredential>> | undefined;
   if (explicit) {
     name = resolveProviderForTask(taskType, cfg.dbProviders, process.env);
     const fromDb = Boolean(cfg.dbProviders[taskProviderConfigKey(taskType)] || cfg.dbProviders[DEFAULT_PROVIDER_CONFIG_KEY]);
     selection = fromDb ? "admin" : "env";
   } else {
     const taskDefault = resolveProviderForTask(taskType, {}, {});
-    // Prefer the task default when it can serve the request.
-    // One query for every stored credential (not one per provider).
     const all = await resolveAllProviderCredentials();
-    const usable = new Set<AIProviderId>(AI_PROVIDER_IDS.filter((id) => isUsable(id, all[id], cfg.disabled)));
-    if (usable.has(taskDefault)) {
+    const usable = AI_PROVIDER_IDS.filter((id) => isUsable(id, all[id], cfg.disabled));
+    const saved = usable.filter((id) => all[id].apiKeySource === "db");
+    const available = saved.length ? saved : usable;
+    if (available.includes(taskDefault)) {
       name = taskDefault;
       selection = "default";
     } else {
-      name = autoSelectProvider((id) => usable.has(id), taskDefault);
-      selection = usable.size ? "auto" : "default";
+      name = autoSelectProvider((id) => available.includes(id), taskDefault);
+      selection = available.length ? "auto" : "default";
     }
+    resolved = all[name];
   }
-  const cred = await resolveProviderCredential(name);
+  const cred = resolved ?? await resolveProviderCredential(name);
   return {
     name,
     apiKey: cred.apiKey,
@@ -551,7 +563,8 @@ export async function resolveRuntimeProvider(taskType: string, runtime?: Runtime
 export async function isAiConfigured(taskType: string): Promise<boolean> {
   const cfg = await loadRuntimeAIConfig(taskType);
   const runtime = await resolveRuntimeProvider(taskType, cfg);
-  return Boolean(await usableCredential(runtime.name, cfg.disabled));
+  if (isUsable(runtime.name, runtime, cfg.disabled)) return true;
+  return Boolean(cfg.fallback && cfg.fallback !== runtime.name && await usableCredential(cfg.fallback, cfg.disabled));
 }
 
 /** Structured request log — metadata only, never prompts, replies or keys. */

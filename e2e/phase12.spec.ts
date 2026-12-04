@@ -105,8 +105,13 @@ test("authenticated dashboard and saved scholarship/deadline state are profile-s
   expect(foreignSaved.status).toBe(403);
 
   await page.evaluate(() => { window.location.hash = "#deadlines"; });
-  await expect(page.getByRole("article").getByText(fixtures.scholarshipTitle, { exact: true })).toBeVisible();
-  await expect(page.getByText("Date not verified — check the source", { exact: true })).toBeVisible();
+  await page.getByRole("group", { name: en.deadlineCenter.scopeLabel })
+    .getByRole("button", { name: en.deadlineCenter.scope.mine, exact: true }).click();
+  await page.getByRole("combobox", { name: en.deadlineCenter.kindLabel }).selectOption("scholarship");
+  const scholarshipDeadline = page.locator("[data-deadline-list]")
+    .getByRole("listitem").filter({ has: page.getByRole("heading", { name: fixtures.scholarshipTitle, exact: true }) });
+  await expect(scholarshipDeadline).toBeVisible();
+  await expect(scholarshipDeadline.getByText(en.deadlineCenter.unverifiedDeadline, { exact: true })).toBeVisible();
 });
 
 test("document vault renders only the signed-in profile's documents", async ({ page }) => {

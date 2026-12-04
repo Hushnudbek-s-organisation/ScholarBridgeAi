@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { Button } from "@/components/ui/Button";
 import type { Locale } from "@/i18n/config";
 import { localizeCountry } from "@/lib/catalogLocalizer";
 
@@ -56,7 +57,7 @@ export function PublicCatalogFilters({
         </select></label>
       </>}
       <div className="flex flex-wrap items-end gap-2">
-        <button type="submit" className="min-h-11 rounded-control bg-blue-700 px-4 text-sm font-semibold text-white hover:bg-blue-800">{apply}</button>
+        <Button variant="native" type="submit" className="min-h-11 rounded-control bg-blue-700 px-4 text-sm font-semibold text-white hover:bg-blue-800">{apply}</Button>
         <Link href={path} className="inline-flex min-h-11 items-center rounded-control border border-slate-300 px-3 text-sm font-semibold dark:border-slate-600">{reset}</Link>
       </div>
     </form>

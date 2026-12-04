@@ -17,6 +17,7 @@ import {
   decryptApiKey,
   decryptWithRotation,
   encryptApiKey,
+  geminiCredentialPeer,
   maskApiKey,
   providerBaseUrl,
   providerCapabilities,
@@ -144,11 +145,27 @@ export async function reencryptStoredKeys(): Promise<{ reencrypted: AIProviderId
 /**
  * Resolve a provider's runtime key+model (DB → env) — used by the AI router.
  */
-export async function resolveProviderCredential(
-  provider: AIProviderId
-): Promise<{ apiKey: string | undefined; apiKeySource: "db" | "env" | "none"; model: string }> {
-  const stored = await getCredential(provider);
-  return resolveCredential(provider, stored, process.env);
+function credentialFromRows(provider: AIProviderId, stored: StoredCredential[]) {
+  const own = stored.find((row) => row.provider === provider);
+  const ownKey = own?.apiKeyEnc ? decryptWithRotation(own.apiKeyEnc) : undefined;
+  const peer = geminiCredentialPeer(provider);
+  const shared = peer && !ownKey?.key ? stored.find((row) => row.provider === peer) : undefined;
+  const keyRow = ownKey?.key ? own : shared;
+  const decrypted = ownKey?.key ? ownKey : shared?.apiKeyEnc ? decryptWithRotation(shared.apiKeyEnc) : undefined;
+  const fallback = resolveCredential(provider, { model: own?.model });
+  return {
+    credential: decrypted?.key ? { ...fallback, apiKey: decrypted.key, apiKeySource: "db" as const } : fallback,
+    updatedAt: decrypted?.key ? keyRow?.updatedAt : null,
+    rotated: decrypted?.rotated ?? false,
+    undecryptable: Boolean(own?.apiKeyEnc && !ownKey?.key),
+  };
+}
+
+export async function resolveProviderCredential(provider: AIProviderId) {
+  if (geminiCredentialPeer(provider)) {
+    return credentialFromRows(provider, await getAllCredentials()).credential;
+  }
+  return resolveCredential(provider, await getCredential(provider), process.env);
 }
 
 /** Resolve every provider's key+model with a single DB read. */
@@ -158,7 +175,7 @@ export async function resolveAllProviderCredentials(): Promise<
   const stored = await getAllCredentials();
   const out = {} as Record<AIProviderId, { apiKey: string | undefined; apiKeySource: "db" | "env" | "none"; model: string }>;
   for (const id of AI_PROVIDER_IDS) {
-    out[id] = resolveCredential(id, stored.find((s) => s.provider === id) ?? null, process.env);
+    out[id] = credentialFromRows(id, stored).credential;
   }
   return out;
 }
@@ -171,7 +188,6 @@ export async function getPublicCredentials(disabled: AIProviderId[] = []): Promi
   const stored = await getAllCredentials();
   return AI_PROVIDER_IDS.map((id): PublicCredential => {
     const meta = AI_PROVIDERS[id];
-    const row = stored.find((s) => s.provider === id);
     const common = {
       provider: id,
       label: meta.label,
@@ -181,43 +197,15 @@ export async function getPublicCredentials(disabled: AIProviderId[] = []): Promi
       ...(meta.baseUrlEnvVar ? { baseUrlConfigured: Boolean(providerBaseUrl(id)) } : {}),
     };
 
-    let undecryptable = false;
-    if (row?.apiKeyEnc) {
-      const { key, rotated } = decryptWithRotation(row.apiKeyEnc);
-      if (key) {
-        return {
-          ...common,
-          model: row.model?.trim() || process.env[meta.modelEnvVar] || meta.defaultModel,
-          hasKey: true,
-          keySource: "db",
-          keyHint: maskApiKey(key),
-          updatedAt: normalizeCredentialUpdatedAt(row.updatedAt),
-          needsReencrypt: rotated,
-        };
-      }
-      undecryptable = true;
-    }
-
-    const envKey = process.env[meta.keyEnvVar];
-    if (envKey) {
-      return {
-        ...common,
-        model: row?.model?.trim() || process.env[meta.modelEnvVar] || meta.defaultModel,
-        hasKey: true,
-        keySource: "env",
-        keyHint: maskApiKey(envKey),
-        updatedAt: null,
-        undecryptable,
-      };
-    }
-
+    const { credential, updatedAt, rotated, undecryptable } = credentialFromRows(id, stored);
     return {
       ...common,
-      model: row?.model?.trim() || process.env[meta.modelEnvVar] || meta.defaultModel,
-      hasKey: false,
-      keySource: "none",
-      keyHint: "",
-      updatedAt: null,
+      model: credential.model,
+      hasKey: Boolean(credential.apiKey),
+      keySource: credential.apiKeySource,
+      keyHint: maskApiKey(credential.apiKey),
+      updatedAt: normalizeCredentialUpdatedAt(updatedAt),
+      ...(credential.apiKeySource === "db" ? { needsReencrypt: rotated } : {}),
       undecryptable,
     };
   });
