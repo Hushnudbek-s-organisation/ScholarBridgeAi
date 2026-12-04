@@ -3975,6 +3975,46 @@ async function main() {
 
   // -----------------------------------------------------------------------
   // -----------------------------------------------------------------------
+  section("AI provider credentials: a saved Gemini key serves chat and Live");
+  {
+    const { upsertCredential, removeCredential, resolveProviderCredential, getPublicCredentials } =
+      await import("../src/lib/ai/credentials");
+    const { resolveRuntimeProvider } = await import("../src/lib/ai/index");
+    const liveKey = "AIzaFixtureLiveOnlyCredential12345";
+    const chatKey = "AIzaFixtureChatOnlyCredential67890";
+    const openaiKey = "sk-proj-fixture-openai-1234567890";
+    const providerEnv = ["AI_PROVIDER_SEARCH", "AI_PROVIDER_DEFAULT"];
+    const originalEnv = providerEnv.map((key) => process.env[key]);
+    for (const key of providerEnv) delete process.env[key];
+    try {
+      await upsertCredential("gemini", { apiKey: liveKey, model: "fixture-live-model" });
+      await upsertCredential("google", { model: "fixture-chat-model" });
+      const chat = await resolveProviderCredential("google");
+      check("a stored Live key can authenticate chat without changing its selected model", chat.apiKey === liveKey
+        && chat.apiKeySource === "db" && chat.model === "fixture-chat-model");
+      const masked = (await getPublicCredentials()).find((provider) => provider.provider === "google");
+      check("admin settings report shared key readiness and only the masked hint", masked?.hasKey === true && masked.keyHint === "••••2345");
+      await upsertCredential("google", { apiKey: chatKey });
+      check("separate chat and Live keys still take precedence on their own endpoint", (await resolveProviderCredential("google")).apiKey === chatKey
+        && (await resolveProviderCredential("gemini")).apiKey === liveKey);
+      await removeCredential("gemini");
+      check("a stored chat key is usable for Live after its separate key is removed", (await resolveProviderCredential("gemini")).apiKey === chatKey);
+      await removeCredential("google");
+      await upsertCredential("openai", { apiKey: openaiKey });
+      const automatic = await resolveRuntimeProvider("search", { dbProviders: {}, disabled: [], fallback: null, pricing: {} });
+      check("auto routing can use an OpenAI key saved through admin settings", automatic.name === "openai" && automatic.apiKey === openaiKey);
+    } finally {
+      providerEnv.forEach((key, index) => {
+        const value = originalEnv[index];
+        if (value === undefined) delete process.env[key];
+        else process.env[key] = value;
+      });
+      await removeCredential("gemini");
+      await removeCredential("google");
+      await removeCredential("openai");
+    }
+  }
+
   section("Backend resilience: atomic config writes, single-flight reads and database deadlines");
   {
     const assert = (await import("node:assert/strict")).default;
