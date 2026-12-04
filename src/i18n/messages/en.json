@@ -4669,6 +4669,8 @@
     "requirementProgramme": "Programme",
     "requirementCycle": "Published admission cycle",
     "requirementApplicantScope": "Published applicant group",
+    "firstYearUndergraduate": "First-year undergraduate",
+    "firstYearEnglishScoreHint": "English scores shown apply when the test is submitted.",
     "institutionOnly": "Institution-level evidence only",
     "scopeNotSelected": "Not selected / unknown",
     "publishedCriteria": "Published grouped criteria",

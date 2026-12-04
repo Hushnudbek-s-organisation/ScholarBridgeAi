@@ -21,6 +21,9 @@ import {
 import { profileMatchFingerprint } from "../src/lib/profileMatchFingerprint";
 import { evaluateApplicantRequirementGroup, evaluateRequirementGroup } from "../src/lib/requirementGroups";
 import { paginateArray } from "../src/lib/pagination";
+import { prioritizeInstitutionName } from "../src/lib/catalogueSearch";
+import { withScopedDetailRequirements } from "../src/lib/universityDetailRequirements";
+import type { CatalogueFact } from "../src/lib/evidencePolicy";
 
 const ROOT = join(import.meta.dirname, "..");
 const read = (path: string) => readFileSync(join(ROOT, path), "utf8");
@@ -83,6 +86,38 @@ check("name sort compares names, with a stable id tie-breaker", () => {
 check("match sort is available explicitly and never becomes the QS default", () => {
   assert.equal(ids(order("match_desc", true).rows), "3,2,5,1,4");
   assert.notEqual(ids(order("rank_asc", true).rows), ids(order("match_desc", true).rows));
+});
+
+check("an exact institution name comes before incidental matches in search only", () => {
+  const candidates = [
+    { id: 109, name: "RMIT University", shortName: "RMIT" },
+    { id: 6, name: "University of Cambridge", shortName: "Cambridge" },
+    { id: 1, name: "Massachusetts Institute of Technology (MIT)", shortName: "MIT" },
+  ];
+  assert.deepEqual(prioritizeInstitutionName(candidates, "MIT").map(row => row.id), [1,109,6]);
+  assert.deepEqual(prioritizeInstitutionName(candidates, "Massachusetts Institute of Technology").map(row => row.id), [1,109,6]);
+  assert.equal(prioritizeInstitutionName(candidates, "engineering"), candidates);
+});
+
+check("View University can show configured first-year evidence without applying it to an unspecified applicant", () => {
+  const common = {
+    entityType: "university", entityId: 1, verificationStatus: "verified",
+    sourceUrl: "https://fictional.example.edu/testing", publisherOfficial: true, verifiedAt: "2026-11-26",
+  } as const;
+  const facts: CatalogueFact[] = [
+    { ...common, fieldKey: "default_detail_applicant_scope", valueType: "evidence_coverage", valueText: "First-year undergraduate" },
+    { ...common, fieldKey: "min_ielts", valueType: "official_requirement", valueNumeric: 7, unit: "9", applicantScope: "First-year undergraduate" },
+    { ...common, fieldKey: "min_sat", valueType: "not_published", valueText: "SAT or ACT required. No score cutoff.", applicantScope: "First-year undergraduate" },
+  ];
+  const detail = (context: {degreeLevel?: string}, useDefault: boolean) =>
+    withScopedDetailRequirements({university: {id: 1}, programs: []}, facts, new Map(), context, useDefault);
+  const preview = detail({}, true);
+  assert.equal(preview.requirementContext.applicantScope, "First-year undergraduate");
+  assert.equal(preview.universityRequirements.ielts?.single, 7);
+  assert.equal(preview.universityRequirements.evidence.sat.trust, "official_verified");
+  assert.equal(preview.university.academicRequirements.summary.ielts, undefined);
+  assert.equal(detail({}, false).universityRequirements.ielts, null);
+  assert.equal(detail({degreeLevel: "Master"}, true).universityRequirements.ielts, null);
 });
 
 check("fit, admission and best sort prioritize different candidates", () => {

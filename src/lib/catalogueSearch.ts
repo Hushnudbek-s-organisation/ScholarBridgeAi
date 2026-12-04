@@ -2,6 +2,20 @@ function words(value: string): string[] {
   return value.toLowerCase().normalize("NFD").replace(/\p{Diacritic}/gu, "").match(/[\p{L}\p{N}]+/gu) ?? [];
 }
 
+/** An exact institution name or short name takes priority over text matches. */
+export function prioritizeInstitutionName<T extends { name: string; shortName?: string | null }>(rows: T[], search: string): T[] {
+  const term = words(search).join(" ");
+  if (!term) return rows;
+  const matches: T[] = [];
+  const rest: T[] = [];
+  for (const row of rows) {
+    const name = row.name.replace(/\s*\([^()]+\)\s*$/, "");
+    const names = [row.name, name, row.shortName ?? ""];
+    (names.some((value) => words(value).join(" ") === term) ? matches : rest).push(row);
+  }
+  return matches.length ? [...matches, ...rest] : rows;
+}
+
 function oneEditApart(query: string, word: string): boolean {
   if (query.length < 4 || Math.abs(query.length - word.length) > 1) return false;
   let index = 0;

@@ -15,9 +15,10 @@ import { CountryFlag } from "@/components/CountryFlag";
 import { profileMatchFingerprint } from "@/lib/profileMatchFingerprint";
 import { DEFAULT_PERSONAL_UNIVERSITY_SORT, type PersonalUniversitySort } from "@/lib/universitySort";
 import { notifyApplicationsChanged } from "@/lib/applicationEvents";
+import { withFeatureMessages } from "@/i18n/messages";
 
 const UniversityDetail = dynamic(
-  () => import("./UniversityDetail").then((m) => m.UniversityDetail),
+  () => withFeatureMessages(import("./UniversityDetail")).then((m) => m.UniversityDetail),
   {
     loading: () => (
       <div className="h-96 animate-pulse rounded-overlay border border-slate-200 bg-white p-6 dark:border-slate-700 dark:bg-surface" />

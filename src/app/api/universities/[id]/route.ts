@@ -294,7 +294,10 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
         seen.add(key);
         return true;
       });
-      return withScopedDetailRequirements({ ...base, applicationCycles },institution.get(uniId)??[],programmes,requirementContext);
+      return withScopedDetailRequirements(
+        { ...base, applicationCycles }, institution.get(uniId) ?? [], programmes, requirementContext,
+        searchParams.get("defaultApplicantScope") === "1",
+      );
     };
     const experimental=parseUniversitySort(searchParams.get("sort")).sort==="chance_desc";
     let programmeDiscovery:ReturnType<typeof universityProgrammeDiscovery>["programmeDiscovery"]|null=null;

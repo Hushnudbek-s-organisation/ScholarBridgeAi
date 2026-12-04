@@ -83,6 +83,7 @@ interface UniversityDetailData {
   minIelts: number | null;
   minSat: number | null;
   acceptanceRate: number | null;
+  acceptanceRateEvidence?: PresentedFact;
   postStudyWorkVisaYears: number | null;
   description: string;
   websiteUrl: string;
@@ -289,6 +290,7 @@ interface CampusImageData {
 
 interface UniversityDetailPayload {
   university: UniversityDetailData;
+  resolvedFacts?: Array<PresentedFact & { fieldKey: string }>;
   programs?: ProgramData[];
   applicationCycles?: CycleData[];
   cycles?: CycleData[];
@@ -372,7 +374,7 @@ function AcademicRequirementField({label,name,requirements,format,notApplicable=
   const recorded=req(requirements?.recordedCatalogue??null,name,format);
   const value=notApplicable?t("satNotApplicable"):fact?.valueType==="not_published"?t("minimumNotPublished"):fact?.valueType==="not_applicable"?t("requirementNotApplicable"):req(requirements,name,format);
   return <div className="min-w-0"><Field label={label} value={value} evidence={fact??null}/>
-    {recorded!==NOT_SPECIFIED&&<div className="mt-1 px-1 text-xs text-slate-500"><p className="break-words">{t("recordedCatalogueValue")}: {recorded}</p><EvidenceNote compact label={label} fact={presentRaw({value:recorded,fieldLabel:label,trust:"legacy_unknown",valueType:"unverified"})}/></div>}
+    {recorded!==NOT_SPECIFIED&&fact?.trust!=="official_verified"&&<div className="mt-1 px-1 text-xs text-slate-500"><p className="break-words">{t("recordedCatalogueValue")}: {recorded}</p><EvidenceNote compact label={label} fact={presentRaw({value:recorded,fieldLabel:label,trust:"legacy_unknown",valueType:"unverified"})}/></div>}
   </div>;
 }
 
@@ -395,8 +397,8 @@ export function UniversityDetail({
   const [cycles, setCycles] = useState<CycleData[]>([]);
   const [universityRequirements, setUniversityRequirements] = useState<any>(null);
   const [requirementContexts,setRequirementContexts]=useState({admissionCycles:[] as string[],applicantScopes:[] as string[]});
-  const [requirementSelection,setRequirementSelection]=useState({universityId,programId:"",admissionCycle:"",applicantScope:""});
-  const scope=React.useMemo(()=>requirementSelection.universityId===universityId?requirementSelection:{universityId,programId:"",admissionCycle:"",applicantScope:""},[requirementSelection,universityId]);
+  const [requirementSelection,setRequirementSelection]=useState({universityId,programId:"",admissionCycle:"",applicantScope:null as string|null});
+  const scope=React.useMemo(()=>requirementSelection.universityId===universityId?requirementSelection:{universityId,programId:"",admissionCycle:"",applicantScope:null},[requirementSelection,universityId]);
   const selectRequirementScope=(key:"programId"|"admissionCycle"|"applicantScope",value:string)=>{setLoading(true);setError("");setRequirementSelection({...scope,[key]:value});};
   const evaluateGroup=(value:unknown)=>evaluateApplicantRequirementGroup(value,originalAcademicRequirementInput(activeProfile),new Date().toISOString().slice(0,10));
   const [money, setMoney] = useState<any>(null);
@@ -432,7 +434,11 @@ export function UniversityDetail({
    * same screen.
    */
   const applyDetailPayload = React.useCallback((data: UniversityDetailPayload) => {
-    setUni(data.university);
+    const acceptanceRateEvidence = data.resolvedFacts?.find((fact) =>
+      fact.fieldKey === "acceptance_rate" && fact.valueType === "historical_acceptance_rate" &&
+      fact.verificationStatus === "verified" && fact.value === data.university.acceptanceRate && fact.sourceUrl
+    );
+    setUni({ ...data.university, acceptanceRateEvidence });
     setPrograms(data.programs || []);
     setCycles(data.applicationCycles || data.cycles || []);
     setUniversityRequirements(data.universityRequirements || null);
@@ -577,6 +583,7 @@ export function UniversityDetail({
       if(scope.programId)params.set("programId",scope.programId);
       if(scope.admissionCycle)params.set("admissionCycle",scope.admissionCycle);
       if(scope.applicantScope)params.set("applicantScope",scope.applicantScope);
+      if (scope.applicantScope === null) params.set("defaultApplicantScope", "1");
       const qs = `?${params.toString()}`;
       const cacheKey = `${universityId}${qs}`;
       // The payload the browser already has (the student pressed "Back" a
@@ -632,6 +639,12 @@ export function UniversityDetail({
       </div>
     );
   }
+
+  const publishedRequirements = loading || error ? null : universityRequirements;
+  const applicantGroup = publishedRequirements?.scope?.applicantScope ?? scope.applicantScope ?? "";
+  const firstYear = applicantGroup === "First-year undergraduate";
+  const summaryGpa = publishedRequirements?.evidence?.gpa as PresentedFact | undefined;
+  const summaryIelts = publishedRequirements?.evidence?.ielts as PresentedFact | undefined;
 
   return (
     <div className="space-y-6">
@@ -812,26 +825,17 @@ export function UniversityDetail({
 
         <DecisionPillStrip university={loading||error?{...uni,academicRequirements:null}:uni} profile={activeProfile ?? null} className="mt-3" />
 
-        {/* The published numbers behind the pills, so a verdict can be checked
-            rather than trusted. NULL stays "not specified" (spec §19). */}
-        <div className="mt-3 grid grid-cols-2 gap-2.5 sm:grid-cols-4">
-          <Field label={t("pillFactGpa")} value={(uni.recordedMinimums?.minGpa ?? uni.minGpa) != null ? `${formatNumber((uni.recordedMinimums?.minGpa ?? uni.minGpa)!, { decimals: 2 })} (${t("scoreScaleNotRecorded")})` : NOT_SPECIFIED}
-            evidence={presentRaw({ value: uni.recordedMinimums?.minGpa ?? uni.minGpa, fieldLabel: t("pillFactGpa"), trust: "legacy_unknown", valueType: "unverified", unit: null })} />
-          <Field label={t("pillFactIelts")} value={(uni.recordedMinimums?.minIelts ?? uni.minIelts) != null ? formatNumber((uni.recordedMinimums?.minIelts ?? uni.minIelts)!, { decimals: 1 }) : NOT_SPECIFIED}
-            evidence={presentRaw({ value: uni.recordedMinimums?.minIelts ?? uni.minIelts, fieldLabel: t("pillFactIelts"), trust: "legacy_unknown", valueType: "unverified", unit: "IELTS band" })} />
+        <div className={`mt-3 grid grid-cols-2 gap-2.5 ${uni.postStudyWorkVisaYears == null ? "sm:grid-cols-3" : "sm:grid-cols-4"}`}>
+          <Field label={t("pillFactGpa")} value={summaryGpa?.valueType === "not_published" ? t("minimumNotPublished") : req(publishedRequirements,"gpa",(value,unit)=>unit?`${value} / ${unit}`:String(value))}
+            evidence={summaryGpa?.trust === "official_verified" ? summaryGpa : undefined} />
+          <Field label={t("pillFactIelts")} value={req(publishedRequirements,"ielts",value=>formatNumber(value, { decimals: 1 }))}
+            evidence={summaryIelts?.trust === "official_verified" ? summaryIelts : undefined} />
           <Field
             label={t("pillFactTuition")}
             value={fmtMoney(money?.annualTuition ?? uni.annualTuitionUsd, money?.tuitionCurrency ?? "USD", money?.tuitionPeriod ?? "year")}
           />
-          <Field label={t("pillFactWorkVisa")} value={uni.postStudyWorkVisaYears != null ? t("pswYears", { years: uni.postStudyWorkVisaYears }) : NOT_SPECIFIED} />
+          {uni.postStudyWorkVisaYears != null && <Field label={t("pillFactWorkVisa")} value={t("pswYears", { years: uni.postStudyWorkVisaYears })} />}
         </div>
-        {/* MIT publishes no SAT/GPA cutoffs; the catalogue's 1520 / 3.9 are
-            reference figures from cohort/third-party data, NOT official
-            minimum requirements (verified against mitadmissions.org). */}
-        <p className="mt-2 text-sm leading-relaxed text-slate-500 dark:text-slate-400">
-          {t("catalogueFigureNote")}
-        </p>
-
         {startAppError && (
           <p role="alert" className="mt-3 break-words rounded-surface border border-rose-200 bg-rose-50 px-3 py-2 text-sm font-semibold text-rose-800 dark:border-rose-500/30 dark:bg-rose-500/10 dark:text-rose-200">
             {startAppError}
@@ -1011,7 +1015,7 @@ export function UniversityDetail({
           <Field label={t("uniType")} value={fmtValue(uni.universityType)} icon={<Building2 className="h-3 w-3" />} />
           <Field label={t("founded")} value={formatYear(uni.foundedYear, { placeholder: NOT_SPECIFIED })} icon={<Calendar className="h-3 w-3" />} />
           <Field label={t("acceptanceRate")} value={uni.acceptanceRate != null ? `${uni.acceptanceRate}%` : NOT_SPECIFIED}
-            evidence={presentRaw({ value: uni.acceptanceRate, fieldLabel: t("acceptanceRate"), trust: "observed", valueType: "historical_acceptance_rate", unit: "percent", note: "Historical cohort rate, NOT a personal admission probability and NOT a cutoff." })} />
+            evidence={uni.acceptanceRateEvidence ?? (uni.acceptanceRate != null ? presentRaw({ value: uni.acceptanceRate, fieldLabel: t("acceptanceRate"), trust: "observed", valueType: "historical_acceptance_rate", unit: "percent" }) : undefined)} />
           <Field label={t("address")} value={fmtValue(uni.address)} icon={<MapPin className="h-3 w-3" />} />
         </div>
         {uni.descriptionSourceLanguage === "en" && (
@@ -1074,11 +1078,11 @@ export function UniversityDetail({
           <GraduationCap className="h-4 w-4 text-indigo-600" /> {t("academicReqs")}
         </h2>
 
-        <p className="mt-2 text-sm text-slate-500">{t("requirementScopeHint")}</p>
+        <p className="mt-2 text-sm text-slate-500">{firstYear ? t("firstYearEnglishScoreHint") : t("requirementScopeHint")}</p>
         <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-3" aria-busy={loading}>
           <label className="min-w-0 text-sm">{t("requirementProgramme")}<select id="university-requirement-programme" className="mt-1 min-h-11 w-full max-w-full rounded-control border border-slate-300 bg-white px-2 dark:border-slate-700 dark:bg-slate-900" value={scope.programId} onChange={event=>selectRequirementScope("programId",event.target.value)}><option value="">{t("institutionOnly")}</option>{programs.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
           <label className="min-w-0 text-sm">{t("requirementCycle")}<select id="university-requirement-cycle" className="mt-1 min-h-11 w-full max-w-full rounded-control border border-slate-300 bg-white px-2 dark:border-slate-700 dark:bg-slate-900" value={scope.admissionCycle} onChange={event=>selectRequirementScope("admissionCycle",event.target.value)}><option value="">{t("scopeNotSelected")}</option>{requirementContexts.admissionCycles.map(value=><option key={value} value={value}>{value}</option>)}</select></label>
-          <label className="min-w-0 text-sm">{t("requirementApplicantScope")}<select id="university-requirement-applicants" className="mt-1 min-h-11 w-full max-w-full rounded-control border border-slate-300 bg-white px-2 dark:border-slate-700 dark:bg-slate-900" value={scope.applicantScope} onChange={event=>selectRequirementScope("applicantScope",event.target.value)}><option value="">{t("scopeNotSelected")}</option>{requirementContexts.applicantScopes.map(value=><option key={value} value={value}>{value}</option>)}</select></label>
+          <label className="min-w-0 text-sm">{t("requirementApplicantScope")}<select id="university-requirement-applicants" className="mt-1 min-h-11 w-full max-w-full rounded-control border border-slate-300 bg-white px-2 dark:border-slate-700 dark:bg-slate-900" value={applicantGroup} onChange={event=>selectRequirementScope("applicantScope",event.target.value)}><option value="">{t("scopeNotSelected")}</option>{requirementContexts.applicantScopes.map(value=><option key={value} value={value}>{value === "First-year undergraduate" ? t("firstYearUndergraduate") : value}</option>)}</select></label>
         </div>
         {loading && <p role="status" className="mt-3 text-sm text-slate-500">{t("loading")}</p>}
         {error && <div className="mt-3"><p role="alert" className="text-sm text-rose-700">{t("loadFailed")}</p><Button variant="unstyled" className="mt-1 min-h-11 text-sm font-semibold" onClick={()=>{setLoading(true);setError("");setRetryVersion(value=>value+1);}}>{t("exTryAgain")}</Button></div>}
