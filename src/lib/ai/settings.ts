@@ -537,7 +537,8 @@ export function resolveCredential(
   secret?: string
 ): ResolvedCredential {
   const meta = AI_PROVIDERS[providerId];
-  const model = dbCredential?.model?.trim() || env[meta.modelEnvVar]?.trim() || meta.defaultModel;
+  const model = dbCredential?.model?.trim() || env[meta.modelEnvVar]?.trim() ||
+    (providerId === "google" ? env.GEMINI_MODEL?.trim() : undefined) || meta.defaultModel;
 
   if (dbCredential?.apiKeyEnc) {
     const decrypted = secret
@@ -593,6 +594,7 @@ export interface PublicCredential {
   needsReencrypt?: boolean;
   model: string;
   hasKey: boolean;
+  hasEnvironmentKey: boolean;
   keySource: ApiKeySource;
   keyHint: string;
   updatedAt: string | null;

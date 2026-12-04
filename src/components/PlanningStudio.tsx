@@ -200,6 +200,7 @@ interface PlanningStudioProps {
 export function PlanningStudio({ activeProfile }: PlanningStudioProps) {
   const tCv = useTranslations("cvBuilder");
   const tPortfolio = useTranslations("costPlanner");
+  const t = useTranslations("costPlanner.studio");
   const tCountry = useTranslations("countryNames");
   const locale = useLocale() as "en" | "uz" | "ru";
   /** Option labels: flag + the student-language name (en = stored name). */
@@ -213,7 +214,7 @@ export function PlanningStudio({ activeProfile }: PlanningStudioProps) {
   const profileId = activeProfile?.id ?? null;
 
   const [result, setResult] = useState<{ requestKey: string; data: PlanningData } | null>(null);
-  const [errorResult, setErrorResult] = useState<{ requestKey: string; message: string } | null>(null);
+  const [failedRequestKey, setFailedRequestKey] = useState<string | null>(null);
   const [universityId, setUniversityId] = useState<number | null>(null);
   const [countryOverride, setCountryOverride] = useState<string>("");
   const [displayCurrency, setDisplayCurrency] = useState<string>("USD");
@@ -237,6 +238,7 @@ export function PlanningStudio({ activeProfile }: PlanningStudioProps) {
 
   const [tab, setTab] = useState<(typeof TABS)[number]["id"]>("cost");
   const [copied, setCopied] = useState(false);
+  const [copyFailedKey, setCopyFailedKey] = useState<string | null>(null);
 
   const overridesQueryKey = JSON.stringify(customAmounts);
   // Target identity changes → drop the manual award checklist (back to the
@@ -252,8 +254,8 @@ export function PlanningStudio({ activeProfile }: PlanningStudioProps) {
     selectedScholarshipIds === null ? "auto" : selectedScholarshipIds.join(",") || "none";
   const requestKey = `${profileId ?? "none"}:${universityId ?? "default"}:${countryOverride}:${degreeLevel}:${yearsOverride}:${familyContributionUsd}:${overridesQueryKey}:${selectionKey}:${savedAwardNonce}`;
   const data = result?.requestKey === requestKey ? result.data : result?.data ?? null;
-  const error = errorResult?.requestKey === requestKey ? errorResult.message : "";
-  const loading = profileId !== null && result === null && error === "";
+  const error = failedRequestKey === requestKey;
+  const loading = profileId !== null && result === null && !error;
 
   useEffect(() => {
     if (profileId === null) return;
@@ -281,13 +283,8 @@ export function PlanningStudio({ activeProfile }: PlanningStudioProps) {
         const payload = await res.json();
         if (!res.ok) throw new Error(payload.error || "Failed to build your plan");
         if (!cancelled) setResult({ requestKey, data: payload });
-      } catch (err) {
-        if (!cancelled) {
-          setErrorResult({
-            requestKey,
-            message: err instanceof Error ? err.message : "Failed to build your plan",
-          });
-        }
+      } catch {
+        if (!cancelled) setFailedRequestKey(requestKey);
       }
     })();
 
@@ -310,13 +307,13 @@ export function PlanningStudio({ activeProfile }: PlanningStudioProps) {
   if (!activeProfile) {
     return (
       <div className="rounded-overlay border border-slate-200 bg-white p-6 text-sm text-slate-500 dark:border-slate-800 dark:bg-slate-900">
-        Sign in to build your plan.
+        {t("signIn")}
       </div>
     );
   }
 
   const money = (v: number | null) => {
-    if (v == null) return "Unknown";
+    if (v == null) return t("unknown");
     const formatted = formatCurrencyAmount(v, displayCurrency);
     if (displayCurrency === "USD") return formatted;
     return `${formatted} ($${Math.round(v).toLocaleString("en-US")})`;
@@ -326,10 +323,11 @@ export function PlanningStudio({ activeProfile }: PlanningStudioProps) {
     if (!data) return;
     try {
       await navigator.clipboard.writeText(data.cvText);
+      setCopyFailedKey(null);
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
     } catch {
-      setErrorResult({ requestKey, message: "Could not copy — select the text manually." });
+      setCopyFailedKey(requestKey);
     }
   };
 
@@ -379,14 +377,15 @@ export function PlanningStudio({ activeProfile }: PlanningStudioProps) {
   const activeCountry = countryOverride || data?.benchmarkSource?.country || data?.costTarget?.country || "United States";
   const resolvedYears = yearsOverride || String(data?.resolvedInputs?.years ?? 4);
   const resolvedDegree = degreeLevel || data?.resolvedInputs?.degreeLevel || activeProfile.degreeLevel || "Bachelor";
+  const degreeKey = resolvedDegree.toLowerCase();
+  const degreeLabel = degreeKey === "bachelor" || degreeKey === "master" || degreeKey === "phd" ? t(degreeKey) : resolvedDegree;
 
   return (
     <div className="space-y-4">
       <div className="rounded-overlay border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
         <h2 className="text-lg font-bold text-slate-900 dark:text-slate-100">{tPortfolio("studioTitle")}</h2>
         <p className="mt-0.5 text-sm text-slate-500">
-          Multi-currency global cost calculator, scholarship portfolio, a CV built from your profile, and a side-by-side
-          university comparison.
+          {t("intro")}
         </p>
 
         <div className="mt-3 flex flex-wrap gap-1.5">
@@ -412,7 +411,7 @@ export function PlanningStudio({ activeProfile }: PlanningStudioProps) {
                   {tPortfolio("lblUniversityTarget")}
                 </label>
                 <select
-                  aria-label="University or target selection"
+                  aria-label={t("universitySelect")}
                   className="sb-flag-emoji mt-1 w-full rounded-control border border-slate-200 bg-white px-3 py-2 text-sm text-slate-800 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
                   value={universityId === 0 ? "0" : String(universityId ?? data.costTarget?.id ?? "")}
                   onChange={(e) => {
@@ -453,7 +452,7 @@ export function PlanningStudio({ activeProfile }: PlanningStudioProps) {
                   {tPortfolio("lblDestinationCountry")}
                 </label>
                 <select
-                  aria-label="Destination country"
+                  aria-label={t("country")}
                   className="sb-flag-emoji mt-1 w-full rounded-control border border-slate-200 bg-white px-3 py-2 text-sm text-slate-800 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
                   value={activeCountry}
                   onChange={(e) => {
@@ -475,7 +474,7 @@ export function PlanningStudio({ activeProfile }: PlanningStudioProps) {
                   {tPortfolio("lblDisplayCurrency")}
                 </label>
                 <select
-                  aria-label="Display currency"
+                  aria-label={t("currency")}
                   className="sb-flag-emoji mt-1 w-full rounded-control border border-slate-200 bg-white px-3 py-2 text-sm text-slate-800 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
                   value={displayCurrency}
                   onChange={(e) => setDisplayCurrency(e.target.value)}
@@ -494,7 +493,7 @@ export function PlanningStudio({ activeProfile }: PlanningStudioProps) {
                     {tPortfolio("lblDegree")}
                   </label>
                   <select
-                    aria-label="Degree level"
+                    aria-label={t("degree")}
                     className="mt-1 w-full rounded-control border border-slate-200 bg-white px-2.5 py-2 text-sm text-slate-800 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
                     value={resolvedDegree}
                     onChange={(e) => {
@@ -502,9 +501,9 @@ export function PlanningStudio({ activeProfile }: PlanningStudioProps) {
                       setYearsOverride("");
                     }}
                   >
-                    <option value="Bachelor">Bachelor</option>
-                    <option value="Master">Master</option>
-                    <option value="PhD">PhD</option>
+                    <option value="Bachelor">{t("bachelor")}</option>
+                    <option value="Master">{t("master")}</option>
+                    <option value="PhD">{t("phd")}</option>
                   </select>
                 </div>
                 <div>
@@ -512,7 +511,7 @@ export function PlanningStudio({ activeProfile }: PlanningStudioProps) {
                     {tPortfolio("lblDuration")}
                   </label>
                   <select
-                    aria-label="Programme duration in years"
+                    aria-label={t("duration")}
                     className="mt-1 w-full rounded-control border border-slate-200 bg-white px-2.5 py-2 text-sm text-slate-800 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
                     value={resolvedYears}
                     onChange={(e) => setYearsOverride(e.target.value)}
@@ -570,7 +569,7 @@ export function PlanningStudio({ activeProfile }: PlanningStudioProps) {
                 </p>
                 <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
                   <div>
-                    <label className="block text-sm font-bold uppercase text-slate-500">Tuition (USD/yr)</label>
+                    <label className="block text-sm font-bold uppercase text-slate-500">{t("usdPerYear", { label: t("tuition") })}</label>
                     <input
                       type="number"
                       min={0}
@@ -581,7 +580,7 @@ export function PlanningStudio({ activeProfile }: PlanningStudioProps) {
                     />
                   </div>
                   <div>
-                    <label className="block text-sm font-bold uppercase text-slate-500">Living (USD/yr)</label>
+                    <label className="block text-sm font-bold uppercase text-slate-500">{t("usdPerYear", { label: t("living") })}</label>
                     <input
                       type="number"
                       min={0}
@@ -592,7 +591,7 @@ export function PlanningStudio({ activeProfile }: PlanningStudioProps) {
                     />
                   </div>
                   <div>
-                    <label className="block text-sm font-bold uppercase text-slate-500">Insurance (USD/yr)</label>
+                    <label className="block text-sm font-bold uppercase text-slate-500">{t("usdPerYear", { label: t("insurance") })}</label>
                     <input
                       type="number"
                       min={0}
@@ -603,7 +602,7 @@ export function PlanningStudio({ activeProfile }: PlanningStudioProps) {
                     />
                   </div>
                   <div>
-                    <label className="block text-sm font-bold uppercase text-slate-500">Books (USD/yr)</label>
+                    <label className="block text-sm font-bold uppercase text-slate-500">{t("usdPerYear", { label: t("books") })}</label>
                     <input
                       type="number"
                       min={0}
@@ -614,7 +613,7 @@ export function PlanningStudio({ activeProfile }: PlanningStudioProps) {
                     />
                   </div>
                   <div>
-                    <label className="block text-sm font-bold uppercase text-slate-500">Flights Home (USD/yr)</label>
+                    <label className="block text-sm font-bold uppercase text-slate-500">{t("usdPerYear", { label: t("flights") })}</label>
                     <input
                       type="number"
                       min={0}
@@ -625,7 +624,7 @@ export function PlanningStudio({ activeProfile }: PlanningStudioProps) {
                     />
                   </div>
                   <div>
-                    <label className="block text-sm font-bold uppercase text-slate-500">Visa Fee (USD one-off)</label>
+                    <label className="block text-sm font-bold uppercase text-slate-500">{t("usdSingle", { label: t("visa") })}</label>
                     <input
                       type="number"
                       min={0}
@@ -636,7 +635,7 @@ export function PlanningStudio({ activeProfile }: PlanningStudioProps) {
                     />
                   </div>
                   <div>
-                    <label className="block text-sm font-bold uppercase text-slate-500">Application Fee (USD)</label>
+                    <label className="block text-sm font-bold uppercase text-slate-500">{t("usd", { label: t("application") })}</label>
                     <input
                       type="number"
                       min={0}
@@ -654,21 +653,21 @@ export function PlanningStudio({ activeProfile }: PlanningStudioProps) {
 
         {data && data.universities.length > 0 && tab === "compare" && (
           <div className="mt-3 flex flex-wrap items-center gap-2">
-            <span className="text-xs font-bold uppercase tracking-wide text-slate-500">University</span>
+            <span className="text-xs font-bold uppercase tracking-wide text-slate-500">{t("university")}</span>
             <span className="text-xs text-slate-600">
-              {compareIds.length} saved — showing up to 6
+              {t("saved", { count: compareIds.length })}
             </span>
           </div>
         )}
       </div>
 
-      {error && (
-        <div className="rounded-surface border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800">{error}</div>
+      {(error || (tab === "cv" && copyFailedKey === requestKey)) && (
+        <div className="rounded-surface border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800">{error ? t("failed") : ts("copyFailed")}</div>
       )}
 
       {loading && !data && (
         <div className="flex items-center gap-2 rounded-surface border border-slate-200 bg-white px-4 py-6 text-sm text-slate-500 dark:border-slate-800 dark:bg-slate-900">
-          <Loader2 className="h-4 w-4 animate-spin" /> Building…
+          <Loader2 className="h-4 w-4 animate-spin" /> {t("building")}
         </div>
       )}
 
@@ -680,27 +679,27 @@ export function PlanningStudio({ activeProfile }: PlanningStudioProps) {
               <div className="rounded-overlay border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <h3 className="text-sm font-bold text-slate-900">
-                    {data.costTarget ? `${data.costTarget.name} (${data.costTarget.country}) — cost breakdown` : "Annual cost"}
+                    {data.costTarget ? t("costBreakdown", { target: data.costTarget.name, country: localizeCountry(data.costTarget.country, locale) }) : t("annual")}
                   </h3>
                   <span className="inline-flex items-center gap-1 rounded-full border border-indigo-200 bg-indigo-50/50 px-2.5 py-0.5 text-xs font-bold text-indigo-700">
                     <Globe className="h-3 w-3" />
-                    {resolvedDegree} · {resolvedYears} {Number(resolvedYears) === 1 ? "year" : "years"} · {displayCurrency}
+                    {degreeLabel} · {t("years", { count: Number(resolvedYears) })} · {displayCurrency}
                   </span>
                 </div>
                 <ul className="mt-3 divide-y divide-slate-100">
                   {data.costs.lines.map((line) => (
                     <li key={line.key} className="flex items-center justify-between py-2">
                       <span className="flex flex-wrap items-center gap-2 text-xs text-slate-700">
-                        {line.label}
+                        {t.has("line." + line.key) ? t("line." + line.key) : line.label}
                         {line.estimated && (
                           <span className="rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-xs font-bold text-amber-700">
-                            country benchmark
+                            {t("benchmark")}
                           </span>
                         )}
                       </span>
                       <span className="text-xs font-bold text-slate-900">
                         {line.frequency === "one_time" ? money(line.totalUsd) : money(line.annualUsd)}
-                        <span className="ml-1 font-normal text-slate-500">{line.frequency === "one_time" ? "one time" : "/yr"}</span>
+                        <span className="ml-1 font-normal text-slate-500">{line.frequency === "one_time" ? t("once") : t("perYear")}</span>
                       </span>
                     </li>
                   ))}
@@ -710,7 +709,7 @@ export function PlanningStudio({ activeProfile }: PlanningStudioProps) {
                   <span className="text-base font-extrabold text-slate-900">{money(data.costs.annualTotalUsd)}</span>
                 </div>
                 <div className="flex items-center justify-between">
-                  <span className="text-xs text-slate-500">{tPortfolio("wholeProgramme")} ({resolvedYears} {Number(resolvedYears) === 1 ? "yr" : "yrs"} + one-off fees)</span>
+                  <span className="text-xs text-slate-500">{t("wholeProgramme", { total: tPortfolio("wholeProgramme"), years: t("years", { count: Number(resolvedYears) }) })}</span>
                   <span className="text-xs font-bold text-slate-600">{money(data.costs.totalUsd)}</span>
                 </div>
               </div>
@@ -728,7 +727,8 @@ export function PlanningStudio({ activeProfile }: PlanningStudioProps) {
                   const applicable = rows.filter((r) => r.saved && r.matchesTargetCountry);
                   const suggested = rows.filter((r) => !r.saved);
                   const elsewhere = rows.filter((r) => r.saved && !r.matchesTargetCountry);
-                  const targetName = data.costTarget?.name || data.activeTargetCountry || "this university";
+                  const country = data.activeTargetCountry ? localizeCountry(data.activeTargetCountry, locale) : t("thisCountry");
+                  const targetName = data.costTarget?.name || (data.activeTargetCountry ? country : t("thisUniversity"));
                   const awardRow = (r: AvailableScholarship) => (
                     <li key={r.id} className="flex flex-wrap items-start gap-2 border-t border-slate-100 py-2 first:border-t-0">
                       <label className="flex min-w-0 flex-1 cursor-pointer items-start gap-2">
@@ -737,27 +737,27 @@ export function PlanningStudio({ activeProfile }: PlanningStudioProps) {
                           checked={r.selected}
                           onChange={() => toggleAppliedScholarship(r.id)}
                           className="mt-0.5 h-4 w-4 shrink-0 accent-indigo-600"
-                          aria-label={`Apply ${r.title} to this plan`}
+                          aria-label={t("applyAward", { title: r.title })}
                         />
                         <span className="min-w-0 break-words">
                           <span className="block text-xs font-bold text-slate-800">
                             {r.title}
                             {/full/i.test(r.coverageType) && (
                               <span className="ml-1.5 rounded-full bg-emerald-100 px-1.5 py-0.5 text-xs font-black uppercase tracking-wide text-emerald-700">
-                                full coverage
+                                {t("fullCoverage")}
                               </span>
                             )}
                           </span>
                           <span className="block text-xs text-slate-500">
-                            {r.provider} · {r.country}
-                            {r.deadlineDate ? ` · deadline ${r.deadlineDate}` : ""}
+                            {r.provider} · {localizeCountry(r.country, locale)}
+                            {r.deadlineDate ? " · " + t("awardDeadline", { date: r.deadlineDate }) : ""}
                           </span>
                         </span>
                       </label>
                       <span className="shrink-0 text-xs font-extrabold text-emerald-700">
                         {r.effectiveAnnualUsd != null
-                          ? `$${r.effectiveAnnualUsd.toLocaleString("en-US")}/yr`
-                          : "amount not published"}
+                          ? formatCurrencyAmount(r.effectiveAnnualUsd, "USD") + t("perYear")
+                          : t("unknownAward")}
                       </span>
                       {!r.saved && (
                         <Button variant="unstyled"
@@ -766,7 +766,7 @@ export function PlanningStudio({ activeProfile }: PlanningStudioProps) {
                           disabled={savingScholarshipId === r.id}
                           className="shrink-0 rounded-control border border-indigo-200 bg-white px-2 py-0.5 text-xs font-bold text-indigo-700 hover:bg-indigo-50 disabled:opacity-60"
                         >
-                          {savingScholarshipId === r.id ? "saving…" : "Save"}
+                          {savingScholarshipId === r.id ? t("saving") : t("save")}
                         </Button>
                       )}
                     </li>
@@ -774,9 +774,9 @@ export function PlanningStudio({ activeProfile }: PlanningStudioProps) {
                   return (
                     <div className="rounded-overlay border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
                       <h3 className="text-sm font-bold text-slate-900">
-                        Scholarships applied to {targetName}
+                        {t("appliedAwards", { target: targetName })}
                         <span className="ml-2 text-xs font-semibold text-slate-500">
-                          {data.activeTargetCountry ? `for ${data.activeTargetCountry} awards` : ""}
+                          {data.activeTargetCountry ? t("localAwards", { country }) : ""}
                         </span>
                       </h3>
                       {applicable.length > 0 && (
@@ -784,14 +784,13 @@ export function PlanningStudio({ activeProfile }: PlanningStudioProps) {
                       )}
                       {applicable.length === 0 && (
                         <p className="mt-2 text-sm text-slate-500">
-                          No saved award applies to {data.activeTargetCountry ?? "this destination"} yet — pick one below,
-                          or save it from the Scholarship hub first.
+                          {t("noAwards", { country })}
                         </p>
                       )}
                       {suggested.length > 0 && (
                         <details className="mt-2 rounded-surface border border-slate-200 bg-slate-50 px-3 py-1.5">
                           <summary className="inline-flex min-h-9 cursor-pointer items-center gap-1.5 text-xs font-bold text-indigo-700">
-                            Recommended for {data.activeTargetCountry ?? "this country"} ({suggested.length}) — tick to simulate
+                            {t("suggestedAwards", { country, count: suggested.length })}
                           </summary>
                           <ul className="pb-2">{suggested.map(awardRow)}</ul>
                         </details>
@@ -799,7 +798,7 @@ export function PlanningStudio({ activeProfile }: PlanningStudioProps) {
                       {elsewhere.length > 0 && (
                         <details className="mt-2 rounded-surface bg-slate-50 px-3 py-1.5">
                           <summary className="inline-flex min-h-9 cursor-pointer list-none items-center text-xs font-medium text-slate-500 hover:underline">
-                            Other saved scholarships not applicable to {data.activeTargetCountry ?? "this country"} ({elsewhere.length})
+                            {t("otherAwards", { country, count: elsewhere.length })}
                           </summary>
                           <ul className="pb-2 opacity-70">{elsewhere.map(awardRow)}</ul>
                         </details>
@@ -812,7 +811,7 @@ export function PlanningStudio({ activeProfile }: PlanningStudioProps) {
                 <div className="rounded-overlay border border-indigo-200 bg-indigo-50/50 p-4">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <h4 className="text-xs font-extrabold uppercase tracking-wide text-slate-700">
-                      Official {data.benchmarkSource.country} Benchmark Source
+                      {t("officialBenchmark", { country: localizeCountry(data.benchmarkSource.country, locale) })}
                     </h4>
                     <a
                       href={data.benchmarkSource.url}
@@ -844,7 +843,7 @@ export function PlanningStudio({ activeProfile }: PlanningStudioProps) {
                 <details className="rounded-overlay border border-slate-200 bg-slate-50 px-4 py-2.5 dark:border-slate-700 dark:bg-slate-900/40">
                   <summary className="inline-flex cursor-pointer items-center gap-1.5 text-xs font-semibold text-slate-500 hover:underline dark:text-slate-400">
                     <AlertTriangle className="h-3 w-3 shrink-0 opacity-60" aria-hidden />
-                    Unknown inputs — excluded from totals
+                    {t("unknownCosts")}
                   </summary>
                   <ul className="mt-1.5 space-y-1">
                     {data.costs.unknowns.map((u, i) => (
@@ -869,20 +868,22 @@ export function PlanningStudio({ activeProfile }: PlanningStudioProps) {
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="text-xs font-extrabold uppercase tracking-wide text-slate-700">
                     {data.costs.net.familyContributionKnown
-                      ? "Remaining gap after confirmed funding"
-                      : "Remaining need before any unconfirmed family contribution"}
+                      ? t("remaining")
+                      : t("remainingWithoutFamily")}
                   </span>
                   <span className="text-xl font-extrabold text-slate-900">
                     {money(data.costs.net.gapAnnualUsd)}
-                    <span className="text-xs font-bold text-slate-500">/yr</span>
+                    <span className="text-xs font-bold text-slate-500">{t("perYear")}</span>
                   </span>
                 </div>
                 <p className="mt-2 text-sm leading-relaxed text-slate-700">{data.costs.verdict}</p>
                 <p className="mt-2 text-sm text-slate-500">
-                  Best-case recurring scholarships {money(data.costs.scholarship.bestCaseAnnualUsd)}/yr · one-time awards{" "}
-                  {money(data.costs.scholarship.bestCaseOneTimeUsd)} · confirmed family support{" "}
-                  {data.costs.net.familyContributionKnown ? `${money(data.costs.net.familyContributionUsd)}/yr` : "Unknown"} · whole-programme gap{" "}
-                  {money(data.costs.net.gapTotalUsd)}
+                  {t("fundingSummary", {
+                    annual: money(data.costs.scholarship.bestCaseAnnualUsd) + t("perYear"),
+                    once: money(data.costs.scholarship.bestCaseOneTimeUsd),
+                    family: data.costs.net.familyContributionKnown ? money(data.costs.net.familyContributionUsd) + t("perYear") : t("unknown"),
+                    gap: money(data.costs.net.gapTotalUsd),
+                  })}
                 </p>
               </div>
             </div>
@@ -1083,20 +1084,20 @@ export function PlanningStudio({ activeProfile }: PlanningStudioProps) {
 
               {compareIds.length < 2 ? (
                 <div className="rounded-surface border border-dashed border-slate-300 bg-white px-4 py-8 text-center text-sm text-slate-500">
-                  Save at least two universities to compare them.
+                  {t("compareEmpty")}
                 </div>
               ) : (
-                <ScrollRegion label="University comparison" className="overflow-x-auto rounded-overlay border border-slate-200 bg-white">
+                <ScrollRegion label={t("compare")} className="overflow-x-auto rounded-overlay border border-slate-200 bg-white">
                   <table className="w-full text-left text-xs">
                     <thead>
                       <tr className="border-b border-slate-200 bg-slate-50">
-                        <th className="px-3 py-2 font-extrabold text-slate-600">Measure</th>
+                        <th className="px-3 py-2 font-extrabold text-slate-600">{t("measure")}</th>
                         {compareIds.map((u) => (
                           <th key={u.id} className="px-3 py-2 font-extrabold text-slate-700">
                             {u.name}
                             {data.comparison.scores[u.id] && (
                               <span className="ml-1 rounded-control bg-indigo-100 px-1.5 py-0.5 text-xs text-indigo-700">
-                                {data.comparison.scores[u.id].wins} won
+                                {t("wins", { count: data.comparison.scores[u.id].wins })}
                               </span>
                             )}
                           </th>
@@ -1115,7 +1116,7 @@ export function PlanningStudio({ activeProfile }: PlanningStudioProps) {
                                 key={u.id}
                                 className={`px-3 py-2 ${isWinner ? "bg-emerald-50 font-bold text-emerald-800" : "text-slate-700"}`}
                               >
-                                {value ?? <span className="text-slate-300">not published</span>}
+                                {value ?? <span className="text-slate-300">{t("notPublished")}</span>}
                               </td>
                             );
                           })}
@@ -1128,7 +1129,7 @@ export function PlanningStudio({ activeProfile }: PlanningStudioProps) {
 
               {data.comparison.dataGaps.length > 0 && (
                 <div className="rounded-overlay border border-amber-200 bg-amber-50 p-4">
-                  <h4 className="text-xs font-extrabold uppercase tracking-wide text-amber-800">Missing data</h4>
+                  <h4 className="text-xs font-extrabold uppercase tracking-wide text-amber-800">{t("missingData")}</h4>
                   <ul className="mt-1.5 space-y-1">
                     {data.comparison.dataGaps.map((gap) => (
                       <li key={gap.universityId} className="text-sm text-amber-900">
@@ -1137,7 +1138,7 @@ export function PlanningStudio({ activeProfile }: PlanningStudioProps) {
                     ))}
                   </ul>
                   <p className="mt-2 text-sm text-amber-800">
-                    A blank cell is not a zero — it means the university has not published it.
+                    {t("blankCell")}
                   </p>
                 </div>
               )}

@@ -451,6 +451,7 @@ await checkAsync("credentials.getPublicCredentials returns safe views (no raw ke
   assert.equal(views.length, 7); // 6 chat + gemini (voice-only)
   assert.ok(views.some((v) => v.provider === "gemini"), "gemini appears in the public view");
   for (const v of views) {
+    assert.equal(typeof v.hasEnvironmentKey, "boolean");
     assert.equal(typeof v.keyHint, "string");
     assert.ok(!v.keyHint.includes("sk-") || v.keyHint.startsWith("••••"), "keyHint must be masked");
     assert.ok(!("apiKey" in v), "public view must never expose the raw key");
@@ -764,6 +765,52 @@ await checkAsync("a standard Google API key can serve chat and an invalid one ca
     });
 });
 
+check("Gemini chat accepts the legacy Render model alias without changing the Live model", () => {
+  assert.equal(resolveCredential("google", null, { GEMINI_MODEL: " gemini-chat-from-render " }).model, "gemini-chat-from-render");
+  assert.equal(resolveCredential("google", null, { GEMINI_MODEL: "legacy", GOOGLE_AI_MODEL: "canonical" }).model, "canonical");
+  assert.equal(resolveCredential("google", { model: "saved" }, { GEMINI_MODEL: "legacy" }).model, "saved");
+  assert.equal(resolveCredential("gemini", null, { GEMINI_MODEL: "legacy" }).model, AI_PROVIDERS.gemini.defaultModel);
+});
+
+await checkAsync("Gemini overload switches chat to the configured Groq provider", async () => {
+  await withRouter({ GEMINI_API_KEY: KEYS.google, GROQ_API_KEY: KEYS.groq, AI_PROVIDER_DEFAULT: "google", AI_PROVIDER_FALLBACK: "groq" },
+    (call) => call.url.includes("googleapis.com")
+      ? { status: 503, body: [{ error: { message: "Service temporarily unavailable" } }] }
+      : okReply("Groq response"), async (calls) => {
+      const result = await aiCore.aiChat({ taskType: "general", prompt: "Hello" });
+      assert.equal(result.ok && result.response.provider, "groq:fallback");
+      assert.equal(calls.length, 2);
+      assert.equal(calls[0].auth, "Bearer " + KEYS.google);
+      assert.equal(calls[1].auth, "Bearer " + KEYS.groq);
+    });
+});
+
+await checkAsync("a server-only Gemini check ignores input drafts", async () => {
+  const health = await import("../src/lib/ai/test");
+  const previousKey = process.env.GEMINI_API_KEY;
+  const previousCanonicalKey = process.env.GOOGLE_AI_API_KEY;
+  const previousFetch = globalThis.fetch;
+  process.env.GEMINI_API_KEY = KEYS.google;
+  delete process.env.GOOGLE_AI_API_KEY;
+  try {
+    globalThis.fetch = async (_url, init) => {
+      assert.equal(new Headers(init?.headers).get("authorization"), "Bearer " + KEYS.google);
+      return Response.json({ data: [{ id: AI_PROVIDERS.google.defaultModel }] });
+    };
+    const result = await health.testProviderConnection("google", "ignored-key-draft", { useEnvironmentKey: true });
+    assert.equal(result.ok, true);
+    assert.equal(result.keySource, "environment");
+    assert.equal(result.checks?.[0].httpStatus, 200);
+    assert.ok(!JSON.stringify(result).includes(KEYS.google));
+  } finally {
+    if (previousKey === undefined) delete process.env.GEMINI_API_KEY;
+    else process.env.GEMINI_API_KEY = previousKey;
+    if (previousCanonicalKey === undefined) delete process.env.GOOGLE_AI_API_KEY;
+    else process.env.GOOGLE_AI_API_KEY = previousCanonicalKey;
+    globalThis.fetch = previousFetch;
+  }
+});
+
 await checkAsync("a ready explicit fallback can serve a task whose primary key is missing", async () => {
   await withRouter({ AI_PROVIDER_DEFAULT: "openai", AI_PROVIDER_FALLBACK: "google", GOOGLE_API_KEY: KEYS.google },
     () => okReply("fallback"), async (calls) => {
@@ -1029,8 +1076,9 @@ check("successful Test/Full check persists a typed key and shows saved-key prove
   assert.match(testHandler, /if \(typedModel\) saveBody\.model = typedModel/);
   assert.match(testHandler, /setKeyDrafts\(\(drafts\) => \(\{ \.\.\.drafts, \[provider\]: "" \}\)\)/);
   assert.match(ui, /onClick=\{\(\) => saveProvider\(p\.provider\)\}/);
-  assert.match(ui, /✓ Active key saved \(\{p\.keyHint\} · source:/);
-  assert.match(ui, /A key check does not verify these models/);
+  assert.match(ui, /t\("activeKey", \{ hint: p\.keyHint, source:/);
+  assert.match(ui, /p\.keySource === "db" && p\.hasEnvironmentKey/);
+  assert.match(testHandler, /if \(useEnvironmentKey\) body\.keySource = "environment"/);
 });
 
 check("visa TTS defaults to Google with a bounded cache and preserves the OpenRouter path", () => {

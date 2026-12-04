@@ -202,6 +202,7 @@ export async function getPublicCredentials(disabled: AIProviderId[] = []): Promi
       ...common,
       model: credential.model,
       hasKey: Boolean(credential.apiKey),
+      hasEnvironmentKey: Boolean(resolveCredential(id, null).apiKey),
       keySource: credential.apiKeySource,
       keyHint: maskApiKey(credential.apiKey),
       updatedAt: normalizeCredentialUpdatedAt(updatedAt),

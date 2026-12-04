@@ -233,10 +233,12 @@ async function readError(provider: string, res: Response, apiKey: string, signal
   let detail = body;
   let category = categorizeStatus(res.status);
   try {
-    const parsed = JSON.parse(body) as { error?: { message?: string; details?: { reason?: string }[] } | string };
+    type ErrorPayload = { error?: { message?: string; details?: { reason?: string }[] } | string };
+    const payload = JSON.parse(body) as ErrorPayload | ErrorPayload[] | null;
+    const parsed = Array.isArray(payload) ? payload[0] : payload;
     const msg = typeof parsed?.error === "string" ? parsed.error : parsed?.error?.message;
     if (msg) detail = msg;
-    if (provider === "google" && res.status === 400 && typeof parsed.error === "object"
+    if (provider === "google" && res.status === 400 && typeof parsed?.error === "object"
       && Array.isArray(parsed.error?.details) && parsed.error.details.some((error) => error?.reason === "API_KEY_INVALID")) {
       category = "auth";
     }

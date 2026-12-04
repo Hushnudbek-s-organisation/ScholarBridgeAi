@@ -2,7 +2,7 @@
 
 import React, { useEffect, useRef, useState } from "react";
 import Image from "next/image";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import { StudentProfile } from "./Navbar";
 import { 
   Bot, 
@@ -37,15 +37,13 @@ interface Message {
 
 export function AiChatMentor({ activeProfile }: AiChatMentorProps) {
   const t = useTranslations("ai");
-  const [messages, setMessages] = useState<Message[]>([
-    {
-      id: "1",
-      sender: "ai",
-      text: activeProfile?.name
-        ? t("chatWelcomeNamed", { name: activeProfile.name })
-        : t("chatWelcome"),
-    },
-  ]);
+  const locale = useLocale();
+  const [messages, setMessages] = useState<Message[]>([]);
+  const welcome: Message = {
+    id: "welcome",
+    sender: "ai",
+    text: activeProfile?.name ? t("chatWelcomeNamed", { name: activeProfile.name }) : t("chatWelcome"),
+  };
 
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
@@ -86,7 +84,8 @@ export function AiChatMentor({ activeProfile }: AiChatMentorProps) {
         body: JSON.stringify({
           message: query,
           profileId: activeProfile?.id,
-          chatHistory: messages.map((m) => ({ sender: m.sender, text: m.text })),
+          uiLocale: locale,
+          chatHistory: messages.filter((message) => !message.error && !message.offline).map((m) => ({ sender: m.sender, text: m.text })),
         }),
       });
 
@@ -123,7 +122,7 @@ export function AiChatMentor({ activeProfile }: AiChatMentorProps) {
             ? t("chatRateLimit", { seconds: data.retryAfter ?? 60 })
             : res.status === 401
             ? t("chatSignIn")
-            : data.error || t("chatError");
+            : t("chatError");
         setMessages((prev) => [
           ...prev,
           { id: crypto.randomUUID(), sender: "ai", text, error: true },
@@ -174,7 +173,7 @@ export function AiChatMentor({ activeProfile }: AiChatMentorProps) {
       {/* Messages Scroll View */}
       <div className="flex-1 p-4 overflow-y-auto space-y-4 bg-slate-50 dark:bg-slate-800/50">
         <AnimatePresence initial={false}>
-        {messages.map((m) => (
+        {[welcome, ...messages].map((m) => (
           <Motion.div
             key={m.id}
             layout="position"

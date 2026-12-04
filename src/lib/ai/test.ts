@@ -20,6 +20,7 @@ import {
   acceptsReasoningEffort,
   providerBaseUrl,
   redactSecrets,
+  resolveCredential,
   supportsCapability,
   type AIProviderId,
 } from "./settings";
@@ -29,6 +30,8 @@ export interface HealthCheckStep {
   name: "key" | "model" | "chat" | "structured";
   status: "ok" | "failed" | "skipped";
   detail: string;
+  code: "accepted" | "httpError" | "missingModel" | "modelListed" | "modelMissing" | "modelListUnavailable" | "catalogListed" | "catalogUnverified" | "voiceNotTested" | "received" | "empty" | "noJsonMode" | "jsonParsed" | "invalidJson" | "requestFailed";
+  httpStatus?: number;
 }
 
 export interface ConnectionTestResult {
@@ -39,6 +42,7 @@ export interface ConnectionTestResult {
   /** Identifies which credential was tested without exposing its value. */
   keySource?: "typed" | "stored" | "environment";
   model?: string;
+  issue?: "missingKey" | "missingEnvironmentKey" | "missingEndpoint" | "transport";
   checks?: HealthCheckStep[];
 }
 
@@ -58,6 +62,19 @@ export function describeProbe(res: { status: number; body: string }, key?: strin
   }
   const snippet = redactSecrets(res.body.trim().replace(/\s+/g, " "), [key]).slice(0, 120);
   return `HTTP ${res.status}${snippet ? ` — ${snippet}` : ""}`;
+}
+
+function keyStep(res: { status: number; body: string }, key: string): HealthCheckStep {
+  const accepted = res.status >= 200 && res.status < 300;
+  return { name: "key", status: accepted ? "ok" : "failed", detail: describeProbe(res, key), code: accepted ? "accepted" : "httpError", httpStatus: res.status };
+}
+
+function failureStep(name: "chat" | "structured", err: unknown, key: string): HealthCheckStep {
+  const status = (err as { status?: unknown } | null)?.status;
+  const detail = redactSecrets(String((err as Error)?.message ?? err), [key]).slice(0, 160);
+  return typeof status === "number"
+    ? { name, status: "failed", detail, code: "httpError", httpStatus: status }
+    : { name, status: "failed", detail, code: name === "structured" && err instanceof SyntaxError ? "invalidJson" : "requestFailed" };
 }
 
 function authHeaders(provider: AIProviderId, key: string): Record<string, string> {
@@ -83,29 +100,30 @@ function listedModels(body: string): string[] | null {
 export async function testProviderConnection(
   provider: AIProviderId,
   apiKey?: string,
-  opts: { deep?: boolean; model?: string } = {}
+  opts: { deep?: boolean; model?: string; useEnvironmentKey?: boolean } = {}
 ): Promise<ConnectionTestResult> {
   const started = Date.now();
   const meta = AI_PROVIDERS[provider];
   const checks: HealthCheckStep[] = [];
   let key: string | undefined;
   let keySource: ConnectionTestResult["keySource"];
-  const done = (ok: boolean, message: string, model?: string): ConnectionTestResult => ({
+  const done = (ok: boolean, message: string, model?: string, issue?: ConnectionTestResult["issue"]): ConnectionTestResult => ({
     ok,
     provider,
     message: redactSecrets(message, [key]),
     latencyMs: Date.now() - started,
     ...(keySource ? { keySource } : {}),
     ...(model ? { model } : {}),
+    ...(issue ? { issue } : {}),
     checks,
   });
 
-  const cred = await resolveProviderCredential(provider);
-  const typedKey = apiKey?.trim();
+  const cred = opts.useEnvironmentKey ? resolveCredential(provider, null) : await resolveProviderCredential(provider);
+  const typedKey = opts.useEnvironmentKey ? undefined : apiKey?.trim();
   key = typedKey || cred.apiKey;
   keySource = typedKey ? "typed" : cred.apiKeySource === "db" ? "stored" : cred.apiKeySource === "env" ? "environment" : undefined;
   const model = opts.model?.trim() || cred.model;
-  if (!key) return done(false, "No API key configured for this provider");
+  if (!key) return done(false, "No API key configured for this provider", model, opts.useEnvironmentKey ? "missingEnvironmentKey" : "missingKey");
 
   if (meta.protocol === "live") {
     // Gemini Live has no REST chat — list models with the key (header auth).
@@ -115,16 +133,17 @@ export async function testProviderConnection(
         headers: { "x-goog-api-key": key },
       });
       const ok = res.status >= 200 && res.status < 300;
-      checks.push({ name: "key", status: ok ? "ok" : "failed", detail: describeProbe(res, key) });
+      checks.push(keyStep(res, key));
+      if (ok) checks.push({ name: "model", status: "skipped", code: "voiceNotTested", detail: "Live voice session not tested" });
       return done(ok, describeProbe(res, key), model);
     } catch (err) {
-      return done(false, transportMessage(err));
+      return done(false, transportMessage(err), model, "transport");
     }
   }
 
   const base = providerBaseUrl(provider);
   if (!base) {
-    return done(false, meta.baseUrlEnvVar ? `${meta.baseUrlEnvVar} is not set on the server` : "Provider base URL missing");
+    return done(false, meta.baseUrlEnvVar ? `${meta.baseUrlEnvVar} is not set on the server` : "Provider base URL missing", model, "missingEndpoint");
   }
 
   try {
@@ -132,11 +151,11 @@ export async function testProviderConnection(
     const listUrl = provider === "openrouter" ? `${base}/auth/key` : `${base}/models`;
     const res = await probe(listUrl, { method: "GET", headers: authHeaders(provider, key) });
     const keyOk = res.status >= 200 && res.status < 300;
-    checks.push({ name: "key", status: keyOk ? "ok" : "failed", detail: describeProbe(res, key) });
+    checks.push(keyStep(res, key));
     if (!keyOk) return done(false, describeProbe(res, key), model);
 
     if (!model) {
-      checks.push({ name: "model", status: "failed", detail: "No model configured" });
+      checks.push({ name: "model", status: "failed", code: "missingModel", detail: "No model configured" });
       return done(false, "API key OK, but no model is configured", model);
     }
     if (provider === "openrouter") {
@@ -151,22 +170,23 @@ export async function testProviderConnection(
           checks.push({
             name: "model",
             status: listed ? "ok" : "skipped",
+            code: listed ? "catalogListed" : "catalogUnverified",
             detail: listed ? `${model} appears in OpenRouter's catalog; endpoint support is not tested` : `${model} was not in the catalog response; account/endpoint availability remains unknown`,
           });
         } else {
-          checks.push({ name: "model", status: "skipped", detail: "Catalog unavailable or unparseable; model endpoint remains untested" });
+          checks.push({ name: "model", status: "skipped", code: "catalogUnverified", detail: "Catalog unavailable or unparseable; model endpoint remains untested" });
         }
       } catch {
-        checks.push({ name: "model", status: "skipped", detail: "Catalog request failed; model endpoint remains untested" });
+        checks.push({ name: "model", status: "skipped", code: "catalogUnverified", detail: "Catalog request failed; model endpoint remains untested" });
       }
     } else {
       const models = listedModels(res.body);
       if (models && models.length) {
         const listed = models.includes(model) || models.includes(`models/${model}`);
-        checks.push({ name: "model", status: listed ? "ok" : "failed", detail: listed ? `${model} is available` : `${model} is not offered by this key` });
+        checks.push({ name: "model", status: listed ? "ok" : "failed", code: listed ? "modelListed" : "modelMissing", detail: listed ? `${model} is available` : `${model} is not offered by this key` });
         if (!listed) return done(false, `API key OK, but model "${model}" is not available`, model);
       } else {
-        checks.push({ name: "model", status: "skipped", detail: "Provider does not list models for this key" });
+        checks.push({ name: "model", status: "skipped", code: "modelListUnavailable", detail: "Provider does not list models for this key" });
       }
     }
 
@@ -180,17 +200,17 @@ export async function testProviderConnection(
     try {
       const reply = await adapter.call({ prompt: "Reply with the single word OK.", ...probeOptions }, { apiKey: key, model });
       const ok = Boolean(reply?.text.trim());
-      checks.push({ name: "chat", status: ok ? "ok" : "failed", detail: ok ? "Completion received" : "Empty completion" });
+      checks.push({ name: "chat", status: ok ? "ok" : "failed", code: ok ? "received" : "empty", detail: ok ? "Completion received" : "Empty completion" });
       if (!ok) return done(false, "Chat request returned an empty reply", model);
     } catch (err) {
-      const detail = redactSecrets(String((err as Error)?.message ?? err), [key]).slice(0, 160);
-      checks.push({ name: "chat", status: "failed", detail });
-      return done(false, `Chat request failed: ${detail}`, model);
+      const step = failureStep("chat", err, key);
+      checks.push(step);
+      return done(false, `Chat request failed: ${step.detail}`, model);
     }
 
     // 4: structured output, only where the provider supports JSON mode.
     if (!supportsCapability(provider, "structured")) {
-      checks.push({ name: "structured", status: "skipped", detail: "Provider has no JSON response mode" });
+      checks.push({ name: "structured", status: "skipped", code: "noJsonMode", detail: "Provider has no JSON response mode" });
       return done(true, "Key, model and chat OK", model);
     }
     try {
@@ -200,15 +220,15 @@ export async function testProviderConnection(
       );
       const parsed = JSON.parse(String(reply?.text ?? "").trim().replace(/^```(?:json)?\s*|\s*```$/g, "")) as { ok?: unknown };
       const ok = parsed?.ok === true;
-      checks.push({ name: "structured", status: ok ? "ok" : "failed", detail: ok ? "JSON object parsed" : "Unexpected JSON" });
+      checks.push({ name: "structured", status: ok ? "ok" : "failed", code: ok ? "jsonParsed" : "invalidJson", detail: ok ? "JSON object parsed" : "Unexpected JSON" });
       return done(ok, ok ? "Key, model, chat and structured output OK" : "Structured output check failed", model);
     } catch (err) {
-      const detail = redactSecrets(String((err as Error)?.message ?? err), [key]).slice(0, 160);
-      checks.push({ name: "structured", status: "failed", detail });
-      return done(false, `Structured output failed: ${detail}`, model);
+      const step = failureStep("structured", err, key);
+      checks.push(step);
+      return done(false, `Structured output failed: ${step.detail}`, model);
     }
   } catch (err) {
-    return done(false, transportMessage(err), model);
+    return done(false, transportMessage(err), model, "transport");
   }
 }
 

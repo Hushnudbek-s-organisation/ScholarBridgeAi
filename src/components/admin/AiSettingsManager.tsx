@@ -12,6 +12,8 @@
  * Keys are typed here but NEVER returned by the API.
  */
 import React, { useCallback, useEffect, useState } from "react";
+import { useFormatter, useTranslations } from "next-intl";
+import type { ConnectionTestResult, HealthCheckStep } from "@/lib/ai/test";
 import { OPENROUTER_MODEL_REGISTRY } from "@/lib/ai/openrouterModelIds";
 import {
   AlertTriangle,
@@ -37,6 +39,7 @@ interface ProviderView {
   label: string;
   model: string;
   hasKey: boolean;
+  hasEnvironmentKey: boolean;
   keySource: "db" | "env" | "none";
   keyHint: string;
   updatedAt: string | null;
@@ -71,20 +74,8 @@ interface SettingsPayload {
   };
 }
 
-interface HealthStep {
-  name: string;
-  status: "ok" | "failed" | "skipped";
-  detail: string;
-}
-
-type Msg = { ok: boolean; text: string };
-
-const SELECTION_LABEL: Record<TaskView["selection"], string> = {
-  admin: "set here",
-  env: "from env",
-  auto: "auto (first provider with a key)",
-  default: "default",
-};
+type Message = { ok: boolean; key: string };
+type TestReport = Message & { result?: ConnectionTestResult };
 
 async function send(method: "PUT" | "POST", body: Record<string, unknown>): Promise<Record<string, unknown>> {
   const res = await fetch("/api/admin/ai-settings", {
@@ -93,24 +84,24 @@ async function send(method: "PUT" | "POST", body: Record<string, unknown>): Prom
     body: JSON.stringify(body),
   });
   const json = (await res.json().catch(() => ({}))) as Record<string, unknown>;
-  if (!res.ok) throw new Error(String(json.error || `Request failed (${res.status})`));
+  if (!res.ok) throw new Error("AI settings request failed");
   return json;
 }
 
-const errText = (err: unknown, fallback: string) => (err instanceof Error && err.message ? err.message : fallback);
-
-const OPENROUTER_MODEL_STACK = Object.values(OPENROUTER_MODEL_REGISTRY);
+const OPENROUTER_MODEL_STACK = Object.entries(OPENROUTER_MODEL_REGISTRY);
 
 export function AiSettingsManager({ adminProfileId }: AiSettingsManagerProps) {
+  const t = useTranslations("admin.aiControl");
+  const format = useFormatter();
   const [data, setData] = useState<SettingsPayload | null>(null);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const [loadFailed, setLoadFailed] = useState(false);
 
   const [keyDrafts, setKeyDrafts] = useState<Record<string, string>>({});
   const [modelDrafts, setModelDrafts] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState<Record<string, boolean>>({});
-  const [messages, setMessages] = useState<Record<string, Msg>>({});
-  const [testResults, setTestResults] = useState<Record<string, Msg & { steps?: HealthStep[] }>>({});
+  const [messages, setMessages] = useState<Record<string, Message>>({});
+  const [testResults, setTestResults] = useState<Record<string, TestReport>>({});
   const [taskDrafts, setTaskDrafts] = useState<Record<string, string>>({});
   const [defaultDraft, setDefaultDraft] = useState("auto");
   const [fallbackDraft, setFallbackDraft] = useState("none");
@@ -129,15 +120,15 @@ export function AiSettingsManager({ adminProfileId }: AiSettingsManagerProps) {
 
   const load = useCallback(async () => {
     setLoading(true);
-    setError(null);
+    setLoadFailed(false);
     try {
       const res = await fetch("/api/admin/ai-settings", { cache: "no-store" });
       const json = await res.json();
-      if (!res.ok) throw new Error(json.error || "Failed to load AI settings");
+      if (!res.ok) throw new Error("AI settings request failed");
       apply(json as SettingsPayload);
       setKeyDrafts({});
-    } catch (err) {
-      setError(errText(err, "Failed to load AI settings"));
+    } catch {
+      setLoadFailed(true);
     } finally {
       setLoading(false);
     }
@@ -148,16 +139,16 @@ export function AiSettingsManager({ adminProfileId }: AiSettingsManagerProps) {
     return () => clearTimeout(id);
   }, [load, adminProfileId]);
 
-  const run = async (key: string, fn: () => Promise<Record<string, unknown>>, okText: string) => {
+  const run = async (key: string, fn: () => Promise<Record<string, unknown>>, successKey: string) => {
     setBusy((b) => ({ ...b, [key]: true }));
-    setMessages((m) => ({ ...m, [key]: { ok: true, text: "Saving…" } }));
+    setMessages((m) => ({ ...m, [key]: { ok: true, key: "saving" } }));
     try {
       const json = await fn();
       if (json.providers) apply(json as unknown as SettingsPayload);
-      setMessages((m) => ({ ...m, [key]: { ok: true, text: okText } }));
+      setMessages((m) => ({ ...m, [key]: { ok: true, key: successKey } }));
       return json;
-    } catch (err) {
-      setMessages((m) => ({ ...m, [key]: { ok: false, text: errText(err, "Failed") } }));
+    } catch {
+      setMessages((m) => ({ ...m, [key]: { ok: false, key: "saveFailed" } }));
       return null;
     } finally {
       setBusy((b) => ({ ...b, [key]: false }));
@@ -169,33 +160,34 @@ export function AiSettingsManager({ adminProfileId }: AiSettingsManagerProps) {
     if (keyDrafts[provider]?.trim()) body.apiKey = keyDrafts[provider].trim();
     if (modelDrafts[provider]?.trim()) body.model = modelDrafts[provider].trim();
     if (!body.apiKey && !body.model) {
-      setMessages((m) => ({ ...m, [provider]: { ok: false, text: "Nothing to save — type a key and/or model first" } }));
+      setMessages((m) => ({ ...m, [provider]: { ok: false, key: "nothingToSave" } }));
       return;
     }
-    void run(provider, () => send("PUT", body), body.apiKey ? "Key saved (encrypted)" : "Model saved").then((ok) => {
+    void run(provider, () => send("PUT", body), body.apiKey ? "keySaved" : "modelSaved").then((ok) => {
       if (ok) setKeyDrafts((d) => ({ ...d, [provider]: "" }));
     });
   };
 
   const clearProviderKey = (provider: string) => {
-    if (!window.confirm(`Remove the stored API key for ${provider}? (an env key, if any, still applies)`)) return;
-    void run(provider, () => send("PUT", { provider, clearKey: true }), "Key removed");
+    if (!window.confirm(t("clearConfirm", { provider: labelOf(provider) }))) return;
+    void run(provider, () => send("PUT", { provider, clearKey: true }), "keyRemoved");
   };
 
   const toggleProvider = (provider: string, enabled: boolean) =>
-    void run(provider, () => send("PUT", { provider, enabled }), enabled ? "Provider enabled" : "Provider disabled");
+    void run(provider, () => send("PUT", { provider, enabled }), enabled ? "enabled" : "disabled");
 
   const routeAllToOpenRouter = () =>
-    void run("route-all", () => send("PUT", { routeAllTasks: true, provider: "openrouter" }), "All six tasks now route to OpenRouter");
+    void run("route-all", () => send("PUT", { routeAllTasks: true, provider: "openrouter" }), "routedAll");
 
-  const testProvider = async (provider: string, deep: boolean) => {
+  const testProvider = async (provider: string, deep: boolean, useEnvironmentKey = false) => {
     const key = `test:${provider}`;
-    const typedKey = keyDrafts[provider]?.trim() ?? "";
-    const typedModel = modelDrafts[provider]?.trim() ?? "";
+    const typedKey = useEnvironmentKey ? "" : keyDrafts[provider]?.trim() ?? "";
+    const typedModel = useEnvironmentKey ? "" : modelDrafts[provider]?.trim() ?? "";
     setBusy((b) => ({ ...b, [key]: true }));
-    setTestResults((r) => ({ ...r, [provider]: { ok: true, text: deep ? "Running full check…" : "Testing…" } }));
+    setTestResults((r) => ({ ...r, [provider]: { ok: true, key: deep ? "runningFullCheck" : "testing" } }));
     try {
       const body: Record<string, unknown> = { provider, deep };
+      if (useEnvironmentKey) body.keySource = "environment";
       if (typedKey) body.apiKey = typedKey;
       if (typedModel) body.model = typedModel;
       const json = await send("POST", body);
@@ -209,27 +201,22 @@ export function AiSettingsManager({ adminProfileId }: AiSettingsManagerProps) {
           apply(saved as unknown as SettingsPayload);
           setKeyDrafts((drafts) => ({ ...drafts, [provider]: "" }));
           typedKeySaved = true;
-        } catch (saveError) {
+        } catch {
           setTestResults((results) => ({
             ...results,
-            [provider]: { ok: false, text: `Connection test passed, but the key was not saved: ${errText(saveError, "Save failed")}` },
+            [provider]: { ok: false, key: "testPassedSaveFailed" },
           }));
           return;
         }
       }
-      const latency = json.latencyMs !== undefined ? ` (${json.latencyMs} ms)` : "";
-      const source = json.keySource === "typed" ? "typed key" : json.keySource === "stored" ? "saved key" : json.keySource === "environment" ? "environment key" : "no key";
-      const steps = (json.checks as HealthStep[]) ?? [];
-      const keyAccepted = steps.some((step) => step.name === "key" && step.status === "ok");
-      const statusLabel = json.ok
-        ? typedKeySaved ? "Key accepted and saved" : keyAccepted ? "Key accepted; see endpoint checks" : "Check passed"
-        : keyAccepted ? "Key accepted, but a later check failed" : "Connection check failed";
-      setTestResults((r) => ({
-        ...r,
-        [provider]: { ok: Boolean(json.ok), text: `${statusLabel} — ${String(json.message ?? "")} [tested ${source}]${latency}`, steps },
-      }));
-    } catch (err) {
-      setTestResults((r) => ({ ...r, [provider]: { ok: false, text: errText(err, "Test failed") } }));
+      const result = json as unknown as ConnectionTestResult;
+      const keyAccepted = result.checks?.some((step) => step.name === "key" && step.status === "ok");
+      const statusKey = result.issue ? "issue." + result.issue : result.ok
+        ? typedKeySaved ? "stateAcceptedSaved" : keyAccepted ? "stateAccepted" : "statePassed"
+        : keyAccepted ? "stateAcceptedFailed" : "testFailed";
+      setTestResults((r) => ({ ...r, [provider]: { ok: result.ok, key: statusKey, result } }));
+    } catch {
+      setTestResults((r) => ({ ...r, [provider]: { ok: false, key: "testFailed" } }));
     } finally {
       setBusy((b) => ({ ...b, [key]: false }));
     }
@@ -238,7 +225,7 @@ export function AiSettingsManager({ adminProfileId }: AiSettingsManagerProps) {
   if (loading && !data) {
     return (
       <div className="rounded-overlay border border-slate-200 bg-white p-8 text-center text-xs font-semibold text-slate-500">
-        <Loader2 className="h-5 w-5 animate-spin inline mr-2" /> Loading AI settings…
+        <Loader2 className="h-5 w-5 animate-spin inline mr-2" /> {t("loading")}
       </div>
     );
   }
@@ -246,12 +233,24 @@ export function AiSettingsManager({ adminProfileId }: AiSettingsManagerProps) {
   const providerList: ProviderView[] = data?.providers ?? [];
   const chatProviders = providerList.filter((p) => p.protocol !== "live");
   const taskList: TaskView[] = data?.tasks ?? [];
-  const labelOf = (id: string) => providerList.find((p) => p.provider === id)?.label ?? id;
+  const labelOf = (id: string) => t.has("provider." + id) ? t("provider." + id) : providerList.find((p) => p.provider === id)?.label ?? id;
+  const testSummary = ({ key, result }: TestReport) => {
+    if (!result) return t(key);
+    const source = result.keySource === "typed" ? "typedKey" : result.keySource === "stored" ? "storedKey" : result.keySource === "environment" ? "environmentKey" : "noKey";
+    return t("testSummary", { result: t(key), source: t(source), duration: t("duration", { ms: result.latencyMs }) });
+  };
+  const stepDetail = (step: HealthCheckStep, model: string) => {
+    const status = step.httpStatus ?? 0;
+    const code = step.code === "httpError"
+      ? status === 429 ? "rateLimited" : status === 401 || status === 403 ? "auth" : status >= 500 ? "unavailable" : "httpError"
+      : step.code;
+    return t("detail." + code, { status, model });
+  };
   const needsReencrypt = providerList.some((p) => p.needsReencrypt);
   const undecryptable = providerList.filter((p) => p.undecryptable);
   const selectCls = "rounded-surface border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-200";
   const msgLine = (k: string) =>
-    messages[k] ? <p className={`text-sm font-semibold ${messages[k].ok ? "text-emerald-600" : "text-rose-600"}`}>{messages[k].text}</p> : null;
+    messages[k] ? <p className={`text-sm font-semibold ${messages[k].ok ? "text-emerald-600" : "text-rose-600"}`}>{t(messages[k].key)}</p> : null;
 
   return (
     <div className="space-y-4">
@@ -260,22 +259,22 @@ export function AiSettingsManager({ adminProfileId }: AiSettingsManagerProps) {
           <KeyRound className="h-5 w-5 text-amber-300" />
         </div>
         <div>
-          <h2 className="text-sm font-extrabold text-slate-800">AI Settings (Providers &amp; API Keys)</h2>
+          <h2 className="text-sm font-extrabold text-slate-800">{t("title")}</h2>
           <p className="text-sm text-slate-500">
-            One AI layer for the website, the Telegram bot and the Mini App. Pick a provider, paste its key, test it.
+            {t("intro")}
           </p>
         </div>
         <Button variant="unstyled"
           onClick={() => void load()}
           className="ml-auto flex items-center gap-1.5 rounded-surface border border-slate-200 px-3 py-2 text-xs font-bold text-slate-600 hover:bg-slate-50"
         >
-          <RefreshCw className="h-3.5 w-3.5" /> Refresh
+          <RefreshCw className="h-3.5 w-3.5" /> {t("refresh")}
         </Button>
       </div>
 
-      {error && (
+      {loadFailed && (
         <div role="alert" className="rounded-overlay border border-rose-200 bg-rose-50 p-4 text-xs font-semibold text-rose-700">
-          {error}
+          {t("loadFailed")}
         </div>
       )}
 
@@ -283,9 +282,7 @@ export function AiSettingsManager({ adminProfileId }: AiSettingsManagerProps) {
         <div role="alert" className="flex items-start gap-2 rounded-overlay border border-amber-200 bg-amber-50 p-4 text-xs text-amber-800">
           <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5" />
           <p>
-            Stored keys for <b>{undecryptable.map((p) => p.label).join(", ")}</b> cannot be decrypted with the current
-            encryption secret (it changed, e.g. after a host move). Add the old secret to
-            AI_KEYS_ENCRYPTION_SECRET_PREVIOUS and re-encrypt, or paste the keys again.
+            {t("cannotDecrypt", { providers: undecryptable.map((p) => labelOf(p.provider)).join(", ") })}
           </p>
         </div>
       )}
@@ -296,44 +293,44 @@ export function AiSettingsManager({ adminProfileId }: AiSettingsManagerProps) {
           <div className="h-8 w-8 rounded-control bg-indigo-50 flex items-center justify-center">
             <Zap className="h-4 w-4 text-indigo-600" />
           </div>
-          <h3 className="text-sm font-extrabold text-slate-800">Routing</h3>
+          <h3 className="text-sm font-extrabold text-slate-800">{t("routing")}</h3>
         </div>
         <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
           <div className="space-y-1.5">
-            <label htmlFor="ai-default" className="block text-sm font-bold uppercase tracking-wide text-slate-500">Default provider</label>
+            <label htmlFor="ai-default" className="block text-sm font-bold uppercase tracking-wide text-slate-500">{t("defaultProvider")}</label>
             <div className="flex gap-2">
               <select id="ai-default" value={defaultDraft} onChange={(e) => setDefaultDraft(e.target.value)} className={`${selectCls} flex-1`}>
-                <option value="auto">Auto — first provider with a key{data?.defaults.envDefaultProvider ? ` (env: ${data.defaults.envDefaultProvider})` : ""}</option>
-                {chatProviders.map((p) => <option key={p.provider} value={p.provider}>{p.label}</option>)}
+                <option value="auto">{data?.defaults.envDefaultProvider ? t("autoServer", { provider: labelOf(data.defaults.envDefaultProvider) }) : t("autoFirst")}</option>
+                {chatProviders.map((p) => <option key={p.provider} value={p.provider}>{labelOf(p.provider)}</option>)}
               </select>
               <Button variant="unstyled"
-                onClick={() => void run("default", () => send("PUT", { defaultProvider: defaultDraft }), "Default saved")}
+                onClick={() => void run("default", () => send("PUT", { defaultProvider: defaultDraft }), "defaultSaved")}
                 disabled={busy.default}
                 className="flex items-center gap-1.5 rounded-surface bg-slate-900 px-3 py-2 text-xs font-bold text-white hover:bg-slate-700 disabled:opacity-50"
               >
-                {busy.default ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Save className="h-3.5 w-3.5" />} Save
+                {busy.default ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Save className="h-3.5 w-3.5" />} {t("save")}
               </Button>
             </div>
             {msgLine("default")}
           </div>
           <div className="space-y-1.5">
-            <label htmlFor="ai-fallback" className="block text-sm font-bold uppercase tracking-wide text-slate-500">Fallback provider (explicit)</label>
+            <label htmlFor="ai-fallback" className="block text-sm font-bold uppercase tracking-wide text-slate-500">{t("fallbackProvider")}</label>
             <div className="flex gap-2">
               <select id="ai-fallback" value={fallbackDraft} onChange={(e) => setFallbackDraft(e.target.value)} className={`${selectCls} flex-1`}>
-                <option value="none">None — never switch providers automatically</option>
-                {chatProviders.map((p) => <option key={p.provider} value={p.provider}>{p.label}</option>)}
+                <option value="none">{t("fallbackNone")}</option>
+                {chatProviders.map((p) => <option key={p.provider} value={p.provider}>{labelOf(p.provider)}</option>)}
               </select>
               <Button variant="unstyled"
-                onClick={() => void run("fallback", () => send("PUT", { fallbackProvider: fallbackDraft }), "Fallback saved")}
+                onClick={() => void run("fallback", () => send("PUT", { fallbackProvider: fallbackDraft }), "fallbackSaved")}
                 disabled={busy.fallback}
                 className="flex items-center gap-1.5 rounded-surface bg-slate-900 px-3 py-2 text-xs font-bold text-white hover:bg-slate-700 disabled:opacity-50"
               >
-                {busy.fallback ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Save className="h-3.5 w-3.5" />} Save
+                {busy.fallback ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Save className="h-3.5 w-3.5" />} {t("save")}
               </Button>
             </div>
             <p className="text-sm text-slate-500">
-              Used only when the main provider fails; it may cost differently. Answers are logged as “provider:fallback”.
-              {data?.defaults.fallbackSource === "env" ? " Currently set from AI_PROVIDER_FALLBACK." : ""}
+              {t("fallbackHelp")}
+              {data?.defaults.fallbackSource === "env" && <> {t("fallbackFromEnv")}</>}
             </p>
             {msgLine("fallback")}
           </div>
@@ -346,16 +343,16 @@ export function AiSettingsManager({ adminProfileId }: AiSettingsManagerProps) {
           const test = testResults[p.provider];
           const enabled = p.enabled !== false;
           const status = !enabled
-            ? { label: "Disabled", cls: "bg-slate-100 text-slate-500 border-slate-200" }
+            ? { label: t("statusDisabled"), cls: "bg-slate-100 text-slate-500 border-slate-200" }
             : p.keySource === "db"
-            ? { label: "Configured · panel", cls: "bg-emerald-50 text-emerald-700 border-emerald-200" }
+            ? { label: t("statusPanel"), cls: "bg-emerald-50 text-emerald-700 border-emerald-200" }
             : p.keySource === "env"
-            ? { label: "Configured · env", cls: "bg-sky-50 text-sky-700 border-sky-200" }
-            : { label: "Not configured", cls: "bg-slate-100 text-slate-500 border-slate-200" };
+            ? { label: t("statusEnv"), cls: "bg-sky-50 text-sky-700 border-sky-200" }
+            : { label: t("statusNone"), cls: "bg-slate-100 text-slate-500 border-slate-200" };
           const keyId = `ai-key-${p.provider}`;
           const modelId = `ai-model-${p.provider}`;
           const capabilityBadges = p.provider === "openrouter"
-            ? ["text", "structured", "tools", "streaming", "audio (TTS)", "embeddings", "vision-embed", "decision", "evaluation"]
+            ? ["text", "structured", "tools", "streaming", "tts", "embeddings", "vision-embed", "decisions", "evaluation"]
             : p.capabilities ?? [];
 
           return (
@@ -364,14 +361,14 @@ export function AiSettingsManager({ adminProfileId }: AiSettingsManagerProps) {
                 <div className="h-8 w-8 rounded-control bg-indigo-50 flex items-center justify-center">
                   <Bot className="h-4 w-4 text-indigo-600" />
                 </div>
-                <div className="font-extrabold text-sm text-slate-800">{p.label}</div>
+                <div className="font-extrabold text-sm text-slate-800">{labelOf(p.provider)}</div>
                 <span className={`ml-auto rounded-full border px-2 py-0.5 text-xs font-bold ${status.cls}`}>{status.label}</span>
                 <Button variant="unstyled"
                   onClick={() => toggleProvider(p.provider, !enabled)}
                   disabled={busy[p.provider]}
                   aria-pressed={enabled}
-                  aria-label={enabled ? `Disable ${p.label}` : `Enable ${p.label}`}
-                  title={enabled ? "Disable provider" : "Enable provider"}
+                  aria-label={t(enabled ? "disableProvider" : "enableProvider", { provider: labelOf(p.provider) })}
+                  title={t(enabled ? "disableProvider" : "enableProvider", { provider: labelOf(p.provider) })}
                   className={`flex h-7 w-7 items-center justify-center rounded-control border ${enabled ? "border-emerald-200 text-emerald-600 hover:bg-emerald-50" : "border-slate-200 text-slate-500 hover:bg-slate-50"}`}
                 >
                   <Power className="h-3.5 w-3.5" />
@@ -381,40 +378,40 @@ export function AiSettingsManager({ adminProfileId }: AiSettingsManagerProps) {
               {capabilityBadges.length > 0 && (
                 <div className="flex flex-wrap gap-1">
                   {capabilityBadges.map((c) => (
-                    <span key={c} className="rounded-control bg-slate-100 px-1.5 py-0.5 text-xs font-semibold text-slate-600">{c}</span>
+                    <span key={c} className="rounded-control bg-slate-100 px-1.5 py-0.5 text-xs font-semibold text-slate-600">{t.has("capability." + c) ? t("capability." + c) : c}</span>
                   ))}
-                  {p.protocol === "live" && <span className="rounded-control bg-amber-50 px-1.5 py-0.5 text-xs font-semibold text-amber-700">voice interview only</span>}
+                  {p.protocol === "live" && <span className="rounded-control bg-amber-50 px-1.5 py-0.5 text-xs font-semibold text-amber-700">{t("voiceOnly")}</span>}
                 </div>
               )}
               {p.provider === "openrouter" && (
-                <section className="rounded-surface border border-indigo-100 bg-indigo-50/60 p-3" aria-label="OpenRouter model candidates and endpoint capabilities">
-                  <p className="text-sm font-extrabold text-indigo-950">OpenRouter model candidates · one credential, separate task endpoints</p>
-                  <p className="mt-1 text-sm leading-relaxed text-indigo-900">A key check does not verify these models or their specialized endpoints. Full check tests only the configured chat model and structured output where supported. Free-tier availability and terms can change.</p>
+                <section className="rounded-surface border border-indigo-100 bg-indigo-50/60 p-3" aria-label={t("openRouterModels")}>
+                  <p className="text-sm font-extrabold text-indigo-950">{t("openRouterStack")}</p>
+                  <p className="mt-1 text-sm leading-relaxed text-indigo-900">{t("openRouterCheck")}</p>
                   <ul className="mt-2 space-y-2">
-                    {OPENROUTER_MODEL_STACK.map((item) => (
+                    {OPENROUTER_MODEL_STACK.map(([id, item]) => (
                       <li key={item.modelId} className="text-sm leading-relaxed">
-                        <span className="font-bold text-slate-700">{item.task}:</span>{" "}
+                        <span className="font-bold text-slate-700">{t("openRouter." + id + ".title")}:</span>{" "}
                         <code className="break-all text-indigo-800">{item.modelId}</code>
-                        <span className="block text-slate-600">{item.endpoint} · {item.modality} · official docs confirm pairing; this account/route is not tested here.</span>
-                        <span className="block text-amber-800">{item.operationalNote}{"sensitiveDataWarning" in item ? ` ${item.sensitiveDataWarning}` : ""}</span>
+                        <span className="block text-slate-600">{t("openRouterEndpoint", { endpoint: item.endpoint })}</span>
+                        <span className="block text-amber-800">{t("openRouter." + id + ".note")}</span>
                       </li>
                     ))}
                   </ul>
                 </section>
               )}
               {p.baseUrlConfigured === false && (
-                <p className="text-sm font-semibold text-amber-700">Set AI_CUSTOM_BASE_URL on the server to use this provider (the base URL is deployment configuration, not editable here).</p>
+                <p className="text-sm font-semibold text-amber-700">{t("customBase")}</p>
               )}
-              {p.needsReencrypt && <p className="text-sm font-semibold text-amber-700">Encrypted with a previous secret — use “Re-encrypt keys” below.</p>}
+              {p.needsReencrypt && <p className="text-sm font-semibold text-amber-700">{t("previousEncryption")}</p>}
 
               <div className="space-y-2">
                 <div>
                   <label htmlFor={keyId} className="block text-sm font-bold uppercase tracking-wide text-slate-500 mb-1">
-                    API key
+                    {t("apiKey")}
                   </label>
                   {p.hasKey && (
                     <div className="mb-2 inline-flex rounded-control border border-emerald-200 bg-emerald-50 px-2.5 py-1.5 text-xs font-semibold text-emerald-800">
-                      ✓ Active key saved ({p.keyHint} · source: {p.keySource === "db" ? "Admin Panel DB" : "Server Environment"})
+                      {t("activeKey", { hint: p.keyHint, source: t(p.keySource === "db" ? "adminPanel" : "server") })}
                     </div>
                   )}
                   <input
@@ -422,20 +419,20 @@ export function AiSettingsManager({ adminProfileId }: AiSettingsManagerProps) {
                     type="password"
                     value={keyDrafts[p.provider] ?? ""}
                     onChange={(e) => setKeyDrafts((d) => ({ ...d, [p.provider]: e.target.value }))}
-                    placeholder={p.hasKey ? `✓ Key saved (${p.keyHint}) — paste a new key here only if you want to replace it` : "Enter API key"}
+                    placeholder={p.hasKey ? t("replaceKey", { hint: p.keyHint }) : t("enterKey")}
                     autoComplete="off"
                     spellCheck={false}
                     className="w-full rounded-surface border border-slate-200 px-3 py-2 text-sm text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-200"
                   />
                 </div>
                 <div>
-                  <label htmlFor={modelId} className="block text-sm font-bold uppercase tracking-wide text-slate-500 mb-1">Model</label>
+                  <label htmlFor={modelId} className="block text-sm font-bold uppercase tracking-wide text-slate-500 mb-1">{t("model")}</label>
                   <input
                     id={modelId}
                     type="text"
                     value={modelDrafts[p.provider] ?? ""}
                     onChange={(e) => setModelDrafts((d) => ({ ...d, [p.provider]: e.target.value }))}
-                    placeholder="model id"
+                    placeholder={t("modelId")}
                     spellCheck={false}
                     className="w-full rounded-surface border border-slate-200 px-3 py-2 text-sm text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-200"
                   />
@@ -448,23 +445,33 @@ export function AiSettingsManager({ adminProfileId }: AiSettingsManagerProps) {
                   disabled={busy[p.provider]}
                   className="flex items-center gap-1.5 rounded-surface bg-slate-900 px-3 py-2 text-xs font-bold text-white hover:bg-slate-700 disabled:opacity-50"
                 >
-                  {busy[p.provider] ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Save className="h-3.5 w-3.5" />} Save
+                  {busy[p.provider] ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Save className="h-3.5 w-3.5" />} {t("save")}
                 </Button>
                 <Button variant="unstyled"
                   onClick={() => void testProvider(p.provider, false)}
                   disabled={busy[`test:${p.provider}`]}
                   className="flex items-center gap-1.5 rounded-surface border border-slate-200 px-3 py-2 text-xs font-bold text-slate-600 hover:bg-slate-50 disabled:opacity-50"
                 >
-                  {busy[`test:${p.provider}`] ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Zap className="h-3.5 w-3.5" />} Test
+                  {busy[`test:${p.provider}`] ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Zap className="h-3.5 w-3.5" />} {t("test")}
                 </Button>
                 {p.protocol !== "live" && (
                   <Button variant="unstyled"
                     onClick={() => void testProvider(p.provider, true)}
                     disabled={busy[`test:${p.provider}`]}
-                    title="Also sends a tiny chat request and, if supported, a JSON-mode request (uses a few tokens)"
+                    title={t("fullCheckTip")}
                     className="flex items-center gap-1.5 rounded-surface border border-slate-200 px-3 py-2 text-xs font-bold text-slate-600 hover:bg-slate-50 disabled:opacity-50"
                   >
-                    <Stethoscope className="h-3.5 w-3.5" /> Full check
+                    <Stethoscope className="h-3.5 w-3.5" /> {t("fullCheck")}
+                  </Button>
+                )}
+                {p.keySource === "db" && p.hasEnvironmentKey && (
+                  <Button variant="unstyled"
+                    onClick={() => void testProvider(p.provider, p.protocol !== "live", true)}
+                    disabled={busy["test:" + p.provider]}
+                    title={t("environmentTip")}
+                    className="flex items-center gap-1.5 rounded-surface border border-slate-200 px-3 py-2 text-xs font-bold text-slate-600 hover:bg-slate-50 disabled:opacity-50"
+                  >
+                    <Stethoscope className="h-3.5 w-3.5" /> {t("environmentTest")}
                   </Button>
                 )}
                 {p.keySource === "db" && (
@@ -473,7 +480,7 @@ export function AiSettingsManager({ adminProfileId }: AiSettingsManagerProps) {
                     disabled={busy[p.provider]}
                     className="flex items-center gap-1.5 rounded-surface border border-rose-200 px-3 py-2 text-xs font-bold text-rose-600 hover:bg-rose-50 disabled:opacity-50"
                   >
-                    <Trash2 className="h-3.5 w-3.5" /> Clear
+                    <Trash2 className="h-3.5 w-3.5" /> {t("clear")}
                   </Button>
                 )}
               </div>
@@ -481,22 +488,22 @@ export function AiSettingsManager({ adminProfileId }: AiSettingsManagerProps) {
               {msgLine(p.provider)}
               {test && (
                 <div aria-live="polite" className="space-y-1">
-                  <p className={`text-sm font-semibold ${test.ok ? "text-emerald-600" : "text-rose-600"}`}>{test.text}</p>
-                  {test.steps && test.steps.length > 0 && (
+                  <p className={`text-sm font-semibold ${test.ok ? "text-emerald-600" : "text-rose-600"}`}>{testSummary(test)}</p>
+                  {Boolean(test.result?.checks?.length) && (
                     <ul className="space-y-0.5">
-                      {test.steps.map((s) => (
+                      {test.result?.checks?.map((s) => (
                         <li key={s.name} className="text-sm text-slate-500">
                           <span className={s.status === "ok" ? "text-emerald-600" : s.status === "failed" ? "text-rose-600" : "text-slate-500"}>
                             {s.status === "ok" ? "✓" : s.status === "failed" ? "✗" : "–"}
                           </span>{" "}
-                          <b>{s.name}</b>: {s.detail}
+                          <b>{t("step." + s.name)}</b>: {stepDetail(s, test.result?.model ?? p.model)}
                         </li>
                       ))}
                     </ul>
                   )}
                 </div>
               )}
-              {p.updatedAt && <p className="text-sm text-slate-500">Last updated: {new Date(p.updatedAt).toLocaleString()}</p>}
+              {p.updatedAt && <p className="text-sm text-slate-500">{t("updated", { date: format.dateTime(new Date(p.updatedAt), { dateStyle: "medium", timeStyle: "short" }) })}</p>}
             </div>
           );
         })}
@@ -508,50 +515,50 @@ export function AiSettingsManager({ adminProfileId }: AiSettingsManagerProps) {
           <div className="h-8 w-8 rounded-control bg-amber-50 flex items-center justify-center">
             <Zap className="h-4 w-4 text-amber-600" />
           </div>
-          <h3 className="text-sm font-extrabold text-slate-800">Task → Provider mapping</h3>
+          <h3 className="text-sm font-extrabold text-slate-800">{t("taskRouting")}</h3>
           <Button variant="unstyled"
             type="button"
             onClick={routeAllToOpenRouter}
             disabled={busy["route-all"] || !providerList.some((provider) => provider.provider === "openrouter")}
             className="ml-auto rounded-surface bg-indigo-600 px-3 py-2 text-xs font-bold text-white hover:bg-indigo-700 disabled:opacity-50"
           >
-            {busy["route-all"] ? "Routing…" : "Route All Tasks to OpenRouter"}
+            {busy["route-all"] ? t("routingNow") : t("routeAll")}
           </Button>
           {msgLine("route-all")}
         </div>
         <p className="text-sm text-slate-500">
-          “Auto” follows the configured default. Visa follows the same routing policy; when OpenRouter is active it is preferred, with Groq available as a transient-failure fallback.
+          {t("taskHelp")}
         </p>
 
         <div className="divide-y divide-slate-100">
-          {taskList.map((t) => (
-            <div key={t.id} className="flex flex-col sm:flex-row sm:items-center gap-2 py-2.5">
+          {taskList.map((task) => (
+            <div key={task.id} className="flex flex-col sm:flex-row sm:items-center gap-2 py-2.5">
               <div className="flex-1">
-                <div className="text-xs font-bold text-slate-700">{t.label}</div>
-                <div className="text-xs text-slate-500">{t.description}</div>
-                <div className={`text-xs font-semibold ${t.ready ? "text-emerald-600" : "text-amber-700"}`}>
-                  Now: {labelOf(t.effectiveProvider)} · {SELECTION_LABEL[t.selection]}{t.ready ? "" : " · not ready (no key or disabled)"}
+                <div className="text-xs font-bold text-slate-700">{t("tasks." + task.id + ".title")}</div>
+                <div className="text-xs text-slate-500">{t("tasks." + task.id + ".description")}</div>
+                <div className={`text-xs font-semibold ${task.ready ? "text-emerald-600" : "text-amber-700"}`}>
+                  {t("taskActive", { provider: labelOf(task.effectiveProvider), selection: t("selection." + task.selection) })}{!task.ready && t("taskNotReady")}
                 </div>
               </div>
               <div className="flex items-center gap-2">
                 <select
-                  aria-label={`Provider for ${t.label}`}
-                  value={taskDrafts[t.id] ?? t.provider}
-                  onChange={(e) => setTaskDrafts((d) => ({ ...d, [t.id]: e.target.value }))}
+                  aria-label={t("taskProvider", { task: t("tasks." + task.id + ".title") })}
+                  value={taskDrafts[task.id] ?? task.provider}
+                  onChange={(e) => setTaskDrafts((d) => ({ ...d, [task.id]: e.target.value }))}
                   className={selectCls}
                 >
-                  <option value="auto">Auto</option>
-                  {chatProviders.map((p) => <option key={p.provider} value={p.provider}>{p.label}</option>)}
+                  <option value="auto">{t("auto")}</option>
+                  {chatProviders.map((p) => <option key={p.provider} value={p.provider}>{labelOf(p.provider)}</option>)}
                 </select>
                 <Button variant="unstyled"
-                  onClick={() => void run(`task:${t.id}`, () => send("PUT", { task: t.id, providerForTask: taskDrafts[t.id] ?? t.provider }), "Mapping saved")}
-                  disabled={busy[`task:${t.id}`]}
+                  onClick={() => void run(`task:${task.id}`, () => send("PUT", { task: task.id, providerForTask: taskDrafts[task.id] ?? task.provider }), "taskSaved")}
+                  disabled={busy[`task:${task.id}`]}
                   className="flex items-center gap-1.5 rounded-surface bg-slate-900 px-3 py-2 text-xs font-bold text-white hover:bg-slate-700 disabled:opacity-50"
                 >
-                  {busy[`task:${t.id}`] ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Save className="h-3.5 w-3.5" />} Save
+                  {busy[`task:${task.id}`] ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Save className="h-3.5 w-3.5" />} {t("save")}
                 </Button>
               </div>
-              {msgLine(`task:${t.id}`)}
+              {msgLine(`task:${task.id}`)}
             </div>
           ))}
         </div>
@@ -561,23 +568,20 @@ export function AiSettingsManager({ adminProfileId }: AiSettingsManagerProps) {
       <div className="rounded-overlay border border-slate-200 bg-white p-4 shadow-xs flex items-start gap-3">
         <ShieldCheck className="h-5 w-5 text-emerald-600 shrink-0 mt-0.5" />
         <div className="flex-1 text-xs text-slate-500 leading-relaxed space-y-2">
-          <p className="font-bold text-slate-600">Security</p>
+          <p className="font-bold text-slate-600">{t("security")}</p>
           <p>
-            API keys are encrypted at rest (AES-256-GCM) and never returned to the browser — only the last 4 characters
-            are shown. Priority: admin panel → environment variables → auto.
-            {data?.defaults?.encryption?.explicitSecret
-              ? " Encryption secret: AI_KEYS_ENCRYPTION_SECRET."
-              : " Encryption secret is derived from DATABASE_URL — set AI_KEYS_ENCRYPTION_SECRET before moving hosts, or saved keys stop decrypting."}
-            {data?.defaults?.encryption?.previousSecrets ? ` Previous secrets configured: ${data.defaults.encryption.previousSecrets}.` : ""}
+            {t("securityHelp")}{" "}
+            {t(data?.defaults?.encryption?.explicitSecret ? "explicitSecret" : "implicitSecret")}
+            {data?.defaults?.encryption?.previousSecrets ? <> {t("previousSecrets", { count: data.defaults.encryption.previousSecrets })}</> : null}
           </p>
           {(needsReencrypt || (data?.defaults?.encryption?.previousSecrets ?? 0) > 0) && (
             <div className="flex flex-wrap items-center gap-2">
               <Button variant="unstyled"
-                onClick={() => void run("reencrypt", () => send("POST", { action: "reencrypt" }), "Keys re-encrypted with the current secret")}
+                onClick={() => void run("reencrypt", () => send("POST", { action: "reencrypt" }), "reencrypted")}
                 disabled={busy.reencrypt}
                 className="flex items-center gap-1.5 rounded-surface border border-slate-200 px-3 py-2 text-xs font-bold text-slate-600 hover:bg-slate-50 disabled:opacity-50"
               >
-                {busy.reencrypt ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <KeyRound className="h-3.5 w-3.5" />} Re-encrypt keys
+                {busy.reencrypt ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <KeyRound className="h-3.5 w-3.5" />} {t("reencrypt")}
               </Button>
               {msgLine("reencrypt")}
             </div>

@@ -171,7 +171,8 @@ function useActivePane(pane: string | null, visible: { id: string }[], hidden: s
 }
 
 function MissingProfile() {
-  return <Empty title="Choose a profile" hint="Sign in and pick a student profile to open this section." />;
+  const tMissing = useTranslations("hubs.missingProfile");
+  return <Empty title={tMissing("title")} hint={tMissing("hint")} />;
 }
 
 /**
