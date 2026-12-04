@@ -179,7 +179,7 @@ check("the catalogue cards read the published figure, not a raw column", () => {
 
 check("the server-rendered catalogue reads QS rank and edition from the verified cache", () => {
   const page = source("src/app/universities/page.tsx");
-  assert.match(page, /const rank = bundle\.qsRankings\.get\(university\.id\)/);
+  assert.match(page, /rank: bundle\.qsRankings\.get\(university\.id\)/);
   assert.match(page, /qs_ranking: rank/);
   assert.doesNotMatch(page, /world_ranking: university\.worldRanking/);
 });

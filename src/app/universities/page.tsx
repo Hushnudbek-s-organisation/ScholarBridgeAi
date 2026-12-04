@@ -105,8 +105,24 @@ export default async function UniversitiesPage({
     const found = search ? findCatalogueMatches(candidates, search, (row) => terms.some((term) =>
       [row.name, row.country, row.city, row.programMajor, ...fields(row.id)].some((field) => field?.toLowerCase().includes(term)),
     ), (row) => [row.name, row.country, row.city, row.programMajor, ...fields(row.id)]) : candidates;
-    const projected = found.map((university) => {
-      const rank = bundle.qsRankings.get(university.id) ?? null;
+    type Candidate = (typeof found)[number];
+    const tuitionFor = (u: Candidate) => catalogueTuition(u, bundle.cardEvidence.programmes.get(u.id) ?? [], degree, major);
+    const academicsFor = (u: Candidate) => resolveAcademicRequirements(bundle.facts.get(u.id) ?? [], { degreeLevel: degree || null });
+    const projected = found.map((university) => ({
+      university,
+      rank: bundle.qsRankings.get(university.id) ?? null,
+      tuition: maxTuition == null ? null : tuitionFor(university),
+      academic: maxIelts == null ? null : academicsFor(university),
+    })).filter(({ tuition, academic }) => (
+      (maxTuition == null || (tuition?.amount != null && tuition.amount <= maxTuition)) &&
+      (maxIelts == null || (academic?.summary.ielts?.single != null && academic.summary.ielts.single <= maxIelts))
+    )).sort((a, b) =>
+      (b.rank?.year ?? 0) - (a.rank?.year ?? 0) ||
+      (a.rank?.rank ?? Infinity) - (b.rank?.rank ?? Infinity) || a.university.id - b.university.id,
+    );
+    const page = paginateArray(projected, requestedPage, ITEMS_PER_PAGE);
+    ({ page: currentPage, totalPages, total: totalItems } = page);
+    rows = page.items.map(({ university, rank, tuition: filterTuition, academic: filterAcademic }) => {
       const card = selectUniversityCardSummary(
         university, bundle.cardEvidence.programmes.get(university.id) ?? [],
         bundle.cardEvidence.deadlines.get(university.id) ?? [],
@@ -114,8 +130,8 @@ export default async function UniversitiesPage({
       );
       const verified = university.verificationStatus === "verified";
       const costs = resolvedUsdUniversityCosts(university);
-      const tuition = catalogueTuition(university, bundle.cardEvidence.programmes.get(university.id) ?? [], degree, major);
-      const academic = resolveAcademicRequirements(bundle.facts.get(university.id) ?? [], { degreeLevel: degree || null });
+      const tuition = filterTuition ?? tuitionFor(university);
+      const academic = filterAcademic ?? academicsFor(university);
       return {
         id: university.id,
         name: university.name,
@@ -137,15 +153,7 @@ export default async function UniversitiesPage({
         ieltsEvidence: academic.evidence.ielts,
         recorded_min_ielts: verified ? university.minIelts : null,
       };
-    }).filter((row) => (
-      (maxTuition == null || (row.annual_tuition_usd != null && row.annual_tuition_usd <= maxTuition)) &&
-      (maxIelts == null || (row.min_ielts != null && row.min_ielts <= maxIelts))
-    )).sort((a, b) =>
-      (b.qs_ranking?.year ?? 0) - (a.qs_ranking?.year ?? 0) ||
-      (a.qs_ranking?.rank ?? Infinity) - (b.qs_ranking?.rank ?? Infinity) || a.id - b.id,
-    );
-    const page = paginateArray(projected, requestedPage, ITEMS_PER_PAGE);
-    ({ items: rows, page: currentPage, totalPages, total: totalItems } = page);
+    });
   } catch (error) {
     // Keep database/provider details out of the public response and logs.
     console.error("University catalogue query failed", error instanceof Error ? error.name : "unknown error");
