@@ -4669,6 +4669,8 @@
     "requirementProgramme": "Ta’lim dasturi",
     "requirementCycle": "E’lon qilingan qabul davri",
     "requirementApplicantScope": "Manbadagi talabgor guruhi",
+    "firstYearUndergraduate": "Bakalavrning birinchi kursi",
+    "firstYearEnglishScoreHint": "Minimal ball tanlangan ingliz tili testi topshirilganda qo‘llanadi.",
     "institutionOnly": "Faqat universitet darajasidagi dalillar",
     "scopeNotSelected": "Tanlanmagan / noma’lum",
     "publishedCriteria": "E’lon qilingan guruhli mezonlar",

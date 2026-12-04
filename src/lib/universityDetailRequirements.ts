@@ -2,6 +2,7 @@ import type {CatalogueFact} from "./evidencePolicy";
 import {resolveScopedFact,type FactContext} from "./factResolver";
 import {adaptLegacyField,fromCatalogueFact,isVerifiedOfficialRequirement,mayAutoReject} from "./typedEvidence";
 import {presentFact,type PresentedFact} from "./factPresentation";
+import {undergraduateTestApplies} from "./degreeLevels";
 
 const fields={gpa:["min_gpa","minGpa"],ielts:["min_ielts","minIelts"],toefl:["min_toefl","minToefl"],duolingo:["min_det","minDuolingo"],sat:["min_sat","minSat"],act:["min_act","minAct"],pte:["min_pte","minPte"],cambridgeEnglish:["min_cambridge_english","minCambridgeEnglish"]} as const;
 export type AcademicField=keyof typeof fields;
@@ -51,10 +52,19 @@ export function resolveAcademicRequirements(facts:CatalogueFact[],context:FactCo
 export function academicDecisionEnvelope(resolved:ReturnType<typeof resolveAcademicRequirements>){
  return {summary:Object.fromEntries(Object.entries(resolved.summary).filter(([,value])=>value!=null)),evidence:Object.fromEntries(Object.entries(resolved.evidence).filter(([,fact])=>!fact.isUnknown||["not_published","not_applicable"].includes(fact.valueType))),requirementGroup:resolved.requirementGroup};
 }
+
+/** A catalogue-configured first-year group for viewing published requirements. */
+export function defaultDetailApplicantScope(facts: CatalogueFact[], context: FactContext): string | null {
+  if (context.applicantScope || context.admissionCycle || context.programName || !undergraduateTestApplies("All", context.degreeLevel ?? null)) return null;
+  const configured = resolveScopedFact(facts, "default_detail_applicant_scope", context);
+  if (configured?.verificationStatus !== "verified" || configured.valueType !== "evidence_coverage" || typeof configured.value !== "string") return null;
+  return configured.value;
+}
+
 const flags=["portfolioRequired","interviewRequired","recommendationRequired","personalStatementRequired"] as const;
 /** Operates on a RESPONSE copy, not the shared public base cache. Personal or
  * query scope is never baked into that university-id-only cache. */
-export function withScopedDetailRequirements(base:Record<string,unknown>,facts:CatalogueFact[],programFacts:Map<number,CatalogueFact[]>,context:FactContext&{programId?:number|null}){
+export function withScopedDetailRequirements(base:Record<string,unknown>,facts:CatalogueFact[],programFacts:Map<number,CatalogueFact[]>,context:FactContext&{programId?:number|null},showDefaultScope=false){
   const rawUniversity=base.university as Record<string,unknown>;
   const rawPrograms=(base.programs??[]) as DetailProgramme[];
   const programs=rawPrograms.map(p=>{
@@ -71,9 +81,11 @@ export function withScopedDetailRequirements(base:Record<string,unknown>,facts:C
   const selected=context.programId==null?null:programs.find(p=>p.id===context.programId)??null;
   if(context.programId!=null&&!selected)throw new Error("programme_scope_mismatch");
   const institution=resolveAcademicRequirements(facts,{...context,programName:null});
-  const resolved=selected?resolveAcademicRequirements(programFacts.get(selected.id)??[],{...context,programName:selected.name,degreeLevel:selected.degree}):institution;
+  const defaultScope=showDefaultScope&&!selected?defaultDetailApplicantScope(facts,context):null;
+  const comparison=selected?resolveAcademicRequirements(programFacts.get(selected.id)??[],{...context,programName:selected.name,degreeLevel:selected.degree}):institution;
+  const resolved=defaultScope?resolveAcademicRequirements(facts,{...context,programName:null,applicantScope:defaultScope}):comparison;
   const recordedCatalogue=base.universityRequirements??null;
-  const requirementScope={programId:selected?.id??null,programName:selected?.name??null,degreeLevel:selected?.degree??context.degreeLevel??null,admissionCycle:context.admissionCycle??null,applicantScope:context.applicantScope??null};
+  const requirementScope={programId:selected?.id??null,programName:selected?.name??null,degreeLevel:selected?.degree??context.degreeLevel??null,admissionCycle:context.admissionCycle??null,applicantScope:context.applicantScope??defaultScope};
   const universityRequirements={...resolved.summary,scope:requirementScope,evidence:resolved.evidence,requirementGroup:resolved.requirementGroup,recordedCatalogue,
     undergraduateTestsApply:null,
     hasUndergraduateAdmission:(recordedCatalogue as Record<string,unknown>|null)?.hasUndergraduateAdmission??null,
@@ -84,7 +96,7 @@ export function withScopedDetailRequirements(base:Record<string,unknown>,facts:C
   // Legacy university aliases no longer drive an academic verdict. Preserve
   // their values/envelopes separately; do not reinterpret a 5/100-scale GPA as 4.
   const recordedMinimums=Object.fromEntries(["minGpa","minIelts","minSat"].map(key=>[key,rawUniversity[key]??null]));
-  return {...base,university:{...rawUniversity,minGpa:null,minIelts:null,minSat:null,recordedMinimums,academicRequirements:academicDecisionEnvelope(resolved)},programs,universityRequirements,
+  return {...base,university:{...rawUniversity,minGpa:null,minIelts:null,minSat:null,recordedMinimums,academicRequirements:academicDecisionEnvelope(comparison)},programs,universityRequirements,
     requirementContext:requirementScope,
     requirementContexts:{admissionCycles:[...new Set([...facts,...[...programFacts.values()].flat()].map(fact=>fact.admissionCycle).filter((value):value is string=>Boolean(value)))].sort(),applicantScopes:[...new Set([...facts,...[...programFacts.values()].flat()].map(fact=>fact.applicantScope).filter((value):value is string=>Boolean(value)))].sort()},
     resolvedFacts:facts.map(fact=>({...presentFact(fromCatalogueFact(fact),fact.fieldKey),fieldKey:fact.fieldKey})),

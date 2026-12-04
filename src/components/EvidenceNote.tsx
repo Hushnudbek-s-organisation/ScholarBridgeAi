@@ -63,7 +63,10 @@ export function EvidenceNote({ fact, label, compact = false }: EvidenceNoteProps
   const policyLabel=fact?.trust==="official_verified"&&fact.verificationStatus==="verified"
     ?fact.valueType==="not_published"?t("notPublishedConfirmed"):fact.valueType==="not_applicable"?t("notApplicableConfirmed"):fact.valueType==="official_requirement"&&typeof fact.value==="string"?t("officialCriteria"):null
     :null;
-  const note = fact?.note?.trim()
+  const sourcedObservation = fact?.trust === "observed" && fact.verificationStatus === "verified" && Boolean(url);
+  const confirmed = official || Boolean(policyLabel) || sourcedObservation;
+  const publishedPolicy = policyLabel && typeof fact?.value === "string" ? fact.value : null;
+  const note = publishedPolicy || fact?.note?.trim()
     || (fact ? t("noMetadata") : t("noMetadataAtAll"));
 
   return (
@@ -72,10 +75,10 @@ export function EvidenceNote({ fact, label, compact = false }: EvidenceNoteProps
       data-evidence-trust={fact?.trust ?? "metadata_missing"}
       data-evidence-display={fact?.displayAs ?? "unknown"}
       data-evidence-source={url ? "official_link" : "none"}
-      className={`mt-1 block min-w-0 text-xs leading-tight ${official ? "text-emerald-700" : "text-amber-700"}`}
+      className={`mt-1 block min-w-0 text-xs leading-tight ${official ? "text-emerald-700 dark:text-emerald-400" : confirmed ? "text-slate-600 dark:text-slate-300" : "text-amber-700"}`}
     >
       <span className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5">
-        {official
+        {confirmed
           ? <ShieldCheck className="h-3 w-3 shrink-0" aria-hidden />
           : <ShieldAlert className="h-3 w-3 shrink-0" aria-hidden />}
         <span className="min-w-0 break-words font-semibold">{name}</span>

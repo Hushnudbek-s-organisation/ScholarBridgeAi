@@ -1,9 +1,9 @@
 import { CATALOGUE_FIT_VERSION, hasUniversityMatchEvidence } from "@/lib/matching";
 import { evaluateResolvedAcademicCriteria, originalAcademicRequirementInput } from "@/lib/academicDecision";
 import { catalogueTuition } from "@/lib/catalogueTuition";
-import { findCatalogueMatches } from "@/lib/catalogueSearch";
+import { findCatalogueMatches, prioritizeInstitutionName } from "@/lib/catalogueSearch";
 import {reportReadFailure} from "@/lib/readFailure.server";
-import {resolveAcademicRequirements,academicDecisionEnvelope} from "@/lib/universityDetailRequirements";
+import {resolveAcademicRequirements,academicDecisionEnvelope,defaultDetailApplicantScope} from "@/lib/universityDetailRequirements";
 import { presentedCatalogueFacts } from "@/lib/catalogueFacts.server";
 import { privateNoStoreJson } from "@/lib/apiResponse";
 import { authenticate } from "@/lib/auth";
@@ -137,6 +137,7 @@ export async function GET(req: Request) {
       allUnis = findCatalogueMatches(allUnis, search ?? "", u =>
         searchTerms.some(term =>
           u.name.toLowerCase().includes(term) ||
+          (u.shortName ?? "").toLowerCase() === term ||
           (u.programMajor ?? "").toLowerCase().includes(term) ||
           (u.city ?? "").toLowerCase().includes(term) ||
           u.country.toLowerCase().includes(term) ||
@@ -198,7 +199,15 @@ export async function GET(req: Request) {
     if (ieltsFilter != null && ieltsFilter !== "") {
       const minI = Number(ieltsFilter);
       if (Number.isFinite(minI) && minI >= 0 && minI <= 9) {
-        allUnis = allUnis.filter(u => {const value=academicFor(u.id).summary.ielts?.single;return value!=null&&value<=minI;});
+        allUnis = allUnis.filter((u) => {
+          const resolved = academicFor(u.id).summary.ielts?.single;
+          if (resolved != null) return resolved <= minI;
+          const facts = bundle.facts.get(u.id) ?? [];
+          const applicantScope = defaultDetailApplicantScope(facts, { ...academicContext, degreeLevel: requestedDegree });
+          if (!applicantScope) return false;
+          const published = resolveAcademicRequirements(facts, { ...academicContext, applicantScope }).summary.ielts?.single;
+          return published != null && published <= minI;
+        });
       }
     }
 
@@ -354,7 +363,7 @@ export async function GET(req: Request) {
     //
     // Localize the PAGE, not the catalogue: this used to translate every row
     // and then throw all but 24 away.
-    const payload = paginatedPayload("universities", ordered, searchParams);
+    const payload = paginatedPayload("universities", search ? prioritizeInstitutionName(ordered, search) : ordered, searchParams);
     // Echo the order actually applied. The UI can show it and tests can prove
     // that a profile did not silently replace an explicit choice.
     payload.sortApplied = ordering.applied;

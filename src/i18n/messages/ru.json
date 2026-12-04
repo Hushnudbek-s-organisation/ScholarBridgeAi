@@ -4669,6 +4669,8 @@
     "requirementProgramme": "Программа",
     "requirementCycle": "Опубликованный цикл приёма",
     "requirementApplicantScope": "Группа заявителей в источнике",
+    "firstYearUndergraduate": "Первый курс бакалавриата",
+    "firstYearEnglishScoreHint": "Указанные минимальные баллы применяются при предоставлении результатов экзамена.",
     "institutionOnly": "Только данные уровня университета",
     "scopeNotSelected": "Не выбрано / неизвестно",
     "publishedCriteria": "Опубликованные группы критериев",
