@@ -35,7 +35,7 @@ test('real four-surface award scope parity and localized unknown disclosure acro
    const note=card.locator('[data-award-coverage="unknown"]');
    const disclosure=card.locator('details').filter({has:page.locator('[data-award-coverage="unknown"]')});
    await expect(disclosure).toBeVisible();
-   if(!await disclosure.evaluate((element:HTMLDetailsElement)=>element.open))await disclosure.locator('summary').click();
+   if(!await disclosure.evaluate((element:HTMLDetailsElement)=>element.open))await disclosure.locator(':scope > summary').click();
    for(const theme of ['dark','light','system']){
     // A real second same-origin tab produces the native storage event. This
     // tests existing cross-tab theme sync without nine expensive app reloads
