@@ -729,7 +729,7 @@ export function MaterialsHub({ profile, pane, setPane, navigate, hidden, workspa
         )}
       </div>
     ) : current.applications.length > 0 ? (
-      <div className="grid min-w-0 gap-3 rounded-surface border border-indigo-200/80 bg-white/80 p-3 dark:border-indigo-400/25 dark:bg-slate-950/45 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end">
+      <div className="grid min-w-0 gap-3 rounded-surface border border-indigo-200/80 bg-white/80 p-3 dark:border-indigo-400/25 dark:bg-white/45 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end">
         <div className="min-w-0">
           <label htmlFor="materials-app" className="mb-1 flex items-center gap-2 text-sm font-semibold text-slate-800 dark:text-indigo-100">
             <GraduationCap className="size-4 shrink-0 text-indigo-600 dark:text-indigo-300" aria-hidden />

@@ -359,7 +359,7 @@ export function RequirementsBrowser({ profileId, applications, applicationId, on
           <div className="min-w-0">
             <dl className="mb-3 grid gap-2 min-[400px]:grid-cols-3">
               {stats.map(({ label, value, icon: Icon, color }) => (
-                <div key={label} className="min-w-0 rounded-surface border border-slate-200 bg-slate-50 px-3 py-2 dark:border-slate-700 dark:bg-slate-950/40">
+                <div key={label} className="min-w-0 rounded-surface border border-slate-200 bg-slate-50 px-3 py-2 dark:border-slate-700 dark:bg-white/40">
                   <dt className="flex gap-1.5 break-words text-xs font-semibold text-slate-600 dark:text-slate-300">
                     <Icon className={`size-4 shrink-0 ${color}`} aria-hidden />{label}
                   </dt>

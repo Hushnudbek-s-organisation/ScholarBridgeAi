@@ -193,7 +193,7 @@ export function DocumentVaultPanel({ profileId, applicationId, onOpenRequirement
             </Button>
           )}
         >
-          <div className="mb-3 grid gap-3 rounded-surface border border-slate-200 bg-slate-50 p-3 dark:border-slate-700 dark:bg-slate-950/40 sm:grid-cols-2">
+          <div className="mb-3 grid gap-3 rounded-surface border border-slate-200 bg-slate-50 p-3 dark:border-slate-700 dark:bg-white/40 sm:grid-cols-2">
             <Field label={tm("searchDocuments")}>
               <span className="relative block">
                 <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-slate-500 dark:text-slate-400" aria-hidden />
