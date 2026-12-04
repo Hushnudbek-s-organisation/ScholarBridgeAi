@@ -201,20 +201,24 @@ export async function GET(req: Request) {
     // plain catalogue ordering.
     let savedUniRefs: SavedUniRef[] = [];
     if (personalisedProfileId != null) {
-      const savedUniRows = await db
-        .select({ universityId: savedUniversities.universityId })
+      const savedIds = db.select({ id: savedUniversities.universityId })
         .from(savedUniversities)
         .where(eq(savedUniversities.profileId, personalisedProfileId));
-      const savedUniIds = [...new Set(savedUniRows.map((r) => r.universityId))];
-      if (savedUniIds.length > 0) {
-        const uniRows = await db.select().from(universities).where(inArray(universities.id, savedUniIds));
-        savedUniRefs = uniRows.map((u) => ({
-          id: u.id,
-          name: u.name,
-          country: u.country,
-          annualTuitionUsd: resolvedUsdUniversityCosts(u).annualTuitionUsd,
-        }));
-      }
+      const uniRows = await db.select({
+        id: universities.id,
+        name: universities.name,
+        country: universities.country,
+        annualTuition: universities.annualTuition,
+        tuitionCurrency: universities.tuitionCurrency,
+        tuitionPeriod: universities.tuitionPeriod,
+        annualTuitionUsd: universities.annualTuitionUsd,
+      }).from(universities).where(inArray(universities.id, savedIds));
+      savedUniRefs = uniRows.map((u) => ({
+        id: u.id,
+        name: u.name,
+        country: u.country,
+        annualTuitionUsd: resolvedUsdUniversityCosts(u).annualTuitionUsd,
+      }));
     }
 
     // Search runs on canonical English rows: uz/ru/English queries expand to

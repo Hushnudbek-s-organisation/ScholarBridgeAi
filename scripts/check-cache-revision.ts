@@ -15,6 +15,7 @@ import {
   setCacheRevisionStore,
   getCacheRevisionStore,
   readCacheRevision,
+  readCacheRevisions,
   bumpCacheRevision,
   cacheRevisionKeyPart,
   INVALIDATION_SCOPES,
@@ -104,6 +105,22 @@ async function main() {
   check("a catalogue edit invalidates university, scholarship and opportunity caches",
     ["universities", "scholarships", "opportunities"].every((s) => INVALIDATION_SCOPES.catalogue.includes(s as CacheScope)));
 
+  let batchReads = 0;
+  const batched = {
+    read: sharedStore.read.bind(sharedStore),
+    bump: sharedStore.bump.bind(sharedStore),
+    async readMany(scopes: readonly CacheScope[]) {
+      batchReads++;
+      return Promise.all(scopes.map((scope) => sharedStore.read(scope)));
+    },
+  };
+  setCacheRevisionStore(batched);
+  check("an empty batch avoids the store", (await readCacheRevisions([])).length === 0 && batchReads === 0);
+  const batchKey = await sharedDashboardRecommendationCacheKey(17, "en", "2026-11-06", "gpa3.7");
+  check("dashboard resolves its complete revision key in one batch", batchReads === 1);
+  setCacheRevisionStore(sharedStore);
+  check("batched and individual reads produce identical keys", batchKey === await sharedDashboardRecommendationCacheKey(17, "en", "2026-11-06", "gpa3.7"));
+
   // Fallback: when the DB store throws, we get a clearly NON-shared revision.
   const throwingStore = {
     async read(): Promise<number> { throw new Error("migration not applied"); },
@@ -112,6 +129,10 @@ async function main() {
   setCacheRevisionStore(throwingStore);
   const fb1 = await readCacheRevision("default");
   const fb2 = await bumpCacheRevision("default", "fallback bump");
+  const fallbackBatch = await readCacheRevisions(["default", "evidence", "default"]);
+  check("a fallback batch preserves order, duplicate scopes and local flags",
+    fallbackBatch.map((r) => r.revision).join(",") === [fb2.revision, 1, fb2.revision].join(",") &&
+    fallbackBatch.every((r) => !r.shared));
   check("a missing migration degrades to a local revision flagged NOT shared",
     fb1.shared === false && fb2.shared === false);
   check("the local fallback still increments so this instance is not stale",

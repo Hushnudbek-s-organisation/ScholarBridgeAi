@@ -1,6 +1,6 @@
 import {revisionFencedCache} from "./revisionFencedCache";
 import { AsyncTtlCache } from "@/lib/asyncTtlCache";
-import { readCacheRevision, cacheRevisionKeyPart, bumpCacheRevision } from "@/lib/cacheRevision";
+import { readCacheRevisions, cacheRevisionKeyPart, bumpCacheRevision } from "@/lib/cacheRevision";
 
 /** Recommendations are profile-scoped; the enclosing dashboard is never cached. */
 export const DASHBOARD_RECOMMENDATION_CACHE_TTL_MS = 15_000;
@@ -50,7 +50,7 @@ export async function sharedDashboardRecommendationCacheKey(
   todayIso: string,
   profileFingerprint = "",
 ): Promise<string> {
-  const revisions = await Promise.all(([`profile:${profileId}`, "catalogue", "evidence", `applications:${profileId}`, `documents:${profileId}`] as const).map((scope) => readCacheRevision(scope)));
+  const revisions = await readCacheRevisions([`profile:${profileId}`, "catalogue", "evidence", `applications:${profileId}`, `documents:${profileId}`]);
   return `${dashboardRecommendationCacheKey(profileId, locale, todayIso, profileFingerprint)}:${revisions.map(({revision,shared})=>cacheRevisionKeyPart(revision,shared)).join(":")}`;
 }
 

@@ -35,6 +35,7 @@ export type CacheScope =
 
 export interface CacheRevisionStore {
   read(scope: CacheScope): Promise<number>;
+  readMany?(scopes: readonly CacheScope[]): Promise<number[]>;
   bump(scope: CacheScope, reason: string): Promise<number>;
 }
 
@@ -56,13 +57,21 @@ export class LocalCacheRevisionStore implements CacheRevisionStore {
 export class DbCacheRevisionStore implements CacheRevisionStore {
   public readonly shared = true;
   async read(scope: CacheScope): Promise<number> {
+    const [value] = await this.readMany([scope]);
+    return value;
+  }
+
+  async readMany(scopes: readonly CacheScope[]): Promise<number[]> {
+    if (!scopes.length) return [];
     const db = await getDb();
-    const result = await (db as any).execute(
-      // Imported lazily to keep this module usable in offline guards.
-      (await import("drizzle-orm")).sql`SELECT revision FROM public.cache_revisions WHERE scope = ${scope}`,
-    );
-    const rows = (result as { rows?: { revision: string | number }[] }).rows ?? [];
-    return rows.length ? Number(rows[0].revision) || 1 : 1;
+    const { sql } = await import("drizzle-orm");
+    const scopeList = sql.join(scopes.map((scope) => sql`${scope}`), sql`, `);
+    const result = await db.execute(sql`
+      SELECT scope, revision FROM public.cache_revisions WHERE scope IN (${scopeList})
+    `);
+    const byScope = new Map<string, number>();
+    for (const row of result.rows) byScope.set(String(row.scope), Number(row.revision) || 1);
+    return scopes.map((scope) => byScope.get(scope) ?? 1);
   }
   async bump(scope: CacheScope, reason: string): Promise<number> {
     const db = await getDb();
@@ -101,21 +110,33 @@ export function getCacheRevisionStore(): CacheRevisionStore {
 let localFallback: LocalCacheRevisionStore | null = null;
 let warned = false;
 let fallbackUntil = 0;
-export async function readCacheRevision(scope: CacheScope = "default"): Promise<{ revision: number; shared: boolean }> {
+type CacheRevision = { revision: number; shared: boolean };
+
+export async function readCacheRevisions(scopes: readonly CacheScope[]): Promise<CacheRevision[]> {
+  if (!scopes.length) return [];
   const active = getCacheRevisionStore();
-  try {
-    if (Date.now() < fallbackUntil) throw new Error("revision store cooling down");
-    return { revision: await active.read(scope), shared: active instanceof DbCacheRevisionStore };
-  } catch {
-    fallbackUntil ||= Date.now() + 5000;
-    if (Date.now() >= fallbackUntil) fallbackUntil = Date.now() + 5000;
-    if (!warned) {
-      warned = true;
-      console.warn("cache_revisions unavailable — using process-local revision (NOT shared across instances)");
+  if (Date.now() >= fallbackUntil) {
+    try {
+      const values = active.readMany
+        ? await active.readMany(scopes)
+        : await Promise.all(scopes.map((scope) => active.read(scope)));
+      const shared = active instanceof DbCacheRevisionStore;
+      return values.map((revision) => ({ revision, shared }));
+    } catch {
+      fallbackUntil = Date.now() + 5000;
+      if (!warned) {
+        warned = true;
+        console.warn("cache_revisions unavailable — using process-local revision (NOT shared across instances)");
+      }
     }
-    if (!localFallback) localFallback = new LocalCacheRevisionStore();
-    return { revision: await localFallback.read(scope), shared: false };
   }
+  const local = localFallback ??= new LocalCacheRevisionStore();
+  return Promise.all(scopes.map(async (scope) => ({ revision: await local.read(scope), shared: false })));
+}
+
+export async function readCacheRevision(scope: CacheScope = "default"): Promise<CacheRevision> {
+  const [value] = await readCacheRevisions([scope]);
+  return value;
 }
 
 /** Bump after a successful authenticated write; safe to await or fire-and-forget. */
