@@ -456,6 +456,7 @@ export function InlineAlert({
   onDismiss?: () => void;
   className?: string;
 }) {
+  const tDismiss = useTranslations("journey");
   if (!message) return null;
   return (
     <div
@@ -470,7 +471,7 @@ export function InlineAlert({
         <Button variant="unstyled"
           type="button"
           onClick={onDismiss}
-          aria-label="Dismiss"
+          aria-label={tDismiss("uiDismiss")}
           className="rounded-control p-0.5 text-rose-700 transition-colors hover:bg-rose-100 dark:text-rose-300 dark:hover:bg-rose-900/50"
         >
           <XCircle className="h-3.5 w-3.5" />

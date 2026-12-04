@@ -512,8 +512,8 @@ export function RecommendationManagerPanel({ profileId, applicationId, universit
         action={
           <div className="flex flex-wrap gap-2">
             <Pill tone="slate">{data.summary.total}</Pill>
-            {data.summary.outstanding > 0 && <Pill tone="warn">{data.summary.outstanding} outstanding</Pill>}
-            {data.summary.submitted > 0 && <Pill tone="good">{data.summary.submitted} submitted</Pill>}
+            {data.summary.outstanding > 0 && <Pill tone="warn">{t("rmOutstandingPill", { n: data.summary.outstanding })}</Pill>}
+            {data.summary.submitted > 0 && <Pill tone="good">{t("rmSubmittedPill", { n: data.summary.submitted })}</Pill>}
             <Button size="sm" onClick={() => setAdding((v) => !v)}>
               <Plus className="h-3.5 w-3.5" />{t("rmAdd")}</Button>
           </div>
@@ -554,8 +554,7 @@ export function RecommendationManagerPanel({ profileId, applicationId, universit
 
         <p className="flex items-start gap-1.5 text-sm text-slate-500 dark:text-slate-400">
           <ShieldCheck className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden />
-          SPEC §19 — recommendation content stays private. Nobody, including a parent, can read these rows without your explicit
-          permission, and you can withdraw it at any time.
+          {t("rmPrivacyNote")}
         </p>
       </JourneyCard>
 
@@ -1219,7 +1218,7 @@ export function LearningProvidersPanel({ profileId }: { profileId: number }) {
                       <ul className="mt-1 space-y-0.5 text-sm text-slate-500">
                         {p.metrics.map((m) => (
                           <li key={`${p.providerKey}-${m.metric}-${m.measuredAt ?? ""}`}>
-                            {m.metric}: {m.value ?? t("uiNotSpecified")} {m.measuredAt ? `· ${m.measuredAt}` : ""} · source: {m.sourceName}
+                            {m.metric}: {m.value ?? t("uiNotSpecified")} {m.measuredAt ? `· ${m.measuredAt}` : ""} · {t("uiSource", { source: m.sourceName })}
                           </li>
                         ))}
                       </ul>

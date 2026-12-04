@@ -14,6 +14,7 @@ import { join } from "node:path";
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { NextIntlClientProvider } from "next-intl";
+import { localizedFlightMarkup } from "../src/components/landing/flightMarkup.server";
 import { PremiumFAQ } from "../src/components/landing/PremiumFAQ";
 import { PremiumTestimonials } from "../src/components/landing/PremiumTestimonials";
 
@@ -63,6 +64,11 @@ for (const locale of ["en", "uz", "ru"] as const) {
       {React.createElement(component)}
     </NextIntlClientProvider>,
   );
+  const flight = localizedFlightMarkup(locale);
+  const budgets = { en: "Budget", uz: "Budjet", ru: "Бюджет" };
+  check(`${locale}: the landing budget control has a localized accessible name on first render`, () => {
+    assert.ok(flight.includes(`aria-label="${budgets[locale]}"`));
+  });
   const faq = render(PremiumFAQ);
   const testimonials = render(PremiumTestimonials);
   const exp = expectations[locale];

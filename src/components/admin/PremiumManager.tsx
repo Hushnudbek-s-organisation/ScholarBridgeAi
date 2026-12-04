@@ -1,5 +1,7 @@
 "use client";
 
+import { useAdminText } from "@/i18n/useAdminText";
+
 import React, { useCallback, useEffect, useState } from "react";
 import {
   Crown,
@@ -41,6 +43,7 @@ const inputCls =
   "w-full rounded-surface border border-slate-200 bg-white px-3 py-2 text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-amber-500";
 
 export function PremiumManager({ adminProfileId }: PremiumManagerProps) {
+  const copy = useAdminText();
   const [profiles, setProfiles] = useState<AdminProfileRow[]>([]);
   const [email, setEmail] = useState("");
   const [days, setDays] = useState("30");
@@ -136,7 +139,7 @@ export function PremiumManager({ adminProfileId }: PremiumManagerProps) {
   };
 
   const handleRevoke = async (p: AdminProfileRow) => {
-    if (!window.confirm(`Revoke premium access for ${p.name} (${p.email})?`)) return;
+    if (!window.confirm(copy("Revoke premium access for {name} ({email})?", { name: p.name, email: p.email }))) return;
     setError("");
     setSuccess("");
     try {
@@ -163,27 +166,27 @@ export function PremiumManager({ adminProfileId }: PremiumManagerProps) {
           <Crown className="h-5 w-5 text-amber-500" />
         </div>
         <div>
-          <h2 className="text-sm font-extrabold text-slate-800">Premium Manager</h2>
+          <h2 className="text-sm font-extrabold text-slate-800">{copy("Premium Manager")}</h2>
           <p className="text-sm text-slate-500">
-            {premiumCount} of {profiles.length} students have active premium
+            {copy("{active} of {total} students have active premium", { active: premiumCount, total: profiles.length })}
           </p>
         </div>
         <Button variant="unstyled"
           onClick={fetchProfiles}
           className="ml-auto flex items-center gap-1.5 rounded-surface border border-slate-200 px-3 py-2 text-xs font-bold text-slate-600 hover:bg-slate-50"
         >
-          <RefreshCw className="h-3.5 w-3.5" /> Refresh
+          <RefreshCw className="h-3.5 w-3.5" /> {copy("Refresh")}
         </Button>
       </div>
 
       {error && (
         <div className="rounded-overlay border border-rose-200 bg-rose-50 px-4 py-3 text-xs font-semibold text-rose-700">
-          {error}
+          {copy(error)}
         </div>
       )}
       {success && (
         <div className="rounded-overlay border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs font-semibold text-emerald-700">
-          {success}
+          {copy(success)}
         </div>
       )}
 
@@ -194,15 +197,15 @@ export function PremiumManager({ adminProfileId }: PremiumManagerProps) {
       >
         <div className="flex items-center gap-2">
           <Gift className="h-4 w-4 text-amber-500" />
-          <h3 className="text-sm font-extrabold text-slate-800">Give Premium as a Gift</h3>
+          <h3 className="text-sm font-extrabold text-slate-800">{copy("Give Premium as a Gift")}</h3>
         </div>
         <p className="text-sm text-slate-500">
-          Grant a student immediate premium access for a chosen number of days — free of charge.
+          {copy("Grant a student immediate premium access for a chosen number of days — free of charge.")}
         </p>
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
           <div className="sm:col-span-2">
             <label className="block text-sm font-bold text-slate-500 uppercase tracking-wide mb-1">
-              Student Email
+              {copy("Student Email")}
             </label>
             <input
               type="email"
@@ -214,7 +217,7 @@ export function PremiumManager({ adminProfileId }: PremiumManagerProps) {
           </div>
           <div>
             <label className="block text-sm font-bold text-slate-500 uppercase tracking-wide mb-1">
-              Days
+              {copy("Days")}
             </label>
             <input
               type="number"
@@ -232,22 +235,22 @@ export function PremiumManager({ adminProfileId }: PremiumManagerProps) {
           className="flex items-center gap-1.5 rounded-surface bg-amber-500 px-4 py-2 text-xs font-bold text-white sb-ink-on-warm hover:bg-amber-600 disabled:opacity-60"
         >
           {saving ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Gift className="h-3.5 w-3.5" />}
-          Gift Premium
+          {copy("Gift Premium")}
         </Button>
       </form>
 
       {/* Student list */}
       <div className="rounded-overlay border border-slate-200 bg-white shadow-xs overflow-hidden">
         <div className="border-b border-slate-200 bg-slate-50 px-4 py-3 text-xs font-bold uppercase tracking-wide text-slate-500">
-          All Students ({profiles.length})
+          {copy("All Students (")}{profiles.length})
         </div>
         {loading ? (
           <div className="flex items-center justify-center gap-2 p-8 text-xs font-semibold text-slate-500">
-            <Loader2 className="h-4 w-4 animate-spin" /> Loading students…
+            <Loader2 className="h-4 w-4 animate-spin" /> {copy("Loading students…")}
           </div>
         ) : profiles.length === 0 ? (
           <p className="p-8 text-center text-sm font-semibold text-slate-500">
-            No student profiles found.
+            {copy("No student profiles found.")}
           </p>
         ) : (
           <ul className="divide-y divide-slate-100">
@@ -273,7 +276,7 @@ export function PremiumManager({ adminProfileId }: PremiumManagerProps) {
                     {p.isPremium && (
                       <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-xs font-bold text-amber-700">
                         <Crown className="h-3 w-3" />
-                        {p.premiumSource === "referral" ? "Premium (referral)" : "Premium"}
+                        {p.premiumSource === "referral" ? copy("Premium (referral)") : "Premium"}
                       </span>
                     )}
                     {p.isAdmin && (
@@ -286,7 +289,7 @@ export function PremiumManager({ adminProfileId }: PremiumManagerProps) {
                     {p.email}
                     {p.isPremium && p.premiumUntil && (
                       <span className="text-amber-600">
-                        {" "}· until {new Date(p.premiumUntil).toLocaleDateString()}
+                        {" "}{copy("· until")} {new Date(p.premiumUntil).toLocaleDateString()}
                       </span>
                     )}
                   </div>
@@ -295,14 +298,14 @@ export function PremiumManager({ adminProfileId }: PremiumManagerProps) {
                       the rules themselves live in Settings → Referral rewards. */}
                   <div className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-slate-500">
                     <span>
-                      Referral:{" "}
+                      {copy("Referral:")}{" "}
                       <span className="font-mono font-bold text-slate-500">{p.referralCode || "—"}</span>
                     </span>
                     <span>
-                      Points: <span className="font-bold text-slate-600">{p.referralPoints ?? 0}</span>
+                      {copy("Points:")} <span className="font-bold text-slate-600">{p.referralPoints ?? 0}</span>
                     </span>
                     <span>
-                      Invited: <span className="font-bold text-slate-600">{p.referredCount ?? 0}</span>
+                      {copy("Invited:")} <span className="font-bold text-slate-600">{p.referredCount ?? 0}</span>
                       {" "}
                       (rewarded {p.referredRewardedCount ?? 0})
                     </span>
@@ -316,7 +319,7 @@ export function PremiumManager({ adminProfileId }: PremiumManagerProps) {
                     onClick={() => handleRevoke(p)}
                     className="flex items-center gap-1 rounded-control border border-rose-200 px-2.5 py-1.5 text-xs font-bold text-rose-600 hover:bg-rose-50"
                   >
-                    <UserX className="h-3 w-3" /> Revoke
+                    <UserX className="h-3 w-3" /> {copy("Revoke")}
                   </Button>
                 ) : (
                   <div className="flex items-center gap-2">
@@ -326,10 +329,10 @@ export function PremiumManager({ adminProfileId }: PremiumManagerProps) {
                       className="flex items-center gap-1 rounded-control border border-amber-300 bg-amber-50 px-2.5 py-1.5 text-xs font-bold text-amber-700 hover:bg-amber-100 disabled:opacity-60"
                       title={`Gift ${days} days of premium to ${p.name}`}
                     >
-                      <Gift className="h-3 w-3" /> Gift
+                      <Gift className="h-3 w-3" /> {copy("Gift")}
                     </Button>
                     <span className="inline-flex items-center gap-1 text-xs font-semibold text-slate-500">
-                      <CheckCircle2 className="h-3 w-3" /> No premium
+                      <CheckCircle2 className="h-3 w-3" /> {copy("No premium")}
                     </span>
                   </div>
                 )}

@@ -35,7 +35,8 @@ for (const path of ["src/app/privacy/page.tsx", "src/app/terms/page.tsx"]) {
   const source = read(path);
   assert.doesNotMatch(source, /new Date\(\)\.toLocaleDateString/);
   assert.match(source, /<time dateTime="\d{4}-\d{2}-\d{2}">/);
-  assert.match(source, /lang="en"/);
+  assert.match(source, /lang=\{locale === "uz" \? "uz" : "en"\}/);
+  assert.match(source, /locale === "uz" \? uzLegal\.(terms|privacy) : undefined/);
 }
 assert.doesNotMatch(read("src/app/certificates/[code]/verify-view.tsx"), /decodeURIComponent\(code\)/);
 const privacy = read("src/app/privacy/page.tsx");

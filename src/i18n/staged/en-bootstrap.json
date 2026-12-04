@@ -304,6 +304,7 @@
     }
   },
   "forum": {
+    "readOnly": "Reading the forum is free. Posting, replying and liking require <pro>Pro</pro>.",
     "title": "Community Forum",
     "subtitle": "Ask a question or share your experience.",
     "allCategories": "All Topics",
@@ -1165,6 +1166,8 @@
     "community": "Discussions with other students and structured courses with certificates."
   },
   "journey": {
+    "uiDismiss": "Dismiss",
+    "uiSource": "source: {source}",
     "title": "Your path",
     "subtitle": "A flexible guide to the study-abroad process. Requirements and steps vary by programme and destination.",
     "stepsDone": "{done} of {total} steps done",

@@ -189,8 +189,8 @@ export function CareerExplorerPanel({
       {mode === "catalog" && (
       <>
       <JourneyCard
-        title="Career & major explorer"
-        subtitle="Start from the job you want. We show the majors that lead there, the countries that offer them, and the universities that publish them."
+        title={t("ceTitle")}
+        subtitle={t("ceSubtitle")}
       >
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {CAREER_PATHS.map((c) => (

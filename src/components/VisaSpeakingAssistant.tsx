@@ -3380,7 +3380,7 @@ export function VisaSpeakingAssistant({
                         {s.country ? ` · ${localizedCountryName(s.country)}` : ""}
                         {isCurrent && (
                           <span className="ml-2 rounded-full bg-emerald-700 px-1.5 py-0.5 text-xs font-bold text-white">
-                            now
+                            {t("currentSession")}
                           </span>
                         )}
                       </span>

@@ -304,6 +304,7 @@
     }
   },
   "forum": {
+    "readOnly": "Reading the forum is free. Posting, replying and liking require <pro>Pro</pro>.",
     "title": "Community Forum",
     "subtitle": "Ask a question or share your experience.",
     "allCategories": "All Topics",
@@ -1211,6 +1212,7 @@
     "stageNotCompleted": "Joriy bosqich «bajarildi» degani emas; «Qabul qilingan» faqat tasdiqlangan holda ko‘rsatiladi."
   },
   "visa": {
+    "currentSession": "now",
     "title": "Visa Speaking Assistant",
     "subtitle": "Practice with AI and get feedback on your answers.",
     "stepSetup": "Setup",
@@ -1795,6 +1797,8 @@
     "community": "Discussions with other students and structured courses with certificates."
   },
   "journey": {
+    "uiDismiss": "Dismiss",
+    "uiSource": "source: {source}",
     "title": "Your path",
     "subtitle": "A flexible guide to the study-abroad process. Requirements and steps vary by programme and destination.",
     "stepsDone": "{done} of {total} steps done",
@@ -3235,6 +3239,7 @@
     "optionalDetails": "Additional story details"
   },
   "admin": {
+    "researchLoading": "Loading Research Agent…",
     "title": "Admin Panel",
     "subtitle": "Everything on the site in one place, grouped by task.",
     "selectProfile": "Select a profile to manage the site.",

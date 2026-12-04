@@ -3,7 +3,7 @@ import { cookies } from "next/headers";
 import { ArrowLeft, GraduationCap } from "lucide-react";
 import { PublicCatalogHeader } from "@/components/PublicCatalogHeader";
 import { LocaleProvider } from "@/i18n/LocaleProvider";
-import { dictionaries } from "@/i18n/messages.server";
+import { dictionaries, publicMessagesFor } from "@/i18n/messages.server";
 import { defaultLocale, isLocale, LOCALE_COOKIE, type Locale } from "@/i18n/config";
 
 /**
@@ -23,7 +23,7 @@ export default async function UniversityNotFound() {
   const t = dictionaries[locale].universityDetail;
 
   return (
-    <LocaleProvider initialLocale={locale}>
+    <LocaleProvider initialLocale={locale} initialMessages={publicMessagesFor(locale)}>
       <PublicCatalogHeader />
       <main className="mx-auto max-w-3xl px-4 py-16 text-slate-900 sm:px-6 lg:px-8">
         <h1 className="flex items-center gap-2 text-2xl font-bold">

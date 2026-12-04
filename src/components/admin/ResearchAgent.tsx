@@ -1,5 +1,7 @@
 "use client";
 
+import { useAdminText } from "@/i18n/useAdminText";
+
 import React, { useEffect, useState } from "react";
 import {
   Bot,
@@ -45,6 +47,7 @@ const SCOPES = [
 ];
 
 export function ResearchAgent({ adminProfileId }: ResearchAgentProps) {
+  const copy = useAdminText();
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<UniOption[]>([]);
   const [selected, setSelected] = useState<number | null>(null);
@@ -139,27 +142,27 @@ export function ResearchAgent({ adminProfileId }: ResearchAgentProps) {
           <Bot className="h-5 w-5 text-amber-300" />
         </div>
         <div>
-          <h2 className="text-sm font-extrabold text-slate-800">Research Agent</h2>
+          <h2 className="text-sm font-extrabold text-slate-800">{copy("Research Agent")}</h2>
           <p className="text-sm text-slate-500">
-            Researches universities from official web sources and enriches the database — safe, evidence-based, never overwrites verified data.
+            {copy("Researches universities from official web sources and enriches the database — safe, evidence-based, never overwrites verified data.")}
           </p>
         </div>
       </div>
 
       {error && (
-        <div className="rounded-surface border border-rose-200 bg-rose-50 px-4 py-3 text-xs font-semibold text-rose-700">{error}</div>
+        <div className="rounded-surface border border-rose-200 bg-rose-50 px-4 py-3 text-xs font-semibold text-rose-700">{copy(error)}</div>
       )}
 
       {/* Controls */}
       <div className="rounded-overlay border border-slate-200 bg-white p-5 shadow-xs space-y-4">
         <div>
-          <label className="block text-sm font-bold text-slate-500 uppercase tracking-wide mb-1.5">University</label>
+          <label className="block text-sm font-bold text-slate-500 uppercase tracking-wide mb-1.5">{copy("University")}</label>
           <div className="relative">
             <Search className="h-4 w-4 text-slate-500 absolute left-3.5 top-1/2 -translate-y-1/2" />
             <input
               value={query}
               onChange={(e) => searchUnis(e.target.value)}
-              placeholder="Search university by name… (e.g. MIT)"
+              placeholder={copy("Search university by name… (e.g. MIT)")}
               className="w-full rounded-surface border border-slate-200 bg-white pl-10 pr-4 py-2.5 text-sm text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500"
             />
           </div>
@@ -183,13 +186,13 @@ export function ResearchAgent({ adminProfileId }: ResearchAgentProps) {
           )}
           {selectedName && (
             <p className="mt-1.5 text-sm font-semibold text-emerald-700">
-              <CheckCircle2 className="h-3 w-3 inline mr-1" /> Selected: {selectedName} (id {selected})
+              <CheckCircle2 className="h-3 w-3 inline mr-1" /> {copy("Selected:")} {selectedName} (id {selected})
             </p>
           )}
         </div>
 
         <div>
-          <label className="block text-sm font-bold text-slate-500 uppercase tracking-wide mb-1.5">Scopes</label>
+          <label className="block text-sm font-bold text-slate-500 uppercase tracking-wide mb-1.5">{copy("Scopes")}</label>
           <div className="flex flex-wrap gap-2">
             {SCOPES.map((s) => (
               <Button variant="unstyled"
@@ -215,7 +218,7 @@ export function ResearchAgent({ adminProfileId }: ResearchAgentProps) {
             className="h-4 w-4 rounded-control border-slate-300 text-indigo-600 focus:ring-indigo-500"
           />
           <FlaskConical className="h-3.5 w-3.5 text-indigo-500" />
-          Dry run (report only — no database writes)
+          {copy("Dry run (report only — no database writes)")}
         </label>
 
         <Button variant="unstyled"
@@ -224,7 +227,7 @@ export function ResearchAgent({ adminProfileId }: ResearchAgentProps) {
           className="flex items-center gap-2 rounded-surface bg-slate-900 px-5 py-2.5 text-xs font-bold text-white hover:bg-slate-800 disabled:opacity-50"
         >
           {running ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Play className="h-3.5 w-3.5" />}
-          {running ? "Researching…" : "Run Research"}
+          {running ? copy("Researching…") : copy("Run Research")}
         </Button>
       </div>
 
@@ -233,9 +236,9 @@ export function ResearchAgent({ adminProfileId }: ResearchAgentProps) {
         <div className="rounded-overlay border border-slate-200 bg-white shadow-xs overflow-hidden">
           <div className="border-b border-slate-200 bg-slate-50 px-4 py-2.5 text-xs font-bold uppercase tracking-wide text-slate-500 flex items-center gap-2">
             <RefreshCw className={`h-3.5 w-3.5 ${run.state === "running" ? "animate-spin" : ""}`} />
-            Live Progress
-            {run.state === "complete" && <span className="text-emerald-600">· Complete</span>}
-            {run.state === "error" && <span className="text-rose-600">· Error</span>}
+            {copy("Live Progress")}
+            {run.state === "complete" && <span className="text-emerald-600">{copy("· Complete")}</span>}
+            {run.state === "error" && <span className="text-rose-600">{copy("· Error")}</span>}
           </div>
           <div className="p-4 space-y-1 max-h-56 overflow-y-auto">
             {run.progress.map((p, i) => (
@@ -258,18 +261,18 @@ export function ResearchAgent({ adminProfileId }: ResearchAgentProps) {
       {report && (
         <div className="rounded-overlay border border-slate-200 bg-white shadow-xs overflow-hidden">
           <div className="border-b border-slate-200 bg-slate-50 px-4 py-2.5 text-xs font-bold uppercase tracking-wide text-slate-500">
-            Audit Report — {report.universityName} {report.dryRun ? "(dry run)" : ""}
+            {copy("Audit Report —")} {report.universityName} {report.dryRun ? "(dry run)" : ""}
           </div>
           <div className="p-4">
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 mb-4">
               {[
-                { label: "Updated", value: updatedCount, cls: "text-indigo-700" },
-                { label: "Inserted", value: insertedCount, cls: "text-emerald-700" },
-                { label: "Skipped", value: skippedCount, cls: "text-slate-500" },
-                { label: "Review req.", value: reviewCount, cls: "text-amber-700" },
-                { label: "Rejected", value: rejectedCount, cls: "text-rose-700" },
-                { label: "Discovery-only", value: discoveryOnlyCount, cls: "text-slate-500" },
-                { label: "Errors", value: errorCount, cls: "text-rose-700" },
+                { label: copy("Updated"), value: updatedCount, cls: "text-indigo-700" },
+                { label: copy("Inserted"), value: insertedCount, cls: "text-emerald-700" },
+                { label: copy("Skipped"), value: skippedCount, cls: "text-slate-500" },
+                { label: copy("Review req."), value: reviewCount, cls: "text-amber-700" },
+                { label: copy("Rejected"), value: rejectedCount, cls: "text-rose-700" },
+                { label: copy("Discovery-only"), value: discoveryOnlyCount, cls: "text-slate-500" },
+                { label: copy("Errors"), value: errorCount, cls: "text-rose-700" },
               ].map((s) => (
                 <div key={s.label} className="rounded-surface bg-slate-50 border border-slate-100 p-3 text-center">
                   <p className={`text-xl font-extrabold ${s.cls}`}>{s.value}</p>
@@ -280,7 +283,7 @@ export function ResearchAgent({ adminProfileId }: ResearchAgentProps) {
 
             {report.updatedFields.length > 0 && (
               <div className="mb-3">
-                <p className="text-sm font-bold text-slate-500 uppercase mb-1">Updated fields ({report.updatedFields.length})</p>
+                <p className="text-sm font-bold text-slate-500 uppercase mb-1">{copy("Updated fields (")}{report.updatedFields.length})</p>
                 <div className="space-y-1.5">
                   {report.updatedFields.map((f: any, i: number) => (
                     <div key={i} className="rounded-control border border-indigo-100 bg-indigo-50/50 px-2.5 py-1.5 text-xs">
@@ -288,7 +291,7 @@ export function ResearchAgent({ adminProfileId }: ResearchAgentProps) {
                         <span className="font-extrabold text-indigo-700">{f.entity ? `${f.entity}.` : ""}{f.field}</span>
                         <span className="text-xs font-black uppercase tracking-wide text-indigo-500">{f.action}</span>
                         {f.confidence != null && (
-                          <span className="ml-auto text-xs text-slate-500">confidence {(Number(f.confidence) * 100).toFixed(0)}%</span>
+                          <span className="ml-auto text-xs text-slate-500">{copy("confidence")} {(Number(f.confidence) * 100).toFixed(0)}%</span>
                         )}
                       </div>
                       <p className="text-slate-600 mt-0.5">
@@ -307,7 +310,7 @@ export function ResearchAgent({ adminProfileId }: ResearchAgentProps) {
             )}
             {report.skippedFields.length > 0 && (
               <div className="mb-3">
-                <p className="text-sm font-bold text-slate-500 uppercase mb-1">Skipped / unchanged ({report.skippedFields.length})</p>
+                <p className="text-sm font-bold text-slate-500 uppercase mb-1">{copy("Skipped / unchanged (")}{report.skippedFields.length})</p>
                 <div className="space-y-1">
                   {report.skippedFields.map((s: any, i: number) => (
                     <p key={i} className="text-sm text-slate-500">
@@ -324,7 +327,7 @@ export function ResearchAgent({ adminProfileId }: ResearchAgentProps) {
             )}
             {report.insertedPrograms.length > 0 && (
               <div className="mb-3">
-                <p className="text-sm font-bold text-slate-500 uppercase mb-1">Programs</p>
+                <p className="text-sm font-bold text-slate-500 uppercase mb-1">{copy("Programs")}</p>
                 <div className="flex flex-wrap gap-1.5">
                   {report.insertedPrograms.map((p: string) => (
                     <span key={p} className="rounded-control bg-emerald-50 text-emerald-700 px-2 py-0.5 text-xs font-bold">{p}</span>
@@ -334,18 +337,18 @@ export function ResearchAgent({ adminProfileId }: ResearchAgentProps) {
             )}
             {report.insertedEntities?.length > 0 && (
               <div className="mb-3">
-                <p className="text-sm font-bold text-slate-500 uppercase mb-1">Proposed inserts ({report.insertedEntities.length}) — fully explained</p>
+                <p className="text-sm font-bold text-slate-500 uppercase mb-1">{copy("Proposed inserts (")}{report.insertedEntities.length}{copy(") — fully explained")}</p>
                 <div className="space-y-1.5">
                   {report.insertedEntities.slice(0, 15).map((e: any, i: number) => (
                     <div key={i} className="rounded-control border border-emerald-200 bg-emerald-50/50 px-2.5 py-1.5 text-xs">
                       <div className="flex items-center gap-2">
                         <span className="font-extrabold text-emerald-700">{e.entity}: {e.name}</span>
-                        <span className="text-xs font-black uppercase tracking-wide text-emerald-500">INSERT</span>
+                        <span className="text-xs font-black uppercase tracking-wide text-emerald-500">{copy("INSERT")}</span>
                         {e.confidence != null && (
-                          <span className="ml-auto text-xs text-slate-500">confidence {(Number(e.confidence) * 100).toFixed(0)}%</span>
+                          <span className="ml-auto text-xs text-slate-500">{copy("confidence")} {(Number(e.confidence) * 100).toFixed(0)}%</span>
                         )}
                       </div>
-                      {e.fields?.length > 0 && <p className="text-slate-600 mt-0.5">fields: {e.fields.join(", ")}</p>}
+                      {e.fields?.length > 0 && <p className="text-slate-600 mt-0.5">{copy("fields:")} {e.fields.join(", ")}</p>}
                       {e.sourceUrl && (
                         <a href={e.sourceUrl} target="_blank" rel="noopener noreferrer" className="block text-indigo-600 hover:underline truncate mt-0.5">
                           {e.sourceTitle || e.sourceUrl}
@@ -359,7 +362,7 @@ export function ResearchAgent({ adminProfileId }: ResearchAgentProps) {
             )}
             {report.reviewRequired.length > 0 && (
               <div className="mb-3">
-                <p className="text-sm font-bold text-slate-500 uppercase mb-1">Review required</p>
+                <p className="text-sm font-bold text-slate-500 uppercase mb-1">{copy("Review required")}</p>
                 {report.reviewRequired.map((r: any, i: number) => (
                   <p key={i} className="text-sm text-amber-700">
                     <AlertTriangle className="h-3 w-3 inline mr-1" />
@@ -370,7 +373,7 @@ export function ResearchAgent({ adminProfileId }: ResearchAgentProps) {
             )}
             {report.rejectedSources?.length > 0 && (
               <div className="mb-3">
-                <p className="text-sm font-bold text-slate-500 uppercase mb-1">Rejected sources ({report.rejectedSources.length})</p>
+                <p className="text-sm font-bold text-slate-500 uppercase mb-1">{copy("Rejected sources (")}{report.rejectedSources.length})</p>
                 <div className="max-h-28 overflow-y-auto space-y-0.5">
                   {report.rejectedSources.slice(0, 30).map((s: any, i: number) => (
                     <p key={i} className="text-sm text-rose-500 truncate">
@@ -382,7 +385,7 @@ export function ResearchAgent({ adminProfileId }: ResearchAgentProps) {
             )}
             {report.newSources.length > 0 && (
               <div className="mb-3">
-                <p className="text-sm font-bold text-slate-500 uppercase mb-1">Persisted sources ({report.newSources.length})</p>
+                <p className="text-sm font-bold text-slate-500 uppercase mb-1">{copy("Persisted sources (")}{report.newSources.length})</p>
                 {report.newSources.slice(0, 15).map((s: any) => (
                   <a key={s.url} href={s.url} target="_blank" rel="noopener noreferrer" className="block text-xs text-indigo-600 hover:underline truncate">
                     {s.title || s.url}
@@ -392,7 +395,7 @@ export function ResearchAgent({ adminProfileId }: ResearchAgentProps) {
             )}
             {report.discoveryOnly?.length > 0 && (
               <div className="mb-3">
-                <p className="text-sm font-bold text-slate-500 uppercase mb-1">Discovery-only pages ({report.discoveryOnly.length}) — crawled, NOT persisted</p>
+                <p className="text-sm font-bold text-slate-500 uppercase mb-1">{copy("Discovery-only pages (")}{report.discoveryOnly.length}{copy(") — crawled, NOT persisted")}</p>
                 <div className="max-h-24 overflow-y-auto space-y-0.5">
                   {report.discoveryOnly.slice(0, 20).map((s: any, i: number) => (
                     <p key={i} className="text-sm text-slate-500 truncate">
@@ -408,13 +411,13 @@ export function ResearchAgent({ adminProfileId }: ResearchAgentProps) {
               <div className="mb-3 rounded-surface border border-amber-200 bg-amber-50 p-3">
                 <div className="flex items-center gap-2 mb-1">
                   <span className={`inline-block h-2 w-2 rounded-full ${report.debug.ai.status === "available" ? "bg-emerald-500" : "bg-rose-400"}`} />
-                  <p className="text-sm font-bold text-slate-600 uppercase">AI Provider: {report.debug.ai.provider}</p>
-                  <p className="text-sm text-slate-500">Model: {report.debug.ai.model}</p>
-                  <p className="text-sm text-slate-500">Status: {report.debug.ai.status}</p>
-                  <p className="text-sm text-slate-500 ml-auto">calls {report.debug.ai.calls} · fallbacks {report.debug.ai.fallbacks}</p>
+                  <p className="text-sm font-bold text-slate-600 uppercase">{copy("AI Provider:")} {report.debug.ai.provider}</p>
+                  <p className="text-sm text-slate-500">{copy("Model:")} {report.debug.ai.model}</p>
+                  <p className="text-sm text-slate-500">{copy("Status:")} {report.debug.ai.status}</p>
+                  <p className="text-sm text-slate-500 ml-auto">{copy("calls")} {report.debug.ai.calls} {copy("· fallbacks")} {report.debug.ai.fallbacks}</p>
                 </div>
                 <p className="text-sm text-amber-700 font-semibold">
-                  ⚠ AI-generated extraction is never trusted without source/evidence validation.
+                  {copy("⚠ AI-generated extraction is never trusted without source/evidence validation.")}
                 </p>
               </div>
             )}
@@ -422,7 +425,7 @@ export function ResearchAgent({ adminProfileId }: ResearchAgentProps) {
             {/* Extraction pipeline debug (spec §21) */}
             {report.debug && (
               <div className="mb-3 rounded-surface bg-slate-50 border border-slate-100 p-3">
-                <p className="text-sm font-bold text-slate-500 uppercase mb-1.5">Extraction pipeline — fetched {report.debug.fetchedPages} pages</p>
+                <p className="text-sm font-bold text-slate-500 uppercase mb-1.5">{copy("Extraction pipeline — fetched")} {report.debug.fetchedPages} {copy("pages")}</p>
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 mb-2">
                   {Object.entries(report.debug.classifiedCounts || {}).map(([cat, n]) => (
                     <span key={cat} className="text-xs text-slate-500">
@@ -432,7 +435,7 @@ export function ResearchAgent({ adminProfileId }: ResearchAgentProps) {
                 </div>
                 {Object.keys(report.debug.extractionCounts || {}).length > 0 && (
                   <p className="text-sm text-slate-500 mb-1.5">
-                    Candidates: {Object.entries(report.debug.extractionCounts).map(([f, n]) => `${f} ${n}`).join(" · ")}
+                    {copy("Candidates:")} {Object.entries(report.debug.extractionCounts).map(([f, n]) => `${f} ${n}`).join(" · ")}
                   </p>
                 )}
                 {(report.debug.classifications || []).length > 0 && (
@@ -440,9 +443,9 @@ export function ResearchAgent({ adminProfileId }: ResearchAgentProps) {
                     {report.debug.classifications.slice(0, 20).map((c: any, i: number) => (
                       <div key={i} className="text-xs">
                         <p className={`truncate ${c.category === "other" ? "text-slate-500" : "text-emerald-700 font-bold"}`}>
-                          [{c.category}] conf={(Number(c.confidence) * 100).toFixed(0)}% {c.url}
+                          [{c.category}{copy("] conf=")}{(Number(c.confidence) * 100).toFixed(0)}% {c.url}
                           <span className="text-slate-500 font-normal">
-                            {" "}· det: {c.detCategory} {(Number(c.detConfidence ?? 0) * 100).toFixed(0)}%
+                            {" "}{copy("· det:")} {c.detCategory} {(Number(c.detConfidence ?? 0) * 100).toFixed(0)}%
                             {c.aiCategory ? ` · ai: ${c.aiCategory} ${(Number(c.aiConfidence ?? 0) * 100).toFixed(0)}%` : ""}
                             {c.aiUsed ? " · AI" : ""}
                             {c.fallbackUsed ? " · fallback" : ""}
@@ -457,7 +460,7 @@ export function ResearchAgent({ adminProfileId }: ResearchAgentProps) {
                   <div className="max-h-36 overflow-y-auto space-y-0.5">
                     {report.debug.pageNotes.slice(0, 25).map((n: any, i: number) => (
                       <p key={i} className={`text-sm truncate ${n.extracted > 0 ? "text-slate-500" : "text-amber-600"}`}>
-                        [{n.category}] {n.url} · {n.textLength} chars · {n.extracted} extracted
+                        [{n.category}] {n.url} · {n.textLength} {copy("chars ·")} {n.extracted} {copy("extracted")}
                         {n.reason ? ` — ${n.reason}` : ""}
                       </p>
                     ))}

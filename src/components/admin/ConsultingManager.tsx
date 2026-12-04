@@ -1,5 +1,7 @@
 "use client";
 
+import { useAdminText } from "@/i18n/useAdminText";
+
 import React, { useCallback, useEffect, useState } from "react";
 import { Headset, Loader2, RefreshCw, CheckCircle2 } from "lucide-react";
 import { Button } from "@/components/ui/Button";
@@ -29,6 +31,7 @@ const STATUS_STYLES: Record<string, string> = {
 };
 
 export function ConsultingManager({ adminProfileId }: ConsultingManagerProps) {
+  const copy = useAdminText();
   const [requests, setRequests] = useState<RequestRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState<number | null>(null);
@@ -75,26 +78,26 @@ export function ConsultingManager({ adminProfileId }: ConsultingManagerProps) {
           <Headset className="h-5 w-5 text-amber-300" />
         </div>
         <div>
-          <h2 className="text-sm font-extrabold text-slate-800">Consulting Requests</h2>
+          <h2 className="text-sm font-extrabold text-slate-800">{copy("Consulting Requests")}</h2>
           <p className="text-sm text-slate-500">
-            {requests.filter((r) => r.status === "new").length} new · manage statuses and follow up
+            {copy("{count} new · manage statuses and follow up", { count: requests.filter((r) => r.status === "new").length })}
           </p>
         </div>
         <Button variant="unstyled"
           onClick={load}
           className="ml-auto flex items-center gap-1.5 rounded-surface border border-slate-200 px-3 py-2 text-xs font-bold text-slate-600 hover:bg-slate-50"
         >
-          <RefreshCw className="h-3.5 w-3.5" /> Refresh
+          <RefreshCw className="h-3.5 w-3.5" /> {copy("Refresh")}
         </Button>
       </div>
 
       <div className="rounded-overlay border border-slate-200 bg-white shadow-xs overflow-hidden">
         {loading ? (
           <div className="flex items-center justify-center gap-2 p-8 text-xs font-semibold text-slate-500">
-            <Loader2 className="h-4 w-4 animate-spin" /> Loading…
+            <Loader2 className="h-4 w-4 animate-spin" /> {copy("Loading…")}
           </div>
         ) : requests.length === 0 ? (
-          <p className="p-8 text-center text-sm font-semibold text-slate-500">No consulting requests yet.</p>
+          <p className="p-8 text-center text-sm font-semibold text-slate-500">{copy("No consulting requests yet.")}</p>
         ) : (
           <div className="divide-y divide-slate-100">
             {requests.map((r) => (
@@ -108,7 +111,7 @@ export function ConsultingManager({ adminProfileId }: ConsultingManagerProps) {
                           STATUS_STYLES[r.status] || "bg-slate-100 text-slate-500"
                         }`}
                       >
-                        {r.status}
+                        {copy(r.status)}
                       </span>
                     </div>
                     <p className="text-sm text-slate-500 mt-0.5">
@@ -127,7 +130,7 @@ export function ConsultingManager({ adminProfileId }: ConsultingManagerProps) {
                         className="inline-flex items-center gap-1 rounded-control bg-emerald-700 px-2.5 py-1.5 text-xs font-bold text-white hover:bg-emerald-800 disabled:opacity-60"
                       >
                         {busyId === r.id ? <Loader2 className="h-3 w-3 animate-spin" /> : <CheckCircle2 className="h-3 w-3" />}
-                        Complete
+                        {copy("Complete")}
                       </Button>
                     )}
                     <select
@@ -136,11 +139,11 @@ export function ConsultingManager({ adminProfileId }: ConsultingManagerProps) {
                       disabled={busyId === r.id}
                       className="rounded-control border border-slate-200 px-2 py-1.5 text-sm font-semibold text-slate-600"
                     >
-                      <option value="new">New</option>
-                      <option value="in_review">In review</option>
-                      <option value="scheduled">Scheduled</option>
-                      <option value="completed">Completed</option>
-                      <option value="declined">Declined</option>
+                      <option value="new">{copy("New")}</option>
+                      <option value="in_review">{copy("In review")}</option>
+                      <option value="scheduled">{copy("Scheduled")}</option>
+                      <option value="completed">{copy("Completed")}</option>
+                      <option value="declined">{copy("Declined")}</option>
                     </select>
                   </div>
                 </div>

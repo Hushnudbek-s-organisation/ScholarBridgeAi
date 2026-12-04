@@ -55,7 +55,7 @@
 
   <!-- Floating 3-Part Liquid-Glass Navbar -->
   <header class="nav-shell">
-    <nav class="nav-bar" aria-label="Primary Navigation">
+    <nav class="nav-bar" data-i18n-aria="aria_navigation" aria-label="Primary Navigation">
       <a href="#hero" class="nav-brand-Cluster">
         <span class="nav-logo-disc liquid-glass">
           <img id="navLogoImg" src="/landing/flight/logo.webp" decoding="async" alt="ScholarBridge AI" />
@@ -71,7 +71,7 @@
         <a href="#workspace" class="nav-link" data-i18n="nav_workspace">3. Platforma</a>
         <a href="#start" class="nav-link" data-i18n="nav_start">4. Boshlash</a>
         <span class="nav-divider"></span>
-        <div class="scene-pills" role="group" aria-label="Study Abroad Background Scene">
+        <div class="scene-pills" role="group" data-i18n-aria="aria_scene" aria-label="Study Abroad Background Scene">
           <button type="button" class="scene-pill is-active" data-scene="0">01 Orbit</button>
           <button type="button" class="scene-pill" data-scene="1">02 Campus</button>
           <button type="button" class="scene-pill" data-scene="2">03 Aurora</button>
@@ -80,7 +80,7 @@
       </div>
 
       <div class="nav-right-cluster"><button class="scene-pill flight-theme" type="button" data-flight-theme aria-label="Switch to light mode">◐</button><button class="scene-pill flight-mobile-menu" type="button" aria-expanded="false" aria-label="Open navigation menu" aria-controls="flight-page-sections" data-flight-menu>☰</button><button class="btn-halo flight-sign-in flight-sign-in-desktop" type="button" data-flight-sign-in>Sign in</button>
-        <div class="lang-pill-group liquid-glass" role="group" aria-label="Language Switcher">
+        <div class="lang-pill-group liquid-glass" role="group" data-i18n-aria="aria_language" aria-label="Language Switcher">
           <button type="button" class="lang-btn is-active" data-lang="uz">UZ</button>
           <button type="button" class="lang-btn" data-lang="en">EN</button>
           <button type="button" class="lang-btn" data-lang="ru">RU</button>
@@ -96,7 +96,7 @@
         </button>
       </div>
     </nav>
-  <nav id="flight-page-sections" class="flight-page-sections liquid-glass" aria-label="Page sections"><button class="btn-halo flight-sign-in flight-sign-in-mobile" type="button" data-flight-sign-in>Sign in</button><a href="#hero" data-i18n="nav_calc">Kalkulyator</a><a href="#steps" data-i18n="nav_steps">4 qadam</a><a href="#workspace" data-i18n="nav_workspace">Platforma</a><a href="#start" data-i18n="nav_start">Boshlash</a><a href="/universities" data-i18n="nav_universities">Universitetlar</a><a href="/scholarships" data-i18n="nav_scholarships">Grantlar</a></nav></header>
+  <nav id="flight-page-sections" class="flight-page-sections liquid-glass" data-i18n-aria="aria_sections" aria-label="Page sections"><button class="btn-halo flight-sign-in flight-sign-in-mobile" type="button" data-flight-sign-in>Sign in</button><a href="#hero" data-i18n="nav_calc">Kalkulyator</a><a href="#steps" data-i18n="nav_steps">4 qadam</a><a href="#workspace" data-i18n="nav_workspace">Platforma</a><a href="#start" data-i18n="nav_start">Boshlash</a><a href="/universities" data-i18n="nav_universities">Universitetlar</a><a href="/scholarships" data-i18n="nav_scholarships">Grantlar</a></nav></header>
 
   <main>
     <!-- ======================================================================
@@ -121,7 +121,7 @@
           </p>
 
           <!-- Student Example Switcher -->
-          <div class="preset-switcher-bar" role="group" aria-label="Student Examples">
+          <div class="preset-switcher-bar" role="group" data-i18n-aria="aria_presets" aria-label="Student Examples">
             <button type="button" class="preset-pill liquid-glass is-active" data-preset="aziza">
               <span class="preset-avatar">AS</span>
               <span data-i18n="preset_aziza">Aziza · GPA 4.8 · IELTS 7.5 · ≤ $8k</span>
@@ -192,7 +192,7 @@
                   <span data-i18n="c1_budget_lbl">Yillik kontrakt byudjeti</span>
                   <strong id="budgetValLabel">≤ $8k/yil</strong>
                 </div>
-                <input type="range" class="glass-slider" id="budgetSlider" min="0" max="25" step="1" value="8" aria-label="Budget" />
+                <input type="range" class="glass-slider" id="budgetSlider" min="0" max="25" step="1" value="8" data-i18n-aria="aria_budget" aria-label="Budget" />
               </div>
             </div>
           </article>
@@ -222,18 +222,18 @@
         <!-- Edge-Faded Giant Ticker -->
         <div class="giant-ticker-mask" aria-hidden="true">
           <div class="giant-ticker-track">
-            <span class="giant-ticker-item">TU Munich <strong>UNIVERSITIES</strong> ·</span>
-            <span class="giant-ticker-item">Stipendium Hungaricum <strong>SCHOLARSHIPS</strong> ·</span>
-            <span class="giant-ticker-item">ETH Zurich <strong>UNIVERSITIES</strong> ·</span>
-            <span class="giant-ticker-item">NUS Singapore <strong>PROGRAMMES</strong> ·</span>
+            <span class="giant-ticker-item">TU Munich <strong data-i18n="ticker_universities">UNIVERSITIES</strong> ·</span>
+            <span class="giant-ticker-item">Stipendium Hungaricum <strong data-i18n="ticker_scholarships">SCHOLARSHIPS</strong> ·</span>
+            <span class="giant-ticker-item">ETH Zurich <strong data-i18n="ticker_universities">UNIVERSITIES</strong> ·</span>
+            <span class="giant-ticker-item">NUS Singapore <strong data-i18n="ticker_programmes">PROGRAMMES</strong> ·</span>
             <span class="giant-ticker-item">KAIST Korea <strong>GKS</strong> ·</span>
-            <span class="giant-ticker-item">DAAD Germany <strong>FUNDING</strong> ·</span>
-            <span class="giant-ticker-item">TU Munich <strong>UNIVERSITIES</strong> ·</span>
-            <span class="giant-ticker-item">Stipendium Hungaricum <strong>SCHOLARSHIPS</strong> ·</span>
-            <span class="giant-ticker-item">ETH Zurich <strong>UNIVERSITIES</strong> ·</span>
-            <span class="giant-ticker-item">NUS Singapore <strong>PROGRAMMES</strong> ·</span>
+            <span class="giant-ticker-item">DAAD Germany <strong data-i18n="ticker_funding">FUNDING</strong> ·</span>
+            <span class="giant-ticker-item">TU Munich <strong data-i18n="ticker_universities">UNIVERSITIES</strong> ·</span>
+            <span class="giant-ticker-item">Stipendium Hungaricum <strong data-i18n="ticker_scholarships">SCHOLARSHIPS</strong> ·</span>
+            <span class="giant-ticker-item">ETH Zurich <strong data-i18n="ticker_universities">UNIVERSITIES</strong> ·</span>
+            <span class="giant-ticker-item">NUS Singapore <strong data-i18n="ticker_programmes">PROGRAMMES</strong> ·</span>
             <span class="giant-ticker-item">KAIST Korea <strong>GKS</strong> ·</span>
-            <span class="giant-ticker-item">DAAD Germany <strong>FUNDING</strong> ·</span>
+            <span class="giant-ticker-item">DAAD Germany <strong data-i18n="ticker_funding">FUNDING</strong> ·</span>
           </div>
         </div>
       </div>

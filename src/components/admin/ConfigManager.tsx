@@ -1,5 +1,7 @@
 "use client";
 
+import { useAdminText } from "@/i18n/useAdminText";
+
 import React, { useCallback, useEffect, useState } from "react";
 import { useTranslations } from "next-intl";
 import Image from "next/image";
@@ -19,6 +21,7 @@ interface ConfigRow {
 }
 
 export function ConfigManager({ adminProfileId }: ConfigManagerProps) {
+  const copy = useAdminText();
   const t = useTranslations("admin");
   const [rows, setRows] = useState<ConfigRow[]>([]);
   const [loading, setLoading] = useState(true);
@@ -85,7 +88,7 @@ export function ConfigManager({ adminProfileId }: ConfigManagerProps) {
       if (!res.ok) throw new Error(data.error || "Upload failed");
       setBranding((prev) => ({ ...prev, [kind]: data.url }));
       setRows((prev) => prev.map((r) => r.key === `branding_${kind}_url` ? { ...r, value: data.url } : r));
-      setMessage({ ok: true, text: `${kind === "logo" ? "Logo" : "Favicon"} successfully replaced` });
+      setMessage({ ok: true, text: copy("{logo} successfully replaced", { logo: copy(kind === "logo" ? "Logo" : "Favicon") }) });
     } catch (err: any) {
       setMessage({ ok: false, text: err.message || "Upload failed" });
     } finally {
@@ -100,16 +103,16 @@ export function ConfigManager({ adminProfileId }: ConfigManagerProps) {
           <Settings2 className="h-5 w-5 text-amber-300" />
         </div>
         <div>
-          <h2 className="text-sm font-extrabold text-slate-800">Settings (App Config)</h2>
+          <h2 className="text-sm font-extrabold text-slate-800">{copy("Settings (App Config)")}</h2>
           <p className="text-sm text-slate-500">
-            Manage application prices, limits and schedules.
+            {copy("Manage application prices, limits and schedules.")}
           </p>
         </div>
         <Button variant="unstyled"
           onClick={load}
           className="ml-auto flex items-center gap-1.5 rounded-surface border border-slate-200 px-3 py-2 text-xs font-bold text-slate-600 hover:bg-slate-50"
         >
-          <RefreshCw className="h-3.5 w-3.5" /> Refresh
+          <RefreshCw className="h-3.5 w-3.5" /> {copy("Refresh")}
         </Button>
       </div>
 
@@ -117,8 +120,8 @@ export function ConfigManager({ adminProfileId }: ConfigManagerProps) {
         <div className="flex items-start gap-3 mb-4">
           <ImageIcon className="h-5 w-5 text-indigo-600 mt-0.5" />
           <div>
-            <h3 className="text-sm font-extrabold text-slate-800">Site images</h3>
-            <p className="text-sm text-slate-500 mt-0.5">Replace the logo and browser tab favicon across the platform. PNG, JPG, WEBP or ICO, up to 5 MB.</p>
+            <h3 className="text-sm font-extrabold text-slate-800">{copy("Site images")}</h3>
+            <p className="text-sm text-slate-500 mt-0.5">{copy("Replace the logo and browser tab favicon across the platform. PNG, JPG, WEBP or ICO, up to 5 MB.")}</p>
           </div>
         </div>
         <div className="grid gap-3 sm:grid-cols-2">
@@ -139,11 +142,11 @@ export function ConfigManager({ adminProfileId }: ConfigManagerProps) {
                 )}
               </div>
               <div className="min-w-0 flex-1">
-                <p className="text-sm font-extrabold text-slate-700">{kind === "logo" ? "Site logo" : "Favicon"}</p>
-                <p className="truncate text-sm text-slate-500">{branding[kind] ? "Custom image active" : "Default image active"}</p>
+                <p className="text-sm font-extrabold text-slate-700">{kind === "logo" ? copy("Site logo") : copy("Favicon")}</p>
+                <p className="truncate text-sm text-slate-500">{branding[kind] ? copy("Custom image active") : copy("Default image active")}</p>
                 <label className="mt-2 inline-flex cursor-pointer items-center gap-1.5 rounded-control bg-indigo-600 px-2.5 py-1.5 text-sm font-bold text-white hover:bg-indigo-700 has-[:disabled]:opacity-60">
                   {uploading === kind ? <Loader2 className="h-3 w-3 animate-spin" /> : <Upload className="h-3 w-3" />}
-                  Upload and replace
+                  {copy("Upload and replace")}
                   <input type="file" accept="image/png,image/jpeg,image/webp,image/x-icon" className="sr-only" disabled={uploading !== ""} onChange={(e) => { const file = e.target.files?.[0]; if (file) uploadBranding(kind, file); e.currentTarget.value = ""; }} />
                 </label>
               </div>
@@ -184,24 +187,24 @@ export function ConfigManager({ adminProfileId }: ConfigManagerProps) {
 
       {message && (
         <div role={message.ok ? "status" : "alert"} className={`rounded-surface px-4 py-3 text-xs font-semibold ${message.ok ? "bg-emerald-50 text-emerald-700 border border-emerald-200" : "bg-rose-50 text-rose-700 border border-rose-200"}`}>
-          {message.text}
+          {copy(message.text)}
         </div>
       )}
 
       <div className="rounded-overlay border border-slate-200 bg-white shadow-xs overflow-hidden">
         {loading ? (
           <div className="flex items-center justify-center gap-2 p-8 text-xs font-semibold text-slate-500">
-            <Loader2 className="h-4 w-4 animate-spin" /> Loading…
+            <Loader2 className="h-4 w-4 animate-spin" /> {copy("Loading…")}
           </div>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs">
               <thead>
                 <tr className="border-b border-slate-200 bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
-                  <th className="px-4 py-3 font-bold">Key</th>
-                  <th className="px-4 py-3 font-bold">Value</th>
-                  <th className="px-4 py-3 font-bold">Description</th>
-                  <th className="px-4 py-3 font-bold text-right">Action</th>
+                  <th className="px-4 py-3 font-bold">{copy("Key")}</th>
+                  <th className="px-4 py-3 font-bold">{copy("Value")}</th>
+                  <th className="px-4 py-3 font-bold">{copy("Description")}</th>
+                  <th className="px-4 py-3 font-bold text-right">{copy("Action")}</th>
                 </tr>
               </thead>
               <tbody>
@@ -226,7 +229,7 @@ export function ConfigManager({ adminProfileId }: ConfigManagerProps) {
                         className="inline-flex items-center gap-1 rounded-control bg-indigo-600 px-2.5 py-1.5 text-xs font-bold text-white hover:bg-indigo-700 disabled:opacity-60"
                       >
                         {savingKey === r.key ? <Loader2 className="h-3 w-3 animate-spin" /> : <Save className="h-3 w-3" />}
-                        Save
+                        {copy("Save")}
                       </Button>
                     </td>
                   </tr>
@@ -352,6 +355,7 @@ interface ImportPlanView {
  * part of the file (they stay in env vars / Admin → AI).
  */
 function ConfigTransferCard({ onApplied }: { onApplied: () => void }) {
+  const copy = useAdminText();
   const [payload, setPayload] = useState<unknown>(null);
   const [plan, setPlan] = useState<ImportPlanView | null>(null);
   const [busy, setBusy] = useState(false);
@@ -397,43 +401,42 @@ function ConfigTransferCard({ onApplied }: { onApplied: () => void }) {
   return (
     <div className="rounded-overlay border border-slate-200 bg-white p-4 shadow-xs space-y-3">
       <div>
-        <h3 className="text-sm font-extrabold text-slate-800">Export / import settings</h3>
+        <h3 className="text-sm font-extrabold text-slate-800">{copy("Export / import settings")}</h3>
         <p className="text-sm text-slate-500 mt-0.5">
-          Copies prices, limits, AI provider choices and models, navigation and guide texts to another deployment.
-          Secrets (API keys, bot token, passwords) are never exported — set them on the new host.
+          {copy("Copies prices, limits, AI provider choices and models, navigation and guide texts to another deployment. Secrets (API keys, bot token, passwords) are never exported — set them on the new host.")}
         </p>
       </div>
       <div className="flex flex-wrap items-center gap-2">
         <a href="/api/admin/config/export" className="inline-flex items-center gap-1.5 rounded-surface border border-slate-200 px-3 py-2 text-xs font-bold text-slate-600 hover:bg-slate-50">
-          <Download className="h-3.5 w-3.5" /> Export (JSON)
+          <Download className="h-3.5 w-3.5" /> {copy("Export (JSON)")}
         </a>
         <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-surface border border-slate-200 px-3 py-2 text-sm font-bold text-slate-600 hover:bg-slate-50">
-          {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Upload className="h-3.5 w-3.5" />} Import…
+          {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Upload className="h-3.5 w-3.5" />} {copy("Import…")}
           <input type="file" accept="application/json,.json" className="sr-only" disabled={busy} onChange={(e) => { const file = e.target.files?.[0]; if (file) void onFile(file); e.currentTarget.value = ""; }} />
         </label>
       </div>
       {plan && (
         <div className="rounded-surface border border-slate-100 bg-slate-50 p-3 text-xs text-slate-600 space-y-1" aria-live="polite">
           <p className="font-bold text-slate-700">
-            {pending} change(s) · {plan.unchanged.length} unchanged · {plan.rejected.length} rejected
+            {pending} {copy("change(s) ·")} {plan.unchanged.length} {copy("unchanged ·")} {plan.rejected.length} {copy("rejected")}
           </p>
           {plan.changes.map((c) => (
             <p key={c.key} className="font-mono break-all">{c.key}: {c.from ?? "(default)"} → {c.to.length > 80 ? c.to.slice(0, 80) + "…" : c.to}</p>
           ))}
           {plan.modelChanges.map((m) => (
-            <p key={m.provider} className="font-mono">model {m.provider}: {m.from ?? "(default)"} → {m.to}</p>
+            <p key={m.provider} className="font-mono">{copy("model")} {m.provider}: {m.from ?? "(default)"} → {m.to}</p>
           ))}
           {plan.rejected.map((r) => (
             <p key={r.key} className="font-mono text-rose-600">✗ {r.key}: {r.reason}</p>
           ))}
           {payload !== null && pending > 0 && (
             <Button variant="unstyled" onClick={() => void post(false, payload)} disabled={busy} className="mt-2 inline-flex items-center gap-1.5 rounded-control bg-indigo-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-indigo-700 disabled:opacity-60">
-              <Save className="h-3 w-3" /> Apply {pending} change(s)
+              <Save className="h-3 w-3" /> {copy("Apply")} {pending} {copy("change(s)")}
             </Button>
           )}
         </div>
       )}
-      {msg && <p className={`text-sm font-semibold ${msg.ok ? "text-emerald-600" : "text-rose-600"}`}>{msg.text}</p>}
+      {msg && <p className={`text-sm font-semibold ${msg.ok ? "text-emerald-600" : "text-rose-600"}`}>{copy(msg.text)}</p>}
     </div>
   );
 }

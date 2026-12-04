@@ -304,6 +304,7 @@
     }
   },
   "forum": {
+    "readOnly": "Forumni o‘qish bepul. Yozish, javob berish va yoqtirish uchun <pro>Pro</pro> tarifi kerak.",
     "title": "Jamoa forumi",
     "subtitle": "Savol bering yoki tajribangizni ulashing.",
     "allCategories": "Barcha mavzular",
@@ -1211,6 +1212,7 @@
     "stageNotCompleted": "Joriy bosqich «bajarildi» degani emas; «Qabul qilingan» faqat tasdiqlangan holda ko‘rsatiladi."
   },
   "visa": {
+    "currentSession": "hozirgi",
     "title": "Viza Speaking Assistant",
     "subtitle": "AI bilan viza suhbatini mashq qiling va javoblaringiz bo‘yicha fikr oling.",
     "stepSetup": "Sozlash",
@@ -1795,6 +1797,8 @@
     "community": "Boshqa talabalar bilan muhokamalar va sertifikatli kurslar."
   },
   "journey": {
+    "uiDismiss": "Yopish",
+    "uiSource": "manba: {source}",
     "title": "Sizning yo'lingiz",
     "subtitle": "Chet elda o‘qish bo‘yicha moslashuvchan yo‘l-yo‘riq. Talablar va qadamlar dastur hamda mamlakatga qarab farq qiladi.",
     "stepsDone": "{total} qadamdan {done} tasi bajarildi",
@@ -3235,6 +3239,7 @@
     "optionalDetails": "Hikoyaning qo‘shimcha tafsilotlari"
   },
   "admin": {
+    "researchLoading": "Tadqiqot agenti yuklanmoqda…",
     "title": "Admin panel",
     "subtitle": "Saytdagi hamma narsa bir joyda, vazifalar bo'yicha guruhlangan.",
     "selectProfile": "Saytni boshqarish uchun profilni tanlang.",

@@ -1,5 +1,7 @@
 "use client";
 
+import { useAdminText } from "@/i18n/useAdminText";
+
 import React, { useEffect, useState } from "react";
 import { ShieldCheck, Trash2, CheckCircle2, XCircle, RefreshCw, Loader2, Flag, AlertCircle } from "lucide-react";
 import { Button } from "@/components/ui/Button";
@@ -26,6 +28,7 @@ interface ReportRow {
  * delete the reported content directly.
  */
 export function ReportsManager({ adminProfileId }: ReportsManagerProps) {
+  const copy = useAdminText();
   const [reports, setReports] = useState<ReportRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -72,7 +75,7 @@ export function ReportsManager({ adminProfileId }: ReportsManagerProps) {
   };
 
   const handleDeleteTarget = async (targetType: "thread" | "reply", targetId: number) => {
-    if (!window.confirm(`Delete the reported ${targetType} #${targetId}? This cannot be undone.`)) return;
+    if (!window.confirm(copy("Delete the reported {type} #{id}? This cannot be undone.", { type: copy(targetType === "thread" ? "Thread" : "Reply"), id: targetId }))) return;
     setError("");
     setSuccess("");
     try {
@@ -101,9 +104,9 @@ export function ReportsManager({ adminProfileId }: ReportsManagerProps) {
           <Flag className="h-5 w-5 text-rose-500" />
         </div>
         <div>
-          <h2 className="text-sm font-extrabold text-slate-800">Community Reports</h2>
+          <h2 className="text-sm font-extrabold text-slate-800">{copy("Community Reports")}</h2>
           <p className="text-sm text-slate-500">
-            {openCount} open report{openCount === 1 ? "" : "s"} — shown to admins as notifications
+            {copy(openCount === 1 ? "{count} open report — shown to admins as notifications" : "{count} open reports — shown to admins as notifications", { count: openCount })}
           </p>
         </div>
         <Button variant="unstyled"
@@ -111,7 +114,7 @@ export function ReportsManager({ adminProfileId }: ReportsManagerProps) {
           disabled={loading}
           className="ml-auto flex items-center gap-1.5 rounded-surface border border-slate-200 px-3 py-2 text-xs font-bold text-slate-600 hover:bg-slate-50 disabled:opacity-60"
         >
-          <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} /> Refresh
+          <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} /> {copy("Refresh")}
         </Button>
       </div>
 
@@ -137,25 +140,25 @@ export function ReportsManager({ adminProfileId }: ReportsManagerProps) {
 
       {error && (
         <div className="rounded-overlay border border-rose-200 bg-rose-50 px-4 py-3 text-xs font-semibold text-rose-700 flex items-center gap-2">
-          <AlertCircle className="h-4 w-4 shrink-0" /> {error}
+          <AlertCircle className="h-4 w-4 shrink-0" /> {copy(error)}
         </div>
       )}
       {success && (
         <div className="rounded-overlay border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs font-semibold text-emerald-700">
-          {success}
+          {copy(success)}
         </div>
       )}
 
       {loading ? (
         <div className="flex items-center justify-center gap-2 p-8 text-xs font-semibold text-slate-500 rounded-overlay border border-slate-200 bg-white">
-          <Loader2 className="h-4 w-4 animate-spin" /> Loading reports…
+          <Loader2 className="h-4 w-4 animate-spin" /> {copy("Loading reports…")}
         </div>
       ) : reports.length === 0 ? (
         <div className="bg-white rounded-overlay border border-slate-200 shadow-xs p-8 text-center">
           <ShieldCheck className="h-8 w-8 text-emerald-500 mx-auto mb-2" />
-          <p className="text-sm font-semibold text-slate-600">No {statusFilter} reports</p>
+          <p className="text-sm font-semibold text-slate-600">{copy("No {status} reports", { status: copy(statusFilter[0].toUpperCase() + statusFilter.slice(1)) })}</p>
           <p className="text-sm text-slate-500 mt-1">
-            New reports from the community appear here and in the admins&apos; notification bell.
+            {copy("New reports from the community appear here and in the admins' notification bell.")}
           </p>
         </div>
       ) : (
@@ -172,12 +175,12 @@ export function ReportsManager({ adminProfileId }: ReportsManagerProps) {
                   <span className={`px-2 py-0.5 rounded-full text-xs font-bold uppercase ${
                     r.status === "open" ? "bg-rose-100 text-rose-700" : "bg-slate-100 text-slate-500"
                   }`}>
-                    {r.status}
+                    {copy(r.status)}
                   </span>
                   <span className="font-bold text-slate-700">
-                    {r.targetType === "thread" ? "Thread" : "Reply"} #{r.targetId}
+                    {r.targetType === "thread" ? copy("Thread") : copy("Reply")} #{r.targetId}
                   </span>
-                  <span>· by {r.reporterName || `#${r.reporterId}`}</span>
+                  <span>{copy("· by")} {r.reporterName || `#${r.reporterId}`}</span>
                   <span>· {new Date(r.createdAt).toLocaleString()}</span>
                 </div>
               </div>
@@ -190,19 +193,19 @@ export function ReportsManager({ adminProfileId }: ReportsManagerProps) {
                     onClick={() => handleDeleteTarget(r.targetType, r.targetId)}
                     className="flex items-center gap-1 rounded-control border border-rose-200 px-2.5 py-1.5 text-xs font-bold text-rose-600 hover:bg-rose-50"
                   >
-                    <Trash2 className="h-3 w-3" /> Delete {r.targetType}
+                    <Trash2 className="h-3 w-3" /> {copy("Delete")} {r.targetType}
                   </Button>
                   <Button variant="unstyled"
                     onClick={() => handleStatus(r.id, "resolved")}
                     className="flex items-center gap-1 rounded-control border border-emerald-200 px-2.5 py-1.5 text-xs font-bold text-emerald-600 hover:bg-emerald-50"
                   >
-                    <CheckCircle2 className="h-3 w-3" /> Resolve
+                    <CheckCircle2 className="h-3 w-3" /> {copy("Resolve")}
                   </Button>
                   <Button variant="unstyled"
                     onClick={() => handleStatus(r.id, "dismissed")}
                     className="flex items-center gap-1 rounded-control border border-slate-200 px-2.5 py-1.5 text-xs font-bold text-slate-600 hover:bg-slate-50"
                   >
-                    <XCircle className="h-3 w-3" /> Dismiss
+                    <XCircle className="h-3 w-3" /> {copy("Dismiss")}
                   </Button>
                 </div>
               )}
