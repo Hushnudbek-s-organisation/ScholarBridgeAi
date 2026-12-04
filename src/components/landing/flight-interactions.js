@@ -3,7 +3,7 @@ import I18N from "./flight-copy.json";
 const SCHOLLY_THUMBNAIL = "/landing/flight/scholly.webp";
 
 // Interactions from the public landing design. Inputs and card content are local examples.
-export function mountFlightLanding(root, initialLocale, switchLocale, authLabels) {
+export function mountFlightLanding(root, initialLocale, authLabels) {
   const controller = new AbortController();
   const { signal } = controller;
   const byId = id => root.querySelector("#" + id);
@@ -182,7 +182,7 @@ export function mountFlightLanding(root, initialLocale, switchLocale, authLabels
                     “Which CS programmes in Germany accept IELTS 7.0?”
                   </div>
                   <div style="padding:9px 12px;border-radius:12px;background:rgba(52,211,153,0.12);color:var(--emerald);display:flex;align-items:center;gap:8px">
-                    <img src="${SCHOLLY_THUMBNAIL}" alt="Scholly" style="width:24px;height:24px" />
+                    <img loading="lazy" decoding="async" src="${SCHOLLY_THUMBNAIL}" alt="Scholly" style="width:24px;height:24px" />
                     <span>Compare language and funding requirements in the catalogue.</span>
                   </div>
                 </div>
@@ -272,7 +272,7 @@ export function mountFlightLanding(root, initialLocale, switchLocale, authLabels
                     «Какие IT-программы в Германии доступны с IELTS 7.0?»
                   </div>
                   <div style="padding:9px 12px;border-radius:12px;background:rgba(52,211,153,0.12);color:var(--emerald);display:flex;align-items:center;gap:8px">
-                    <img src="${SCHOLLY_THUMBNAIL}" alt="Scholly" style="width:24px;height:24px" />
+                    <img loading="lazy" decoding="async" src="${SCHOLLY_THUMBNAIL}" alt="Scholly" style="width:24px;height:24px" />
                     <span>TU Munich, RWTH Aachen и Saarland — по официальным правилам.</span>
                   </div>
                 </div>
@@ -361,7 +361,7 @@ export function mountFlightLanding(root, initialLocale, switchLocale, authLabels
                   “IELTS 7.0 bilan Germaniyada qaysi IT dasturlar bor?”
                 </div>
                 <div style="padding:9px 12px;border-radius:12px;background:rgba(52,211,153,0.12);color:var(--emerald);display:flex;align-items:center;gap:8px">
-                  <img src="${SCHOLLY_THUMBNAIL}" alt="Scholly" style="width:24px;height:24px" />
+                  <img loading="lazy" decoding="async" src="${SCHOLLY_THUMBNAIL}" alt="Scholly" style="width:24px;height:24px" />
                   <span>TU Munich, RWTH Aachen va Saarland — rasmiy talablar asosida.</span>
                 </div>
               </div>
@@ -435,11 +435,15 @@ export function mountFlightLanding(root, initialLocale, switchLocale, authLabels
       const dict = I18N[lang] || I18N.uz;
       root.querySelectorAll("[data-i18n]").forEach((el) => {
         const k = el.getAttribute("data-i18n");
-        if (dict[k]) el.textContent = dict[k];
+        if (dict[k] && el.textContent !== dict[k]) el.textContent = dict[k];
       });
       root.querySelectorAll("[data-i18n-aria]").forEach((el) => {
         const label = dict[el.getAttribute("data-i18n-aria")];
         if (typeof label === "string") el.setAttribute("aria-label", label);
+      });
+      root.querySelectorAll("[data-i18n-alt]").forEach((el) => {
+        const label = dict[el.getAttribute("data-i18n-alt")];
+        if (typeof label === "string") el.setAttribute("alt", label);
       });
       root.querySelectorAll("[data-lang]").forEach((b) => {
         const selected = b.getAttribute("data-lang") === lang;
@@ -453,10 +457,6 @@ export function mountFlightLanding(root, initialLocale, switchLocale, authLabels
       computeFitAndMatches();
       renderMarqueeWindows(lang);
     }
-
-    root.querySelectorAll("[data-lang]").forEach((b) => {
-      b.addEventListener("click", () => switchLocale(b.getAttribute("data-lang")), { signal });
-    });
 
     const headline = reduced.matches ? 0 : window.setInterval(() => {
       const slot = byId("heroRotatingWord");
@@ -480,7 +480,7 @@ export function mountFlightLanding(root, initialLocale, switchLocale, authLabels
       for (let i = 0; i < 4; i++) {
         const l = byId(`sceneLayer${i}`);
         if (!l) continue;
-        if (i === idx && !l.style.backgroundImage) l.style.backgroundImage = 'url("/landing/flight/bg' + i + '.webp")';
+        if (i === idx) l.dataset.loaded = "";
         l.classList.toggle("is-active", i === idx);
       }
       root.querySelectorAll(".scene-pill[data-scene]").forEach((b) => {
@@ -501,6 +501,10 @@ export function mountFlightLanding(root, initialLocale, switchLocale, authLabels
       flightActive.style.strokeDashoffset = `${totalLen}`;
     }
 
+    const ticks = root.querySelectorAll(".altimeter-tick");
+    const altitude = byId("altimeterPct");
+    let lastPercent = -1;
+    let lastTick = -1;
     let scrollFrame = 0;
     function updateScroll() {
       scrollFrame = 0;
@@ -509,11 +513,15 @@ export function mountFlightLanding(root, initialLocale, switchLocale, authLabels
       const progress = Math.min(1, Math.max(0, scrollY / maxScroll));
 
       const pctInt = Math.round(progress * 100);
-      byId("altimeterPct").textContent = `${String(pctInt).padStart(3, "0")} %`;
+      if (pctInt !== lastPercent) {
+        altitude.textContent = `${String(pctInt).padStart(3, "0")} %`;
+        lastPercent = pctInt;
+      }
       const activeTick = Math.round(progress * (tickCount - 1));
-      root.querySelectorAll(".altimeter-tick").forEach((t, idx) => {
-        t.classList.toggle("is-near", Math.abs(idx - activeTick) <= 1);
-      });
+      if (activeTick !== lastTick) {
+        ticks.forEach((tick, idx) => tick.classList.toggle("is-near", Math.abs(idx - activeTick) <= 1));
+        lastTick = activeTick;
+      }
 
       if (Date.now() > manualOverrideUntil) {
         const target = progress < 0.28 ? 0 : progress < 0.58 ? 1 : progress < 0.84 ? 2 : 3;
@@ -572,11 +580,12 @@ export function mountFlightLanding(root, initialLocale, switchLocale, authLabels
     drawCanvas();
     applyLanguage(initialLocale);
     updateScroll();
-    return () => {
+    function dispose() {
       controller.abort();
       clearInterval(stars);
       clearInterval(headline);
       clearTimeout(headlineSwap);
       cancelAnimationFrame(scrollFrame);
-    };
+    }
+    return { setLanguage: applyLanguage, dispose };
 }

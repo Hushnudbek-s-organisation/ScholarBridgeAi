@@ -103,6 +103,27 @@ for (const viewport of [{ width: 1440, height: 1000 }, { width: 390, height: 844
   });
 }
 
+test("landing language changes preserve the interactive controls", async ({ page }) => {
+  await page.goto("/");
+  const tick = page.locator(".altimeter-tick").first();
+  await expect(tick).toBeAttached();
+  const firstTick = await tick.elementHandle();
+  const preset = page.locator('[data-preset="jasur"]');
+  await preset.click();
+  await page.getByRole("button", { name: "UZ", exact: true }).click();
+  await expect(page.locator("html")).toHaveAttribute("lang", "uz");
+  await expect(page.locator("#bentoImg1")).toHaveAttribute("alt", "1-qadam: profil");
+  await expect(page.locator('a[data-i18n="privacy"]')).toHaveText("Maxfiylik");
+  expect(await firstTick!.evaluate((element) => element.isConnected)).toBe(true);
+  await expect(preset).toHaveClass(/is-active/);
+  await expect(page.locator("#budgetSlider")).toHaveValue("0");
+
+  await page.locator('[data-scene="2"]').click();
+  const scene = page.locator("#sceneLayer2");
+  await expect(scene).toHaveClass(/is-active/);
+  await expect(scene).toHaveCSS("background-image", /bg2[^/]*\.webp/);
+});
+
 test("public language/theme controls and missing reset link are usable", async ({ page }) => {
   await page.goto("/universities");
   await page.getByRole("combobox", { name: "Language", exact: true }).selectOption("uz");

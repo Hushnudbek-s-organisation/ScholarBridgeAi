@@ -3,7 +3,7 @@
 import React, { useState, useEffect, useCallback, useRef } from "react";
 import dynamic from "next/dynamic";
 import { useTranslations } from "next-intl";
-import { Navbar, type StudentProfile } from "@/components/Navbar";
+import type { StudentProfile } from "@/components/Navbar";
 import type { SavedUniversityItem, SavedScholarshipItem } from "@/components/ApplicationTracker";
 import { PremiumGate } from "@/components/PremiumGate";
 import { FlightLanding } from "@/components/landing/FlightLanding";
@@ -58,6 +58,8 @@ const PaymentsSection = dynamic(() => withFeatureMessages(import("@/components/P
 const RewardsSection = dynamic(() => withFeatureMessages(import("@/components/RewardsSection").then((m) => m.RewardsSection)), { loading: panelLoading });
 const StudyMap = dynamic(() => import("@/components/StudyMap").then((m) => m.StudyMap), { loading: panelLoading });
 const ParentDashboard = dynamic(() => withFeatureMessages(import("@/components/ParentDashboard").then((m) => m.ParentDashboard)), { loading: panelLoading });
+const loadNavbar = () => import("@/components/Navbar").then((module) => module.Navbar);
+const Navbar = dynamic(loadNavbar);
 const AdminPanel = dynamic(() => withFeatureMessages(import("@/components/AdminPanel").then((m) => m.AdminPanel)), { loading: panelLoading });
 const GuidedJourneyBar = dynamic(() => import("@/components/GuidedJourneyBar").then((m) => m.GuidedJourneyBar), { loading: () => null });
 const TelegramSettings = dynamic(() => withFeatureMessages(import("@/components/telegram/TelegramSettings").then((m) => m.TelegramSettings)), { loading: panelLoading });
@@ -787,6 +789,7 @@ export function Home({
     // endpoint and never show the "session unavailable" screen to a visitor
     // who was never signed in.
     if (!hasSessionCookie) return;
+    void loadNavbar().catch(() => {});
     const timer = window.setTimeout(() => {
       void loadStoredProfile();
     }, 0);

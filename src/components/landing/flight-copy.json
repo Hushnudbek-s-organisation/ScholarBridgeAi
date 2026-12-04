@@ -85,7 +85,13 @@
     "ticker_universities": "UNIVERSITETLAR",
     "ticker_scholarships": "STIPENDIYALAR",
     "ticker_programmes": "DASTURLAR",
-    "ticker_funding": "MOLIYALASHTIRISH"
+    "ticker_funding": "MOLIYALASHTIRISH",
+    "terms": "Shartlar",
+    "privacy": "Maxfiylik",
+    "step_alt_1": "1-qadam: profil",
+    "step_alt_2": "2-qadam: universitetlar va grantlar",
+    "step_alt_3": "3-qadam: motivatsion xat va harakat rejasi",
+    "step_alt_4": "4-qadam: viza va safarga tayyorgarlik"
   },
   "en": {
     "nav_calc": "1. Calculator",
@@ -173,7 +179,13 @@
     "ticker_universities": "UNIVERSITIES",
     "ticker_scholarships": "SCHOLARSHIPS",
     "ticker_programmes": "PROGRAMMES",
-    "ticker_funding": "FUNDING"
+    "ticker_funding": "FUNDING",
+    "terms": "Terms",
+    "privacy": "Privacy",
+    "step_alt_1": "Step 1 Profile",
+    "step_alt_2": "Step 2 Universities and Grants",
+    "step_alt_3": "Step 3 SOP and Roadmap",
+    "step_alt_4": "Step 4 Visa and Departure"
   },
   "ru": {
     "nav_calc": "1. Расчет",
@@ -261,6 +273,12 @@
     "ticker_universities": "УНИВЕРСИТЕТЫ",
     "ticker_scholarships": "СТИПЕНДИИ",
     "ticker_programmes": "ПРОГРАММЫ",
-    "ticker_funding": "ФИНАНСИРОВАНИЕ"
+    "ticker_funding": "ФИНАНСИРОВАНИЕ",
+    "terms": "Условия",
+    "privacy": "Конфиденциальность",
+    "step_alt_1": "Шаг 1: профиль",
+    "step_alt_2": "Шаг 2: университеты и гранты",
+    "step_alt_3": "Шаг 3: мотивационное письмо и план действий",
+    "step_alt_4": "Шаг 4: виза и отъезд"
   }
 }
