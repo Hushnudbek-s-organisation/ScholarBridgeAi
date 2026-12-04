@@ -6,6 +6,7 @@ import React, {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
 } from "react";
 import { NextIntlClientProvider } from "next-intl";
@@ -63,6 +64,7 @@ export function LocaleProvider({
   loadFullMessages?: boolean;
 }) {
   const [locale, setLocaleState] = useState<Locale>(initialLocale);
+  const localeRequest = useRef(0);
   const [messages, setMessages] = useState<Messages>(() => {
     if (typeof window !== "undefined" && initialMessages?.journey) registerMessages(initialLocale, initialMessages);
     return initialMessages ?? dictionaries[initialLocale] ?? englishMessages;
@@ -85,22 +87,24 @@ export function LocaleProvider({
   // fetch that language's dictionary if it is not the one we shipped.
   useEffect(() => {
     let live = true;
+    const request = localeRequest.current;
     void Promise.resolve().then(async () => {
       const stored = getLocaleCookie();
       const next = isLocale(stored) ? stored : initialLocale;
-      if (!live || next === initialLocale) return;
+      if (!live || request !== localeRequest.current || next === initialLocale) return;
       const loaded = await loadMessages(next);
-      if (!live) return;
+      if (!live || request !== localeRequest.current) return;
       registerMessages(next, loaded);
       setLocaleState(next);
       setMessages(loaded);
-    });
+    }).catch(() => {});
     return () => {
       live = false;
     };
   }, [initialLocale]);
 
   const setLocale = useCallback((next: Locale) => {
+    const request = ++localeRequest.current;
     setLocaleCookie(next);
     // English is already in the bundle; the other two arrive as one chunk, and
     // the switch happens only once that chunk is here — otherwise the UI would
@@ -112,10 +116,11 @@ export function LocaleProvider({
       return;
     }
     void loadMessages(next).then((loaded) => {
+      if (request !== localeRequest.current) return;
       registerMessages(next, loaded);
       setLocaleState(next);
       setMessages(loaded);
-    });
+    }).catch(() => {});
   }, []);
 
   // Keep <html lang> truthful when the language changes without a reload:

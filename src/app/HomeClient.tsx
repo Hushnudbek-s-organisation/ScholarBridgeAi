@@ -249,6 +249,42 @@ function ParentDashboardGate({
   );
 }
 
+function AppFooter({ onNavigate }: { onNavigate: (tab: string) => void }) {
+  const tFooter = useTranslations("common.appFooter");
+  return (
+  <footer className="sb-dock-clearance border-t border-slate-200 bg-white pt-6  mt-12 text-center text-xs text-slate-500">
+    <div className="max-w-screen-2xl mx-auto px-4 flex flex-col sm:flex-row items-center justify-between gap-3">
+      <div className="flex flex-col sm:flex-row items-center gap-3">
+        <p>© {new Date().getFullYear()} ScholarBridgeAI • {tFooter("mission")}</p>
+        <div className="flex items-center gap-3">
+          <a href="/terms" className="inline-flex min-h-11 min-w-11 items-center justify-center px-1 hover:text-slate-800 underline underline-offset-4">
+            {tFooter("terms")}
+          </a>
+          <a href="/privacy" className="inline-flex min-h-11 min-w-11 items-center justify-center px-1 hover:text-slate-800 underline underline-offset-4">
+            {tFooter("privacy")}
+          </a>
+        </div>
+      </div>
+      {/* Real buttons, not clickable spans: these are navigation, so they
+          must be reachable with Tab and announced as controls. `flex-wrap`
+          keeps the row inside the viewport at 200% zoom. */}
+      <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-2">
+        <Button variant="unstyled" type="button" className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-control px-1 hover:text-slate-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400" onClick={() => onNavigate("universities")}>
+          {tFooter("universities")}
+        </Button>
+        <Button variant="unstyled" type="button" className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-control px-1 hover:text-slate-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400" onClick={() => onNavigate("scholarships")}>
+          {tFooter("scholarships")}
+        </Button>
+        <Button variant="unstyled" type="button" className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-control px-1 hover:text-slate-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400" onClick={() => onNavigate("mentor")}>
+          {tFooter("mentor")}
+        </Button>
+      </div>
+    </div>
+    <AppNote kind="general" variant="inline" className={styles.footerNote} />
+  </footer>
+  );
+}
+
 export function Home({
   hasSessionCookie = false,
   startNow = false,
@@ -1448,37 +1484,7 @@ export function Home({
         </div>
       </main>
 
-      {/* Footer */}
-      <footer className="sb-dock-clearance border-t border-slate-200 bg-white pt-6  mt-12 text-center text-xs text-slate-500">
-        <div className="max-w-screen-2xl mx-auto px-4 flex flex-col sm:flex-row items-center justify-between gap-3">
-          <div className="flex flex-col sm:flex-row items-center gap-3">
-            <p>© {new Date().getFullYear()} ScholarBridgeAI • Democratizing Global Higher Education Access</p>
-            <div className="flex items-center gap-3">
-              <a href="/terms" className="inline-flex min-h-11 min-w-11 items-center justify-center px-1 hover:text-slate-800 underline underline-offset-4">
-                Terms
-              </a>
-              <a href="/privacy" className="inline-flex min-h-11 min-w-11 items-center justify-center px-1 hover:text-slate-800 underline underline-offset-4">
-                Privacy
-              </a>
-            </div>
-          </div>
-          {/* Real buttons, not clickable spans: these are navigation, so they
-              must be reachable with Tab and announced as controls. `flex-wrap`
-              keeps the row inside the viewport at 200% zoom. */}
-          <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-2">
-            <Button variant="unstyled" type="button" className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-control px-1 hover:text-slate-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400" onClick={() => setActiveTab("universities")}>
-              University Matcher
-            </Button>
-            <Button variant="unstyled" type="button" className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-control px-1 hover:text-slate-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400" onClick={() => setActiveTab("scholarships")}>
-              Scholarship Discovery
-            </Button>
-            <Button variant="unstyled" type="button" className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-control px-1 hover:text-slate-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400" onClick={() => setActiveTab("mentor")}>
-              AI Mentor
-            </Button>
-          </div>
-        </div>
-        <AppNote kind="general" variant="inline" className={styles.footerNote} />
-      </footer>
+      <AppFooter onNavigate={setActiveTab} />
       </div>
 
       {/* Profile Create / Edit Modal */}

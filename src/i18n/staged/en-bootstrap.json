@@ -289,7 +289,19 @@
     "showResults": "Show results",
     "stageCount": "Stage {current} of {total}",
     "elapsedSeconds": "{seconds}s elapsed",
-    "awardCoverageUnknown": "Award applicability and total-cost coverage are unconfirmed. Check the programme, cycle and applicant rules."
+    "awardCoverageUnknown": "Award applicability and total-cost coverage are unconfirmed. Check the programme, cycle and applicant rules.",
+    "appFooter": {
+      "mission": "Making global higher education more accessible",
+      "terms": "Terms",
+      "privacy": "Privacy",
+      "universities": "University matcher",
+      "scholarships": "Scholarship discovery",
+      "mentor": "AI mentor"
+    },
+    "sectionError": {
+      "title": "This section failed to load.",
+      "retry": "Try again"
+    }
   },
   "forum": {
     "title": "Community Forum",
@@ -909,7 +921,76 @@
     "reset": "Reset",
     "customizeHint": "Override any line in USD (leave blank to use published university or official country benchmark figures):",
     "totalPerYear": "Total per year",
-    "wholeProgramme": "Whole programme"
+    "wholeProgramme": "Whole programme",
+    "studio": {
+      "compare": "Compare universities",
+      "intro": "Plan costs in multiple currencies, organize scholarships, build a CV from your profile, and compare universities side by side.",
+      "signIn": "Sign in to build your plan.",
+      "universitySelect": "University or target selection",
+      "country": "Destination country",
+      "currency": "Display currency",
+      "degree": "Degree level",
+      "bachelor": "Bachelor’s",
+      "master": "Master’s",
+      "phd": "PhD",
+      "duration": "Programme duration in years",
+      "tuition": "Tuition",
+      "living": "Living expenses",
+      "insurance": "Insurance",
+      "books": "Books",
+      "flights": "Flights home",
+      "visa": "Visa fee",
+      "application": "Application fee",
+      "usdPerYear": "{label} (USD/year)",
+      "usdSingle": "{label} (USD, one time)",
+      "usd": "{label} (USD)",
+      "university": "University",
+      "saved": "{count, number} saved · showing up to 6",
+      "building": "Building…",
+      "failed": "Could not build your plan.",
+      "unknown": "Unknown",
+      "costBreakdown": "{target} ({country}) · cost breakdown",
+      "annual": "Annual cost",
+      "years": "{count, plural, one {# year} other {# years}}",
+      "benchmark": "Country benchmark",
+      "once": "one time",
+      "perYear": "/year",
+      "wholeProgramme": "{total} ({years} + one-time fees)",
+      "applyAward": "Apply {title} to this plan",
+      "fullCoverage": "Full coverage",
+      "awardDeadline": "Deadline {date}",
+      "unknownAward": "Amount unpublished",
+      "saving": "Saving…",
+      "save": "Save",
+      "thisUniversity": "this university",
+      "thisCountry": "this destination",
+      "appliedAwards": "Scholarships applied to {target}",
+      "localAwards": "Awards for {country}",
+      "noAwards": "No saved award applies to {country}. Pick one below or save one in the Scholarships hub.",
+      "suggestedAwards": "Recommended for {country} ({count, number}) · select to estimate",
+      "otherAwards": "Other saved scholarships outside {country} ({count, number})",
+      "officialBenchmark": "Official benchmark source · {country}",
+      "unknownCosts": "Unknown inputs excluded from totals",
+      "remaining": "Remaining gap after confirmed funding",
+      "remainingWithoutFamily": "Remaining need before any unconfirmed family contribution",
+      "fundingSummary": "Best-case annual scholarships: {annual} · one-time awards: {once} · confirmed family support: {family} · whole-programme gap: {gap}",
+      "compareEmpty": "Save at least two universities to compare them.",
+      "measure": "Measure",
+      "wins": "Best on {count, number} measures",
+      "notPublished": "Unpublished",
+      "missingData": "Missing data",
+      "blankCell": "A blank cell means the university has not published a value.",
+      "line": {
+        "tuition": "Tuition",
+        "living": "Living (food, transport, phone)",
+        "accommodation": "Accommodation (listed separately)",
+        "insurance": "Health insurance",
+        "books": "Books and materials",
+        "flights": "Flights home",
+        "visa_fee": "Visa or residence permit",
+        "application_fee": "Application fee"
+      }
+    }
   },
   "cvBuilder": {
     "adviceTitle": "Profile-specific CV revision guidance",
@@ -3400,7 +3481,11 @@
     "speakingPane": "Visa interview practice",
     "consultingPane": "Talk to a specialist",
     "devicesPane": "Devices",
-    "notificationPanes": "Notifications and devices"
+    "notificationPanes": "Notifications and devices",
+    "missingProfile": {
+      "title": "Choose a profile",
+      "hint": "Sign in and pick a student profile to open this section."
+    }
   },
   "disclaimers": {
     "general": "ScholarBridgeAI is an independent guide — it is not affiliated with any university, scholarship provider or government. AI output and catalogue data can be wrong or out of date; always confirm the details at the official source.",

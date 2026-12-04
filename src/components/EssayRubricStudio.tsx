@@ -421,7 +421,7 @@ export function EssayRubricStudio({
             onChange={(e) => setWordLimit(e.target.value)}
           />
           <div className={`rounded-control border px-3 py-2 text-sm font-bold ${overLimit ? "border-rose-200 bg-rose-50 text-rose-700" : "border-slate-200 text-slate-600"}`}>
-            {t("essayWordCount", { words: wordCount })} · {text.length} characters
+            {t("essayWordCount", { words: wordCount })} · {t("peer.characters", { count: text.length })}
             {limit ? ` / ${limit}` : ""}
           </div>
         </div>
@@ -777,7 +777,7 @@ export function EssayRubricStudio({
                   v{v.versionNumber}
                 </span>
                 <span className="min-w-0 flex-1 break-words text-xs font-semibold text-slate-700">{v.title}</span>
-                <span className="text-xs text-slate-500">{v.wordCount} words</span>
+                <span className="text-xs text-slate-500">{t("peer.words", { count: v.wordCount })}</span>
                 <span className="text-xs font-extrabold text-indigo-700">{v.rubricTotal ?? "—"}</span>
                 <Button variant="unstyled"
                   type="button"
@@ -793,7 +793,7 @@ export function EssayRubricStudio({
                   }}
                   className="min-h-11 shrink-0 rounded-control border border-slate-200 px-3 py-2 text-xs font-bold text-slate-600 hover:bg-slate-50"
                 >
-                  Load
+                  {t("peer.load")}
                 </Button>
               </li>
             ))}
@@ -869,12 +869,12 @@ function PeerScoreCell({ label, v }: { label: string; v: number | null }) {
 }
 
 const PEER_DIMS = [
-  { key: "hook", label: "Hook" },
-  { key: "structure", label: "Structure" },
-  { key: "specificity", label: "Specificity" },
-  { key: "language", label: "Language" },
-  { key: "fit", label: "Fit" },
-  { key: "total", label: "Total" },
+  { key: "hook" },
+  { key: "structure" },
+  { key: "specificity" },
+  { key: "language" },
+  { key: "fit" },
+  { key: "total" },
 ] as const;
 
 function PeerReviewSection({ profileId }: { profileId: number }) {
@@ -890,7 +890,7 @@ function PeerReviewSection({ profileId }: { profileId: number }) {
   const agg = reviewResult?.versionId === selectedVersion ? reviewResult.aggregate : null;
   const [openEssays, setOpenEssays] = useState<OpenEssay[]>([]);
   const [busy, setBusy] = useState(false);
-  const [notice, setNotice] = useState<{ kind: "ok" | "err"; text: string } | null>(null);
+  const [notice, setNotice] = useState<{ kind: "ok" | "err"; key: string } | null>(null);
   const [reviewFor, setReviewFor] = useState<OpenEssay | null>(null);
   const [form, setForm] = useState<Record<string, string>>({
     hook: "",
@@ -964,9 +964,9 @@ function PeerReviewSection({ profileId }: { profileId: number }) {
       const b = await res.json();
       if (!res.ok) throw new Error(b?.error ?? `HTTP ${res.status}`);
       setMyVersions((vs) => vs.map((v) => (v.id === selectedVersion ? { ...v, openForReview: flag } : v)));
-      setNotice({ kind: "ok", text: flag ? "This version is open for peer review." : "Closed for peer review." });
-    } catch (e) {
-      setNotice({ kind: "err", text: e instanceof Error ? e.message : "Failed to update" });
+      setNotice({ kind: "ok", key: flag ? "peer.opened" : "peer.closed" });
+    } catch {
+      setNotice({ kind: "err", key: "peer.updateFailed" });
     } finally {
       setBusy(false);
     }
@@ -992,14 +992,14 @@ function PeerReviewSection({ profileId }: { profileId: number }) {
       if (!res.ok) throw new Error(b?.error ?? `HTTP ${res.status}`);
       setReviewFor(null);
       setForm({ hook: "", structure: "", specificity: "", language: "", fit: "", total: "", comment: "" });
-      setNotice({ kind: "ok", text: "Review sent — thank you." });
+      setNotice({ kind: "ok", key: "peer.sent" });
       const r = await fetch("/api/essays/reviews?open=1", { cache: "no-store" });
       if (r.ok) {
         const b2 = await r.json();
         setOpenEssays(b2.items ?? []);
       }
-    } catch (e) {
-      setNotice({ kind: "err", text: e instanceof Error ? e.message : "Failed to save the review" });
+    } catch {
+      setNotice({ kind: "err", key: "peer.sendFailed" });
     } finally {
       setBusy(false);
     }
@@ -1022,7 +1022,7 @@ function PeerReviewSection({ profileId }: { profileId: number }) {
             notice.kind === "ok" ? "bg-emerald-50 text-emerald-700" : "bg-rose-50 text-rose-700"
           }`}
         >
-          {notice.text}
+          {t(notice.key)}
         </p>
       )}
 
@@ -1030,7 +1030,7 @@ function PeerReviewSection({ profileId }: { profileId: number }) {
         {/* ---- my draft: open / close + incoming averages ------------------ */}
         <div className="rounded-surface border border-slate-200 p-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <label className="text-sm font-extrabold uppercase tracking-wide text-slate-500">My draft</label>
+            <label className="text-sm font-extrabold uppercase tracking-wide text-slate-500">{t("peer.draft")}</label>
             {myVersions.length > 0 && (
               <select
                 value={selectedVersion ?? ""}
@@ -1047,7 +1047,7 @@ function PeerReviewSection({ profileId }: { profileId: number }) {
           </div>
 
           {myVersions.length === 0 ? (
-            <p className="mt-2 text-sm text-slate-500">Save an essay first, then open it here for peer review.</p>
+            <p className="mt-2 text-sm text-slate-500">{t("peer.saveFirst")}</p>
           ) : (
             <>
               <div className="mt-2 flex items-center gap-2">
@@ -1060,11 +1060,11 @@ function PeerReviewSection({ profileId }: { profileId: number }) {
                       : "bg-indigo-600 text-white hover:bg-indigo-700"
                   }`}
                 >
-                  {selected?.openForReview ? "Close for review" : "Open for peer review"}
+                  {selected?.openForReview ? t("peer.close") : t("peer.open")}
                 </Button>
                 {selected?.openForReview && (
                   <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-bold text-emerald-700">
-                    OPEN
+                    {t("peer.openBadge")}
                   </span>
                 )}
               </div>
@@ -1072,15 +1072,15 @@ function PeerReviewSection({ profileId }: { profileId: number }) {
               {agg && agg.count > 0 ? (
                 <div className="mt-3">
                   <p className="text-sm font-extrabold uppercase tracking-wide text-slate-500">
-                    Average of {agg.count} review{agg.count > 1 ? "s" : ""}
+                    {t("peer.average", { count: agg.count })}
                   </p>
                   <div className="mt-1.5 grid grid-cols-6 gap-1.5">
-                    <PeerScoreCell label="Hook" v={agg.avg.hook} />
-                    <PeerScoreCell label="Str." v={agg.avg.structure} />
-                    <PeerScoreCell label="Spec." v={agg.avg.specificity} />
-                    <PeerScoreCell label="Lang." v={agg.avg.language} />
-                    <PeerScoreCell label="Fit" v={agg.avg.fit} />
-                    <PeerScoreCell label="Total" v={agg.avg.total} />
+                    <PeerScoreCell label={t("peer.hook")} v={agg.avg.hook} />
+                    <PeerScoreCell label={t("peer.structure")} v={agg.avg.structure} />
+                    <PeerScoreCell label={t("peer.specificity")} v={agg.avg.specificity} />
+                    <PeerScoreCell label={t("peer.language")} v={agg.avg.language} />
+                    <PeerScoreCell label={t("peer.fit")} v={agg.avg.fit} />
+                    <PeerScoreCell label={t("peer.total")} v={agg.avg.total} />
                   </div>
                   <ul className="mt-2 space-y-1.5">
                     {reviews.map((r) => (
@@ -1090,11 +1090,11 @@ function PeerReviewSection({ profileId }: { profileId: number }) {
                           <span className="font-extrabold text-indigo-700">{r.total ?? "—"}</span>
                         </div>
                         <div className="mt-1 flex flex-wrap gap-1">
-                          <PeerScoreCell label="H" v={r.hook} />
-                          <PeerScoreCell label="S" v={r.structure} />
-                          <PeerScoreCell label="Sp" v={r.specificity} />
-                          <PeerScoreCell label="L" v={r.language} />
-                          <PeerScoreCell label="F" v={r.fit} />
+                          <PeerScoreCell label={t("peer.hook")} v={r.hook} />
+                          <PeerScoreCell label={t("peer.structure")} v={r.structure} />
+                          <PeerScoreCell label={t("peer.specificity")} v={r.specificity} />
+                          <PeerScoreCell label={t("peer.language")} v={r.language} />
+                          <PeerScoreCell label={t("peer.fit")} v={r.fit} />
                         </div>
                         {r.comment && <p className="mt-1 text-sm text-slate-600">{r.comment}</p>}
                       </li>
@@ -1103,7 +1103,7 @@ function PeerReviewSection({ profileId }: { profileId: number }) {
                 </div>
               ) : (
                 <p className="mt-3 text-sm text-slate-500">
-                  {selected?.openForReview ? "No reviews yet — students will see this essay in their Peer review list." : "Open the version to collect reviews."}
+                  {selected?.openForReview ? t("peer.noReviews") : t("peer.openToCollect")}
                 </p>
               )}
             </>
@@ -1113,11 +1113,11 @@ function PeerReviewSection({ profileId }: { profileId: number }) {
         {/* ---- review someone else's opened essay -------------------------- */}
         <div className="rounded-surface border border-slate-200 p-3">
           <p className="text-sm font-extrabold uppercase tracking-wide text-slate-500">
-            Open for your review ({openEssays.length})
+            {t("peer.available", { count: openEssays.length })}
           </p>
           {openEssays.length === 0 ? (
             <p className="mt-2 text-sm text-slate-500">
-              No essays are open for review right now. When a student opens a draft, it shows up here.
+              {t("peer.noneAvailable")}
             </p>
           ) : !reviewFor ? (
             <ul className="mt-2 space-y-1.5">
@@ -1128,14 +1128,14 @@ function PeerReviewSection({ profileId }: { profileId: number }) {
                       v{o.versionNumber} · {o.title}
                     </p>
                     <p className="text-sm text-slate-500">
-                      {o.author} · {o.wordCount} words · {o.reviewCount} review{o.reviewCount === 1 ? "" : "s"}
+                      {t("peer.essayCounts", { author: o.author, words: o.wordCount, reviews: o.reviewCount })}
                     </p>
                   </div>
                   <Button variant="unstyled"
                     onClick={() => setReviewFor(o)}
                     className="flex min-h-11 shrink-0 items-center gap-1 rounded-control bg-indigo-600 px-3 py-2 text-xs font-bold text-white hover:bg-indigo-700"
                   >
-                    <PenLine className="h-3 w-3" /> Review
+                    <PenLine className="h-3 w-3" /> {t("peer.review")}
                   </Button>
                 </li>
               ))}
@@ -1150,7 +1150,7 @@ function PeerReviewSection({ profileId }: { profileId: number }) {
                   onClick={() => setReviewFor(null)}
                   className="min-h-11 shrink-0 px-2 text-xs font-bold text-slate-500 hover:text-slate-600"
                 >
-                  ← back
+                  {t("peer.back")}
                 </Button>
               </div>
               <pre className="mt-1 max-h-36 overflow-auto whitespace-pre-wrap rounded-control bg-slate-900 p-2 text-xs leading-relaxed text-slate-100">
@@ -1159,7 +1159,7 @@ function PeerReviewSection({ profileId }: { profileId: number }) {
               <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-3 sm:gap-1.5">
                 {PEER_DIMS.map((d) => (
                   <label key={d.key} className="block">
-                    <span className="text-xs font-bold uppercase tracking-wide text-slate-500">{d.label}</span>
+                    <span className="text-xs font-bold uppercase tracking-wide text-slate-500">{t("peer." + d.key)}</span>
                     <input
                       type="number"
                       min={0}
@@ -1173,7 +1173,7 @@ function PeerReviewSection({ profileId }: { profileId: number }) {
                 ))}
               </div>
               <textarea
-                placeholder="What works? What would you change? (optional)"
+                placeholder={t("peer.comment")}
                 rows={3}
                 maxLength={2000}
                 value={form.comment ?? ""}
@@ -1185,7 +1185,7 @@ function PeerReviewSection({ profileId }: { profileId: number }) {
                 disabled={busy}
                 className="mt-2 flex items-center gap-1.5 rounded-control bg-indigo-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-indigo-700 disabled:opacity-60"
               >
-                <Send className="h-3 w-3" /> Send review
+                <Send className="h-3 w-3" /> {t("peer.send")}
               </Button>
             </div>
           )}
@@ -1194,7 +1194,7 @@ function PeerReviewSection({ profileId }: { profileId: number }) {
 
       <p className="mt-3 flex items-center gap-1 text-sm text-slate-500">
         <Eye className="h-3 w-3" />
-        Reviews are structured and averaged — no single reader moves your number, and no names are shared either way.
+        {t("peer.privacy")}
       </p>
       {/* Standing small print: this panel can be wrong — say so where it is read. */}
       <AppNote kind="ai" className="mt-2" />

@@ -289,7 +289,19 @@
     "showResults": "Natijalarni ko‘rsatish",
     "stageCount": "{total} bosqichdan {current}-bosqich",
     "elapsedSeconds": "{seconds} soniya o‘tdi",
-    "awardCoverageUnknown": "Grantning mosligi va jami xarajatlarni qoplashi tasdiqlanmagan. Dastur, qabul davri va arizachi talablarini tekshiring."
+    "awardCoverageUnknown": "Grantning mosligi va jami xarajatlarni qoplashi tasdiqlanmagan. Dastur, qabul davri va arizachi talablarini tekshiring.",
+    "appFooter": {
+      "mission": "Xorijda oliy ta’lim olish imkoniyatlarini kengaytiramiz",
+      "terms": "Foydalanish shartlari",
+      "privacy": "Maxfiylik",
+      "universities": "Universitet tanlash",
+      "scholarships": "Stipendiya qidirish",
+      "mentor": "AI yordamchisi"
+    },
+    "sectionError": {
+      "title": "Bu bo‘limni yuklab bo‘lmadi.",
+      "retry": "Qayta urinish"
+    }
   },
   "forum": {
     "title": "Jamoa forumi",
@@ -864,7 +876,46 @@
     "peerReviewTitle": "Tengdoshlar tekshiruvi",
     "peerReviewSubtitle": "Saqlangan qoralamalaringizdan birini boshqalarga oching.",
     "peerReviewNoReviews": "Hali sharhlar yo'q.",
-    "peerReviewOpenToCollect": "Sharh yig'ish uchun versiyani oching."
+    "peerReviewOpenToCollect": "Sharh yig'ish uchun versiyani oching.",
+    "peer": {
+      "draft": "Mening qoralamam",
+      "saveFirst": "Avval esseni saqlang, so‘ng bu yerda o‘zaro taqriz uchun oching.",
+      "open": "O‘zaro taqriz uchun ochish",
+      "close": "Taqriz uchun yopish",
+      "openBadge": "Ochiq",
+      "average": "{count, number} ta taqrizning o‘rtacha bahosi",
+      "noReviews": "Hozircha taqriz yo‘q. Talabalar bu esseni o‘zaro taqriz ro‘yxatida ko‘rishadi.",
+      "openToCollect": "Taqriz olish uchun versiyani oching.",
+      "available": "Siz taqriz yozishingiz mumkin ({count, number})",
+      "noneAvailable": "Hozir taqriz uchun ochilgan esse yo‘q. Talabalar o‘z qoralamalarini ochganda ular shu yerda chiqadi.",
+      "essayCounts": "{author} · {words, number} so‘z · {reviews, number} ta taqriz",
+      "review": "Taqriz yozish",
+      "back": "← Orqaga",
+      "comment": "Nima yaxshi chiqqan? Nimani o‘zgartirgan bo‘lardingiz? (ixtiyoriy)",
+      "send": "Taqrizni yuborish",
+      "privacy": "Taqrizlar bir xil mezonlarga asoslanadi. Natija o‘rtacha baho sifatida ko‘rsatiladi. Ishtirokchilarning ismlari maxfiy qoladi.",
+      "opened": "Bu versiya o‘zaro taqriz uchun ochildi.",
+      "closed": "O‘zaro taqriz uchun yopildi.",
+      "updateFailed": "Taqrizga ruxsatni yangilab bo‘lmadi.",
+      "sent": "Rahmat. Taqriz yuborildi.",
+      "sendFailed": "Taqrizni saqlab bo‘lmadi.",
+      "hook": "Kirish",
+      "structure": "Tuzilish",
+      "specificity": "Aniqlik",
+      "language": "Til",
+      "fit": "Moslik",
+      "total": "Jami",
+      "characters": "{count, number} ta belgi",
+      "words": "{count, number} so‘z",
+      "load": "Yuklash"
+    },
+    "chatOffline": {
+      "visa": "### Viza talablarini rasmiy manbadan tekshiring\n\nAI provayderi vaqtincha ishlamayapti. Viza muddati, ishlash huquqi, talablar va viza turi mamlakat, dastur, fuqarolik hamda sanaga bog‘liq.\n\n- **Viza va jo‘nab ketish** bo‘limida boradigan mamlakatni tanlang.\n- Hukumat yoki elchixonaning ko‘rsatilgan sahifasini oching.\n- Ma’lumot qachon tekshirilganini ko‘ring.\n- Tasdiqlangan talablarni rejangizga qo‘shing. E’lon qilinmagan ma’lumotni noma’lum qoldiring.\n\nShaxsiy immigratsiya yoki huquqiy masala bo‘yicha tegishli idoraga yoki malakali maslahatchiga murojaat qiling.",
+      "funding": "### Moliyalashtirishni rasmiy manbadan tekshiring\n\nAI provayderi vaqtincha ishlamayapti. Stipendiya nomi, miqdori, qamrovi, talablari va ariza muddatini rasmiy manbadan tasdiqlang.\n\n- Manba havolalari berilgan stipendiyalarni **Stipendiyalar** bo‘limidan toping.\n- **Sizga tavsiya etiladi** bo‘limi e’lon qilingan talablarga moslikni ko‘rsatadi.\n- Har bir miqdor va muddatni stipendiya beruvchi tashkilot sahifasida tekshiring.\n- Saqlangan stipendiyalarni **Mening rejam → Moliyaviy reja** bo‘limiga qo‘shing.\n\nStipendiya ajratilgani tasdiqlangach, uni moliyalashtirish sifatida hisobga oling.",
+      "essay": "### Rasmiy esse topshirig‘iga tayangan holda davom eting\n\nAI provayderi vaqtincha ishlamayapti.\n\n1. Rasmiy topshiriq matni va so‘z chegarasini **Ariza materiallari → Esselar** bo‘limiga ko‘chiring.\n2. Qoralamani profilingiz, faoliyatingiz va loyihalaringizdagi haqiqiy ma’lumotlar asosida yozing.\n3. Tayyorgarligingiz, dalillaringiz, dasturga mosligingiz va keyingi maqsadingizni topshiriq talab qilgan tartibda tushuntiring.\n4. Dastur haqida yetishmayotgan ma’lumotlarni keyin tekshirish uchun belgilab qo‘ying.\n5. Esse tuzilishi va aniqligi bo‘yicha fikr olish uchun saytdagi baholash mezonlaridan foydalaning.",
+      "general": "### ScholarBridge AI yordamchisi vaqtincha ishlamayapti\n\nHozir shaxsiy javob tayyorlanmadi. Tasdiqlangan ma’lumotlar bilan quyidagicha davom eting.\n\n- Keyingi tasdiqlangan vazifani **Boshqaruv paneli**dan ko‘ring.\n- Universitetlar va stipendiyalarning manbali ma’lumotlari uchun **Qidiruv** bo‘limini oching.\n- Vazifalar va tasdiqlangan muddatlar uchun **Mening rejam** bo‘limidan foydalaning.\n- Muayyan ariza talablarini **Arizalar** bo‘limidan tekshiring.\n\nManba yoki profil ma’lumoti yetishmasa, uni noma’lum qoldiring.",
+      "translation": "Tarjima xizmati vaqtincha ishlamayapti. Birozdan so‘ng qayta urinib ko‘ring."
+    }
   },
   "landing": {
     "logoAlt": "ScholarBridge AI logotipi",
@@ -1232,7 +1283,7 @@
     },
     "startShort": "Boshlash",
     "stop": "To‘xtat",
-    "realtimeMode": "REAL-TIME",
+    "realtimeMode": "JONLI",
     "fallbackMode": "ZAXIRA",
     "connected": "Ulangan",
     "connecting": "Ulanmoqda",
@@ -1406,7 +1457,76 @@
     "reset": "Tozalash",
     "customizeHint": "Istalgan qatorni USD da o‘zgartiring (bo‘sh qoldirsangiz universitetning e’lon qilingan yoki rasmiy davlat me’yori raqamlari ishlatiladi):",
     "totalPerYear": "Yiliga jami",
-    "wholeProgramme": "Butun dastur"
+    "wholeProgramme": "Butun dastur",
+    "studio": {
+      "compare": "Universitetlarni taqqoslash",
+      "intro": "Xarajatlarni turli valyutalarda rejalashtiring, stipendiyalarni jamlang, profilingizdan CV tuzing va universitetlarni taqqoslang.",
+      "signIn": "Reja tuzish uchun tizimga kiring.",
+      "universitySelect": "Universitet yoki reja manzilini tanlash",
+      "country": "Boriladigan mamlakat",
+      "currency": "Ko‘rsatiladigan valyuta",
+      "degree": "Ta’lim bosqichi",
+      "bachelor": "Bakalavriat",
+      "master": "Magistratura",
+      "phd": "Doktorantura",
+      "duration": "O‘qish muddati (yil)",
+      "tuition": "Kontrakt to‘lovi",
+      "living": "Yashash xarajatlari",
+      "insurance": "Sug‘urta",
+      "books": "O‘quv materiallari",
+      "flights": "Uyga aviachiptalar",
+      "visa": "Viza yig‘imi",
+      "application": "Ariza yig‘imi",
+      "usdPerYear": "{label} (yiliga USD)",
+      "usdSingle": "{label} (bir martalik, USD)",
+      "usd": "{label} (USD)",
+      "university": "Universitet",
+      "saved": "{count, number} ta saqlangan · 6 tagacha ko‘rsatiladi",
+      "building": "Reja tuzilmoqda…",
+      "failed": "Rejani tuzib bo‘lmadi.",
+      "unknown": "Noma’lum",
+      "costBreakdown": "{target} ({country}) · xarajatlar tafsiloti",
+      "annual": "Yillik xarajat",
+      "years": "{count, number} yil",
+      "benchmark": "Mamlakat bo‘yicha mo‘ljal",
+      "once": "bir marta",
+      "perYear": "/yil",
+      "wholeProgramme": "{total} ({years} + bir martalik to‘lovlar)",
+      "applyAward": "Bu rejaga {title} stipendiyasini qo‘shish",
+      "fullCoverage": "To‘liq qoplama",
+      "awardDeadline": "Muddat {date} gacha",
+      "unknownAward": "Miqdori e’lon qilinmagan",
+      "saving": "Saqlanmoqda…",
+      "save": "Saqlash",
+      "thisUniversity": "shu universitet",
+      "thisCountry": "shu mamlakat",
+      "appliedAwards": "{target} uchun hisobga olingan stipendiyalar",
+      "localAwards": "{country} uchun stipendiyalar",
+      "noAwards": "{country} uchun mos saqlangan stipendiya yo‘q. Quyidan tanlang yoki Stipendiyalar bo‘limida saqlang.",
+      "suggestedAwards": "{country} uchun tavsiyalar ({count, number}) · hisobga qo‘shish uchun belgilang",
+      "otherAwards": "{country}ga tatbiq etilmaydigan saqlangan stipendiyalar ({count, number})",
+      "officialBenchmark": "Rasmiy xarajat manbasi · {country}",
+      "unknownCosts": "Jami hisobga kiritilmagan noma’lum xarajatlar",
+      "remaining": "Tasdiqlangan moliyalashtirishdan keyin yetishmayotgan summa",
+      "remainingWithoutFamily": "Tasdiqlanmagan oilaviy yordamdan oldin kerak bo‘lgan summa",
+      "fundingSummary": "Yillik stipendiyalar (eng yaxshi holatda): {annual} · bir martalik grantlar: {once} · tasdiqlangan oilaviy yordam: {family} · butun dastur uchun yetishmayotgan summa: {gap}",
+      "compareEmpty": "Taqqoslash uchun kamida ikki universitetni saqlang.",
+      "measure": "Mezon",
+      "wins": "{count, number} ta mezonda ustun",
+      "notPublished": "E’lon qilinmagan",
+      "missingData": "Yetishmayotgan ma’lumotlar",
+      "blankCell": "Bo‘sh katak universitet bu ma’lumotni e’lon qilmaganini bildiradi.",
+      "line": {
+        "tuition": "Kontrakt to‘lovi",
+        "living": "Yashash (ovqat, transport, aloqa)",
+        "accommodation": "Turar joy (alohida ko‘rsatilgan)",
+        "insurance": "Tibbiy sug‘urta",
+        "books": "Kitob va o‘quv materiallari",
+        "flights": "Uyga aviachiptalar",
+        "visa_fee": "Viza yoki yashash ruxsatnomasi",
+        "application_fee": "Ariza yig‘imi"
+      }
+    }
   },
   "cvBuilder": {
     "adviceTitle": "Profilingizga mos CVni takomillashtirish tavsiyalari",
@@ -3228,7 +3348,211 @@
     "refCompletenessHint": "Referal hisoblanishi uchun taklif qilingan profil yetishi kerak bo‘lgan to‘liqlik (0 = ro‘yxatdan o‘tish yetarli).",
     "refNumberRange": "{min} va {max} orasida butun son kiriting.",
     "refPreview": "Talabalarga aynan shunday ko‘rsatiladi: har {multiple} faol referal {days} kun Premium qo‘shadi; taklif qiluvchi {referrer} ball, taklif qilingan talaba {referred} ball oladi; referal {percent}% profil to‘liqligida hisoblanadi.",
-    "save": "Saqlash"
+    "save": "Saqlash",
+    "aiControl": {
+      "title": "AI sozlamalari (provayderlar va API kalitlari)",
+      "intro": "Sayt, Telegram bot va Mini App uchun provayderni tanlang, kalitini kiriting va tekshiring.",
+      "loading": "AI sozlamalari yuklanmoqda…",
+      "loadFailed": "AI sozlamalarini yuklab bo‘lmadi.",
+      "saveFailed": "AI sozlamalarini saqlab bo‘lmadi.",
+      "refresh": "Yangilash",
+      "save": "Saqlash",
+      "saving": "Saqlanmoqda…",
+      "test": "Tekshirish",
+      "fullCheck": "To‘liq tekshirish",
+      "environmentTest": "Server kalitini tekshirish",
+      "environmentTip": "Serverdagi kalit va model sozlamalarni saqlamasdan yoki o‘zgartirmasdan tekshiriladi. Chat provayderiga qisqa sinov so‘rovi ham yuboriladi.",
+      "fullCheckTip": "Chat va JSON qo‘llab-quvvatlansa, qisqa sinov so‘rovlari yuboriladi (bir necha token ishlatiladi).",
+      "runningFullCheck": "To‘liq tekshiruv bajarilmoqda…",
+      "testing": "Tekshirilmoqda…",
+      "testFailed": "Ulanishni tekshirib bo‘lmadi.",
+      "stateAccepted": "Kalit qabul qilindi. Tekshiruv natijalarini ko‘ring.",
+      "stateAcceptedSaved": "Kalit qabul qilindi va saqlandi.",
+      "stateAcceptedFailed": "Kalit qabul qilindi, lekin keyingi bosqichda xato yuz berdi.",
+      "statePassed": "Tekshiruv muvaffaqiyatli o‘tdi.",
+      "testSummary": "{result} Ishlatilgan kalit: {source}{duration}",
+      "duration": " ({ms, number} ms)",
+      "typedKey": "kiritilgan kalit",
+      "storedKey": "saqlangan kalit",
+      "environmentKey": "server kaliti",
+      "noKey": "yo‘q",
+      "testPassedSaveFailed": "Ulanish tekshiruvi muvaffaqiyatli o‘tdi, lekin kalitni saqlab bo‘lmadi.",
+      "nothingToSave": "Avval kalit yoki modelni kiriting.",
+      "keySaved": "Kalit shifrlangan holda saqlandi.",
+      "modelSaved": "Model saqlandi.",
+      "clear": "O‘chirish",
+      "clearConfirm": "{provider} uchun saqlangan API kaliti o‘chirilsinmi? Serverda kalit o‘rnatilgan bo‘lsa, u ishlatiladi.",
+      "keyRemoved": "Kalit o‘chirildi.",
+      "enabled": "Provayder yoqildi.",
+      "disabled": "Provayder o‘chirildi.",
+      "disableProvider": "{provider}ni o‘chirish",
+      "enableProvider": "{provider}ni yoqish",
+      "statusDisabled": "O‘chirilgan",
+      "statusPanel": "Sozlangan · admin panel",
+      "statusEnv": "Sozlangan · server",
+      "statusNone": "Sozlanmagan",
+      "cannotDecrypt": "{providers} uchun saqlangan kalitlarni joriy shifrlash siri bilan ochib bo‘lmadi. Eski sirni AI_KEYS_ENCRYPTION_SECRET_PREVIOUS orqali belgilang va qayta shifrlang yoki provayder kalitlarini qayta kiriting.",
+      "routing": "Yo‘naltirish",
+      "defaultProvider": "Asosiy provayder",
+      "auto": "Avtomatik",
+      "autoFirst": "Avtomatik · kaliti bor birinchi provayder",
+      "autoServer": "Avtomatik · serverdagi asosiy provayder: {provider}",
+      "defaultSaved": "Asosiy provayder saqlandi.",
+      "fallbackProvider": "Zaxira provayder",
+      "fallbackNone": "Yo‘q · faqat qo‘lda almashtiriladi",
+      "fallbackSaved": "Zaxira provayder saqlandi.",
+      "fallbackHelp": "Asosiy provayderda xatolik yuz bersa, mos so‘rovlar zaxira provayderga o‘tadi. Narxlar farq qilishi mumkin. Bunday javoblar foydalanish tarixida zaxira sifatida belgilanadi.",
+      "fallbackFromEnv": "Zaxira provayder AI_PROVIDER_FALLBACK orqali belgilangan.",
+      "voiceOnly": "Faqat ovozli suhbat",
+      "openRouterModels": "OpenRouter modellari va ulanish imkoniyatlari",
+      "openRouterStack": "OpenRouter model variantlari · alohida ulanishlar uchun bitta kalit",
+      "openRouterCheck": "To‘liq tekshiruv tanlangan chat modelini va, mavjud bo‘lsa, uning tuzilmali javobini sinaydi. Mavjudlik va bepul tarif shartlari o‘zgarishi mumkin.",
+      "openRouterEndpoint": "{endpoint} · model va ulanish mosligi rasmiy hujjatlarda ko‘rsatilgan. Ushbu tekshiruv hisob uchun ruxsat borligini tasdiqlamaydi.",
+      "customBase": "Bu provayderni ishlatish uchun serverda AI_CUSTOM_BASE_URL ni belgilang.",
+      "previousEncryption": "Bu kalit eski sir bilan shifrlangan. Quyidagi “Kalitlarni qayta shifrlash” tugmasidan foydalaning.",
+      "apiKey": "API kaliti",
+      "model": "Model",
+      "modelId": "Model identifikatori",
+      "activeKey": "✓ Faol kalit ({hint} · {source})",
+      "adminPanel": "admin panel",
+      "server": "server sozlamalari",
+      "replaceKey": "Kalit saqlangan ({hint}). Almashtirish uchun yangi kalit kiriting.",
+      "enterKey": "API kalitini kiriting",
+      "updated": "Oxirgi yangilanish: {date}",
+      "taskRouting": "Vazifalarni yo‘naltirish",
+      "routingNow": "Yo‘nalishlar yangilanmoqda…",
+      "routeAll": "Barcha vazifalarni OpenRouter’ga yo‘naltirish",
+      "routedAll": "Barcha vazifalar OpenRouter’ga yo‘naltirildi.",
+      "taskHelp": "“Avtomatik” asosiy sozlamaga amal qiladi. Viza mashqi ham shu tartibda ishlaydi. OpenRouter faol bo‘lsa, vaqtinchalik uzilishda Groq ishlatilishi mumkin.",
+      "taskActive": "Hozir: {provider} · {selection}",
+      "taskNotReady": " · o‘chirilgan yoki kalit yo‘q",
+      "taskProvider": "{task} uchun provayder",
+      "taskSaved": "Vazifa provayderi saqlandi.",
+      "security": "Xavfsizlik",
+      "securityHelp": "Saqlangan API kalitlari AES-256-GCM bilan shifrlanadi. Brauzerda kalitning faqat yashirilgan ko‘rinishi chiqadi. Saqlangan kalit server kalitidan ustun turadi.",
+      "explicitSecret": "Shifrlash siri: AI_KEYS_ENCRYPTION_SECRET.",
+      "implicitSecret": "Shifrlash siri DATABASE_URL asosida olinadi. Serverni ko‘chirishdan oldin AI_KEYS_ENCRYPTION_SECRET ni belgilang, shunda saqlangan kalitlarni ochish mumkin bo‘ladi.",
+      "previousSecrets": "Sozlangan eski sirlar soni: {count, number}.",
+      "reencrypt": "Kalitlarni qayta shifrlash",
+      "reencrypted": "Kalitlar joriy sir bilan qayta shifrlandi.",
+      "selection": {
+        "admin": "admin panel",
+        "env": "server",
+        "auto": "avtomatik tanlangan",
+        "default": "asosiy"
+      },
+      "provider": {
+        "google": "Google Gemini (chat)",
+        "gemini": "Gemini (jonli ovoz)",
+        "custom": "OpenAI bilan mos (maxsus)"
+      },
+      "capability": {
+        "text": "matn",
+        "structured": "tuzilmali javob",
+        "tools": "vositalar",
+        "streaming": "oqimli javob",
+        "tts": "matndan ovoz",
+        "embeddings": "vektorli ifodalar",
+        "vision-embed": "tasvir vektorlari",
+        "decisions": "qarorlar",
+        "evaluation": "baholash",
+        "vision": "tasvir tahlili",
+        "audio": "ovoz",
+        "reasoning": "mulohaza"
+      },
+      "step": {
+        "key": "Kalit",
+        "model": "Model",
+        "chat": "Chat",
+        "structured": "Tuzilmali javob"
+      },
+      "detail": {
+        "accepted": "Ulanish qabul qilindi (HTTP {status}).",
+        "auth": "Provayder kirishni rad etdi (HTTP {status}).",
+        "unavailable": "Provayder vaqtincha ishlamayapti (HTTP {status}).",
+        "rateLimited": "Provayderning so‘rov yoki kvota chegarasiga yetildi (HTTP {status}).",
+        "httpError": "Provayder xato qaytardi (HTTP {status}).",
+        "missingModel": "Model sozlanmagan.",
+        "modelListed": "Provayder ro‘yxatida {model} bor.",
+        "modelMissing": "Bu kalit orqali {model} modelidan foydalanib bo‘lmaydi.",
+        "modelListUnavailable": "Kalit qabul qilindi. Modellar ro‘yxatini tekshirib bo‘lmadi.",
+        "catalogListed": "{model} OpenRouter katalogida bor. Hisobning shu ulanishga ruxsati tekshirilmagan.",
+        "catalogUnverified": "Hisobning bu modelga ruxsati tekshirilmagan.",
+        "voiceNotTested": "Bu tekshiruv faqat kalitni tasdiqlaydi. Jonli ovoz sinovdan o‘tkazilmadi.",
+        "received": "Chat javobi olindi.",
+        "empty": "Provayder bo‘sh javob qaytardi.",
+        "noJsonMode": "Provayderda JSON javob rejimi yo‘q.",
+        "jsonParsed": "JSON javobi muvaffaqiyatli o‘qildi.",
+        "invalidJson": "Javobda kutilgan JSON topilmadi.",
+        "requestFailed": "Provayderga yuborilgan so‘rov bajarilmadi."
+      },
+      "issue": {
+        "missingKey": "Bu provayder uchun API kaliti yo‘q.",
+        "missingEnvironmentKey": "Bu provayderning API kaliti serverda sozlanmagan.",
+        "missingEndpoint": "Bu provayder uchun server manzili sozlanmagan.",
+        "transport": "Provayderga ulanib bo‘lmadi. Birozdan so‘ng qayta urinib ko‘ring."
+      },
+      "tasks": {
+        "admissions": {
+          "title": "Qabul bo‘yicha maslahat",
+          "description": "Universitet tanlash va qabul bo‘yicha savollar"
+        },
+        "essay": {
+          "title": "Esse va motivatsion xat",
+          "description": "Motivatsion xat yozish, tahrirlash va baholash"
+        },
+        "general": {
+          "title": "Chat yordamchisi",
+          "description": "Chet elda o‘qish bo‘yicha umumiy maslahat"
+        },
+        "search": {
+          "title": "Qidiruv va tanlash",
+          "description": "Universitet va stipendiyalarni qidirishda yordam"
+        },
+        "document": {
+          "title": "Hujjatlar tahlili",
+          "description": "Izlanish va hujjatlarni ko‘rib chiqish"
+        },
+        "visa": {
+          "title": "Viza suhbati",
+          "description": "Sinov suhbati va javoblar tahlili"
+        },
+        "faq": {
+          "title": "Sayt bo‘yicha savollar",
+          "description": "Imkoniyatlar va bo‘limlarga oid qisqa savollar"
+        },
+        "translation": {
+          "title": "Tarjima va tasniflash",
+          "description": "Turli tillardagi qisqa matn va yorliqlar"
+        }
+      },
+      "openRouter": {
+        "chat": {
+          "title": "Umumiy chat, qabul va esse",
+          "note": "Bepul sinov variantining yopilish sanasi e’lon qilingan. Pulli variantni alohida sozlash kerak."
+        },
+        "speech": {
+          "title": "Viza suhbati uchun ovoz",
+          "note": "Bepul model sinov va kam hajmdagi foydalanish uchun mo‘ljallangan. Ishlash tezligi va mavjudligi o‘zgarishi mumkin."
+        },
+        "textEmbedding": {
+          "title": "Universitet, stipendiya va imkoniyatlarni mazmuniga ko‘ra qidirish",
+          "note": "Bepul ulanish bloklangan. Tashqi ulanish uchun tekshirilgan pulli model va OPENROUTER_ALLOW_REMOTE_EMBEDDINGS=true kerak. Bepul so‘rovlar saqlanishi mumkin. Shaxsiy yoki maxfiy ma’lumot yubormang."
+        },
+        "multimodalEmbedding": {
+          "title": "Hujjat tayyorligini o‘xshashlik bo‘yicha tekshirish",
+          "note": "Bepul ulanish bloklangan. Tashqi ulanish uchun tekshirilgan pulli model va OPENROUTER_ALLOW_REMOTE_EMBEDDINGS=true kerak. Bepul so‘rov va javoblar saqlanishi mumkin. Shaxsiy yoki maxfiy ma’lumot yubormang."
+        },
+        "decisions": {
+          "title": "Talablarga moslik bo‘yicha qo‘shimcha belgilar",
+          "note": "Decisions API ishlatiladi. Natijalar mutaxassis ko‘rib chiqishi uchun mo‘ljallangan."
+        },
+        "evaluation": {
+          "title": "Yozuv, forum va viza mashqi uchun qo‘shimcha belgilar",
+          "note": "Decisions API ishlatiladi. Baholar qoidabuzarlikni isbotlamaydi."
+        }
+      }
+    }
   },
   "adminGrowth": {
     "search": "Qidirish…",
@@ -3861,8 +4185,8 @@
       "fundingFailed": "Bu grantni reja qo'shib bo'lmadi. Qayta urinib ko'ring.",
       "annualTuition": "Yillik kontrakt",
       "livingCost": "Yashash xarajati",
-      "minGpa": "Min GPA",
-      "minIelts": "Min IELTS",
+      "minGpa": "Minimal GPA",
+      "minIelts": "Minimal IELTS",
       "acceptanceRate": "Qabul foizi",
       "workVisaYears": "Ish vizasi",
       "whyMatch": "Nima uchun mos",
@@ -4765,7 +5089,11 @@
     "speakingPane": "Viza suhbati mashqi",
     "consultingPane": "Mutaxassis maslahati",
     "devicesPane": "Qurilmalar",
-    "notificationPanes": "Xabarlar va qurilmalar"
+    "notificationPanes": "Xabarlar va qurilmalar",
+    "missingProfile": {
+      "title": "Profilni tanlang",
+      "hint": "Bu bo‘limni ochish uchun tizimga kiring va talaba profilini tanlang."
+    }
   },
   "disclaimers": {
     "general": "ScholarBridgeAI — mustaqil yo‘l-yo‘riq xizmati; hech bir universitet, stipendiya tashkiloti yoki davlat idorasiga aloqador emas. AI natijalari va katalog ma’lumotlari xato yoki eskirgan bo‘lishi mumkin — tafsilotlarni doim rasmiy manbadan tekshiring.",

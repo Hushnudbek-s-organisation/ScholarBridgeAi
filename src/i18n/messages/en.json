@@ -289,7 +289,19 @@
     "showResults": "Show results",
     "stageCount": "Stage {current} of {total}",
     "elapsedSeconds": "{seconds}s elapsed",
-    "awardCoverageUnknown": "Award applicability and total-cost coverage are unconfirmed. Check the programme, cycle and applicant rules."
+    "awardCoverageUnknown": "Award applicability and total-cost coverage are unconfirmed. Check the programme, cycle and applicant rules.",
+    "appFooter": {
+      "mission": "Making global higher education more accessible",
+      "terms": "Terms",
+      "privacy": "Privacy",
+      "universities": "University matcher",
+      "scholarships": "Scholarship discovery",
+      "mentor": "AI mentor"
+    },
+    "sectionError": {
+      "title": "This section failed to load.",
+      "retry": "Try again"
+    }
   },
   "forum": {
     "title": "Community Forum",
@@ -864,7 +876,46 @@
     "peerReviewTitle": "Peer review",
     "peerReviewSubtitle": "Open one of your saved drafts for other students to review — or review an essay someone else opened. You can never review your own essay, and reviewers stay anonymized.",
     "peerReviewNoReviews": "No reviews yet — students will see this essay in their Peer review list.",
-    "peerReviewOpenToCollect": "Open the version to collect reviews."
+    "peerReviewOpenToCollect": "Open the version to collect reviews.",
+    "peer": {
+      "draft": "My draft",
+      "saveFirst": "Save an essay first, then open it here for peer review.",
+      "open": "Open for peer review",
+      "close": "Close for review",
+      "openBadge": "Open",
+      "average": "Average of {count, plural, one {# review} other {# reviews}}",
+      "noReviews": "No reviews yet. Students can find this essay in their peer review list.",
+      "openToCollect": "Open the version to collect reviews.",
+      "available": "Open for your review ({count, number})",
+      "noneAvailable": "No essays are open for review right now. Drafts appear here when students open them.",
+      "essayCounts": "{author} · {words, plural, one {# word} other {# words}} · {reviews, plural, one {# review} other {# reviews}}",
+      "review": "Review",
+      "back": "← Back",
+      "comment": "What works? What would you change? (optional)",
+      "send": "Send review",
+      "privacy": "Reviews use the same criteria and contribute to an average. Participants’ names stay private.",
+      "opened": "This version is open for peer review.",
+      "closed": "Closed for peer review.",
+      "updateFailed": "Could not update review access.",
+      "sent": "Thank you. The review was sent.",
+      "sendFailed": "Could not save the review.",
+      "hook": "Opening",
+      "structure": "Structure",
+      "specificity": "Specificity",
+      "language": "Language",
+      "fit": "Fit",
+      "total": "Total",
+      "characters": "{count, number} characters",
+      "words": "{count, number} words",
+      "load": "Load"
+    },
+    "chatOffline": {
+      "visa": "### Visa information needs an official source\n\nThe AI provider is offline, so ScholarBridge will not guess a visa duration, work right, eligibility rule, or route name. These rules change and depend on country, programme, nationality, and date.\n\n- Open **Visa & Departure** and select your destination.\n- Follow the linked government or embassy source.\n- Check the source's last-verified date before acting.\n- Add confirmed requirements to your plan; leave anything unpublished as unknown.\n\nFor a personal legal or immigration decision, contact the relevant authority or a qualified adviser.",
+      "funding": "### Funding information needs verified catalogue data\n\nThe AI provider is offline, so ScholarBridge will not invent scholarship names, award values, coverage, eligibility, or deadlines.\n\n- Open **Scholarships → Browse scholarships** for catalogue entries with source links.\n- Check **Recommended for you** for requirement-based matches, not award probabilities.\n- Verify every amount and deadline on the official provider page.\n- Add saved awards to **My Plan → Financial Plan**; unknown award chances remain unknown.\n\nA saved or submitted scholarship is not secured funding until you record a confirmed award.",
+      "essay": "### Continue with your verified application prompt\n\nThe AI provider is offline, so ScholarBridge will not invent a university prompt, word limit, faculty member, module, achievement, or personal story.\n\n1. Copy the exact official prompt and word limit into **Application Materials → Essays**.\n2. Build the draft only from facts already in your profile, activities, and projects.\n3. Explain your preparation, relevant evidence, programme fit, and next goal in the order the prompt requires.\n4. Mark missing programme details for verification instead of filling them with plausible text.\n5. Use the deterministic rubric for structure and specificity; it is feedback, not an admission score.",
+      "general": "### ScholarBridge guidance is temporarily offline\n\nNo personalised answer was generated, so ScholarBridge will not replace it with invented requirements, dates, scores, or recommendations.\n\n- Check your next verified task on **Dashboard**.\n- Use **Explore** for sourced university and scholarship records.\n- Use **My Plan** for tasks and confirmed deadlines.\n- Use **Applications** for requirements tied to a real application.\n\nWhere a source or profile fact is missing, the platform should show it as unknown.",
+      "translation": "Translation is temporarily unavailable. Please try again shortly."
+    }
   },
   "landing": {
     "logoAlt": "ScholarBridge AI logo",
@@ -1406,7 +1457,76 @@
     "reset": "Reset",
     "customizeHint": "Override any line in USD (leave blank to use published university or official country benchmark figures):",
     "totalPerYear": "Total per year",
-    "wholeProgramme": "Whole programme"
+    "wholeProgramme": "Whole programme",
+    "studio": {
+      "compare": "Compare universities",
+      "intro": "Plan costs in multiple currencies, organize scholarships, build a CV from your profile, and compare universities side by side.",
+      "signIn": "Sign in to build your plan.",
+      "universitySelect": "University or target selection",
+      "country": "Destination country",
+      "currency": "Display currency",
+      "degree": "Degree level",
+      "bachelor": "Bachelor’s",
+      "master": "Master’s",
+      "phd": "PhD",
+      "duration": "Programme duration in years",
+      "tuition": "Tuition",
+      "living": "Living expenses",
+      "insurance": "Insurance",
+      "books": "Books",
+      "flights": "Flights home",
+      "visa": "Visa fee",
+      "application": "Application fee",
+      "usdPerYear": "{label} (USD/year)",
+      "usdSingle": "{label} (USD, one time)",
+      "usd": "{label} (USD)",
+      "university": "University",
+      "saved": "{count, number} saved · showing up to 6",
+      "building": "Building…",
+      "failed": "Could not build your plan.",
+      "unknown": "Unknown",
+      "costBreakdown": "{target} ({country}) · cost breakdown",
+      "annual": "Annual cost",
+      "years": "{count, plural, one {# year} other {# years}}",
+      "benchmark": "Country benchmark",
+      "once": "one time",
+      "perYear": "/year",
+      "wholeProgramme": "{total} ({years} + one-time fees)",
+      "applyAward": "Apply {title} to this plan",
+      "fullCoverage": "Full coverage",
+      "awardDeadline": "Deadline {date}",
+      "unknownAward": "Amount unpublished",
+      "saving": "Saving…",
+      "save": "Save",
+      "thisUniversity": "this university",
+      "thisCountry": "this destination",
+      "appliedAwards": "Scholarships applied to {target}",
+      "localAwards": "Awards for {country}",
+      "noAwards": "No saved award applies to {country}. Pick one below or save one in the Scholarships hub.",
+      "suggestedAwards": "Recommended for {country} ({count, number}) · select to estimate",
+      "otherAwards": "Other saved scholarships outside {country} ({count, number})",
+      "officialBenchmark": "Official benchmark source · {country}",
+      "unknownCosts": "Unknown inputs excluded from totals",
+      "remaining": "Remaining gap after confirmed funding",
+      "remainingWithoutFamily": "Remaining need before any unconfirmed family contribution",
+      "fundingSummary": "Best-case annual scholarships: {annual} · one-time awards: {once} · confirmed family support: {family} · whole-programme gap: {gap}",
+      "compareEmpty": "Save at least two universities to compare them.",
+      "measure": "Measure",
+      "wins": "Best on {count, number} measures",
+      "notPublished": "Unpublished",
+      "missingData": "Missing data",
+      "blankCell": "A blank cell means the university has not published a value.",
+      "line": {
+        "tuition": "Tuition",
+        "living": "Living (food, transport, phone)",
+        "accommodation": "Accommodation (listed separately)",
+        "insurance": "Health insurance",
+        "books": "Books and materials",
+        "flights": "Flights home",
+        "visa_fee": "Visa or residence permit",
+        "application_fee": "Application fee"
+      }
+    }
   },
   "cvBuilder": {
     "adviceTitle": "Profile-specific CV revision guidance",
@@ -3228,7 +3348,211 @@
     "refCompletenessHint": "Profile completeness the invited account must reach before the referral counts (0 = signup is enough).",
     "refNumberRange": "Enter a whole number between {min} and {max}.",
     "refPreview": "Reported to students exactly as: every {multiple} activated referrals add {days} days of Premium; the referrer earns {referrer} points and the invited student {referred} points; a referral counts at {percent}% profile completeness.",
-    "save": "Save"
+    "save": "Save",
+    "aiControl": {
+      "title": "AI settings (providers and API keys)",
+      "intro": "Choose a provider, enter its key, and test it for the website, Telegram bot and Mini App.",
+      "loading": "Loading AI settings…",
+      "loadFailed": "Could not load AI settings.",
+      "saveFailed": "Could not save AI settings.",
+      "refresh": "Refresh",
+      "save": "Save",
+      "saving": "Saving…",
+      "test": "Test",
+      "fullCheck": "Full check",
+      "environmentTest": "Test server key",
+      "environmentTip": "Checks the key and model set on the server without saving or changing settings. Chat providers also receive a short test request.",
+      "fullCheckTip": "Sends short chat and JSON requests when supported (uses a few tokens).",
+      "runningFullCheck": "Running full check…",
+      "testing": "Testing…",
+      "testFailed": "Connection test failed.",
+      "stateAccepted": "Key accepted. See the check results.",
+      "stateAcceptedSaved": "Key accepted and saved.",
+      "stateAcceptedFailed": "Key accepted, but a later check failed.",
+      "statePassed": "Check passed.",
+      "testSummary": "{result} Key used: {source}{duration}",
+      "duration": " ({ms, number} ms)",
+      "typedKey": "entered key",
+      "storedKey": "saved key",
+      "environmentKey": "server key",
+      "noKey": "none",
+      "testPassedSaveFailed": "The connection test passed, but the key could not be saved.",
+      "nothingToSave": "Enter a key or a model first.",
+      "keySaved": "Key saved (encrypted).",
+      "modelSaved": "Model saved.",
+      "clear": "Clear",
+      "clearConfirm": "Remove the saved API key for {provider}? The server key will still apply if one is set.",
+      "keyRemoved": "Key removed.",
+      "enabled": "Provider enabled.",
+      "disabled": "Provider disabled.",
+      "disableProvider": "Disable {provider}",
+      "enableProvider": "Enable {provider}",
+      "statusDisabled": "Disabled",
+      "statusPanel": "Configured · admin",
+      "statusEnv": "Configured · server",
+      "statusNone": "Not configured",
+      "cannotDecrypt": "The saved keys for {providers} cannot be decrypted with the current encryption secret. Set the previous secret in AI_KEYS_ENCRYPTION_SECRET_PREVIOUS and re-encrypt, or enter the provider keys again.",
+      "routing": "Routing",
+      "defaultProvider": "Default provider",
+      "auto": "Auto",
+      "autoFirst": "Auto · first provider with a key",
+      "autoServer": "Auto · server default: {provider}",
+      "defaultSaved": "Default provider saved.",
+      "fallbackProvider": "Fallback provider",
+      "fallbackNone": "None · manual switching only",
+      "fallbackSaved": "Fallback provider saved.",
+      "fallbackHelp": "The fallback serves eligible requests when the main provider fails, and may have different pricing. Usage history marks these answers as fallback.",
+      "fallbackFromEnv": "The fallback comes from AI_PROVIDER_FALLBACK.",
+      "voiceOnly": "Voice interview only",
+      "openRouterModels": "OpenRouter models and endpoint capabilities",
+      "openRouterStack": "OpenRouter model candidates · one key for separate endpoints",
+      "openRouterCheck": "The full check covers the configured chat model and its structured output, if supported. Availability and free-tier terms can change.",
+      "openRouterEndpoint": "{endpoint} · the official documentation lists this pairing. This test does not verify access for this account.",
+      "customBase": "Set AI_CUSTOM_BASE_URL on the server to use this provider.",
+      "previousEncryption": "This key uses a previous secret. Use “Re-encrypt keys” below.",
+      "apiKey": "API key",
+      "model": "Model",
+      "modelId": "Model ID",
+      "activeKey": "✓ Active key ({hint} · {source})",
+      "adminPanel": "admin panel",
+      "server": "server environment",
+      "replaceKey": "Key saved ({hint}). Enter a new key to replace it.",
+      "enterKey": "Enter API key",
+      "updated": "Last updated: {date}",
+      "taskRouting": "Task routing",
+      "routingNow": "Updating routes…",
+      "routeAll": "Route all tasks to OpenRouter",
+      "routedAll": "All tasks now route to OpenRouter.",
+      "taskHelp": "“Auto” follows the configured default. Visa follows the same routing policy; when OpenRouter is active, Groq can cover temporary failures.",
+      "taskActive": "Current: {provider} · {selection}",
+      "taskNotReady": " · disabled or missing a key",
+      "taskProvider": "Provider for {task}",
+      "taskSaved": "Task provider saved.",
+      "security": "Security",
+      "securityHelp": "Saved API keys are encrypted with AES-256-GCM. The browser receives only a masked hint. A saved key takes priority over the server key.",
+      "explicitSecret": "Encryption secret: AI_KEYS_ENCRYPTION_SECRET.",
+      "implicitSecret": "The encryption secret is derived from DATABASE_URL. Set AI_KEYS_ENCRYPTION_SECRET before moving hosts so saved keys remain readable.",
+      "previousSecrets": "Previous secrets configured: {count, number}.",
+      "reencrypt": "Re-encrypt keys",
+      "reencrypted": "Keys re-encrypted with the current secret.",
+      "selection": {
+        "admin": "admin panel",
+        "env": "server",
+        "auto": "automatically selected",
+        "default": "default"
+      },
+      "provider": {
+        "google": "Google Gemini (chat)",
+        "gemini": "Gemini (Live voice)",
+        "custom": "OpenAI-compatible (custom)"
+      },
+      "capability": {
+        "text": "text",
+        "structured": "structured output",
+        "tools": "tools",
+        "streaming": "streaming",
+        "tts": "speech synthesis",
+        "embeddings": "embeddings",
+        "vision-embed": "image embeddings",
+        "decisions": "decisions",
+        "evaluation": "evaluation",
+        "vision": "vision",
+        "audio": "audio",
+        "reasoning": "reasoning"
+      },
+      "step": {
+        "key": "Key",
+        "model": "Model",
+        "chat": "Chat",
+        "structured": "Structured response"
+      },
+      "detail": {
+        "accepted": "Connection accepted (HTTP {status}).",
+        "auth": "The provider rejected access (HTTP {status}).",
+        "unavailable": "The provider is temporarily unavailable (HTTP {status}).",
+        "rateLimited": "The provider reached a request or quota limit (HTTP {status}).",
+        "httpError": "The provider returned an error (HTTP {status}).",
+        "missingModel": "No model is configured.",
+        "modelListed": "{model} is listed by the provider.",
+        "modelMissing": "{model} is not offered by this key.",
+        "modelListUnavailable": "The key was accepted; the model list could not be verified.",
+        "catalogListed": "{model} is in the OpenRouter catalog. Account access to the endpoint is unverified.",
+        "catalogUnverified": "Account access to this model is unverified.",
+        "voiceNotTested": "This check verifies the key only. Live voice was not tested.",
+        "received": "Chat reply received.",
+        "empty": "The provider returned an empty reply.",
+        "noJsonMode": "The provider has no JSON response mode.",
+        "jsonParsed": "The JSON response was read successfully.",
+        "invalidJson": "The response did not contain the expected JSON.",
+        "requestFailed": "The request to the provider failed."
+      },
+      "issue": {
+        "missingKey": "This provider has no API key.",
+        "missingEnvironmentKey": "This provider has no server API key.",
+        "missingEndpoint": "No server URL is configured for this provider.",
+        "transport": "The provider could not be reached. Try again shortly."
+      },
+      "tasks": {
+        "admissions": {
+          "title": "Admissions advice",
+          "description": "University matching and admissions questions"
+        },
+        "essay": {
+          "title": "Essay and SOP studio",
+          "description": "Drafting, reviewing and evaluating a statement of purpose"
+        },
+        "general": {
+          "title": "Chat mentor",
+          "description": "General study-abroad advice"
+        },
+        "search": {
+          "title": "Search and discovery",
+          "description": "Help finding universities and scholarships"
+        },
+        "document": {
+          "title": "Document analysis",
+          "description": "Research and document review"
+        },
+        "visa": {
+          "title": "Visa interview",
+          "description": "Mock interview dialogue and analysis"
+        },
+        "faq": {
+          "title": "Product FAQ",
+          "description": "Short questions about features and navigation"
+        },
+        "translation": {
+          "title": "Translation and classification",
+          "description": "Short multilingual text and labels"
+        }
+      },
+      "openRouter": {
+        "chat": {
+          "title": "General chat, admissions and essays",
+          "note": "The free launch variant has a published retirement date. Paid variants require their own configuration."
+        },
+        "speech": {
+          "title": "Visa interview speech",
+          "note": "The free model is intended for testing and low volume. Availability and latency can vary."
+        },
+        "textEmbedding": {
+          "title": "Semantic search for universities, scholarships and opportunities",
+          "note": "The free endpoint is blocked. Remote use requires a reviewed paid model and OPENROUTER_ALLOW_REMOTE_EMBEDDINGS=true. Free requests may be logged; keep personal and confidential data out."
+        },
+        "multimodalEmbedding": {
+          "title": "Optional document-readiness similarity",
+          "note": "The free endpoint is blocked. Remote use requires a reviewed paid model and OPENROUTER_ALLOW_REMOTE_EMBEDDINGS=true. Free input and output may be logged; keep personal and confidential data out."
+        },
+        "decisions": {
+          "title": "Optional eligibility and alignment signals",
+          "note": "Uses the Decisions API. Its signals are for human review."
+        },
+        "evaluation": {
+          "title": "Optional writing, forum and visa practice signals",
+          "note": "Uses the Decisions API. Scores do not establish wrongdoing."
+        }
+      }
+    }
   },
   "adminGrowth": {
     "search": "Search…",
@@ -4765,7 +5089,11 @@
     "speakingPane": "Visa interview practice",
     "consultingPane": "Talk to a specialist",
     "devicesPane": "Devices",
-    "notificationPanes": "Notifications and devices"
+    "notificationPanes": "Notifications and devices",
+    "missingProfile": {
+      "title": "Choose a profile",
+      "hint": "Sign in and pick a student profile to open this section."
+    }
   },
   "disclaimers": {
     "general": "ScholarBridgeAI is an independent guide — it is not affiliated with any university, scholarship provider or government. AI output and catalogue data can be wrong or out of date; always confirm the details at the official source.",

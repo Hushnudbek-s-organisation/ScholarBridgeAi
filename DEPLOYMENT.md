@@ -237,6 +237,7 @@ password, never commit.
 | `GROQ_API_KEY` / `OPENAI_API_KEY` / `ANTHROPIC_API_KEY` / `GOOGLE_AI_API_KEY` / `OPENROUTER_API_KEY` | one AI key for AI features | server | yes | Provider keys (or set them in the panel) |
 | `*_MODEL` (e.g. `GROQ_MODEL`) | no | server | no | Model override per provider |
 | `AI_CUSTOM_BASE_URL` / `AI_CUSTOM_API_KEY` / `AI_CUSTOM_MODEL` / `AI_CUSTOM_CAPABILITIES` | no | server | key: yes | Any OpenAI-compatible endpoint |
+| `GEMINI_MODEL` | no | server | no | Gemini chat model alias; used only when `GOOGLE_AI_MODEL` and the saved chat model are unset |
 | `GEMINI_API_KEY` / `GEMINI_LIVE_MODEL` / `GEMINI_LIVE_API_VERSION` | no | server | key: yes | Visa voice assistant (Gemini Live) |
 | `OPENROUTER_SITE_URL` / `OPENROUTER_APP_NAME` | no | server | no | Attribution headers (default `APP_URL`) |
 | `TELEGRAM_BOT_TOKEN` | no | server | yes | Bot token (or set it in the panel) |

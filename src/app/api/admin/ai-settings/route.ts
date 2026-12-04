@@ -291,8 +291,10 @@ export async function POST(req: Request) {
     if (apiKey !== undefined && apiKey !== "" && !validateApiKey(apiKey)) {
       return bad("API key looks invalid — expected at least 16 non-space characters");
     }
+    const useEnvironmentKey = body.keySource === "environment";
+    if (useEnvironmentKey && apiKey) return bad("Choose either the environment key or a typed API key");
     const model = body.model !== undefined ? String(body.model).trim().slice(0, 200) : undefined;
-    const result = await testProviderConnection(provider, apiKey || undefined, { deep: body.deep === true, model });
+    const result = await testProviderConnection(provider, apiKey || undefined, { deep: body.deep === true, model, useEnvironmentKey });
     return NextResponse.json(result);
   } catch (error) {
     console.error("POST /api/admin/ai-settings error:", (error as Error)?.message);
