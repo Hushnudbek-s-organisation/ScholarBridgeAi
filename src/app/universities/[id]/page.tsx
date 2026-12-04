@@ -1,3 +1,4 @@
+import { postgresId } from "@/lib/pagination";
 import { and, eq } from "drizzle-orm";
 import { db } from "@/db";
 import { scholarships } from "@/db/schema";
@@ -97,8 +98,10 @@ export async function generateMetadata({ params }: DetailPageProps): Promise<Met
   const { id } = await params;
   const locale = await getPageLocale();
   const t = dictionaries[locale].universityDetail;
+  const numericId = postgresId(id);
+  if (numericId === null) return { title: t.notFoundTitle };
   const bundle = await universityBundleForRequest();
-  const university = bundle?.unis.find((u) => u.id === Number(id) && u.isActive !== false);
+  const university = bundle?.unis.find((u) => u.id === numericId && u.isActive !== false);
   if (!university) return { title: t.notFoundTitle };
 
   const country = localizeCountry(university.country, locale);
@@ -132,8 +135,8 @@ export default async function UniversityDetailPage({ params }: DetailPageProps) 
   const t = copy.universityDetail;
   const catalog = copy.publicCatalog;
 
-  const numericId = Number.parseInt(id, 10);
-  const [bundle, awards] = Number.isSafeInteger(numericId) && numericId > 0 && numericId <= 2_147_483_647
+  const numericId = postgresId(id);
+  const [bundle, awards] = numericId !== null
     ? await Promise.all([
       universityBundleForRequest(),
       db.select({

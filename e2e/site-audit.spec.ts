@@ -103,6 +103,13 @@ for (const viewport of [{ width: 1440, height: 1000 }, { width: 390, height: 844
   });
 }
 
+test("catalogue links reject a partial numeric ID", async ({ page }) => {
+  await page.goto(`/universities/${fixtures.verifiedUniversityId}oops`);
+  await expect(page.getByRole("heading", { name: en.universityDetail.notFoundTitle, exact: true })).toBeVisible();
+  await page.goto(`/scholarships/${fixtures.scholarshipId}oops`);
+  await expect(page.getByRole("heading", { name: en.scholarshipDetail.notFoundTitle, exact: true })).toBeVisible();
+});
+
 test("landing language changes preserve the interactive controls", async ({ page }) => {
   await page.goto("/");
   const tick = page.locator(".altimeter-tick").first();
