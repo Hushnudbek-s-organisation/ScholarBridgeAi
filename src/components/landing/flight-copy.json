@@ -70,7 +70,22 @@
       "Top Universitetlar",
       "AI SOP Yordamchi",
       "Offer va Viza"
-    ]
+    ],
+    "match_informatics": "Informatika",
+    "match_scholarship_example": "Stipendiya namunasi",
+    "match_computer_science": "Kompyuter fanlari",
+    "match_ai_computing": "Sun’iy intellekt va hisoblash",
+    "match_computing": "Hisoblash texnologiyalari",
+    "aria_navigation": "Asosiy navigatsiya",
+    "aria_scene": "Chet elda ta’lim: fon manzarasi",
+    "aria_language": "Til tanlash",
+    "aria_sections": "Sahifa bo‘limlari",
+    "aria_presets": "Talaba profili namunalari",
+    "aria_budget": "Budjet",
+    "ticker_universities": "UNIVERSITETLAR",
+    "ticker_scholarships": "STIPENDIYALAR",
+    "ticker_programmes": "DASTURLAR",
+    "ticker_funding": "MOLIYALASHTIRISH"
   },
   "en": {
     "nav_calc": "1. Calculator",
@@ -143,7 +158,22 @@
       "Top Campuses",
       "AI SOP Studio",
       "Offer & Visa"
-    ]
+    ],
+    "match_informatics": "Informatics",
+    "match_scholarship_example": "Scholarship example",
+    "match_computer_science": "Computer Science",
+    "match_ai_computing": "AI & Computing",
+    "match_computing": "Computing",
+    "aria_navigation": "Primary Navigation",
+    "aria_scene": "Study Abroad Background Scene",
+    "aria_language": "Language Switcher",
+    "aria_sections": "Page sections",
+    "aria_presets": "Student Examples",
+    "aria_budget": "Budget",
+    "ticker_universities": "UNIVERSITIES",
+    "ticker_scholarships": "SCHOLARSHIPS",
+    "ticker_programmes": "PROGRAMMES",
+    "ticker_funding": "FUNDING"
   },
   "ru": {
     "nav_calc": "1. Расчет",
@@ -216,6 +246,21 @@
       "Топ Вузы",
       "AI SOP Студия",
       "Оффер и Виза"
-    ]
+    ],
+    "match_informatics": "Информатика",
+    "match_scholarship_example": "Пример стипендии",
+    "match_computer_science": "Компьютерные науки",
+    "match_ai_computing": "ИИ и вычислительные технологии",
+    "match_computing": "Вычислительные технологии",
+    "aria_navigation": "Основная навигация",
+    "aria_scene": "Обучение за рубежом: фоновая сцена",
+    "aria_language": "Выбор языка",
+    "aria_sections": "Разделы страницы",
+    "aria_presets": "Примеры профилей студентов",
+    "aria_budget": "Бюджет",
+    "ticker_universities": "УНИВЕРСИТЕТЫ",
+    "ticker_scholarships": "СТИПЕНДИИ",
+    "ticker_programmes": "ПРОГРАММЫ",
+    "ticker_funding": "ФИНАНСИРОВАНИЕ"
   }
 }

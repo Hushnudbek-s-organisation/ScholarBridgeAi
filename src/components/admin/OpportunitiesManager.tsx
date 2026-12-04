@@ -1,5 +1,7 @@
 "use client";
 
+import { useAdminText } from "@/i18n/useAdminText";
+
 import React, { useEffect, useState } from "react";
 import {
   Compass,
@@ -70,6 +72,7 @@ const TYPES = ["competition", "research", "internship", "summer_school"];
 const LEVELS = ["high_school", "undergrad", "grad", "phd", "any"];
 
 export function OpportunitiesManager({ adminProfileId }: OpportunitiesManagerProps) {
+  const copy = useAdminText();
   const [opps, setOpps] = useState<OpportunityRow[]>([]);
   const [form, setForm] = useState<OpportunityForm>(emptyForm);
   const [editingId, setEditingId] = useState<number | null>(null);
@@ -165,7 +168,7 @@ export function OpportunitiesManager({ adminProfileId }: OpportunitiesManagerPro
   };
 
   const handleDelete = async (o: OpportunityRow) => {
-    if (!window.confirm(`Delete "${o.title}"? This cannot be undone.`)) return;
+    if (!window.confirm(copy("Delete \"{title}\"? This cannot be undone.", { title: o.title }))) return;
     setError("");
     try {
       const res = await fetch(`/api/admin/opportunities?id=${o.id}`, { method: "DELETE" });
@@ -186,28 +189,27 @@ export function OpportunitiesManager({ adminProfileId }: OpportunitiesManagerPro
           <Compass className="h-5 w-5 text-emerald-600" />
         </div>
         <div>
-          <h2 className="text-sm font-extrabold text-slate-800">Opportunities Manager</h2>
+          <h2 className="text-sm font-extrabold text-slate-800">{copy("Opportunities Manager")}</h2>
           <p className="text-sm text-slate-500">
-            {opps.length} curated opportunit{opps.length === 1 ? "y" : "ies"} — competitions, research, internships,
-            summer schools. Add only real, verifiable programs; no scraping.
+            {copy(opps.length === 1 ? "{count} curated opportunity — competitions, research, internships, summer schools. Add only real, verifiable programs; no scraping." : "{count} curated opportunities — competitions, research, internships, summer schools. Add only real, verifiable programs; no scraping.", { count: opps.length })}
           </p>
         </div>
         <Button variant="unstyled"
           onClick={fetchOpportunities}
           className="ml-auto flex items-center gap-1.5 rounded-surface border border-slate-200 px-3 py-2 text-xs font-bold text-slate-600 hover:bg-slate-50"
         >
-          <RefreshCw className="h-3.5 w-3.5" /> Refresh
+          <RefreshCw className="h-3.5 w-3.5" /> {copy("Refresh")}
         </Button>
       </div>
 
       {error && (
         <div className="rounded-overlay border border-rose-200 bg-rose-50 px-4 py-3 text-xs font-semibold text-rose-700">
-          {error}
+          {copy(error)}
         </div>
       )}
       {success && (
         <div className="rounded-overlay border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs font-semibold text-emerald-700">
-          {success}
+          {copy(success)}
         </div>
       )}
 
@@ -216,13 +218,13 @@ export function OpportunitiesManager({ adminProfileId }: OpportunitiesManagerPro
         <div className="flex items-center gap-2">
           {editingId ? <Pencil className="h-4 w-4 text-emerald-600" /> : <Plus className="h-4 w-4 text-emerald-600" />}
           <h3 className="text-sm font-extrabold text-slate-800">
-            {editingId ? "Edit Opportunity" : "Add Opportunity"}
+            {editingId ? copy("Edit Opportunity") : copy("Add Opportunity")}
           </h3>
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
           <div>
-            <label className="block text-sm font-bold text-slate-500 uppercase tracking-wide mb-1">Type</label>
+            <label className="block text-sm font-bold text-slate-500 uppercase tracking-wide mb-1">{copy("Type")}</label>
             <select value={form.type} onChange={(e) => setField("type", e.target.value)} className={inputCls}>
               {TYPES.map((t) => (
                 <option key={t} value={t}>
@@ -232,21 +234,21 @@ export function OpportunitiesManager({ adminProfileId }: OpportunitiesManagerPro
             </select>
           </div>
           <div className="sm:col-span-2">
-            <label className="block text-sm font-bold text-slate-500 uppercase tracking-wide mb-1">Title</label>
+            <label className="block text-sm font-bold text-slate-500 uppercase tracking-wide mb-1">{copy("Title")}</label>
             <input value={form.title} onChange={(e) => setField("title", e.target.value)} className={inputCls} />
           </div>
           <div>
-            <label className="block text-sm font-bold text-slate-500 uppercase tracking-wide mb-1">Provider</label>
+            <label className="block text-sm font-bold text-slate-500 uppercase tracking-wide mb-1">{copy("Provider")}</label>
             <input value={form.provider} onChange={(e) => setField("provider", e.target.value)} className={inputCls} />
           </div>
           <div>
             <label className="block text-sm font-bold text-slate-500 uppercase tracking-wide mb-1">
-              Country (empty = international)
+              {copy("Country (empty = international)")}
             </label>
             <input value={form.country} onChange={(e) => setField("country", e.target.value)} className={inputCls} />
           </div>
           <div>
-            <label className="block text-sm font-bold text-slate-500 uppercase tracking-wide mb-1">Level</label>
+            <label className="block text-sm font-bold text-slate-500 uppercase tracking-wide mb-1">{copy("Level")}</label>
             <select value={form.level} onChange={(e) => setField("level", e.target.value)} className={inputCls}>
               {LEVELS.map((l) => (
                 <option key={l} value={l}>
@@ -263,16 +265,16 @@ export function OpportunitiesManager({ adminProfileId }: OpportunitiesManagerPro
           </div>
           <div>
             <label className="block text-sm font-bold text-slate-500 uppercase tracking-wide mb-1">
-              Deadline (empty = recurring / unknown)
+              {copy("Deadline (empty = recurring / unknown)")}
             </label>
             <input type="date" value={form.deadlineDate} onChange={(e) => setField("deadlineDate", e.target.value)} className={inputCls} />
           </div>
           <div className="sm:col-span-2">
-            <label className="block text-sm font-bold text-slate-500 uppercase tracking-wide mb-1">Official URL</label>
+            <label className="block text-sm font-bold text-slate-500 uppercase tracking-wide mb-1">{copy("Official URL")}</label>
             <input value={form.url} onChange={(e) => setField("url", e.target.value)} className={inputCls} />
           </div>
           <div className="sm:col-span-2 lg:col-span-3">
-            <label className="block text-sm font-bold text-slate-500 uppercase tracking-wide mb-1">Description</label>
+            <label className="block text-sm font-bold text-slate-500 uppercase tracking-wide mb-1">{copy("Description")}</label>
             <textarea
               value={form.description}
               onChange={(e) => setField("description", e.target.value)}
@@ -287,7 +289,7 @@ export function OpportunitiesManager({ adminProfileId }: OpportunitiesManagerPro
               onChange={(e) => setField("isVerified", e.target.checked)}
               className="h-4 w-4 rounded-control border-slate-300 text-emerald-600 focus:ring-emerald-500"
             />
-            Verified (official page checked)
+            {copy("Verified (official page checked)")}
           </label>
         </div>
 
@@ -298,7 +300,7 @@ export function OpportunitiesManager({ adminProfileId }: OpportunitiesManagerPro
             className="flex items-center gap-1.5 rounded-surface bg-emerald-700 px-4 py-2 text-xs font-bold text-white hover:bg-emerald-800 disabled:opacity-60"
           >
             {saving ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Save className="h-3.5 w-3.5" />}
-            {editingId ? "Save Changes" : "Add Opportunity"}
+            {editingId ? copy("Save Changes") : copy("Add Opportunity")}
           </Button>
           {editingId && (
             <Button variant="unstyled"
@@ -306,7 +308,7 @@ export function OpportunitiesManager({ adminProfileId }: OpportunitiesManagerPro
               onClick={cancelEdit}
               className="flex items-center gap-1.5 rounded-surface border border-slate-200 px-4 py-2 text-xs font-bold text-slate-600 hover:bg-slate-50"
             >
-              <X className="h-3.5 w-3.5" /> Cancel
+              <X className="h-3.5 w-3.5" /> {copy("Cancel")}
             </Button>
           )}
         </div>
@@ -316,23 +318,23 @@ export function OpportunitiesManager({ adminProfileId }: OpportunitiesManagerPro
       <div className="rounded-overlay border border-slate-200 bg-white shadow-xs overflow-hidden">
         {loading ? (
           <div className="flex items-center justify-center gap-2 p-8 text-xs font-semibold text-slate-500">
-            <Loader2 className="h-4 w-4 animate-spin" /> Loading opportunities…
+            <Loader2 className="h-4 w-4 animate-spin" /> {copy("Loading opportunities…")}
           </div>
         ) : opps.length === 0 ? (
           <p className="p-8 text-center text-sm font-semibold text-slate-500">
-            No opportunities yet — add the first one above.
+            {copy("No opportunities yet — add the first one above.")}
           </p>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs">
               <thead>
                 <tr className="border-b border-slate-200 bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
-                  <th className="px-4 py-3 font-bold">Opportunity</th>
-                  <th className="px-4 py-3 font-bold">Type</th>
-                  <th className="px-4 py-3 font-bold">Country</th>
-                  <th className="px-4 py-3 font-bold">Level</th>
-                  <th className="px-4 py-3 font-bold">Deadline</th>
-                  <th className="px-4 py-3 font-bold text-right">Actions</th>
+                  <th className="px-4 py-3 font-bold">{copy("Opportunity")}</th>
+                  <th className="px-4 py-3 font-bold">{copy("Type")}</th>
+                  <th className="px-4 py-3 font-bold">{copy("Country")}</th>
+                  <th className="px-4 py-3 font-bold">{copy("Level")}</th>
+                  <th className="px-4 py-3 font-bold">{copy("Deadline")}</th>
+                  <th className="px-4 py-3 font-bold text-right">{copy("Actions")}</th>
                 </tr>
               </thead>
               <tbody>
@@ -341,7 +343,7 @@ export function OpportunitiesManager({ adminProfileId }: OpportunitiesManagerPro
                     <td className="px-4 py-3">
                       <div className="font-bold text-slate-800">
                         {o.title}
-                        {o.isVerified && <span className="ml-1.5 text-xs text-emerald-600 font-bold">✓ verified</span>}
+                        {o.isVerified && <span className="ml-1.5 text-xs text-emerald-600 font-bold">{copy("✓ verified")}</span>}
                       </div>
                       <div className="text-xs text-slate-500">{o.provider}</div>
                     </td>
@@ -355,13 +357,13 @@ export function OpportunitiesManager({ adminProfileId }: OpportunitiesManagerPro
                           onClick={() => startEdit(o)}
                           className="flex items-center gap-1 rounded-control border border-slate-200 px-2.5 py-1.5 text-xs font-bold text-emerald-600 hover:bg-emerald-50"
                         >
-                          <Pencil className="h-3 w-3" /> Edit
+                          <Pencil className="h-3 w-3" /> {copy("Edit")}
                         </Button>
                         <Button variant="unstyled"
                           onClick={() => handleDelete(o)}
                           className="flex items-center gap-1 rounded-control border border-slate-200 px-2.5 py-1.5 text-xs font-bold text-rose-600 hover:bg-rose-50"
                         >
-                          <Trash2 className="h-3 w-3" /> Delete
+                          <Trash2 className="h-3 w-3" /> {copy("Delete")}
                         </Button>
                       </div>
                     </td>

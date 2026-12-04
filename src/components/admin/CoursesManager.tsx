@@ -1,5 +1,7 @@
 "use client";
 
+import { useAdminText } from "@/i18n/useAdminText";
+
 import React, { useCallback, useEffect, useState } from "react";
 import { useTranslations } from "next-intl";
 import {
@@ -124,6 +126,7 @@ const inputCls =
   "w-full rounded-surface border border-slate-200 bg-white px-3 py-2 text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-violet-500";
 
 export function CoursesManager({ adminProfileId }: CoursesManagerProps) {
+  const copy = useAdminText();
   const t = useTranslations("courses");
   const [courses, setCourses] = useState<CourseRow[]>([]);
   const [draft, setDraft] = useState<CourseDraft | null>(null);
@@ -501,7 +504,7 @@ export function CoursesManager({ adminProfileId }: CoursesManagerProps) {
   };
 
   const handleDelete = async (c: CourseRow) => {
-    if (!window.confirm(`Delete course "${c.title}"? Modules, lessons and quizzes will also be removed.`)) return;
+    if (!window.confirm(copy("Delete course \"{title}\"? Modules, lessons and quizzes will also be removed.", { title: c.title }))) return;
     setError("");
     try {
       const res = await fetch(
@@ -526,9 +529,9 @@ export function CoursesManager({ adminProfileId }: CoursesManagerProps) {
             <Video className="h-5 w-5 text-violet-600" />
           </div>
           <div>
-            <h2 className="text-sm font-extrabold text-slate-800">Courses Manager</h2>
+            <h2 className="text-sm font-extrabold text-slate-800">{copy("Courses Manager")}</h2>
             <p className="text-sm text-slate-500">
-              {courses.length} course{courses.length === 1 ? "" : "s"} on the platform
+              {copy(courses.length === 1 ? "{count} course on the platform" : "{count} courses on the platform", { count: courses.length })}
             </p>
           </div>
           <div className="ml-auto flex flex-wrap items-center gap-2">
@@ -545,48 +548,48 @@ export function CoursesManager({ adminProfileId }: CoursesManagerProps) {
               onClick={fetchCourses}
               className="flex items-center gap-1.5 rounded-surface border border-slate-200 px-3 py-2 text-xs font-bold text-slate-600 hover:bg-slate-50"
             >
-              <RefreshCw className="h-3.5 w-3.5" /> Refresh
+              <RefreshCw className="h-3.5 w-3.5" /> {copy("Refresh")}
             </Button>
             <Button variant="unstyled"
               onClick={startNew}
               className="flex items-center gap-1.5 rounded-surface bg-violet-600 px-3 py-2 text-xs font-bold text-white hover:bg-violet-700"
             >
-              <Plus className="h-3.5 w-3.5" /> New Course
+              <Plus className="h-3.5 w-3.5" /> {copy("New Course")}
             </Button>
           </div>
         </div>
 
         {error && (
           <div className="rounded-overlay border border-rose-200 bg-rose-50 px-4 py-3 text-xs font-semibold text-rose-700">
-            {error}
+            {copy(error)}
           </div>
         )}
         {success && (
           <div className="rounded-overlay border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs font-semibold text-emerald-700">
-            {success}
+            {copy(success)}
           </div>
         )}
 
         <div className="rounded-overlay border border-slate-200 bg-white shadow-xs overflow-hidden">
           {loading ? (
             <div className="flex items-center justify-center gap-2 p-8 text-xs font-semibold text-slate-500">
-              <Loader2 className="h-4 w-4 animate-spin" /> Loading courses…
+              <Loader2 className="h-4 w-4 animate-spin" /> {copy("Loading courses…")}
             </div>
           ) : courses.length === 0 ? (
             <p className="p-8 text-center text-sm font-semibold text-slate-500">
-              No courses yet — click &quot;New Course&quot; to create one.
+              {copy("No courses yet — click \"New Course\" to create one.")}
             </p>
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs">
                 <thead>
                   <tr className="border-b border-slate-200 bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
-                    <th className="px-4 py-3 font-bold">Course</th>
-                    <th className="px-4 py-3 font-bold">Level</th>
-                    <th className="px-4 py-3 font-bold">Instructor</th>
-                    <th className="px-4 py-3 font-bold">Content</th>
-                    <th className="px-4 py-3 font-bold">Status</th>
-                    <th className="px-4 py-3 font-bold text-right">Actions</th>
+                    <th className="px-4 py-3 font-bold">{copy("Course")}</th>
+                    <th className="px-4 py-3 font-bold">{copy("Level")}</th>
+                    <th className="px-4 py-3 font-bold">{copy("Instructor")}</th>
+                    <th className="px-4 py-3 font-bold">{copy("Content")}</th>
+                    <th className="px-4 py-3 font-bold">{copy("Status")}</th>
+                    <th className="px-4 py-3 font-bold text-right">{copy("Actions")}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -599,16 +602,16 @@ export function CoursesManager({ adminProfileId }: CoursesManagerProps) {
                       <td className="px-4 py-3 text-slate-600">{c.level}</td>
                       <td className="px-4 py-3 text-slate-600">{c.instructorName}</td>
                       <td className="px-4 py-3 text-slate-600">
-                        {c.moduleCount ?? 0} modules · {c.lessonCount ?? 0} lessons
+                        {copy("{count} modules · {lessons} lessons", { count: c.moduleCount ?? 0, lessons: c.lessonCount ?? 0 })}
                       </td>
                       <td className="px-4 py-3">
                         {c.isPublished ? (
                           <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-bold text-emerald-700">
-                            <CheckCircle2 className="h-3 w-3" /> Published
+                            <CheckCircle2 className="h-3 w-3" /> {copy("Published")}
                           </span>
                         ) : (
                           <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2 py-0.5 text-xs font-bold text-slate-600">
-                            Hidden
+                            {copy("Hidden")}
                           </span>
                         )}
                       </td>
@@ -624,13 +627,13 @@ export function CoursesManager({ adminProfileId }: CoursesManagerProps) {
                             ) : (
                               <Pencil className="h-3 w-3" />
                             )}
-                            Edit
+                            {copy("Edit")}
                           </Button>
                           <Button variant="unstyled"
                             onClick={() => handleDelete(c)}
                             className="flex items-center gap-1 rounded-control border border-slate-200 px-2.5 py-1.5 text-xs font-bold text-rose-600 hover:bg-rose-50"
                           >
-                            <Trash2 className="h-3 w-3" /> Delete
+                            <Trash2 className="h-3 w-3" /> {copy("Delete")}
                           </Button>
                         </div>
                       </td>
@@ -658,12 +661,12 @@ export function CoursesManager({ adminProfileId }: CoursesManagerProps) {
         </div>
         <div>
           <h2 className="text-sm font-extrabold text-slate-800">
-            {draft.id != null ? "Edit Course" : "New Course"}
+            {draft.id != null ? copy("Edit Course") : copy("New Course")}
           </h2>
           <p className="text-sm text-slate-500">
             {draft.id != null
-              ? "Saving updates the top-level course fields. Modules, lessons and quizzes are set at creation time."
-              : "Build the course, then add modules with lessons and quizzes."}
+              ? copy("Saving updates the top-level course fields. Modules, lessons and quizzes are set at creation time.")
+              : copy("Build the course, then add modules with lessons and quizzes.")}
           </p>
         </div>
         <div className="ml-auto flex items-center gap-2">
@@ -672,7 +675,7 @@ export function CoursesManager({ adminProfileId }: CoursesManagerProps) {
             onClick={cancelEdit}
             className="flex items-center gap-1.5 rounded-surface border border-slate-200 px-3 py-2 text-xs font-bold text-slate-600 hover:bg-slate-50"
           >
-            <X className="h-3.5 w-3.5" /> Cancel
+            <X className="h-3.5 w-3.5" /> {copy("Cancel")}
           </Button>
           <Button variant="unstyled"
             type="submit"
@@ -680,14 +683,14 @@ export function CoursesManager({ adminProfileId }: CoursesManagerProps) {
             className="flex items-center gap-1.5 rounded-surface bg-violet-600 px-3 py-2 text-xs font-bold text-white hover:bg-violet-700 disabled:opacity-60"
           >
             {saving ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Save className="h-3.5 w-3.5" />}
-            {draft.id != null ? "Save Course" : "Create Course"}
+            {draft.id != null ? copy("Save Course") : copy("Create Course")}
           </Button>
         </div>
       </div>
 
       {error && (
         <div className="rounded-overlay border border-rose-200 bg-rose-50 px-4 py-3 text-xs font-semibold text-rose-700">
-          {error}
+          {copy(error)}
         </div>
       )}
       {notice && (
@@ -704,29 +707,29 @@ export function CoursesManager({ adminProfileId }: CoursesManagerProps) {
 
       {/* Top-level course fields */}
       <div className="rounded-overlay border border-slate-200 bg-white p-5 shadow-xs space-y-3">
-        <h3 className="text-sm font-extrabold text-slate-800">Course Details</h3>
+        <h3 className="text-sm font-extrabold text-slate-800">{copy("Course Details")}</h3>
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
           <div className="sm:col-span-2 lg:col-span-3">
-            <label className="block text-sm font-bold text-slate-500 uppercase tracking-wide mb-1">Title</label>
+            <label className="block text-sm font-bold text-slate-500 uppercase tracking-wide mb-1">{copy("Title")}</label>
             <input
               value={draft.title}
               onChange={(e) => updateTop("title", e.target.value)}
               className={inputCls}
-              placeholder="Course title"
+              placeholder={copy("Course title")}
             />
           </div>
           <div className="sm:col-span-2 lg:col-span-3">
-            <label className="block text-sm font-bold text-slate-500 uppercase tracking-wide mb-1">Description</label>
+            <label className="block text-sm font-bold text-slate-500 uppercase tracking-wide mb-1">{copy("Description")}</label>
             <textarea
               value={draft.description}
               onChange={(e) => updateTop("description", e.target.value)}
               rows={2}
               className={inputCls}
-              placeholder="What will students learn?"
+              placeholder={copy("What will students learn?")}
             />
           </div>
           <div>
-            <label className="block text-sm font-bold text-slate-500 uppercase tracking-wide mb-1">Instructor Name</label>
+            <label className="block text-sm font-bold text-slate-500 uppercase tracking-wide mb-1">{copy("Instructor Name")}</label>
             <input
               value={draft.instructorName}
               onChange={(e) => updateTop("instructorName", e.target.value)}
@@ -734,43 +737,43 @@ export function CoursesManager({ adminProfileId }: CoursesManagerProps) {
             />
           </div>
           <div>
-            <label className="block text-sm font-bold text-slate-500 uppercase tracking-wide mb-1">Level</label>
+            <label className="block text-sm font-bold text-slate-500 uppercase tracking-wide mb-1">{copy("Level")}</label>
             <select
               value={draft.level}
               onChange={(e) => updateTop("level", e.target.value)}
               className={inputCls}
             >
-              <option>Beginner</option>
-              <option>Intermediate</option>
-              <option>Advanced</option>
+              <option>{copy("Beginner")}</option>
+              <option>{copy("Intermediate")}</option>
+              <option>{copy("Advanced")}</option>
             </select>
           </div>
           <div>
-            <label className="block text-sm font-bold text-slate-500 uppercase tracking-wide mb-1">Category ID (video platform)</label>
+            <label className="block text-sm font-bold text-slate-500 uppercase tracking-wide mb-1">{copy("Category ID (video platform)")}</label>
             <input
               value={draft.categoryId}
               onChange={(e) => updateTop("categoryId", e.target.value)}
               className={inputCls}
-              placeholder="Category id (see Categories in admin)"
+              placeholder={copy("Category id (see Categories in admin)")}
             />
           </div>
           <div>
-            <label className="block text-sm font-bold text-slate-500 uppercase tracking-wide mb-1">Instructor ID (video platform)</label>
+            <label className="block text-sm font-bold text-slate-500 uppercase tracking-wide mb-1">{copy("Instructor ID (video platform)")}</label>
             <input
               value={draft.instructorId}
               onChange={(e) => updateTop("instructorId", e.target.value)}
               className={inputCls}
-              placeholder="Instructor id (see Instructors in admin)"
+              placeholder={copy("Instructor id (see Instructors in admin)")}
             />
           </div>
           <div className="sm:col-span-2 lg:col-span-3">
-            <label className="block text-sm font-bold text-slate-500 uppercase tracking-wide mb-1">Student Experience (sharing story)</label>
+            <label className="block text-sm font-bold text-slate-500 uppercase tracking-wide mb-1">{copy("Student Experience (sharing story)")}</label>
             <textarea
               value={draft.studentExperience}
               onChange={(e) => updateTop("studentExperience", e.target.value)}
               rows={2}
               className={inputCls}
-              placeholder="Real student's journey — how they prepared, applied, got funded…"
+              placeholder={copy("Real student's journey — how they prepared, applied, got funded…")}
             />
           </div>
           <div>
@@ -799,7 +802,7 @@ export function CoursesManager({ adminProfileId }: CoursesManagerProps) {
             onChange={(e) => updateTop("isPublished", e.target.checked)}
             className="h-4 w-4 rounded-control border-slate-300 text-violet-600 focus:ring-violet-500"
           />
-          Published (visible to students)
+          {copy("Published (visible to students)")}
         </label>
       </div>
 
@@ -808,20 +811,20 @@ export function CoursesManager({ adminProfileId }: CoursesManagerProps) {
         <div className="flex items-center gap-2">
           <Layers className="h-4 w-4 text-violet-600" />
           <h3 className="text-sm font-extrabold text-slate-800">
-            Modules ({draft.modules.length})
+            {copy("Modules (")}{draft.modules.length})
           </h3>
           <Button variant="unstyled"
             type="button"
             onClick={addModule}
             className="ml-auto flex items-center gap-1 rounded-surface bg-violet-50 px-3 py-1.5 text-xs font-bold text-violet-700 hover:bg-violet-100"
           >
-            <Plus className="h-3 w-3" /> Add Module
+            <Plus className="h-3 w-3" /> {copy("Add Module")}
           </Button>
         </div>
 
         {draft.modules.length === 0 && (
           <p className="rounded-surface border border-dashed border-slate-200 p-6 text-center text-sm font-semibold text-slate-500">
-            No modules yet — add one to start building lessons.
+            {copy("No modules yet — add one to start building lessons.")}
           </p>
         )}
 
@@ -838,14 +841,14 @@ export function CoursesManager({ adminProfileId }: CoursesManagerProps) {
                 ) : (
                   <ChevronRight className="h-4 w-4 text-violet-600" />
                 )}
-                Module {mi + 1}
+                {copy("Module")} {mi + 1}
               </Button>
               <Button variant="unstyled"
                 type="button"
                 onClick={() => addLesson(mi)}
                 className="ml-auto flex items-center gap-1 rounded-control bg-violet-600 px-2.5 py-1.5 text-xs font-bold text-white hover:bg-violet-700"
               >
-                <PlayCircle className="h-3 w-3" /> Add Lesson
+                <PlayCircle className="h-3 w-3" /> {copy("Add Lesson")}
               </Button>
               <Button variant="unstyled"
                 type="button"
@@ -861,31 +864,31 @@ export function CoursesManager({ adminProfileId }: CoursesManagerProps) {
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
                     <label className="block text-sm font-bold text-slate-500 uppercase tracking-wide mb-1">
-                      Module Title
+                      {copy("Module Title")}
                     </label>
                     <input
                       value={m.title}
                       onChange={(e) => updateModule(mi, { title: e.target.value })}
                       className={inputCls}
-                      placeholder={`Module ${mi + 1} title`}
+                      placeholder={copy("Module {number} title", { number: mi + 1 })}
                     />
                   </div>
                   <div>
                     <label className="block text-sm font-bold text-slate-500 uppercase tracking-wide mb-1">
-                      Module Description
+                      {copy("Module Description")}
                     </label>
                     <input
                       value={m.description}
                       onChange={(e) => updateModule(mi, { description: e.target.value })}
                       className={inputCls}
-                      placeholder="Short summary of this module"
+                      placeholder={copy("Short summary of this module")}
                     />
                   </div>
                 </div>
 
                 {m.lessons.length === 0 && (
                   <p className="text-sm font-semibold text-slate-500">
-                    No lessons in this module yet.
+                    {copy("No lessons in this module yet.")}
                   </p>
                 )}
 
@@ -893,26 +896,26 @@ export function CoursesManager({ adminProfileId }: CoursesManagerProps) {
                   <div key={li} className="rounded-surface border border-slate-200 bg-white p-4 space-y-3">
                     <div className="flex items-center gap-2">
                       <PlayCircle className="h-4 w-4 text-violet-600" />
-                      <span className="text-xs font-extrabold text-slate-700">Lesson {li + 1}</span>
+                      <span className="text-xs font-extrabold text-slate-700">{copy("Lesson")} {li + 1}</span>
                       <Button variant="unstyled"
                         type="button"
                         onClick={() => removeLesson(mi, li)}
                         className="ml-auto flex items-center gap-1 rounded-control border border-rose-200 px-2 py-1 text-xs font-bold text-rose-600 hover:bg-rose-50"
                       >
-                        <Trash2 className="h-3 w-3" /> Remove
+                        <Trash2 className="h-3 w-3" /> {copy("Remove")}
                       </Button>
                     </div>
 
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                       <div>
                         <label className="block text-sm font-bold text-slate-500 uppercase tracking-wide mb-1">
-                          Lesson Title
+                          {copy("Lesson Title")}
                         </label>
                         <input
                           value={l.title}
                           onChange={(e) => updateLesson(mi, li, { title: e.target.value })}
                           className={inputCls}
-                          placeholder="Lesson title"
+                          placeholder={copy("Lesson title")}
                         />
                       </div>
                       <div className="sm:col-span-2">
@@ -948,7 +951,7 @@ export function CoursesManager({ adminProfileId }: CoursesManagerProps) {
                       </div>
                       <div>
                         <label className="block text-sm font-bold text-slate-500 uppercase tracking-wide mb-1">
-                          Duration (seconds)
+                          {copy("Duration (seconds)")}
                         </label>
                         <input
                           type="number"
@@ -960,14 +963,14 @@ export function CoursesManager({ adminProfileId }: CoursesManagerProps) {
                       </div>
                       <div className="sm:col-span-2">
                         <label className="block text-sm font-bold text-slate-500 uppercase tracking-wide mb-1">
-                          Content
+                          {copy("Content")}
                         </label>
                         <textarea
                           value={l.content}
                           onChange={(e) => updateLesson(mi, li, { content: e.target.value })}
                           rows={2}
                           className={inputCls}
-                          placeholder="Lesson notes / transcript summary"
+                          placeholder={copy("Lesson notes / transcript summary")}
                         />
                       </div>
                     </div>
@@ -977,20 +980,20 @@ export function CoursesManager({ adminProfileId }: CoursesManagerProps) {
                       <div className="rounded-surface border border-amber-200 bg-amber-50/50 p-4 space-y-3">
                         <div className="flex items-center gap-2">
                           <FileQuestion className="h-4 w-4 text-amber-600" />
-                          <span className="text-xs font-extrabold text-slate-700">Quiz</span>
+                          <span className="text-xs font-extrabold text-slate-700">{copy("Quiz")}</span>
                           <Button variant="unstyled"
                             type="button"
                             onClick={() => removeQuiz(mi, li)}
                             className="ml-auto flex items-center gap-1 rounded-control border border-rose-200 px-2 py-1 text-xs font-bold text-rose-600 hover:bg-rose-50"
                           >
-                            <X className="h-3 w-3" /> Remove Quiz
+                            <X className="h-3 w-3" /> {copy("Remove Quiz")}
                           </Button>
                         </div>
 
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                           <div>
                             <label className="block text-sm font-bold text-slate-500 uppercase tracking-wide mb-1">
-                              Quiz Title
+                              {copy("Quiz Title")}
                             </label>
                             <input
                               value={l.quiz.title}
@@ -1000,7 +1003,7 @@ export function CoursesManager({ adminProfileId }: CoursesManagerProps) {
                           </div>
                           <div>
                             <label className="block text-sm font-bold text-slate-500 uppercase tracking-wide mb-1">
-                              Pass Threshold (%)
+                              {copy("Pass Threshold (%)")}
                             </label>
                             <input
                               type="number"
@@ -1015,14 +1018,14 @@ export function CoursesManager({ adminProfileId }: CoursesManagerProps) {
                         <div className="space-y-3">
                           <div className="flex items-center gap-2">
                             <span className="text-xs font-extrabold text-slate-600 uppercase tracking-wide">
-                              Questions ({l.quiz.questions.length})
+                              {copy("Questions (")}{l.quiz.questions.length})
                             </span>
                             <Button variant="unstyled"
                               type="button"
                               onClick={() => addQuestion(mi, li)}
                               className="ml-auto flex items-center gap-1 rounded-control bg-amber-500 px-2.5 py-1.5 text-xs font-bold text-white sb-ink-on-warm hover:bg-amber-600"
                             >
-                              <Plus className="h-3 w-3" /> Add Question
+                              <Plus className="h-3 w-3" /> {copy("Add Question")}
                             </Button>
                           </div>
 
@@ -1040,20 +1043,20 @@ export function CoursesManager({ adminProfileId }: CoursesManagerProps) {
                               </div>
                               <div>
                                 <label className="block text-sm font-bold text-slate-500 uppercase tracking-wide mb-1">
-                                  Question
+                                  {copy("Question")}
                                 </label>
                                 <textarea
                                   value={q.question}
                                   onChange={(e) => updateQuestion(mi, li, qi, { question: e.target.value })}
                                   rows={1}
                                   className={inputCls}
-                                  placeholder="What is the correct answer?"
+                                  placeholder={copy("What is the correct answer?")}
                                 />
                               </div>
                               <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                                 <div className="sm:col-span-2">
                                   <label className="block text-sm font-bold text-slate-500 uppercase tracking-wide mb-1">
-                                    Options (JSON array)
+                                    {copy("Options (JSON array)")}
                                   </label>
                                   <textarea
                                     value={q.options}
@@ -1065,7 +1068,7 @@ export function CoursesManager({ adminProfileId }: CoursesManagerProps) {
                                 </div>
                                 <div>
                                   <label className="block text-sm font-bold text-slate-500 uppercase tracking-wide mb-1">
-                                    Correct Option Index
+                                    {copy("Correct Option Index")}
                                   </label>
                                   <input
                                     type="number"
@@ -1088,7 +1091,7 @@ export function CoursesManager({ adminProfileId }: CoursesManagerProps) {
                         onClick={() => addQuiz(mi, li)}
                         className="flex items-center gap-1.5 rounded-control border border-amber-300 bg-amber-50 px-3 py-1.5 text-xs font-bold text-amber-700 hover:bg-amber-100"
                       >
-                        <FileQuestion className="h-3 w-3" /> Add Quiz
+                        <FileQuestion className="h-3 w-3" /> {copy("Add Quiz")}
                       </Button>
                     )}
                   </div>
@@ -1106,14 +1109,14 @@ export function CoursesManager({ adminProfileId }: CoursesManagerProps) {
           className="flex items-center gap-1.5 rounded-surface bg-violet-600 px-4 py-2 text-xs font-bold text-white hover:bg-violet-700 disabled:opacity-60"
         >
           {saving ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Save className="h-3.5 w-3.5" />}
-          {draft.id != null ? "Save Course" : "Create Course"}
+          {draft.id != null ? copy("Save Course") : copy("Create Course")}
         </Button>
         <Button variant="unstyled"
           type="button"
           onClick={cancelEdit}
           className="flex items-center gap-1.5 rounded-surface border border-slate-200 px-4 py-2 text-xs font-bold text-slate-600 hover:bg-slate-50"
         >
-          <X className="h-3.5 w-3.5" /> Cancel
+          <X className="h-3.5 w-3.5" /> {copy("Cancel")}
         </Button>
       </div>
     </form>

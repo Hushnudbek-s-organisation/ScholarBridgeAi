@@ -1,3 +1,5 @@
+import type { Locale } from "@/i18n/config";
+import { englishPlanningText, type PlanningText } from "@/i18n/planningText";
 /**
  * Multi-Currency Reference Rates & Official Country Student Cost Benchmarks (2026).
  *
@@ -67,6 +69,7 @@ export interface CountryCostBenchmark {
   officialSourceName: string;
   officialSourceUrl: string;
   notes: string;
+  notesUz: string;
 }
 
 export const COUNTRY_COST_BENCHMARKS: Record<string, CountryCostBenchmark> = {
@@ -86,6 +89,7 @@ export const COUNTRY_COST_BENCHMARKS: Record<string, CountryCostBenchmark> = {
     officialSourceName: "U.S. Department of State & ICE SEVIS",
     officialSourceUrl: "https://studyinthestates.dhs.gov/students/prepare/paying-the-i-901-sevis-fee",
     notes: "Includes $185 F-1 MRV visa fee + $350 SEVIS I-901 fee and mandatory university ACA health insurance.",
+    notesUz: "AQShda 185 USD F-1 vizasi yig‘imi, 350 USD SEVIS I-901 yig‘imi va universitet talab qiladigan ACA tibbiy sug‘urtasi hisobga olingan.",
   },
   "United Kingdom": {
     country: "United Kingdom",
@@ -103,6 +107,7 @@ export const COUNTRY_COST_BENCHMARKS: Record<string, CountryCostBenchmark> = {
     officialSourceName: "UK Home Office (GOV.UK Student Visa & IHS)",
     officialSourceUrl: "https://www.gov.uk/student-visa",
     notes: "UK Master's degrees are typically 1 year; Bachelor's are 3 years. Includes the £558 application fee converted at the app reference GBP/USD rate. IHS is £776 per VISA year, not necessarily course year; visa duration and half-year rounding affect the total. Books, flights and tuition defaults are planning estimates, not government fees.",
+    notesUz: "Buyuk Britaniyada magistratura odatda 1 yil, bakalavriat 3 yil davom etadi. 558 GBP ariza yig‘imi ilovadagi GBP/USD namunaviy kursi bo‘yicha hisoblangan. IHS yig‘imi o‘qish yili uchun emas, viza amal qiladigan har yil uchun 776 GBP. Viza muddati va yarim yillik yaxlitlash jami summaga ta’sir qiladi. Kitob, parvoz va kontrakt qiymatlari rejalashtirish uchun taxminiy xarajatlar.",
   },
   "Germany": {
     country: "Germany",
@@ -120,6 +125,7 @@ export const COUNTRY_COST_BENCHMARKS: Record<string, CountryCostBenchmark> = {
     officialSourceName: "DAAD / Study in Germany (Sperrkonto €11,904/yr)",
     officialSourceUrl: "https://www.study-in-germany.com/en/plan-your-studies/requirements/proof-of-financing/",
     notes: "Based on the official €11,904/year (€992/month) German Blocked Account (Sperrkonto) requirement and statutory student GKV insurance.",
+    notesUz: "Germaniyaning bloklangan hisobi (Sperrkonto) uchun rasmiy yillik 11 904 EUR (oyiga 992 EUR) talabi hamda talabalar uchun davlat tibbiy sug‘urtasi (GKV) asosida.",
   },
   "South Korea": {
     country: "South Korea",
@@ -137,6 +143,7 @@ export const COUNTRY_COST_BENCHMARKS: Record<string, CountryCostBenchmark> = {
     officialSourceName: "Study in Korea & NHIS International Student Guide",
     officialSourceUrl: "https://www.studyinkorea.go.kr/",
     notes: "Includes mandatory Korean National Health Insurance (NHIS) at ~₩79,320/month for D-2 visa holders.",
+    notesUz: "D-2 vizasiga ega talabalar uchun majburiy Koreya milliy tibbiy sug‘urtasi (NHIS) oyiga taxminan 79 320 KRW hisobida kiritilgan.",
   },
   "Canada": {
     country: "Canada",
@@ -154,6 +161,7 @@ export const COUNTRY_COST_BENCHMARKS: Record<string, CountryCostBenchmark> = {
     officialSourceName: "Immigration, Refugees and Citizenship Canada (IRCC)",
     officialSourceUrl: "https://www.canada.ca/en/immigration-refugees-citizenship/services/study-canada/study-permit.html",
     notes: "Reflects IRCC CA$20,635 annual living-cost proof requirement plus CA$235 study permit & biometrics fee.",
+    notesUz: "IRCC talab qiladigan yillik 20 635 CAD yashash mablag‘i tasdig‘i, shuningdek o‘qish ruxsatnomasi va biometriya uchun 235 CAD yig‘imini hisobga oladi.",
   },
   "Australia": {
     country: "Australia",
@@ -171,6 +179,7 @@ export const COUNTRY_COST_BENCHMARKS: Record<string, CountryCostBenchmark> = {
     officialSourceName: "Australian Department of Home Affairs (Subclass 500)",
     officialSourceUrl: "https://immi.homeaffairs.gov.au/visas/getting-a-visa/visa-listing/student-500",
     notes: "Includes mandatory OSHC health cover and A$29,710 annual financial capacity benchmark.",
+    notesUz: "Majburiy OSHC tibbiy sug‘urtasi va talab qilinadigan yillik 29 710 AUD moliyaviy imkoniyat mezoni kiritilgan.",
   },
   "Switzerland": {
     country: "Switzerland",
@@ -188,6 +197,7 @@ export const COUNTRY_COST_BENCHMARKS: Record<string, CountryCostBenchmark> = {
     officialSourceName: "Swiss State Secretariat for Migration (SEM) & ETH Zurich",
     officialSourceUrl: "https://ethz.ch/en/studies/international/after-admission/cost-of-living.html",
     notes: "Public Swiss universities charge low tuition (~CHF 730/semester), while cantons require CHF 21,000/year proof of living funds.",
+    notesUz: "Davlat universitetlarida kontrakt nisbatan past (semestriga taxminan 730 CHF), kantonlar esa yashash uchun yillik 21 000 CHF mablag‘ borligini tasdiqlashni talab qiladi.",
   },
   "Singapore": {
     country: "Singapore",
@@ -205,6 +215,7 @@ export const COUNTRY_COST_BENCHMARKS: Record<string, CountryCostBenchmark> = {
     officialSourceName: "Singapore Immigration & Checkpoints Authority (ICA)",
     officialSourceUrl: "https://www.ica.gov.sg/reside/STP/apply",
     notes: "Reflects NUS/NTU international rates and ICA Student's Pass fees.",
+    notesUz: "NUS va NTUning xalqaro talabalar uchun narxlari hamda ICA Student’s Pass yig‘imlarini hisobga oladi.",
   },
   "Japan": {
     country: "Japan",
@@ -222,6 +233,7 @@ export const COUNTRY_COST_BENCHMARKS: Record<string, CountryCostBenchmark> = {
     officialSourceName: "JASSO Study in Japan Official Guide",
     officialSourceUrl: "https://www.studyinjapan.go.jp/en/planning/academic-fees/",
     notes: "National universities in Japan charge a standard tuition of ¥535,800/year; NHI student insurance is ~¥2,000/month.",
+    notesUz: "Yaponiya milliy universitetlarida standart kontrakt yiliga 535 800 JPY. Talabalar uchun milliy tibbiy sug‘urta (NHI) taxminan oyiga 2 000 JPY.",
   },
   "Netherlands": {
     country: "Netherlands",
@@ -239,6 +251,7 @@ export const COUNTRY_COST_BENCHMARKS: Record<string, CountryCostBenchmark> = {
     officialSourceName: "Study in NL & Dutch Immigration (IND)",
     officialSourceUrl: "https://ind.nl/en/residence-permits/study/student-residence-permit-for-university-or-higher-professional-education",
     notes: "Includes IND €228 residence-permit fee and €14,700/year financial proof requirement.",
+    notesUz: "IND yashash ruxsatnomasi uchun 228 EUR yig‘im va yillik 14 700 EUR moliyaviy mablag‘ tasdig‘i talabini hisobga oladi.",
   },
   "Hungary": {
     country: "Hungary",
@@ -256,6 +269,7 @@ export const COUNTRY_COST_BENCHMARKS: Record<string, CountryCostBenchmark> = {
     officialSourceName: "Study in Hungary & Stipendium Hungaricum",
     officialSourceUrl: "https://stipendiumhungaricum.hu/",
     notes: "Popular Central European destination; Stipendium Hungaricum covers 100% of tuition, dorm/housing contribution, and TAJ health insurance.",
+    notesUz: "Markaziy Yevropadagi mashhur yo‘nalish. Stipendium Hungaricum kontraktning 100 foizini, yotoqxona yoki turar joy badalini va TAJ tibbiy sug‘urtasini qoplaydi.",
   },
   "Poland": {
     country: "Poland",
@@ -273,6 +287,7 @@ export const COUNTRY_COST_BENCHMARKS: Record<string, CountryCostBenchmark> = {
     officialSourceName: "NAWA — Study in Poland",
     officialSourceUrl: "https://study.gov.pl/",
     notes: "Affordable EU STEM & business degrees with NFZ student health coverage.",
+    notesUz: "Yevropa Ittifoqida STEM va biznes yo‘nalishlarida hamyonbop ta’lim. Talabalar NFZ tibbiy sug‘urtasidan foydalanishi mumkin.",
   },
   "Italy": {
     country: "Italy",
@@ -290,6 +305,7 @@ export const COUNTRY_COST_BENCHMARKS: Record<string, CountryCostBenchmark> = {
     officialSourceName: "Universitaly — Italian Ministry of University and Research",
     officialSourceUrl: "https://www.universitaly.it/",
     notes: "Students from Uzbekistan often qualify for regional DSU need-based scholarships covering tuition + free canteen + €6,500–€7,500 stipend.",
+    notesUz: "O‘zbekistonlik talabalar ko‘pincha kontrakt, bepul oshxona va 6 500–7 500 EUR stipendiyani qamrab oladigan, moliyaviy ehtiyojga asoslangan hududiy DSU stipendiyalariga mos keladi.",
   },
   "Turkey": {
     country: "Turkey",
@@ -307,6 +323,7 @@ export const COUNTRY_COST_BENCHMARKS: Record<string, CountryCostBenchmark> = {
     officialSourceName: "Study in Türkiye & Türkiye Bursları",
     officialSourceUrl: "https://www.studyinturkiye.gov.tr/",
     notes: "Direct 4.5-hour flights from Tashkent/Samarkand/Qarshi; Türkiye Bursları covers full tuition, dorm, SGK insurance, and monthly stipend.",
+    notesUz: "Toshkent, Samarqand va Qarshidan to‘g‘ridan-to‘g‘ri parvoz taxminan 4,5 soat. Türkiye Bursları kontrakt, yotoqxona, SGK sug‘urtasi va oylik stipendiyani qoplaydi.",
   },
   "Malaysia": {
     country: "Malaysia",
@@ -324,6 +341,7 @@ export const COUNTRY_COST_BENCHMARKS: Record<string, CountryCostBenchmark> = {
     officialSourceName: "Education Malaysia Global Services (EMGS)",
     officialSourceUrl: "https://educationmalaysia.gov.my/",
     notes: "Direct Tashkent–Kuala Lumpur flights; EMGS package includes VAL processing, medical screening, and student insurance.",
+    notesUz: "Toshkentdan Kuala-Lumpurga to‘g‘ridan-to‘g‘ri reyslar bor. EMGS paketiga VAL hujjatini rasmiylashtirish, tibbiy ko‘rik va talaba sug‘urtasi kiradi.",
   },
   "China": {
     country: "China",
@@ -341,6 +359,7 @@ export const COUNTRY_COST_BENCHMARKS: Record<string, CountryCostBenchmark> = {
     officialSourceName: "Campus China (CSC Scholarship Council)",
     officialSourceUrl: "https://www.campuschina.org/",
     notes: "CSC Type A/B and Silk Road scholarships cover full tuition, campus dorm, ¥800/yr medical insurance, and ¥2,500–¥3,500/month stipend.",
+    notesUz: "CSC A/B va «Ipak yo‘li» stipendiyalari to‘liq kontrakt, talabalar shaharchasidagi yotoqxona, yiliga 800 CNY tibbiy sug‘urta va oyiga 2 500–3 500 CNY stipendiyani qoplaydi.",
   },
   "United Arab Emirates": {
     country: "United Arab Emirates",
@@ -358,6 +377,7 @@ export const COUNTRY_COST_BENCHMARKS: Record<string, CountryCostBenchmark> = {
     officialSourceName: "UAE Ministry of Education / Study in UAE",
     officialSourceUrl: "https://www.moe.gov.ae/",
     notes: "3.5-hour direct flights from Tashkent/Samarkand; NYU Abu Dhabi and Khalifa University offer generous merit/need aid.",
+    notesUz: "Toshkent va Samarqanddan to‘g‘ridan-to‘g‘ri parvoz taxminan 3,5 soat. NYU Abu Dhabi va Khalifa University yutuq yoki moliyaviy ehtiyojga qarab yordam beradi.",
   },
   "France": {
     country: "France",
@@ -375,6 +395,7 @@ export const COUNTRY_COST_BENCHMARKS: Record<string, CountryCostBenchmark> = {
     officialSourceName: "Campus France Official Cost Guide",
     officialSourceUrl: "https://www.campusfrance.org/en/tuition-fees-France",
     notes: "French public health insurance (Sécurité Sociale) is free for international students; CAF housing subsidy (APL) reimburses 25–35% of rent.",
+    notesUz: "Fransiya davlat tibbiy sug‘urtasi (Sécurité Sociale) xalqaro talabalar uchun bepul. CAF (APL) turar joy yordami ijara haqining 25–35 foizini qoplaydi.",
   },
   "Austria": {
     country: "Austria",
@@ -392,6 +413,7 @@ export const COUNTRY_COST_BENCHMARKS: Record<string, CountryCostBenchmark> = {
     officialSourceName: "OeAD — Study in Austria",
     officialSourceUrl: "https://studyinaustria.at/en/living/living-costs",
     notes: "Public Austrian universities charge ~€726.72/semester for non-EU students; ÖGK student health insurance is ~€69/month.",
+    notesUz: "Yevropa Ittifoqidan tashqaridagi talabalar Avstriya davlat universitetlarida semestriga taxminan 726,72 EUR to‘laydi. ÖGK talaba sug‘urtasi oyiga taxminan 69 EUR.",
   },
   "Sweden": {
     country: "Sweden",
@@ -409,6 +431,7 @@ export const COUNTRY_COST_BENCHMARKS: Record<string, CountryCostBenchmark> = {
     officialSourceName: "Study in Sweden & Swedish Migration Agency",
     officialSourceUrl: "https://studyinsweden.se/plan-your-studies/fees-and-costs/",
     notes: "Swedish Institute (SI) Scholarships for Global Professionals cover full tuition, SEK 12,000/month living stipend, and travel grant.",
+    notesUz: "Swedish Institute (SI) stipendiyasi kontraktni to‘liq qoplaydi, yashash uchun oyiga 12 000 SEK hamda safar granti beradi.",
   },
   "Czech Republic": {
     country: "Czech Republic",
@@ -426,6 +449,7 @@ export const COUNTRY_COST_BENCHMARKS: Record<string, CountryCostBenchmark> = {
     officialSourceName: "Study in Czechia (DZS)",
     officialSourceUrl: "https://www.studyin.cz/live-work/living-costs/",
     notes: "Czech-taught programmes at public universities are tuition-free; English-taught STEM & economics degrees start around €3,500–€6,000/year.",
+    notesUz: "Davlat universitetlaridagi chex tilida o‘qitiladigan dasturlarda kontrakt to‘lovi yo‘q. Ingliz tilidagi STEM va iqtisod dasturlari yillik taxminan 3 500–6 000 EURdan boshlanadi.",
   },
   "Spain": {
     country: "Spain",
@@ -443,6 +467,7 @@ export const COUNTRY_COST_BENCHMARKS: Record<string, CountryCostBenchmark> = {
     officialSourceName: "SEPIE — Study in Spain",
     officialSourceUrl: "http://sepie.es/internacionalizacion/study_in_spain.html",
     notes: "Spanish Official Master's degrees (Máster Universitario) are 1–1.5 years; visa requires zero-copay private health insurance.",
+    notesUz: "Ispaniyaning rasmiy magistratura dasturlari (Máster Universitario) 1–1,5 yil davom etadi. Viza uchun bemordan qo‘shimcha to‘lov olinmaydigan xususiy tibbiy sug‘urta talab etiladi.",
   },
   "Hong Kong": {
     country: "Hong Kong",
@@ -460,6 +485,7 @@ export const COUNTRY_COST_BENCHMARKS: Record<string, CountryCostBenchmark> = {
     officialSourceName: "Study in Hong Kong (HKSAR Government)",
     officialSourceUrl: "https://www.studyinhongkong.edu.hk/en/plan-your-studies/costs-of-studying.php",
     notes: "Belt and Road Scholarships for Uzbekistan students cover full tuition at HKU, CUHK, HKUST, PolyU, and CityU.",
+    notesUz: "«Bir makon, bir yo‘l» stipendiyalari O‘zbekistonlik talabalar uchun HKU, CUHK, HKUST, PolyU va CityU kontraktini to‘liq qoplaydi.",
   },
   "Qatar": {
     country: "Qatar",
@@ -477,6 +503,7 @@ export const COUNTRY_COST_BENCHMARKS: Record<string, CountryCostBenchmark> = {
     officialSourceName: "Education City / Qatar Foundation & Qatar University",
     officialSourceUrl: "https://www.qu.edu.qa/en-us/students/international-students",
     notes: "Qatar University and Hamad Bin Khalifa University (HBKU) offer full-ride scholarships with campus housing and annual flights.",
+    notesUz: "Qatar University va Hamad Bin Khalifa University (HBKU) talabalar shaharchasidagi turar joy va yillik parvozni qamrab oladigan to‘liq stipendiyalarni taklif qiladi.",
   },
   "Kazakhstan": {
     country: "Kazakhstan",
@@ -494,6 +521,7 @@ export const COUNTRY_COST_BENCHMARKS: Record<string, CountryCostBenchmark> = {
     officialSourceName: "Nazarbayev University & Study in Kazakhstan",
     officialSourceUrl: "https://nu.edu.kz/admissions/scholarships-and-tuition-fees",
     notes: "Nazarbayev University Abay Kunanbayev scholarship covers 100% of tuition, medical insurance, and monthly stipend for international admits.",
+    notesUz: "Nazarbayev University’ning Abay Kunanbayev stipendiyasi qabul qilingan xalqaro talabalarga 100 foiz kontrakt qoplamasi, tibbiy sug‘urta va oylik stipendiya beradi.",
   },
 };
 
@@ -513,6 +541,7 @@ export const DEFAULT_INTERNATIONAL_BENCHMARK: CountryCostBenchmark = {
   officialSourceName: "OECD Education at a Glance & UNESCO International Student Cost Reference",
   officialSourceUrl: "https://www.oecd.org/education/education-at-a-glance/",
   notes: "Global reference benchmark when a destination country is not yet selected.",
+  notesUz: "Mamlakat hali tanlanmagan holat uchun xalqaro xarajatlar mo‘ljali.",
 };
 
 const COUNTRY_ALIASES: Record<string, string> = {
@@ -646,6 +675,7 @@ export function resolveMultiCurrencyScholarshipAmount(row: {
 }
 
 export interface ResolveCompleteCostOptions {
+  locale?: Locale;
   university?: (UniversityCostFields & {
     name?: string | null;
     country?: string | null;
@@ -709,7 +739,7 @@ function resolveDefaultYears(benchmark: CountryCostBenchmark, degreeLevel?: stri
  *    or tuition/living when exploring by country) from `COUNTRY_COST_BENCHMARKS`
  *    and records the line keys in `benchmarkKeys` so they are marked `estimated: true`.
  */
-export function resolveCompleteCostInputs(opts: ResolveCompleteCostOptions): ResolvedCompleteCostResult {
+export function resolveCompleteCostInputs(opts: ResolveCompleteCostOptions, text: PlanningText = englishPlanningText): ResolvedCompleteCostResult {
   const uni = opts.university ?? null;
   const targetCountry = opts.countryOverride?.trim() || uni?.country?.trim() || "United States";
   const benchmark = getCountryCostBenchmark(targetCountry);
@@ -731,7 +761,7 @@ export function resolveCompleteCostInputs(opts: ResolveCompleteCostOptions): Res
     if (conv != null) {
       annualTuitionUsd = annualizeAmount(conv, uni?.tuitionPeriod);
       if (cur && cur !== "USD") {
-        conversionNotes.push(`Tuition converted from ${cur} to USD at 2026 reference rate.`);
+        conversionNotes.push(text("tuitionConversion", `Tuition converted from ${cur} to USD at 2026 reference rate.`, { currency: cur }));
       }
     }
   }
@@ -751,7 +781,7 @@ export function resolveCompleteCostInputs(opts: ResolveCompleteCostOptions): Res
     if (conv != null) {
       annualLivingEstUsd = annualizeAmount(conv, uni?.livingCostPeriod);
       if (cur && cur !== "USD") {
-        conversionNotes.push(`Living cost converted from ${cur} to USD at 2026 reference rate.`);
+        conversionNotes.push(text("livingConversion", `Living cost converted from ${cur} to USD at 2026 reference rate.`, { currency: cur }));
       }
     }
   }
@@ -779,7 +809,7 @@ export function resolveCompleteCostInputs(opts: ResolveCompleteCostOptions): Res
     if (conv != null) {
       applicationFeeUsd = conv;
       if (cur && cur !== "USD") {
-        conversionNotes.push(`Application fee converted from ${cur} to USD at 2026 reference rate.`);
+        conversionNotes.push(text("applicationConversion", `Application fee converted from ${cur} to USD at 2026 reference rate.`, { currency: cur }));
       }
     }
   }
@@ -868,7 +898,7 @@ export function resolveCompleteCostInputs(opts: ResolveCompleteCostOptions): Res
       country: benchmark.country,
       name: benchmark.officialSourceName,
       url: benchmark.officialSourceUrl,
-      notes: benchmark.notes,
+      notes: opts.locale === "uz" ? benchmark.notesUz : benchmark.notes,
       defaultCurrency: benchmark.defaultCurrency,
     },
     conversionNotes,
@@ -880,12 +910,12 @@ export function resolveCompleteCostInputs(opts: ResolveCompleteCostOptions): Res
  * university/scholarship figures and country-level benchmarks, marking
  * benchmark-filled lines with `estimated: true`.
  */
-export function calculateCompleteCosts(opts: ResolveCompleteCostOptions): {
+export function calculateCompleteCosts(opts: ResolveCompleteCostOptions, text: PlanningText = englishPlanningText): {
   costs: CostBreakdown;
   resolved: ResolvedCompleteCostResult;
 } {
-  const resolved = resolveCompleteCostInputs(opts);
-  const raw = calculateCosts(resolved.inputs);
+  const resolved = resolveCompleteCostInputs(opts, text);
+  const raw = calculateCosts(resolved.inputs, text);
   const lines = raw.lines.map((line) => ({
     ...line,
     estimated: line.estimated || resolved.benchmarkKeys.has(line.key),

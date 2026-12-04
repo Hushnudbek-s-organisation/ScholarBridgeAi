@@ -9,6 +9,7 @@
  * Run: npm run test:costs
  */
 
+import { planningText } from "../src/i18n/planningText";
 import { assessPortfolio, calculateCosts, type ScholarshipInput } from "../src/lib/costs";
 import { normalizeScholarshipAwardPeriod, resolvedUsdScholarshipAmount, resolvedUsdUniversityCosts } from "../src/lib/usdCosts";
 import { normalizedScholarshipAmounts } from "../src/lib/research-agent/normalize";
@@ -63,6 +64,10 @@ const completeCosts = {
 section("1. Known cost lines reconcile; missing values remain unknown");
 
 const full = calculateCosts(completeCosts);
+const uzCosts = calculateCosts(completeCosts, planningText("uz"));
+check("Uzbek planning changes the guidance without altering totals",
+  uzCosts.annualTotalUsd === full.annualTotalUsd && uzCosts.totalUsd === full.totalUsd &&
+  uzCosts.verdict !== full.verdict && /Oilaviy yordamni/.test(uzCosts.verdict));
 check("the annual total is the sum of the parts", full.annualTotalUsd === 30000 + 15000 + 1500 + 1000 + 1600);
 check("annual lines reconcile while one-off fees are excluded from the annual budget", full.lines.filter((line) => line.frequency === "annual").reduce((sum, line) => sum + (line.annualUsd ?? 0), 0) === full.annualTotalUsd && full.lines.filter((line) => line.frequency === "one_time").every((line) => line.annualUsd === null));
 const fractionalCostCases = Array.from({ length: 25 }, (_, index) => calculateCosts({

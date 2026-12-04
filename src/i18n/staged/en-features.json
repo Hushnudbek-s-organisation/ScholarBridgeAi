@@ -369,6 +369,7 @@
     }
   },
   "visa": {
+    "currentSession": "now",
     "title": "Visa Speaking Assistant",
     "subtitle": "Practice with AI and get feedback on your answers.",
     "stepSetup": "Setup",
@@ -630,6 +631,7 @@
     }
   },
   "admin": {
+    "researchLoading": "Loading Research Agent…",
     "title": "Admin Panel",
     "subtitle": "Everything on the site in one place, grouped by task.",
     "selectProfile": "Select a profile to manage the site.",

@@ -209,11 +209,12 @@ export function PlanningStudio({ activeProfile }: PlanningStudioProps) {
     const name = localizeCountry(c, locale);
     return `${resolveCountryFlagEmoji(c)} ${key && locale !== "en" ? tCountry(key as never) : name}`;
   };
+  const currencyNames = React.useMemo(() => new Intl.DisplayNames(locale, { type: "currency" }), [locale]);
   const ts = useTranslations("samples");
   const [compareCv, setCompareCv] = useState<CvBuilderSample | null>(null);
   const profileId = activeProfile?.id ?? null;
 
-  const [result, setResult] = useState<{ requestKey: string; data: PlanningData } | null>(null);
+  const [result, setResult] = useState<{ locale: string; data: PlanningData } | null>(null);
   const [failedRequestKey, setFailedRequestKey] = useState<string | null>(null);
   const [universityId, setUniversityId] = useState<number | null>(null);
   const [countryOverride, setCountryOverride] = useState<string>("");
@@ -252,15 +253,15 @@ export function PlanningStudio({ activeProfile }: PlanningStudioProps) {
   }
   const selectionKey =
     selectedScholarshipIds === null ? "auto" : selectedScholarshipIds.join(",") || "none";
-  const requestKey = `${profileId ?? "none"}:${universityId ?? "default"}:${countryOverride}:${degreeLevel}:${yearsOverride}:${familyContributionUsd}:${overridesQueryKey}:${selectionKey}:${savedAwardNonce}`;
-  const data = result?.requestKey === requestKey ? result.data : result?.data ?? null;
+  const requestKey = `${locale}:${profileId ?? "none"}:${universityId ?? "default"}:${countryOverride}:${degreeLevel}:${yearsOverride}:${familyContributionUsd}:${overridesQueryKey}:${selectionKey}:${savedAwardNonce}`;
+  const data = result?.locale === locale ? result.data : null;
   const error = failedRequestKey === requestKey;
-  const loading = profileId !== null && result === null && !error;
+  const loading = profileId !== null && data === null && !error;
 
   useEffect(() => {
     if (profileId === null) return;
     let cancelled = false;
-    const params = new URLSearchParams({ profileId: String(profileId) });
+    const params = new URLSearchParams({ profileId: String(profileId), locale });
     if (universityId !== null) params.set("universityId", String(universityId));
     if (countryOverride) params.set("country", countryOverride);
     if (degreeLevel) params.set("degreeLevel", degreeLevel);
@@ -282,7 +283,7 @@ export function PlanningStudio({ activeProfile }: PlanningStudioProps) {
         const res = await fetch(`/api/planning?${params.toString()}`);
         const payload = await res.json();
         if (!res.ok) throw new Error(payload.error || "Failed to build your plan");
-        if (!cancelled) setResult({ requestKey, data: payload });
+        if (!cancelled) setResult({ locale, data: payload });
       } catch {
         if (!cancelled) setFailedRequestKey(requestKey);
       }
@@ -294,6 +295,7 @@ export function PlanningStudio({ activeProfile }: PlanningStudioProps) {
   }, [
     profileId,
     requestKey,
+    locale,
     universityId,
     countryOverride,
     degreeLevel,
@@ -481,7 +483,7 @@ export function PlanningStudio({ activeProfile }: PlanningStudioProps) {
                 >
                   {CURRENCY_CODES.map((code) => (
                     <option key={code} value={code}>
-                      {CURRENCY_RATES_TO_USD[code].label}
+                      {locale === "en" ? CURRENCY_RATES_TO_USD[code].label : `${currencyNames.of(code) ?? code} (${code})`}
                     </option>
                   ))}
                 </select>

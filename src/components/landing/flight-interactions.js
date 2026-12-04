@@ -21,27 +21,27 @@ export function mountFlightLanding(root, initialLocale, switchLocale, authLabels
     const CATALOGUE_PROGRAMMES = [
       {
         name: "Alpine Institute",
-        sub: 'Informatics',
+        subKey: 'match_informatics',
         minGpa: 4.3, minIelts: 6.5, cost: 2, badgeType: "emerald"
       },
       {
         name: "Danube Scholarship",
-        sub: 'Scholarship example',
+        subKey: 'match_scholarship_example',
         minGpa: 4.0, minIelts: 6.0, cost: 0, isFullGrant: true, badgeType: "gold"
       },
       {
         name: "Helvetia Tech",
-        sub: 'Computer Science',
+        subKey: 'match_computer_science',
         minGpa: 4.7, minIelts: 7.5, cost: 4, badgeType: "cyan"
       },
       {
         name: "Seoul Science Fellowship",
-        sub: 'AI & Computing',
+        subKey: 'match_ai_computing',
         minGpa: 4.4, minIelts: 6.5, cost: 0, isFullGrant: true, badgeType: "gold"
       },
       {
         name: "Pacific Computing College",
-        sub: 'Computing',
+        subKey: 'match_computing',
         minGpa: 4.8, minIelts: 7.5, cost: 12, badgeType: "emerald"
       }
     ];
@@ -86,7 +86,7 @@ export function mountFlightLanding(root, initialLocale, switchLocale, authLabels
           : item.badgeType === "cyan"
             ? "background:var(--accent-soft);color:var(--accent);border:1px solid rgba(56,189,248,0.35)"
             : "background:var(--emerald-soft);color:var(--emerald);border:1px solid rgba(52,211,153,0.35)";
-        const subText = item.sub;
+        const subText = dict[item.subKey];
         return `
           <div class="match-row">
             <div>
@@ -225,7 +225,7 @@ export function mountFlightLanding(root, initialLocale, switchLocale, authLabels
               tag: "01 // ЛИЧНЫЙ КАБИНЕТ",
               title: "Главная панель управления",
               metric: "Live Кабинет ↗",
-              html: `<img loading="lazy" decoding="async" class="window-thumb-img" src="/landing/flight/dashboard.webp" alt="ScholarBridge Dashboard" />`
+              html: `<img loading="lazy" decoding="async" class="window-thumb-img" src="/landing/flight/dashboard.webp" alt="Панель ScholarBridge" />`
             },
             {
               tag: "02 // ПОЛНЫЕ ГРАНТЫ",
@@ -313,8 +313,8 @@ export function mountFlightLanding(root, initialLocale, switchLocale, authLabels
           {
             tag: "01 // SHAXSIY KABINET",
             title: "Asosiy Boshqaruv Paneli",
-            metric: "Live Dashboard ↗",
-            html: `<img loading="lazy" decoding="async" class="window-thumb-img" src="/landing/flight/dashboard.webp" alt="ScholarBridge Dashboard" />`
+            metric: "Boshqaruv paneli ↗",
+            html: `<img loading="lazy" decoding="async" class="window-thumb-img" src="/landing/flight/dashboard.webp" alt="ScholarBridge boshqaruv paneli" />`
           },
           {
             tag: "02 // TO‘LIQ GRANTLAR",
@@ -326,10 +326,10 @@ export function mountFlightLanding(root, initialLocale, switchLocale, authLabels
                   <strong>Danube Scholarship</strong><span style="color:var(--gold)">100% Grant</span>
                 </div>
                 <div style="padding:9px 12px;border-radius:12px;background:rgba(52,211,153,0.12);display:flex;justify-content:space-between">
-                  <strong>DAAD Germany</strong><span style="color:var(--emerald)">€934/oy + Kontrakt</span>
+                  <strong>DAAD (Germaniya)</strong><span style="color:var(--emerald)">€934/oy + Kontrakt</span>
                 </div>
                 <div style="padding:9px 12px;border-radius:12px;background:rgba(56,189,248,0.12);display:flex;justify-content:space-between">
-                  <strong>GKS Korea</strong><span style="color:var(--accent)">Aviachipta + 100%</span>
+                  <strong>GKS (Koreya)</strong><span style="color:var(--accent)">Aviachipta + 100%</span>
                 </div>
               </div>
             `
@@ -436,6 +436,10 @@ export function mountFlightLanding(root, initialLocale, switchLocale, authLabels
       root.querySelectorAll("[data-i18n]").forEach((el) => {
         const k = el.getAttribute("data-i18n");
         if (dict[k]) el.textContent = dict[k];
+      });
+      root.querySelectorAll("[data-i18n-aria]").forEach((el) => {
+        const label = dict[el.getAttribute("data-i18n-aria")];
+        if (typeof label === "string") el.setAttribute("aria-label", label);
       });
       root.querySelectorAll("[data-lang]").forEach((b) => {
         const selected = b.getAttribute("data-lang") === lang;

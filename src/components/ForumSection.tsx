@@ -357,7 +357,7 @@ export function ForumSection({ activeProfile, isModerator = false }: ForumSectio
 
       {!canWrite && userId && (
         <div className="rounded-surface border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-900">
-          Forumni o&apos;qish bepul. Yozish, javob va like — <strong>Pro</strong> imkoniyati.
+          {t.rich("readOnly", { pro: (label) => <strong>{label}</strong> })}
           {writeError ? <span className="ml-1 font-semibold"> {writeError}</span> : null}
         </div>
       )}

@@ -1,3 +1,4 @@
+import { englishPlanningText, type PlanningText } from "@/i18n/planningText";
 /**
  * Cost Calculator + Scholarship Portfolio (Phase 3).
  *
@@ -166,7 +167,16 @@ function allocatedAid(awards: ScopedAward[], tuition: number | null, living: num
   return usableUpfrontAid(awards.map((a,i)=>({...classifyAid({key:String(i),basis:"grant",covers:a.covers,amountUsd:a.amount,period:"year"}),annualUsd:a.amount})), {tuitionAnnualUsd:tuition,livingAnnualUsd:living}).totalUsd;
 }
 
-export function calculateCosts(input: CostInputs): CostBreakdown {
+const AID_NOTE_KEYS = {
+  grant: "aidGrant",
+  repayable_loan: "aidLoan",
+  tuition_waiver: "aidTuition",
+  cash_stipend: "aidStipend",
+  reimbursement: "aidReimbursement",
+  unknown: "aidUnknown",
+} as const;
+
+export function calculateCosts(input: CostInputs, text: PlanningText = englishPlanningText): CostBreakdown {
   const years = programmeYears(input.years);
   const unknowns: string[] = [];
   const addUnknown = (message: string) => unknowns.push(message);
@@ -180,15 +190,15 @@ export function calculateCosts(input: CostInputs): CostBreakdown {
   const visaFee = knownNonNegative(input.visaFeeUsd);
   const applicationFee = knownNonNegative(input.applicationFeeUsd);
 
-  if (tuition == null) addUnknown("Annual tuition is unknown or unavailable in USD.");
-  if (living == null) addUnknown("Annual living costs are unknown or unavailable in USD.");
-  if (insurance == null) addUnknown("Annual health insurance cost is unknown.");
-  if (books == null) addUnknown("Annual books and materials cost is unknown.");
-  if (flights == null) addUnknown("Annual travel cost is unknown.");
-  if (visaFee == null) addUnknown("Visa or residence-permit fees are unknown; check official government guidance.");
-  if (applicationFee == null) addUnknown("Application fees are unknown; check each official programme page.");
+  if (tuition == null) addUnknown(text("tuitionMissing", "Annual tuition is unknown or unavailable in USD."));
+  if (living == null) addUnknown(text("livingMissing", "Annual living costs are unknown or unavailable in USD."));
+  if (insurance == null) addUnknown(text("insuranceMissing", "Annual health insurance cost is unknown."));
+  if (books == null) addUnknown(text("booksMissing", "Annual books and materials cost is unknown."));
+  if (flights == null) addUnknown(text("travelMissing", "Annual travel cost is unknown."));
+  if (visaFee == null) addUnknown(text("visaMissing", "Visa or residence-permit fees are unknown; check official government guidance."));
+  if (applicationFee == null) addUnknown(text("applicationMissing", "Application fees are unknown; check each official programme page."));
   if (years == null) {
-    addUnknown(`Programme duration is unknown or outside the supported 1–${MAX_YEARS} year range; whole-programme totals are unavailable.`);
+    addUnknown(text("durationMissing", `Programme duration is unknown or outside the supported 1–${MAX_YEARS} year range; whole-programme totals are unavailable.`, { max: MAX_YEARS }));
   }
 
   const lines: CostLine[] = [
@@ -200,7 +210,7 @@ export function calculateCosts(input: CostInputs): CostBreakdown {
   // is absent. If published living is present, assume it already includes
   // accommodation and avoid double-counting it.
   if (living == null && input.accommodationCostUsd != null) {
-    if (accommodation == null) addUnknown("Separately listed accommodation cost is not a valid non-negative USD amount.");
+    if (accommodation == null) addUnknown(text("accommodationInvalid", "Separately listed accommodation cost is not a valid non-negative USD amount."));
     lines.push(annualLine("accommodation", "Accommodation (published separately)", accommodation, years));
   }
 
@@ -238,17 +248,18 @@ export function calculateCosts(input: CostInputs): CostBreakdown {
       paymentMonths: award.paymentMonths,
     });
     const excluded = classified.repayable || classified.kind === "reimbursement";
+    const note = text(AID_NOTE_KEYS[classified.kind], classified.note);
     byKind.push({
       name: award.name,
       kind: classified.kind,
-      note: classified.note,
+      note,
       countsTowardNetCost: !excluded && (award.status === "awarded" || award.status === "paid"),
     });
     if (award.status === "rejected") continue;
     if (excluded || classified.kind === "unknown") {
       // A repayable loan / after-the-fact reimbursement cannot cover an upfront
       // bill. Report it honestly instead of silently folding it into "funding".
-      addUnknown(`${award.name}: ${classified.note}`);
+      addUnknown(`${award.name}: ${note}`);
       continue;
     }
     const period = normalizeScholarshipAwardPeriod(award.awardPeriod);
@@ -256,22 +267,22 @@ export function calculateCosts(input: CostInputs): CostBreakdown {
     if (period === "year" || period === "month") {
       if (amount == null) {
         annualAwardUnknown = true;
-        addUnknown(`${award.name} has no resolved non-negative USD award amount.`);
+        addUnknown(text("awardAmountMissing", `${award.name} has no resolved non-negative USD award amount.`, { name: award.name }));
         continue;
       }
-      if (period === "month" && !(award.paymentMonths && award.paymentMonths > 0 && award.paymentMonths <= 12)) { addUnknown(`${award.name}: payment months are unknown.`); annualAwardUnknown = true; continue; }
+      if (period === "month" && !(award.paymentMonths && award.paymentMonths > 0 && award.paymentMonths <= 12)) { addUnknown(text("awardMonthsMissing", `${award.name}: payment months are unknown.`, { name: award.name })); annualAwardUnknown = true; continue; }
       annualAwards.push({ amount: period === "month" ? amount * award.paymentMonths! : amount, covers: award.covers, confirmed: award.status === "awarded" || award.status === "paid", conditional: award.status === "conditional", stacking: award.stacking, fundingYears: award.fundingYears });
     } else if (period === "one_time" || period === "total") {
       if (amount == null) {
         oneTimeAwardUnknown = true;
-        addUnknown(`${award.name} has no resolved non-negative USD award amount.`);
+        addUnknown(text("awardAmountMissing", `${award.name} has no resolved non-negative USD award amount.`, { name: award.name }));
         continue;
       }
       oneTimeAwards.push({ amount, covers: award.covers, confirmed: award.status === "awarded" || award.status === "paid", conditional: award.status === "conditional", stacking: award.stacking });
     } else {
       annualAwardUnknown = true;
       oneTimeAwardUnknown = true;
-      addUnknown(`${award.name} has an unknown or unsupported award period, so it cannot be compared with the annual budget.`);
+      addUnknown(text("awardPeriodUnknown", `${award.name} has an unknown or unsupported award period, so it cannot be compared with the annual budget.`, { name: award.name }));
     }
   }
 
@@ -286,7 +297,7 @@ export function calculateCosts(input: CostInputs): CostBreakdown {
   const confirmedAnnual = allocatedAid(annualAwards.filter(a=>a.confirmed), tuition, living);
   const durationUnknown = annualAwards.some(a=>a.confirmed && years != null && years > 1 && a.fundingYears == null);
   const confirmedProgrammeAid = years == null ? null : allocatedAid([...annualAwards.filter(a=>a.confirmed).map(a=>({...a,amount:a.amount * Math.min(years,a.fundingYears ?? 1)})),...oneTimeAwards.filter(a=>a.confirmed)], tuition == null ? null : tuition * years, living == null ? null : living * years);
-  if (knownAnnualScholarship == null || knownOneTimeScholarship == null) addUnknown("Award stacking rules are unknown; scenarios cannot assume all awards combine.");
+  if (knownAnnualScholarship == null || knownOneTimeScholarship == null) addUnknown(text("awardStackingUnknown", "Award stacking rules are unknown; scenarios cannot assume all awards combine."));
   const annualAfterScholarship = annualTotal == null || confirmedAnnual == null
     ? null
     : money(Math.max(0, annualTotal - confirmedAnnual));
@@ -314,23 +325,25 @@ export function calculateCosts(input: CostInputs): CostBreakdown {
   const hasTuitionAid = annualAwards.some((award) => award.covers === "tuition" || award.covers === "both");
   if (tuition != null && tuition > 0 && !hasTuitionAid) {
     for (const award of annualAwards.filter((entry) => entry.covers === "living")) {
-      misaligned.push(`${award.amount.toLocaleString("en-US")} USD/year of living aid does not pay the ${tuition.toLocaleString("en-US")} USD tuition.`);
+      misaligned.push(text("livingAid", `${award.amount.toLocaleString("en-US")} USD/year of living aid does not pay the ${tuition.toLocaleString("en-US")} USD tuition.`, {
+        aid: award.amount.toLocaleString("uz"), tuition: tuition.toLocaleString("uz"),
+      }));
     }
   }
 
   let verdict: string;
   if (annualTotal == null) {
-    verdict = "Some annual cost lines are unknown or unavailable in USD. A full annual total and funding gap cannot be calculated until those amounts are verified.";
+    verdict = text("verdictCosts", "Some annual cost lines are unknown or unavailable in USD. A full annual total and funding gap cannot be calculated until those amounts are verified.");
   } else if (bestCaseAnnual == null || annualAfterScholarship == null) {
-    verdict = "At least one saved award has an unknown amount or unsupported period, so annual scholarship coverage and the funding gap remain unknown.";
+    verdict = text("verdictAwards", "At least one saved award has an unknown amount or unsupported period, so annual scholarship coverage and the funding gap remain unknown.");
   } else if (!familyContributionKnown) {
-    verdict = `Known annual costs leave ${annualAfterScholarship.toLocaleString("en-US")} USD/year before any unconfirmed family contribution. Add only an amount your family has explicitly confirmed; family income is not counted as available funding.`;
+    verdict = text("verdictFamily", `Known annual costs leave ${annualAfterScholarship.toLocaleString("en-US")} USD/year before any unconfirmed family contribution. Add only an amount your family has explicitly confirmed; family income is not counted as available funding.`, { amount: annualAfterScholarship.toLocaleString("uz") });
   } else if (gapAnnual != null && gapAnnual <= 0 && gapTotal == null) {
-    verdict = "Known annual costs appear covered by the recorded awards and explicit contribution, but whole-programme affordability remains unknown because duration, one-off costs, or award totals are unresolved.";
+    verdict = text("verdictYears", "Known annual costs appear covered by the recorded awards and explicit contribution, but whole-programme affordability remains unknown because duration, one-off costs, or award totals are unresolved.");
   } else if (gapAnnual != null && gapAnnual <= 0 && gapTotal != null && gapTotal <= 0) {
-    verdict = `On paper, confirmed annual family support covers the ${annualAfterScholarship.toLocaleString("en-US")} USD remaining after scholarships. Only awarded/paid support is counted; saved opportunities are not secured funding.`;
+    verdict = text("verdictCovered", `On paper, confirmed annual family support covers the ${annualAfterScholarship.toLocaleString("en-US")} USD remaining after scholarships. Only awarded/paid support is counted; saved opportunities are not secured funding.`, { amount: annualAfterScholarship.toLocaleString("uz") });
   } else {
-    verdict = `The annual funding gap is ${gapAnnual?.toLocaleString("en-US") ?? "unknown"} USD after confirmed contribution. Verify award conditions and any unknown cost lines before relying on this result.`;
+    verdict = text("verdictGap", `The annual funding gap is ${gapAnnual?.toLocaleString("en-US") ?? "unknown"} USD after confirmed contribution. Verify award conditions and any unknown cost lines before relying on this result.`, { amount: gapAnnual?.toLocaleString("uz") ?? text("unknown", "unknown") });
   }
 
   return {

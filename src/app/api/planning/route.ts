@@ -8,6 +8,7 @@ import { requireProfileAccess } from "@/lib/auth";
 import { assessPortfolio, type ScholarshipInput } from "@/lib/costs";
 import { buildCv, renderCvText } from "@/lib/cv";
 import { localizeCv } from "@/lib/cvI18n";
+import { planningText } from "@/i18n/planningText";
 import { localeFromRequest } from "@/lib/engineText";
 import { compareUniversities, type CompareUniversity, type CompareRow } from "@/lib/compare";
 import { gpaTo40Scale } from "@/lib/gpa";
@@ -20,6 +21,7 @@ import {
   resolveMultiCurrencyScholarshipAmount,
 } from "@/lib/countryCostBenchmarks";
 import { countriesMatch } from "@/lib/countries";
+import { localizeCountry } from "@/lib/catalogLocalizer";
 import { calculateUniversityMatch, hasUniversityMatchEvidence } from "@/lib/matching";
 import { toMatchProfileWithActivities, toUniversityData } from "@/lib/profileMapping";
 import { ADMISSION_PROBABILITY } from "@/lib/chancing";
@@ -61,6 +63,8 @@ function annualizeForDisplay(amountUsd: number | null, awardPeriod: string | nul
 export async function GET(req: Request) {
   try {
     const { searchParams } = new URL(req.url);
+    const locale = localeFromRequest(req);
+    const text = planningText(locale);
     const profileId = Number(searchParams.get("profileId"));
     if (!profileId) {
       return NextResponse.json({ error: "profileId is required" }, { status: 400 });
@@ -135,6 +139,7 @@ export async function GET(req: Request) {
     const baseUnset = { years: null, familyContributionUsd: null };
 
     const costOptions = {
+      locale,
       university: target,
       countryOverride: countryParam ?? target?.country ?? null,
       degreeLevel: degreeLevelParam ?? target?.degreeLevel ?? profile.degreeLevel ?? null,
@@ -275,7 +280,7 @@ export async function GET(req: Request) {
     const { costs, resolved } = calculateCompleteCosts({
       ...costOptions,
       scholarships: scholarshipInputs,
-    });
+    }, text);
 
     const matchProfile = await toMatchProfileWithActivities(profile);
     // The portfolio tab keeps its honest contract: it grades EVERY saved
@@ -327,8 +332,8 @@ export async function GET(req: Request) {
       workExperienceYears: profile.workExperienceYears,
       olympiads: profile.olympiads,
       careerGoal: profile.careerGoal,
-    });
-    const cv = localizeCv(localeFromRequest(req), cvDraft);
+    }, text);
+    const cv = localizeCv(locale, cvDraft);
 
     // --- Comparison ----------------------------------------------------------
     const countryCounts = await db
@@ -342,7 +347,7 @@ export async function GET(req: Request) {
       return {
         id: u.id,
         name: u.name,
-        country: u.country,
+        country: locale === "uz" ? localizeCountry(u.country, locale) : u.country,
         city: u.city,
         // Phase AD: no recorded edition, no position.
         worldRanking: verifiedQsRankNumber(u),
@@ -375,10 +380,10 @@ export async function GET(req: Request) {
 
     const matchRow: CompareRow = {
       key: "profileMatch",
-      label: "Your profile match",
+      label: text("profileMatch", "Your profile match"),
       values: Object.fromEntries(chanced.map((c) => [c.id, `${Math.round(c.match)}%`])),
       winner: pickWinner(chanced.map((c) => ({ id: c.id, score: c.match }))),
-      winnerReason: "Highest fit with your profile.",
+      winnerReason: text("profileMatchReason", "Highest fit with your profile."),
       allUnknown: chanced.length === 0,
     };
 
@@ -390,7 +395,8 @@ export async function GET(req: Request) {
         sat: profile.satScore,
         budgetAnnualUsd: profile.budgetAnnualUsd,
       },
-      [matchRow]
+      [matchRow],
+      text
     );
 
     return NextResponse.json({
@@ -404,7 +410,9 @@ export async function GET(req: Request) {
       availableScholarships: candidates.map((c) => ({ ...c, selected: selectedIds.has(c.id) })),
       costTarget: target
         ? { id: target.id, name: target.name, country: target.country }
-        : { id: 0, name: `${resolved.benchmarkSource.country} Official Benchmark`, country: resolved.benchmarkSource.country },
+        : { id: 0, name: text("benchmark", `${resolved.benchmarkSource.country} Official Benchmark`, {
+            countryName: localizeCountry(resolved.benchmarkSource.country, locale),
+          }), country: resolved.benchmarkSource.country },
       universities: uniRows.map((u) => ({ id: u.id, name: u.name, country: u.country })),
       catalogUniversities: catalogRows.map((u) => ({ id: u.id, name: u.name, country: u.country })),
       countries: Object.keys(COUNTRY_COST_BENCHMARKS),

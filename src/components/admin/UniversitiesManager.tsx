@@ -1,5 +1,7 @@
 "use client";
 
+import { useAdminText } from "@/i18n/useAdminText";
+
 import React, { useCallback, useEffect, useState } from "react";
 import {
   Building2,
@@ -92,6 +94,7 @@ const inputCls =
   "w-full rounded-surface border border-slate-200 bg-white px-3 py-2 text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500";
 
 export function UniversitiesManager({ adminProfileId }: UniversitiesManagerProps) {
+  const copy = useAdminText();
   const [universities, setUniversities] = useState<UniversityRow[]>([]);
   const [form, setForm] = useState<UniversityForm>(emptyForm);
   const [editingId, setEditingId] = useState<number | null>(null);
@@ -192,7 +195,7 @@ export function UniversitiesManager({ adminProfileId }: UniversitiesManagerProps
   };
 
   const handlePublication = async (u: UniversityRow) => {
-    if (u.isActive && !window.confirm("Archive " + u.name + "? It can be restored from this list.")) return;
+    if (u.isActive && !window.confirm(copy("Archive {name}? It can be restored from this list.", { name: u.name }))) return;
     setError("");
     try {
       const res = u.isActive
@@ -211,25 +214,25 @@ export function UniversitiesManager({ adminProfileId }: UniversitiesManagerProps
   };
 
   const fields: { key: keyof UniversityForm; label: string; type?: string; full?: boolean; placeholder?: string }[] = [
-    { key: "name", label: "University Name", full: true },
-    { key: "country", label: "Country" },
-    { key: "city", label: "City" },
-    { key: "flagEmoji", label: "Flag Emoji", placeholder: "🇺🇸" },
-    { key: "qsLabel", label: "Published QS rank", placeholder: "#=120 or 801–850" },
-    { key: "qsEdition", label: "QS edition", type: "number" },
-    { key: "qsSource", label: "Official QS source", type: "url", full: true },
-    { key: "degreeLevel", label: "Degree Level", placeholder: "All / Bachelor / Master / PhD" },
-    { key: "programMajor", label: "Program / Major", full: true },
-    { key: "annualTuitionUsd", label: "Annual Tuition (USD)", type: "number" },
-    { key: "annualLivingEstUsd", label: "Annual Living Est. (USD)", type: "number" },
-    { key: "minGpa", label: "Min GPA", type: "number", placeholder: "3.0" },
-    { key: "minIelts", label: "Min IELTS", type: "number", placeholder: "6.5" },
-    { key: "minSat", label: "Min SAT (optional)", type: "number" },
-    { key: "acceptanceRate", label: "Acceptance Rate (%)", type: "number" },
-    { key: "postStudyWorkVisaYears", label: "Post-Study Work Visa (years)", type: "number" },
-    { key: "highlights", label: "Highlights (JSON array)", full: true, placeholder: '["Research intensive", "Top 100"]' },
-    { key: "websiteUrl", label: "Website URL", full: true },
-    { key: "imageUrl", label: "Image URL", full: true },
+    { key: "name", label: copy("University Name"), full: true },
+    { key: "country", label: copy("Country") },
+    { key: "city", label: copy("City") },
+    { key: "flagEmoji", label: copy("Flag Emoji"), placeholder: "🇺🇸" },
+    { key: "qsLabel", label: copy("Published QS rank"), placeholder: "#=120 or 801–850" },
+    { key: "qsEdition", label: copy("QS edition"), type: "number" },
+    { key: "qsSource", label: copy("Official QS source"), type: "url", full: true },
+    { key: "degreeLevel", label: copy("Degree Level"), placeholder: "All / Bachelor / Master / PhD" },
+    { key: "programMajor", label: copy("Program / Major"), full: true },
+    { key: "annualTuitionUsd", label: copy("Annual Tuition (USD)"), type: "number" },
+    { key: "annualLivingEstUsd", label: copy("Annual Living Est. (USD)"), type: "number" },
+    { key: "minGpa", label: copy("Min GPA"), type: "number", placeholder: "3.0" },
+    { key: "minIelts", label: copy("Min IELTS"), type: "number", placeholder: "6.5" },
+    { key: "minSat", label: copy("Min SAT (optional)"), type: "number" },
+    { key: "acceptanceRate", label: copy("Acceptance Rate (%)"), type: "number" },
+    { key: "postStudyWorkVisaYears", label: copy("Post-Study Work Visa (years)"), type: "number" },
+    { key: "highlights", label: copy("Highlights (JSON array)"), full: true, placeholder: '["Research intensive", "Top 100"]' },
+    { key: "websiteUrl", label: copy("Website URL"), full: true },
+    { key: "imageUrl", label: copy("Image URL"), full: true },
   ];
 
   return (
@@ -240,27 +243,27 @@ export function UniversitiesManager({ adminProfileId }: UniversitiesManagerProps
           <Building2 className="h-5 w-5 text-indigo-600" />
         </div>
         <div>
-          <h2 className="text-sm font-extrabold text-slate-800">Universities Manager</h2>
+          <h2 className="text-sm font-extrabold text-slate-800">{copy("Universities Manager")}</h2>
           <p className="text-sm text-slate-500">
-            {universities.length} universit{universities.length === 1 ? "y" : "ies"} on the platform
+            {copy(universities.length === 1 ? "{count} university on the platform" : "{count} universities on the platform", { count: universities.length })}
           </p>
         </div>
         <Button variant="unstyled"
           onClick={fetchUniversities}
           className="ml-auto flex items-center gap-1.5 rounded-surface border border-slate-200 px-3 py-2 text-xs font-bold text-slate-600 hover:bg-slate-50"
         >
-          <RefreshCw className="h-3.5 w-3.5" /> Refresh
+          <RefreshCw className="h-3.5 w-3.5" /> {copy("Refresh")}
         </Button>
       </div>
 
       {error && (
         <div className="rounded-overlay border border-rose-200 bg-rose-50 px-4 py-3 text-xs font-semibold text-rose-700">
-          {error}
+          {copy(error)}
         </div>
       )}
       {success && (
         <div className="rounded-overlay border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs font-semibold text-emerald-700">
-          {success}
+          {copy(success)}
         </div>
       )}
 
@@ -276,7 +279,7 @@ export function UniversitiesManager({ adminProfileId }: UniversitiesManagerProps
             <Plus className="h-4 w-4 text-indigo-600" />
           )}
           <h3 className="text-sm font-extrabold text-slate-800">
-            {editingId ? "Edit University" : "Add University"}
+            {editingId ? copy("Edit University") : copy("Add University")}
           </h3>
         </div>
 
@@ -284,7 +287,7 @@ export function UniversitiesManager({ adminProfileId }: UniversitiesManagerProps
           {fields.map((f) => (
             <div key={f.key} className={f.full ? "sm:col-span-2 lg:col-span-3" : ""}>
               <label htmlFor={"university-" + f.key} className="block text-sm font-bold text-slate-500 uppercase tracking-wide mb-1">
-                {f.label}
+                {copy(f.label)}
               </label>
               <input
                 type={f.type || "text"}
@@ -298,7 +301,7 @@ export function UniversitiesManager({ adminProfileId }: UniversitiesManagerProps
           ))}
           <div className="sm:col-span-2 lg:col-span-3">
             <label className="block text-sm font-bold text-slate-500 uppercase tracking-wide mb-1">
-              Description
+              {copy("Description")}
             </label>
             <textarea
               value={form.description}
@@ -316,7 +319,7 @@ export function UniversitiesManager({ adminProfileId }: UniversitiesManagerProps
             className="flex items-center gap-1.5 rounded-surface bg-indigo-600 px-4 py-2 text-xs font-bold text-white hover:bg-indigo-700 disabled:opacity-60"
           >
             {saving ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Save className="h-3.5 w-3.5" />}
-            {editingId ? "Save Changes" : "Add University"}
+            {editingId ? copy("Save Changes") : copy("Add University")}
           </Button>
           {editingId && (
             <Button variant="unstyled"
@@ -324,7 +327,7 @@ export function UniversitiesManager({ adminProfileId }: UniversitiesManagerProps
               onClick={cancelEdit}
               className="flex items-center gap-1.5 rounded-surface border border-slate-200 px-4 py-2 text-xs font-bold text-slate-600 hover:bg-slate-50"
             >
-              <X className="h-3.5 w-3.5" /> Cancel
+              <X className="h-3.5 w-3.5" /> {copy("Cancel")}
             </Button>
           )}
         </div>
@@ -334,23 +337,23 @@ export function UniversitiesManager({ adminProfileId }: UniversitiesManagerProps
       <div className="rounded-overlay border border-slate-200 bg-white shadow-xs overflow-hidden">
         {loading ? (
           <div className="flex items-center justify-center gap-2 p-8 text-xs font-semibold text-slate-500">
-            <Loader2 className="h-4 w-4 animate-spin" /> Loading universities…
+            <Loader2 className="h-4 w-4 animate-spin" /> {copy("Loading universities…")}
           </div>
         ) : universities.length === 0 ? (
           <p className="p-8 text-center text-sm font-semibold text-slate-500">
-            No universities yet — add the first one above.
+            {copy("No universities yet — add the first one above.")}
           </p>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs">
               <thead>
                 <tr className="border-b border-slate-200 bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
-                  <th className="px-4 py-3 font-bold">University</th>
-                  <th className="px-4 py-3 font-bold">Country</th>
-                  <th className="px-4 py-3 font-bold">Ranking</th>
-                  <th className="px-4 py-3 font-bold">Tuition (USD)</th>
-                  <th className="px-4 py-3 font-bold">Acceptance</th>
-                  <th className="px-4 py-3 font-bold text-right">Actions</th>
+                  <th className="px-4 py-3 font-bold">{copy("University")}</th>
+                  <th className="px-4 py-3 font-bold">{copy("Country")}</th>
+                  <th className="px-4 py-3 font-bold">{copy("Ranking")}</th>
+                  <th className="px-4 py-3 font-bold">{copy("Tuition (USD)")}</th>
+                  <th className="px-4 py-3 font-bold">{copy("Acceptance")}</th>
+                  <th className="px-4 py-3 font-bold text-right">{copy("Actions")}</th>
                 </tr>
               </thead>
               <tbody>
@@ -358,7 +361,7 @@ export function UniversitiesManager({ adminProfileId }: UniversitiesManagerProps
                   <tr key={u.id} className="border-b border-slate-100 last:border-0 hover:bg-slate-50/60">
                     <td className="px-4 py-3">
                       <div className="font-bold text-slate-800">
-                        {u.flagEmoji} {u.name}{!u.isActive && <span className="ml-2 text-xs text-ink-muted">Archived</span>}
+                        {u.flagEmoji} {u.name}{!u.isActive && <span className="ml-2 text-xs text-ink-muted">{copy("Archived")}</span>}
                       </div>
                       <div className="text-xs text-slate-500">{u.city} · {u.programMajor}</div>
                     </td>
@@ -372,13 +375,13 @@ export function UniversitiesManager({ adminProfileId }: UniversitiesManagerProps
                           onClick={() => startEdit(u)}
                           className="flex items-center gap-1 rounded-control border border-slate-200 px-2.5 py-1.5 text-xs font-bold text-indigo-600 hover:bg-indigo-50"
                         >
-                          <Pencil className="h-3 w-3" /> Edit
+                          <Pencil className="h-3 w-3" /> {copy("Edit")}
                         </Button>
                         <Button variant="unstyled"
                           onClick={() => handlePublication(u)}
                           className="flex items-center gap-1 rounded-control border border-slate-200 px-2.5 py-1.5 text-xs font-bold text-rose-600 hover:bg-rose-50"
                         >
-                          <Trash2 className="h-3 w-3" /> {u.isActive ? "Archive" : "Restore"}
+                          <Trash2 className="h-3 w-3" /> {u.isActive ? copy("Archive") : copy("Restore")}
                         </Button>
                       </div>
                     </td>

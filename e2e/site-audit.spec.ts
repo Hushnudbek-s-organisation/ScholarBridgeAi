@@ -2,6 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { readFileSync } from "node:fs";
 import { NAV_SECTIONS } from "../src/lib/navSections";
 import en from "../src/i18n/messages/en.json";
+import { uzLegal } from "../src/i18n/legal.uz";
 
 const fixtures = JSON.parse(readFileSync(process.env.E2E_FIXTURE_FILE!, "utf8")) as {
   studentEmail: string; studentPassword: string; adminEmail: string; adminPassword: string; verifiedUniversityId: number; scholarshipId: number;
@@ -37,6 +38,12 @@ for (const locale of ["en", "uz", "ru"] as const) {
       const expectedStatus = route === "/audit-not-a-real-page" ? 404 : 200;
       expect(response?.status(), `${route} should return its intended page/recovery status`).toBe(expectedStatus);
       await expect(page.locator("body")).not.toBeEmpty();
+      if (locale === "uz" && (route === "/privacy" || route === "/terms")) {
+        const main = page.getByRole("main");
+        const heading = route === "/terms" ? uzLegal.terms.serviceTitle : uzLegal.privacy.dataUseTitle;
+        await expect(main.getByRole("heading", { name: heading, exact: true })).toBeVisible();
+        await expect(main.locator('[lang="en"]')).toHaveCount(0);
+      }
       if (route.startsWith("/certificates/")) await expect(page.getByRole("main").getByRole("alert")).toBeVisible();
       if (route.startsWith("/parent/")) await expect(page.getByRole("main").getByRole("alert")).toBeVisible();
       const dimensions = await page.evaluate(() => ({ viewport: innerWidth, content: document.documentElement.scrollWidth }));

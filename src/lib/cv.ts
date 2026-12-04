@@ -1,3 +1,4 @@
+import { englishPlanningText, type PlanningText } from "@/i18n/planningText";
 /**
  * CV / Resume Builder (Phase 3).
  *
@@ -135,13 +136,13 @@ export const FORBIDDEN_ON_CV = [
 
 const has = (v: unknown): boolean => v != null && String(v).trim() !== "";
 
-export function buildCv(profile: CvProfile): CvResult {
+export function buildCv(profile: CvProfile, text: PlanningText = englishPlanningText): CvResult {
   const missing: CvIssue<CvMissingKey>[] = [];
   const warnings: CvIssue<CvWarningKey>[] = [];
   const sections: CvSection[] = [];
 
   // --- Header --------------------------------------------------------------
-  const name = has(profile.name) ? String(profile.name).trim() : "Your Name";
+  const name = has(profile.name) ? String(profile.name).trim() : text("cvName", "Your Name");
   if (!has(profile.name)) missing.push({ key: "fullName" });
 
   const contact: string[] = [];
@@ -152,10 +153,10 @@ export function buildCv(profile: CvProfile): CvResult {
 
   const targetMajor = has(profile.targetMajor) ? String(profile.targetMajor).trim() : null;
   const headline = targetMajor
-    ? `${targetMajor} applicant${has(profile.degreeLevel) ? ` · ${String(profile.degreeLevel).trim()}` : ""}`
+    ? `${text("cvHeadline", `${targetMajor} applicant`, { major: targetMajor })}${has(profile.degreeLevel) ? ` · ${String(profile.degreeLevel).trim()}` : ""}`
     : has(profile.careerGoal)
       ? String(profile.careerGoal).trim()
-      : "Applicant";
+      : text("cvApplicant", "Applicant");
   if (!targetMajor) missing.push({ key: "targetMajor" });
 
   // --- Education -----------------------------------------------------------
@@ -166,15 +167,15 @@ export function buildCv(profile: CvProfile): CvResult {
   } else {
     missing.push({ key: "gpa" });
   }
-  if (Number(profile.graduationYear) > 0) education.push(`Expected graduation ${profile.graduationYear}`);
+  if (Number(profile.graduationYear) > 0) education.push(text("cvGraduation", `Expected graduation ${profile.graduationYear}`, { year: Number(profile.graduationYear) }));
   else missing.push({ key: "graduationYear" });
   const coursework = [
     ...parseList(profile.apCourses).map((c) => `AP ${c}`),
     ...parseList(profile.ibCourses).map((c) => `IB ${c}`),
     ...parseList(profile.aLevelSubjects).map((c) => `A-Level ${c}`),
   ];
-  if (coursework.length > 0) education.push(`Coursework: ${coursework.join(", ")}`);
-  if (education.length > 0) sections.push({ heading: "Education", items: education });
+  if (coursework.length > 0) education.push(text("cvCoursework", `Coursework: ${coursework.join(", ")}`, { courses: coursework.join(", ") }));
+  if (education.length > 0) sections.push({ heading: text("cvEducation", "Education"), items: education });
 
   // --- Standardized tests --------------------------------------------------
   const tests: string[] = [];
@@ -182,14 +183,14 @@ export function buildCv(profile: CvProfile): CvResult {
   if (Number(profile.actScore) > 0) tests.push(`ACT ${profile.actScore}`);
   if (Number(profile.ieltsScore) > 0) tests.push(`IELTS ${profile.ieltsScore}`);
   if (Number(profile.toeflScore) > 0) tests.push(`TOEFL ${profile.toeflScore}`);
-  if (tests.length > 0) sections.push({ heading: "Standardized Tests", items: tests });
+  if (tests.length > 0) sections.push({ heading: text("cvTests", "Standardized Tests"), items: tests });
   else missing.push({ key: "testScores" });
 
   // --- Research & projects: evidence first ---------------------------------
   const research = parseList(profile.researchExperience);
   const projects = parseList(profile.projects);
   if (research.length + projects.length > 0) {
-    sections.push({ heading: "Research & Projects", items: [...research, ...projects] });
+    sections.push({ heading: text("cvResearch", "Research & Projects"), items: [...research, ...projects] });
   }
 
   // --- Honours: what makes the file stand out ------------------------------
@@ -198,7 +199,7 @@ export function buildCv(profile: CvProfile): CvResult {
     ...parseList(profile.awards),
     ...parseList(profile.competitions),
   ];
-  if (honours.length > 0) sections.push({ heading: "Honours & Awards", items: honours });
+  if (honours.length > 0) sections.push({ heading: text("cvHonours", "Honours & Awards"), items: honours });
 
   // --- Leadership & activities ---------------------------------------------
   const leadership = parseList(profile.leadership);
@@ -209,7 +210,7 @@ export function buildCv(profile: CvProfile): CvResult {
   ];
   // Group profile entries without scoring one activity type above another.
   if (leadership.length + other.length > 0) {
-    sections.push({ heading: "Activities & Leadership", items: [...leadership, ...other] });
+    sections.push({ heading: text("cvActivities", "Activities & Leadership"), items: [...leadership, ...other] });
   }
   if (leadership.length === 0 && other.length === 0) {
     warnings.push({ key: "noActivities" });
@@ -218,8 +219,8 @@ export function buildCv(profile: CvProfile): CvResult {
   // --- Work experience ------------------------------------------------------
   if (Number(profile.workExperienceYears) > 0) {
     sections.push({
-      heading: "Work Experience",
-      items: [`${profile.workExperienceYears} year${Number(profile.workExperienceYears) === 1 ? "" : "s"} of professional experience`],
+      heading: text("cvEmployment", "Work Experience"),
+      items: [text("cvExperience", `${profile.workExperienceYears} year${Number(profile.workExperienceYears) === 1 ? "" : "s"} of professional experience`, { years: Number(profile.workExperienceYears) })],
     });
   }
 
@@ -228,14 +229,14 @@ export function buildCv(profile: CvProfile): CvResult {
   const languages = parseList(profile.languages);
   if (certs.length + languages.length > 0) {
     sections.push({
-      heading: "Certifications & Languages",
-      items: [...certs, ...(languages.length ? [`Languages: ${languages.join(", ")}`] : [])],
+      heading: text("cvCertificates", "Certifications & Languages"),
+      items: [...certs, ...(languages.length ? [text("cvLanguages", `Languages: ${languages.join(", ")}`, { languages: languages.join(", ") })] : [])],
     });
   }
 
   // --- Objective (only when the student wrote one) --------------------------
   if (has(profile.careerGoal)) {
-    sections.push({ heading: "Objective", items: [String(profile.careerGoal).trim()] });
+    sections.push({ heading: text("cvObjective", "Objective"), items: [String(profile.careerGoal).trim()] });
   }
 
   // --- Structural warnings --------------------------------------------------

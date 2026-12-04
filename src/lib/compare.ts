@@ -1,3 +1,4 @@
+import { englishPlanningText, type PlanningText } from "@/i18n/planningText";
 import { evaluateBudgetFit } from "./budgetFit";
 
 /**
@@ -67,7 +68,8 @@ export function compareUniversities(
   ctx: CompareContext = {},
   /** Pre-computed personalized rows (e.g. profile match, admission estimate).
    *  Injected first, so the student's own fit is the table's headline. */
-  extraRows: CompareRow[] = []
+  extraRows: CompareRow[] = [],
+  text: PlanningText = englishPlanningText
 ): CompareResult {
   const rows: CompareRow[] = [...extraRows];
   const list = unis.slice(0, 6); // more than six columns is unreadable
@@ -120,47 +122,47 @@ export function compareUniversities(
     });
   };
 
-  addRow("ranking", "World ranking", (u) => u.worldRanking, {
+  addRow("ranking", text("ranking", "World ranking"), (u) => u.worldRanking, {
     better: "low",
     format: (v) => `#${v}`,
-    reason: (w) => `${w.name} ranks highest.`,
+    reason: (w) => text("rankingReason", `${w.name} ranks highest.`, { name: w.name }),
   });
-  addRow("acceptanceRate", "Acceptance rate", (u) => u.acceptanceRate, {
+  addRow("acceptanceRate", text("acceptanceRate", "Acceptance rate"), (u) => u.acceptanceRate, {
     better: "high",
     format: (v) => `${Math.round(v as number)}%`,
-    reason: (w) => `${w.name} admits the largest share of applicants.`,
+    reason: (w) => text("acceptanceReason", `${w.name} admits the largest share of applicants.`, { name: w.name }),
   });
-  addRow("tuition", "Annual tuition", (u) => u.annualTuitionUsd, {
+  addRow("tuition", text("annualTuition", "Annual tuition"), (u) => u.annualTuitionUsd, {
     better: "low",
     format: (v) => usd(v as number),
-    reason: (w) => `${w.name} is cheapest at ${usd(Number(w.annualTuitionUsd))}/year.`,
+    reason: (w) => text("tuitionReason", `${w.name} is cheapest at ${usd(Number(w.annualTuitionUsd))}/year.`, { name: w.name, amount: usd(Number(w.annualTuitionUsd)) }),
   });
-  addRow("living", "Annual living cost", (u) => u.annualLivingEstUsd, {
+  addRow("living", text("annualLiving", "Annual living cost"), (u) => u.annualLivingEstUsd, {
     better: "low",
     format: (v) => usd(v as number),
-    reason: (w) => `${w.name} has the lowest living costs.`,
+    reason: (w) => text("livingReason", `${w.name} has the lowest living costs.`, { name: w.name }),
   });
-  addRow("postStudy", "Post-study work visa", (u) => u.postStudyWorkVisaYears, {
+  addRow("postStudy", text("postStudy", "Post-study work visa"), (u) => u.postStudyWorkVisaYears, {
     better: "high",
-    format: (v) => `${v} year${v === 1 ? "" : "s"}`,
-    reason: (w) => `${w.name} offers the longest stay after graduation.`,
+    format: (v) => text("years", `${v} year${v === 1 ? "" : "s"}`, { value: v }),
+    reason: (w) => text("postStudyReason", `${w.name} offers the longest stay after graduation.`, { name: w.name }),
   });
-  addRow("international", "International students", (u) => u.internationalStudentsPercentage, {
+  addRow("international", text("international", "International students"), (u) => u.internationalStudentsPercentage, {
     better: "high",
     format: (v) => `${Math.round(v as number)}%`,
-    reason: (w) => `${w.name} has the largest international community.`,
+    reason: (w) => text("internationalReason", `${w.name} has the largest international community.`, { name: w.name }),
   });
-  addRow("scholarships", "Scholarships in country", (u) => u.scholarshipCount, {
+  addRow("scholarships", text("localScholarships", "Scholarships in country"), (u) => u.scholarshipCount, {
     better: "high",
     format: (v) => `${Math.round(v as number)}`,
-    reason: (w) => `${w.name} has the most scholarship options in ${w.country ?? "its country"}.`,
+    reason: (w) => text("scholarshipsReason", `${w.name} has the most scholarship options in ${w.country ?? "its country"}.`, { name: w.name }),
   });
 
   // --- Text rows: no winner, just the facts --------------------------------
   for (const [key, label, pick] of [
-    ["country", "Country", (u: CompareUniversity) => u.country],
-    ["city", "City", (u: CompareUniversity) => u.city],
-    ["major", "Programme", (u: CompareUniversity) => u.programMajor],
+    ["country", text("country", "Country"), (u: CompareUniversity) => u.country],
+    ["city", text("city", "City"), (u: CompareUniversity) => u.city],
+    ["major", text("major", "Programme"), (u: CompareUniversity) => u.programMajor],
   ] as const) {
     const values: Record<number, string | null> = {};
     for (const u of list) {
@@ -186,7 +188,8 @@ export function compareUniversities(
         continue;
       }
       const margin = ctx.gpa4 - u.minGpa;
-      values[u.id] = margin >= 0 ? `Meets it (+${margin.toFixed(2)})` : `Below by ${Math.abs(margin).toFixed(2)}`;
+      values[u.id] = margin >= 0 ? text("meets", `Meets it (+${margin.toFixed(2)})`, { gap: margin.toFixed(2) })
+        : text("below", `Below by ${Math.abs(margin).toFixed(2)}`, { gap: Math.abs(margin).toFixed(2) });
       margins.push({ u, margin });
     }
     // No winner on a tie, and none from a single published minimum.
@@ -198,10 +201,10 @@ export function compareUniversities(
     }
     rows.push({
       key: "gpaFit",
-      label: "Your GPA vs minimum",
+      label: text("gpaFit", "Your GPA vs minimum"),
       values,
       winner: gpaWinner,
-      winnerReason: gpaWinner !== null ? "Largest margin above the published minimum." : undefined,
+      winnerReason: gpaWinner !== null ? text("largestMargin", "Largest margin above the published minimum.") : undefined,
       allUnknown: Object.values(values).every((v) => v === null),
     });
   }
@@ -215,7 +218,8 @@ export function compareUniversities(
         continue;
       }
       const margin = ctx.ielts - u.minIelts;
-      values[u.id] = margin >= 0 ? `Meets it (+${margin.toFixed(1)})` : `Below by ${Math.abs(margin).toFixed(1)}`;
+      values[u.id] = margin >= 0 ? text("meets", `Meets it (+${margin.toFixed(1)})`, { gap: margin.toFixed(1) })
+        : text("below", `Below by ${Math.abs(margin).toFixed(1)}`, { gap: Math.abs(margin).toFixed(1) });
       margins.push({ u, margin });
     }
     let ieltsWinner: Winner = null;
@@ -226,10 +230,10 @@ export function compareUniversities(
     }
     rows.push({
       key: "ieltsFit",
-      label: "Your IELTS vs minimum",
+      label: text("ieltsFit", "Your IELTS vs minimum"),
       values,
       winner: ieltsWinner,
-      winnerReason: ieltsWinner !== null ? "Largest margin above the published minimum." : undefined,
+      winnerReason: ieltsWinner !== null ? text("largestMargin", "Largest margin above the published minimum.") : undefined,
       allUnknown: Object.values(values).every((v) => v === null),
     });
   }
@@ -250,12 +254,12 @@ export function compareUniversities(
         continue;
       }
       values[u.id] = fit.withinBudget
-        ? `Within budget (${usd((fit.totalGapUsd ?? 0) * -1)} spare)`
-        : `${usd(fit.totalGapUsd ?? 0)} over budget`;
+        ? text("withinBudget", `Within budget (${usd((fit.totalGapUsd ?? 0) * -1)} spare)`, { amount: usd((fit.totalGapUsd ?? 0) * -1) })
+        : text("overBudget", `${usd(fit.totalGapUsd ?? 0)} over budget`, { amount: usd(fit.totalGapUsd ?? 0) });
     }
     rows.push({
       key: "budgetFit",
-      label: `Your budget (${usd(ctx.budgetAnnualUsd)})`,
+      label: text("yourBudget", `Your budget (${usd(ctx.budgetAnnualUsd)})`, { amount: usd(ctx.budgetAnnualUsd) }),
       values,
       winner: null,
       allUnknown: Object.values(values).every((v) => v === null),
@@ -290,16 +294,15 @@ export function compareUniversities(
 
   let verdict: string;
   if (list.length === 0) {
-    verdict = "Add universities to compare them.";
+    verdict = text("compareEmpty", "Add universities to compare them.");
   } else if (list.length === 1) {
-    verdict = `Only ${list[0].name} is selected — pick at least two to compare.`;
+    verdict = text("compareSingle", `Only ${list[0].name} is selected — pick at least two to compare.`, { name: list[0].name });
   } else if (!runnerUp || top.wins === runnerUp.wins) {
-    verdict =
-      "The published data does not separate these universities. Decide on the programme and the fit, not on the ranking.";
+    verdict = text("compareTie", "The published data does not separate these universities. Decide on the programme and the fit, not on the ranking.");
   } else if (top.wins <= 1) {
-    verdict = `${top.u.name} edges ahead on ${top.wins} measure${top.wins === 1 ? "" : "s"}, but the gap is small enough that programme fit should decide.`;
+    verdict = text("compareClose", `${top.u.name} edges ahead on ${top.wins} measure${top.wins === 1 ? "" : "s"}, but the gap is small enough that programme fit should decide.`, { name: top.u.name, wins: top.wins });
   } else {
-    verdict = `${top.u.name} wins ${top.wins} of the ${rows.filter((r) => r.winner !== null).length} comparable measures.`;
+    verdict = text("compareWinner", `${top.u.name} wins ${top.wins} of the ${rows.filter((r) => r.winner !== null).length} comparable measures.`, { name: top.u.name, wins: top.wins, total: rows.filter((r) => r.winner !== null).length });
   }
 
   // Keep the student's requested budget row even when every cost comparison

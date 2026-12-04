@@ -1,5 +1,7 @@
 "use client";
 
+import { useAdminText } from "@/i18n/useAdminText";
+
 import React, { useCallback, useEffect, useState } from "react";
 import { History, Loader2, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/Button";
@@ -21,6 +23,7 @@ interface AuditRow {
 }
 
 export function AuditLogViewer({ adminProfileId }: AdminAuditViewerProps) {
+  const copy = useAdminText();
   const [logs, setLogs] = useState<AuditRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [entityType, setEntityType] = useState("");
@@ -51,8 +54,8 @@ export function AuditLogViewer({ adminProfileId }: AdminAuditViewerProps) {
           <History className="h-5 w-5 text-amber-300" />
         </div>
         <div>
-          <h2 className="text-sm font-extrabold text-slate-800">Change History / Audit Log</h2>
-          <p className="text-sm text-slate-500">Every important change is recorded with old/new values and the actor.</p>
+          <h2 className="text-sm font-extrabold text-slate-800">{copy("Change History / Audit Log")}</h2>
+          <p className="text-sm text-slate-500">{copy("Every important change is recorded with old/new values and the actor.")}</p>
         </div>
         <div className="ml-auto flex items-center gap-2">
           <select
@@ -63,15 +66,15 @@ export function AuditLogViewer({ adminProfileId }: AdminAuditViewerProps) {
             }}
             className="rounded-surface border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-600"
           >
-            <option value="">All types</option>
-            <option value="university">Universities</option>
-            <option value="scholarship">Scholarships</option>
+            <option value="">{copy("All types")}</option>
+            <option value="university">{copy("Universities")}</option>
+            <option value="scholarship">{copy("Scholarships")}</option>
           </select>
           <Button variant="unstyled"
             onClick={() => load(entityType)}
             className="flex items-center gap-1.5 rounded-surface border border-slate-200 px-3 py-2 text-xs font-bold text-slate-600 hover:bg-slate-50"
           >
-            <RefreshCw className="h-3.5 w-3.5" /> Refresh
+            <RefreshCw className="h-3.5 w-3.5" /> {copy("Refresh")}
           </Button>
         </div>
       </div>
@@ -79,21 +82,21 @@ export function AuditLogViewer({ adminProfileId }: AdminAuditViewerProps) {
       <div className="rounded-overlay border border-slate-200 bg-white shadow-xs overflow-hidden">
         {loading ? (
           <div className="flex items-center justify-center gap-2 p-8 text-xs font-semibold text-slate-500">
-            <Loader2 className="h-4 w-4 animate-spin" /> Loading…
+            <Loader2 className="h-4 w-4 animate-spin" /> {copy("Loading…")}
           </div>
         ) : logs.length === 0 ? (
-          <p className="p-8 text-center text-sm font-semibold text-slate-500">No changes recorded yet.</p>
+          <p className="p-8 text-center text-sm font-semibold text-slate-500">{copy("No changes recorded yet.")}</p>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs">
               <thead>
                 <tr className="border-b border-slate-200 bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
-                  <th className="px-4 py-3 font-bold">When</th>
-                  <th className="px-4 py-3 font-bold">Entity</th>
-                  <th className="px-4 py-3 font-bold">Field</th>
-                  <th className="px-4 py-3 font-bold">Old → New</th>
-                  <th className="px-4 py-3 font-bold">Actor</th>
-                  <th className="px-4 py-3 font-bold">Verification</th>
+                  <th className="px-4 py-3 font-bold">{copy("When")}</th>
+                  <th className="px-4 py-3 font-bold">{copy("Entity")}</th>
+                  <th className="px-4 py-3 font-bold">{copy("Field")}</th>
+                  <th className="px-4 py-3 font-bold">{copy("Old → New")}</th>
+                  <th className="px-4 py-3 font-bold">{copy("Actor")}</th>
+                  <th className="px-4 py-3 font-bold">{copy("Verification")}</th>
                 </tr>
               </thead>
               <tbody>

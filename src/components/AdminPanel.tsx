@@ -43,13 +43,18 @@ const ResearchAgent = dynamic(
   () => import("./admin/ResearchAgent").then((m) => m.ResearchAgent),
   {
     ssr: false,
-    loading: () => (
-      <div className="rounded-overlay border border-slate-200 bg-white p-8 text-center text-xs font-semibold text-slate-500">
-        Loading Research Agent…
-      </div>
-    ),
+    loading: ResearchAgentLoading,
   }
 );
+
+function ResearchAgentLoading() {
+  const tAdminLoading = useTranslations("admin");
+  return (
+    <div className="rounded-overlay border border-slate-200 bg-white p-8 text-center text-xs font-semibold text-slate-500">
+      {tAdminLoading("researchLoading")}
+    </div>
+  );
+}
 
 interface AdminPanelProps {
   activeProfile: StudentProfile | null;
