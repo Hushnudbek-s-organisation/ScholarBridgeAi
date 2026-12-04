@@ -34,12 +34,14 @@ export function FlightLanding({ markup, onStart, onSignIn }: {
   });
   const [menuOpen, setMenuOpen] = useState(false);
   const [mascot, setMascot] = useState<Element | null>(null);
+  const [showModel, setShowModel] = useState(false);
   const [waving, setWaving] = useState(false);
   const waveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => {
     const target = root.current?.querySelector("[data-flight-scholly]");
     if (!target) return;
-    const show = () => setMascot(target);
+    const frame = requestAnimationFrame(() => setMascot(target));
+    const show = () => setShowModel(true);
     const observer = typeof IntersectionObserver === "undefined" ? null : new IntersectionObserver((entries) => {
       if (entries.some((entry) => entry.isIntersecting)) {
         show();
@@ -49,11 +51,13 @@ export function FlightLanding({ markup, onStart, onSignIn }: {
     if (observer) observer.observe(target);
     else show();
     return () => {
+      cancelAnimationFrame(frame);
       observer?.disconnect();
       if (waveTimer.current) clearTimeout(waveTimer.current);
     };
   }, []);
   function wave() {
+    setShowModel(true);
     setWaving(true);
     if (waveTimer.current) clearTimeout(waveTimer.current);
     waveTimer.current = setTimeout(() => setWaving(false), 1100);
@@ -117,9 +121,9 @@ export function FlightLanding({ markup, onStart, onSignIn }: {
     <div ref={root} className="sb-flight-landing" data-flight-actions={menuOpen}
       onClick={activate} dangerouslySetInnerHTML={html} />
     {mascot && createPortal(
-      <Button variant="unstyled" type="button" className="flight-scholly-wave" onClick={wave}
+      <Button variant="unstyled" type="button" className="flight-scholly-wave" onClick={wave} onFocus={() => setShowModel(true)}
         aria-label={locale === "uz" ? "Scholly bilan salomlashish" : locale === "ru" ? "Помахать Scholly" : "Wave to Scholly"}>
-        <SchollyModel motion={waving ? "wave" : "idle"} />
+        {showModel && <SchollyModel motion={waving ? "wave" : "idle"} />}
       </Button>, mascot)}
   </>;
 }
