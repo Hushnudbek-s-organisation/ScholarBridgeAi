@@ -14,10 +14,21 @@
  * Run: npm run test:integration
  */
 
+import { once } from "node:events";
+import type { Server } from "node:http";
 import EmbeddedPostgres from "embedded-postgres";
 import { execSync } from "child_process";
 import { readFileSync, rmSync } from "node:fs";
 import { eq, and, inArray, like } from "drizzle-orm";
+
+async function startMockProvider(server: Server): Promise<string> {
+  const listening = once(server, "listening");
+  server.listen(0, "127.0.0.1");
+  await listening;
+  const address = server.address();
+  if (!address || typeof address === "string") throw new Error("Mock provider has no TCP port");
+  return `http://127.0.0.1:${address.port}/v1`;
+}
 
 let passed = 0;
 let failed = 0;
@@ -2913,9 +2924,9 @@ async function main() {
       }));
     });
   });
-  await new Promise<void>((resolve) => mockServer.listen(55455, "127.0.0.1", resolve));
+  const visaProviderUrl = await startMockProvider(mockServer);
   process.env.AI_CUSTOM_API_KEY = "test-custom-key";
-  process.env.AI_CUSTOM_BASE_URL = "http://127.0.0.1:55455/v1";
+  process.env.AI_CUSTOM_BASE_URL = visaProviderUrl;
   process.env.AI_CUSTOM_MODEL = "mock-model";
   await setConfig("ai_provider_visa", "custom");
   await db.delete(schema.aiUsage).where(eq(schema.aiUsage.taskType, "visa"));
@@ -3184,10 +3195,10 @@ async function main() {
         }));
       });
     });
-    await new Promise<void>((resolve) => mock13.listen(55456, "127.0.0.1", resolve));
+    const pricedProviderUrl = await startMockProvider(mock13);
     const savedEnv13 = { key: process.env.AI_CUSTOM_API_KEY, base: process.env.AI_CUSTOM_BASE_URL, model: process.env.AI_CUSTOM_MODEL };
     process.env.AI_CUSTOM_API_KEY = "test-custom-key-13";
-    process.env.AI_CUSTOM_BASE_URL = "http://127.0.0.1:55456/v1";
+    process.env.AI_CUSTOM_BASE_URL = pricedProviderUrl;
     process.env.AI_CUSTOM_MODEL = "priced-model";
     const savedGemini = process.env.GEMINI_API_KEY;
     delete process.env.GEMINI_API_KEY; // Live token tests must never reach Google
