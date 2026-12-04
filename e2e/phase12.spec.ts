@@ -65,8 +65,13 @@ test("public university catalogue searches and filters real seeded records", asy
   await expect(unverifiedCard.getByText("#1", { exact: true })).toHaveCount(0);
   await expect(unverifiedCard.getByText("Not published").first()).toBeVisible();
 
-  await signIn(page);
-  await page.evaluate(() => { window.location.hash = "#universities/search"; });
+  // This case covers catalogue results before and after authentication. The
+  // dashboard and vault cases below exercise signing in through the UI.
+  const session = await page.request.post("/api/auth/sign-in", {
+    data: { email: fixtures.studentEmail, password: fixtures.studentPassword },
+  });
+  expect(session.status()).toBe(200);
+  await page.goto("/#universities/search");
   const search = page.getByRole("textbox", { name: /search/i });
   await expect(search).toBeVisible();
   const searchResponse = page.waitForResponse((response) => response.url().includes("/api/universities?") && response.ok());
