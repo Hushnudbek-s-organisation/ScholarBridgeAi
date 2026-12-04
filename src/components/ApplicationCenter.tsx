@@ -214,7 +214,7 @@ export function ApplicationCenter({ activeProfile, onOpenWorkspace }: {
             <dl className="flex flex-wrap gap-x-4 gap-y-2 text-sm">
               {PHASES.map(({ key, bar }) => (
                 <div key={key} className="flex items-baseline gap-1.5">
-                  <dt className="text-ink-secondary"><span aria-hidden="true" className={`mr-1.5 inline-block size-2 rounded-sm ${bar}`} />{t(`trackerPhases.${key}`)}</dt>
+                  <dt className="text-ink-secondary"><span aria-hidden="true" className={`mr-1.5 inline-block size-2 rounded-indicator ${bar}`} />{t(`trackerPhases.${key}`)}</dt>
                   <dd className="font-bold tabular-nums text-ink-heading">{counts[key]}</dd>
                 </div>
               ))}

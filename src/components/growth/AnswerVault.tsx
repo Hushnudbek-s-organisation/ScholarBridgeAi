@@ -247,10 +247,10 @@ export function AnswerVault({ activeProfile, onUseInSop }: { activeProfile: Stud
                           >
                             <Save className="h-3.5 w-3.5" /> {t("save")}
                           </Button>
-                          <Button variant="unstyled"
+                          <Button variant="accent" size="unstyled"
                             disabled={!draft.trim()}
                             onClick={() => void copy(draft)}
-                            className="inline-flex items-center gap-1 rounded-control bg-indigo-700 px-2.5 py-1.5 text-xs font-bold text-white hover:bg-indigo-800 disabled:opacity-40"
+                            className="inline-flex items-center gap-1 rounded-control px-2.5 py-1.5 text-xs font-bold disabled:opacity-40"
                           >
                             <Copy className="h-3.5 w-3.5" /> {t("copy")}
                           </Button>

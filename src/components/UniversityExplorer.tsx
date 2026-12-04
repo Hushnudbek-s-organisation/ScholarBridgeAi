@@ -829,13 +829,13 @@ export function UniversityExplorer({
           </div>
         </div>
 
-        <p id="university-sort-description" className="text-xs leading-relaxed text-slate-600 dark:text-slate-300">
+        <small id="university-sort-description" className="block text-xs leading-relaxed text-slate-600 dark:text-slate-300">
           {activeProfile ? t(`exSortDescription.${sortBy}`) : t("exSortProfileRequired")}
-        </p>
+        </small>
         {activeProfile && sortBy !== "match_desc" && admissionDataUnavailable && !loading && !refreshing && !fetchError && (
-          <p role="status" className="text-xs leading-relaxed text-slate-600 dark:text-slate-300">
+          <small role="status" className="block text-xs leading-relaxed text-slate-600 dark:text-slate-300">
             {t("exSortAdmissionDataUnavailable")}
-          </p>
+          </small>
         )}
 
         <BottomSheet

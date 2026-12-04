@@ -729,7 +729,7 @@ export function StudyPlanPanel({
               <div className="mt-2"><ProgressBar pct={data.phases.length ? (done / data.phases.length) * 100 : 0} size="sm" tone="brand" /></div>
             </JourneyCard>
             <article className="min-w-0 space-y-2 rounded-overlay border border-indigo-200 bg-gradient-to-br from-indigo-50 to-slate-50 p-4 dark:border-indigo-800 dark:from-indigo-950/80 dark:to-slate-900 sm:p-5">
-              <p className="text-xs font-bold text-indigo-700 dark:text-indigo-300">{t("mpNext")}</p>
+              <small className="block text-xs font-bold text-indigo-700 dark:text-indigo-300">{t("mpNext")}</small>
               <h2 className="break-words text-lg font-extrabold text-slate-900 dark:text-slate-100">{next ? phaseTitle(next) : t("mpAllDone")}</h2>
               {next && <p className="break-words text-sm leading-relaxed text-slate-600 dark:text-slate-300">{phaseHint(next)}</p>}
               <Button type="button" className="min-h-11" onClick={() => next ? focusPhase(next) : setCalendarOpen(true)}>
@@ -761,7 +761,7 @@ export function StudyPlanPanel({
                   </details>
                 );
               })}
-              <p className="mt-2 text-xs text-slate-600 dark:text-slate-400">{t("spProgressFromData")}</p>
+              <small className="mt-2 block text-xs text-slate-600 dark:text-slate-400">{t("spProgressFromData")}</small>
             </JourneyCard>
             <JourneyCard title={t("mpUpcoming")} action={<Button type="button" variant="outline" className="min-h-11" aria-expanded={calendarOpen} aria-controls="study-plan-calendar" onClick={() => setCalendarOpen((value) => !value)}>{t("mpCalendar")}</Button>}>
               {nextTests.length ? (

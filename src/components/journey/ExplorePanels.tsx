@@ -563,9 +563,9 @@ export function InterviewCenterPanel({ onNavigateTab }: { onNavigateTab: (t: str
                     <p className="mt-1 text-sm text-slate-600 dark:text-slate-300">{t("icTimerHint", { prep, record: answer })}</p>
                   </div>
                   <div>
-                    <p className="text-xs font-semibold text-indigo-800 dark:text-indigo-200" aria-live="polite">
+                    <small className="block text-xs font-semibold text-indigo-800 dark:text-indigo-200" aria-live="polite">
                       {phase === "prep" ? t("icPrep") : phase === "answer" ? tm("answerPhase") : phase === "complete" ? tm("timerComplete") : tm("timerReady")}
-                    </p>
+                    </small>
                     <p role="timer" className="font-mono text-2xl font-bold tabular-nums text-slate-900 dark:text-slate-100">
                       {Math.floor(remaining / 60)}:{String(remaining % 60).padStart(2, "0")}
                     </p>
@@ -576,7 +576,7 @@ export function InterviewCenterPanel({ onNavigateTab }: { onNavigateTab: (t: str
                   <Button size="sm" onClick={start}>{phase === "idle" ? t("icStartTimer") : t("icRestartTimer")}</Button>
                   {running && <Button size="sm" variant="outline" onClick={() => setClock(null)}>{tm("stopTimer")}</Button>}
                 </div>
-                <p className="text-xs text-slate-600 dark:text-slate-300">{tm("timerPrivacy")}</p>
+                <small className="block text-xs text-slate-600 dark:text-slate-300">{tm("timerPrivacy")}</small>
               </div>
             )}
 

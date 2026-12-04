@@ -1,6 +1,7 @@
 "use client";
 
 import { createContext, useContext, useId, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { Button } from "@/components/ui/Button";
 import type { Locale } from "@/i18n/config";
 
 type Item = { id: number; title: string; values: string[]; href: string | null };
@@ -28,14 +29,14 @@ export function PublicCatalogCompare({ locale, fields, children }: { locale: Loc
       {items.length > 0 && (
         <div className="sticky bottom-2 z-10 mt-4 flex flex-wrap items-center gap-2 rounded-surface border border-slate-300 bg-white p-3 shadow-lg dark:border-slate-600 dark:bg-slate-900">
           <span className="px-2 text-sm font-semibold" aria-live="polite">{items.length} / 3</span>
-          <button type="button" className={control} disabled={items.length < 2} onClick={() => dialog.current?.showModal()}>{copy.open}</button>
-          <button type="button" className={control} onClick={() => setItems([])}>{copy.clear}</button>
+          <Button variant="native" type="button" className={control} disabled={items.length < 2} onClick={() => dialog.current?.showModal()}>{copy.open}</Button>
+          <Button variant="native" type="button" className={control} onClick={() => setItems([])}>{copy.clear}</Button>
         </div>
       )}
       <dialog ref={dialog} aria-labelledby={heading} className="m-auto max-h-[85dvh] w-[min(94vw,56rem)] rounded-overlay border border-slate-300 bg-white p-4 text-slate-900 backdrop:bg-slate-950/70 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100">
         <header className="mb-3 flex flex-wrap items-center justify-between gap-2">
           <h2 id={heading} className="text-xl font-bold">{copy.open}</h2>
-          <form method="dialog"><button className={control}>{copy.close}</button></form>
+          <form method="dialog"><Button variant="native" type="submit" className={control}>{copy.close}</Button></form>
         </header>
         <div className="overflow-auto" tabIndex={0} aria-label={copy.open}>
           <table className="w-full border-collapse text-left text-sm [&_td]:p-2 [&_th]:p-2 [&_tr]:border-b [&_tr]:border-slate-200 dark:[&_tr]:border-slate-700">
@@ -61,9 +62,9 @@ export function PublicCompareButton({ item }: { item: Item }) {
   if (!context) return null;
   const selected = context.items.some((entry) => entry.id === item.id);
   return (
-    <button type="button" className={control + " aria-pressed:border-blue-500 aria-pressed:text-blue-700 dark:aria-pressed:text-blue-300"}
+    <Button variant="native" type="button" className={control + " aria-pressed:border-blue-500 aria-pressed:text-blue-700 dark:aria-pressed:text-blue-300"}
       aria-pressed={selected} disabled={!hydrated || (!selected && context.items.length >= 3)} onClick={() => context.toggle(item)}>
       {context.compare}
-    </button>
+    </Button>
   );
 }

@@ -380,7 +380,7 @@ export function DeadlineCenter({ profileId, onNavigateTab }: { profileId: number
                   <li key={item.id} data-deadline-kind={item.type} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 py-2.5 md:grid-cols-[8rem_minmax(0,1fr)_auto]">
                     <div className="order-2 text-sm md:order-1">
                       <p className="font-semibold">{dateFor(item)}</p>
-                      {countdown && <p className={`text-xs ${hot ? "font-semibold text-rose-700 dark:text-rose-300" : "text-slate-600 dark:text-slate-300"}`}>{countdown}</p>}
+                      {countdown && <small className={`block text-xs ${hot ? "font-semibold text-rose-700 dark:text-rose-300" : "text-slate-600 dark:text-slate-300"}`}>{countdown}</small>}
                     </div>
                     <div className="order-1 col-span-2 min-w-0 md:order-2 md:col-span-1">
                       <h3 className="break-words text-sm font-bold">{title}</h3>

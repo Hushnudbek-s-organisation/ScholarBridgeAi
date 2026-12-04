@@ -594,8 +594,8 @@ export function ScholarshipHub({
   };
 
   const groupControl = (id: string) => (
-    <label htmlFor={id} className="grid min-w-0 gap-1 text-xs font-semibold text-slate-700 dark:text-slate-300">
-      {t("groupLabel")}
+    <label htmlFor={id} className="grid min-w-0 gap-1 font-semibold text-slate-700 dark:text-slate-300">
+      <span className="text-xs">{t("groupLabel")}</span>
       <select
         id={id}
         value={groupBy}
@@ -658,36 +658,36 @@ export function ScholarshipHub({
 
         </div>
         <div className="flex flex-wrap items-center gap-2" aria-label={t("quickFilters")}>
-          <button
+          <Button variant="native"
             type="button"
             aria-pressed={openOnly}
             onClick={() => setFilters((current) => ({ ...current, statuses: openOnly ? [] : [...SCHOLARSHIP_ACTIONABLE_STATUSES] }))}
             className={`${quickFilterClass} ${openOnly ? "border-emerald-300 bg-emerald-50 text-emerald-800 dark:border-emerald-700 dark:bg-emerald-950 dark:text-emerald-200" : "border-slate-200 text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"}`}
           >
             <Calendar className="h-4 w-4" aria-hidden /> {t("quickOpen")}
-          </button>
-          <button
+          </Button>
+          <Button variant="native"
             type="button"
             aria-pressed={fullOnly}
             onClick={() => setFilters((current) => ({ ...current, coverages: fullOnly ? [] : ["Full Funding"] }))}
             className={`${quickFilterClass} ${fullOnly ? "border-indigo-300 bg-indigo-50 text-indigo-800 dark:border-indigo-700 dark:bg-indigo-950 dark:text-indigo-200" : "border-slate-200 text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"}`}
           >
             <Award className="h-4 w-4" aria-hidden /> {t("quickFull")}
-          </button>
+          </Button>
           {activeProfile && (
-            <button
+            <Button variant="native"
               type="button"
               aria-pressed={showingSaved}
               onClick={() => setSavedOnly(!showingSaved)}
               className={`${quickFilterClass} ${showingSaved ? "border-indigo-300 bg-indigo-50 text-indigo-800 dark:border-indigo-700 dark:bg-indigo-950 dark:text-indigo-200" : "border-slate-200 text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"}`}
             >
               <Bookmark className="h-4 w-4" aria-hidden /> {t("quickSaved", { count: savedScholarshipIds.size })}
-            </button>
+            </Button>
           )}
         </div>
-        <p id="scholarship-sort-note" className="text-xs text-slate-600 dark:text-slate-300">
+        <small id="scholarship-sort-note" className="block text-xs text-slate-600 dark:text-slate-300">
           {activeProfile ? t(`sortHint.${effectiveSort}`) : t("sortHint.deadline")}
-        </p>
+        </small>
 
         {/* Phone-only: categorical filters open in an accessible bottom sheet
             so the first card is not pushed off the screen. From `sm` up the
@@ -982,10 +982,10 @@ export function ScholarshipHub({
                   </div>
                 </div>
                 {activeProfile && (
-                  <p className={`flex items-start gap-1.5 text-xs font-medium ${s.chanceBucket === "meets" ? "text-emerald-700 dark:text-emerald-300" : s.chanceBucket === "below" ? "text-amber-800 dark:text-amber-300" : "text-slate-600 dark:text-slate-300"}`}>
+                  <small className={`flex items-start gap-1.5 text-xs font-medium ${s.chanceBucket === "meets" ? "text-emerald-700 dark:text-emerald-300" : s.chanceBucket === "below" ? "text-amber-800 dark:text-amber-300" : "text-slate-600 dark:text-slate-300"}`}>
                     {s.chanceBucket === "meets" ? <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden /> : <BookOpen className="h-4 w-4 shrink-0" aria-hidden />}
                     {t(requirement)}
-                  </p>
+                  </small>
                 )}
 
                 {/* Secondary diagnostics — the prose, the per-requirement
@@ -1123,7 +1123,7 @@ export function ScholarshipHub({
                     {t("viewDetails")} <ArrowRight className="h-3.5 w-3.5" aria-hidden />
                   </Link>
                   {activeProfile && (
-                    <button
+                    <Button variant="native"
                       type="button"
                       aria-pressed={isSaved}
                       disabled={saveBusyId != null}
@@ -1132,7 +1132,7 @@ export function ScholarshipHub({
                       className={`ml-auto inline-flex min-h-11 min-w-11 items-center justify-center rounded-surface border focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-500 disabled:opacity-60 ${isSaved ? "border-indigo-200 bg-indigo-50 text-indigo-700 dark:border-indigo-700 dark:bg-indigo-950 dark:text-indigo-300" : "border-slate-200 text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"}`}
                     >
                       {saveBusyId === s.id ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <Bookmark className={`h-4 w-4 ${isSaved ? "fill-current" : ""}`} aria-hidden />}
-                    </button>
+                    </Button>
                   )}
                 </div>
               </article>
