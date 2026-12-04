@@ -195,29 +195,16 @@ async function loadSourceIndex(srcIds: (number | null)[]): Promise<Map<number, S
 
 /* ------------------------------------------------------------ universities */
 
-async function buildUniversitiesBundle(): Promise<UniversitiesBundle> {
-  // `selectUniversities()` degrades to a core column subset on very old
-  // schemas; the annotation keeps the full row shape for readers, exactly as
-  // the routes assumed before this cache existed.
-  const rows = ((await selectUniversities()) as UniRow[]).filter((uni) => uni.isActive !== false);
-  const unis: (UniRow & ResolvedUsdUniversityCosts)[] = rows.map((uni) => ({
-    ...uni,
-    // Compatibility USD fields are derived from the canonical currency and
-    // period first; stale USD mirrors never drive filters or displays.
-    ...resolvedUsdUniversityCosts(uni),
-  }));
-
+async function loadUniversityProgrammes(universityIds: number[]) {
   const programFieldsByUni = new Map<number, string[]>();
   const programsByUni = new Map<number,UniversityProgrammeIdentity[]>();
-  const sourceMap = new Map<number, SourceSignal>();
 
   try {
-    const uniIds = unis.map((u) => u.id);
-    if (uniIds.length > 0) {
+    if (universityIds.length > 0) {
       const progRows = await db
         .select({ id:universityPrograms.id,universityId: universityPrograms.universityId,name:universityPrograms.name,degreeLevel:universityPrograms.degree, field: universityPrograms.field })
         .from(universityPrograms)
-        .where(and(inArray(universityPrograms.universityId, uniIds),eq(universityPrograms.isActive,true)));
+        .where(and(inArray(universityPrograms.universityId, universityIds),eq(universityPrograms.isActive,true)));
       for (const r of progRows) {
         const recorded=programsByUni.get(r.universityId)??[];recorded.push(r);programsByUni.set(r.universityId,recorded);
         if (!r.field) continue;
@@ -229,14 +216,17 @@ async function buildUniversitiesBundle(): Promise<UniversitiesBundle> {
   } catch {
     // programs table missing — the major filter falls back to programMajor.
   }
+  return { programsByUni, programFieldsByUni };
+}
 
+async function loadUniversitySourceSignals(unis: UniRow[], universityIds: number[]) {
+  const sourceMap = new Map<number, SourceSignal>();
   try {
-    const uniIds = unis.map((u) => u.id);
-    if (uniIds.length > 0) {
+    if (universityIds.length > 0) {
       const links = await db
         .select()
         .from(universitySources)
-        .where(inArray(universitySources.universityId, uniIds));
+        .where(inArray(universitySources.universityId, universityIds));
       const srcById = await loadSourceIndex(links.map((l) => l.sourceId));
 
       const grouped = new Map<number, typeof links>();
@@ -274,9 +264,25 @@ async function buildUniversitiesBundle(): Promise<UniversitiesBundle> {
       }
     }
   }
+  return sourceMap;
+}
+
+async function buildUniversitiesBundle(): Promise<UniversitiesBundle> {
+  // `selectUniversities()` degrades to a core column subset on very old
+  // schemas; the annotation keeps the full row shape for readers, exactly as
+  // the routes assumed before this cache existed.
+  const rows = ((await selectUniversities()) as UniRow[]).filter((uni) => uni.isActive !== false);
+  const unis = rows.map((uni) => ({
+    ...uni,
+    // Compatibility USD fields are derived from the canonical currency and
+    // period first; stale USD mirrors never drive filters or displays.
+    ...resolvedUsdUniversityCosts(uni),
+  }));
 
   const universityIds = unis.map((uni) => uni.id);
-  const [facts, qsRankings, cardEvidence] = await Promise.all([
+  const [{ programsByUni, programFieldsByUni }, sourceMap, facts, qsRankings, cardEvidence] = await Promise.all([
+    loadUniversityProgrammes(universityIds),
+    loadUniversitySourceSignals(unis, universityIds),
     loadCatalogueFacts("university", universityIds),
     loadVerifiedQsRankings(universityIds).catch((error) => {
       console.warn("University QS rankings unavailable:", (error as Error)?.name);
@@ -291,30 +297,19 @@ async function buildUniversitiesBundle(): Promise<UniversitiesBundle> {
 }
 
 /**
- * Base university dataset (all rows, program fields, source signals).
- * Returns a fresh array/map pair per call so callers can filter and sort
- * freely without mutating the cached snapshot.
+ * Shared university snapshot. Startup warming, discovery and assessment use
+ * the same key so they can share both the cached rows and an in-flight load.
+ * Callers copy arrays before sorting or otherwise mutating them.
  */
 export async function getCachedUniversitiesBundle(): Promise<UniversitiesBundle> {
-  return revisionFencedCache(universitiesCache,ensureCatalogRevision,buildUniversitiesBundle);
-}
-
-/**
- * The SAME catalogue bundle tagged with the assessment scoring version.
- *
- * The canonical assessment (`src/lib/assessment`) derives preference fit,
- * eligibility, finance and academic comparisons from these rows. A bundle cached
- * before a scoring-version bump must never be reused to build a new assessment:
- * including the version in the key retires every old entry on deploy, without a
- * manual flush and without waiting for the TTL.
- */
-export async function getCachedUniversitiesBundleForAssessment(): Promise<UniversitiesBundle> {
   return revisionFencedCache(
     universitiesCache,
     async () => `${await ensureCatalogRevision()}|${assessedUniversitiesCacheKey()}`,
     buildUniversitiesBundle,
   );
 }
+
+export const getCachedUniversitiesBundleForAssessment = getCachedUniversitiesBundle;
 
 /* ------------------------------------------------------------- scholarships */
 

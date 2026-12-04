@@ -1,7 +1,7 @@
 import { db } from "@/db";
 import { appConfig } from "@/db/schema";
 import { AsyncTtlCache } from "@/lib/asyncTtlCache";
-import { eq, sql } from "drizzle-orm";
+import { eq, inArray, sql } from "drizzle-orm";
 import { DEFAULT_HIDDEN_NAV_ITEMS } from "@/lib/navSections";
 
 /**
@@ -149,6 +149,25 @@ export async function getConfig(key: string, database?:Pick<typeof db,"select">)
     // DB unavailable — fall back to defaults so the app still works.
     return CONFIG_DEFAULTS[key] ?? "";
   }
+}
+
+/** Read related settings together while sharing the per-key TTL and invalidation. */
+export function getConfigValues(keys: readonly string[]): Promise<string[]> {
+  let pending: Promise<Map<string, string>> | undefined;
+  return Promise.all(keys.map(async (key) => {
+    const fallback = CONFIG_DEFAULTS[key] ?? "";
+    try {
+      const value = await storedCache.getOrCreate(key, async () => {
+        pending ??= db.select({ key: appConfig.key, value: appConfig.value })
+          .from(appConfig).where(inArray(appConfig.key, keys))
+          .then((rows) => new Map(rows.map((row) => [row.key, row.value])));
+        return (await pending).get(key) ?? null;
+      });
+      return value ?? fallback;
+    } catch {
+      return fallback;
+    }
+  }));
 }
 
 export async function getConfigNumber(key: string, fallback: number): Promise<number> {

@@ -704,13 +704,20 @@ async function main() {
   // -----------------------------------------------------------------------
   section("0c. catalogue cache — memoized reads, instant invalidation");
   {
-    const { resetCatalogCacheForTests, catalogCacheStats, invalidateCatalogCache, invalidateProfileMatchCache } =
-      await import("../src/lib/catalogCache");
+    const {
+      resetCatalogCacheForTests, catalogCacheStats, invalidateCatalogCache, invalidateProfileMatchCache,
+      getCachedUniversitiesBundle, getCachedUniversitiesBundleForAssessment,
+    } = await import("../src/lib/catalogCache");
     resetCatalogCacheForTests();
     check("nothing is cached before the first catalogue read", catalogCacheStats().universitiesCached === false);
 
+    const [startupSnapshot, assessmentSnapshot] = await Promise.all([
+      getCachedUniversitiesBundle(), getCachedUniversitiesBundleForAssessment(),
+    ]);
+    check("startup warming and assessment share a single catalogue load", startupSnapshot === assessmentSnapshot);
+
     const first = await call(universitiesGet, "/api/universities?degreeLevel=Bachelor");
-    check("the first catalogue read answers 200 and fills the snapshot", first.status === 200 && catalogCacheStats().universitiesCached === true);
+    check("the first catalogue request answers 200 using the warmed snapshot", first.status === 200 && catalogCacheStats().universitiesCached);
 
     // A raw-SQL insert (i.e. a write the cache never hears about) must not
     // reach a warm snapshot — this is the whole point of the optimization.
@@ -734,7 +741,10 @@ async function main() {
 
     // …and the documented invalidation hook (used by every admin write) makes
     // it visible on the very next request.
-    invalidateCatalogCache("universities");
+    await invalidateCatalogCache("universities");
+    const refreshedSnapshot = await getCachedUniversitiesBundle();
+    check("invalidation refreshes the snapshot for both readers", refreshedSnapshot !== startupSnapshot
+      && refreshedSnapshot === await getCachedUniversitiesBundleForAssessment());
     const cold = await call(universitiesGet, "/api/universities?degreeLevel=Bachelor");
     const coldIds = (cold.body?.universities ?? []).map((row: { id: number }) => row.id);
     check("invalidation makes a new row visible immediately", coldIds.includes(lateUni.id));
@@ -3970,8 +3980,9 @@ async function main() {
     const assert = (await import("node:assert/strict")).default;
     const { Pool } = await import("pg");
     const { databasePoolOptions } = await import("../src/db/poolOptions");
-    const { getStoredConfig, setConfig, deleteConfig, invalidateConfigCache } = await import("../src/lib/config");
+    const { getConfigValues, getStoredConfig, setConfig, deleteConfig, invalidateConfigCache } = await import("../src/lib/config");
     const key = "backend_audit_concurrent_config";
+    const companionKey = "backend_audit_related_config";
     await Promise.all(Array.from({ length: 12 }, (_, index) => setConfig(key, `value-${index}`)));
     const [stored] = await db.select().from(schema.appConfig).where(eq(schema.appConfig.key, key));
     check("12 simultaneous first config writes upsert one row without unique-constraint failures", !!stored && /^value-\d+$/.test(stored.value));
@@ -3979,6 +3990,7 @@ async function main() {
     await setConfig(key, "updated");
     const [described] = await db.select().from(schema.appConfig).where(eq(schema.appConfig.key, key));
     check("config upsert without a description preserves its previous description", described?.description === "keep-this-description");
+    await setConfig(companionKey, "related");
 
     const originalQuery = pool.query;
     let queries = 0;
@@ -3991,9 +4003,19 @@ async function main() {
       invalidateConfigCache(key);
       const values = await Promise.all(Array.from({ length: 12 }, () => getStoredConfig(key)));
       check("12 cold reads of the same config key issue exactly one SQL query", queries === 1 && values.every((value) => value === "updated"), `queries=${queries}`);
+
+      queries = 0;
+      invalidateConfigCache(key);
+      invalidateConfigCache(companionKey);
+      const [first, second] = await getConfigValues([key, companionKey]);
+      const cached = await getStoredConfig(companionKey);
+      check("related cold config reads use one query and fill the per-key cache", queries === 1
+        && first === "updated" && second === "related" && cached === second, `queries=${queries}`);
     } finally { pool.query = originalQuery; }
     await deleteConfig(key);
+    await deleteConfig(companionKey);
     check("config deletion invalidates the cached value immediately", await getStoredConfig(key) === null);
+    check("related config reads see deletions immediately", (await getConfigValues([key, companionKey])).every((value) => value === ""));
 
     const limited = new Pool(databasePoolOptions({ DATABASE_URL: URL_, NODE_ENV: "production", PG_QUERY_TIMEOUT_MS: "2000", PG_LOCK_TIMEOUT_MS: "300" }));
     // query_timeout can remove a client before its socket has fully closed.

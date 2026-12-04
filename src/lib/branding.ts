@@ -27,11 +27,8 @@ export async function getBranding() {
   // Keep the client-safe branding constants importable during builds where a
   // database connection is intentionally not configured.
   try {
-    const { getConfig } = await import("@/lib/config");
-    const [logo, favicon] = await Promise.all([
-      getConfig("branding_logo_url"),
-      getConfig("branding_favicon_url"),
-    ]);
+    const { getConfigValues } = await import("@/lib/config");
+    const [logo, favicon] = await getConfigValues(["branding_logo_url", "branding_favicon_url"]);
     return {
       logo: logo || defaultLogoUrl(),
       favicon: favicon || defaultLogoUrl(),
