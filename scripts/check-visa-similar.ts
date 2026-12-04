@@ -316,8 +316,12 @@ check("the live profile uses canonical GPA normalization while snapshots stay st
 const applicationCenterSource = readFileSync("src/components/ApplicationCenter.tsx", "utf8");
 const outcomeRouteSource = readFileSync("src/app/api/applications/outcome/route.ts", "utf8");
 const englishMessages = JSON.parse(readFileSync("src/i18n/messages/en.json", "utf8"));
-check("the result-sharing checkbox defaults unchecked", /const \[consent, setConsent\] = useState\(false\)/.test(applicationCenterSource));
-check("sharing is reset to opt-out for each newly reported result", /setConsent\(false\)/.test(applicationCenterSource));
+const outcomeDialog = applicationCenterSource.match(/\{dialog\?\.type === "outcome" && <PanelDialog\b[\s\S]*?<\/PanelDialog>\}/)?.[0] ?? "";
+const consentInput = outcomeDialog.match(/<input\b(?=[^>]*\bname="consent")(?=[^>]*\btype="checkbox")[^>]*>/)?.[0];
+check("the result-sharing checkbox defaults unchecked", Boolean(consentInput && !/\s(?:defaultChecked|checked)(?=\s|=|\/|>)/.test(consentInput)));
+check("each result mounts a fresh consent checkbox and submits the current form choice", Boolean(consentInput)
+  && /onClose=\{\(\) => setDialog\(null\)\}/.test(outcomeDialog)
+  && /shareConsent: values\.has\("consent"\)[\s\S]*setDialog\(null\);/.test(outcomeDialog));
 check("the write API requires literal boolean consent", /hasExplicitOutcomeShareConsent\(body\.shareConsent\)/.test(outcomeRouteSource));
 check(
   "consent copy does not promise improved admission predictions",
@@ -384,7 +388,7 @@ check(
 check(
   "the voice path re-opens by itself after every question",
   /void ensureMicPermissionThenListen\(token\)/.test(visaUi) &&
-    /micDeniedRef\.current = false;\n\s*micStartAttemptsRef\.current = 0;/.test(visaUi)
+    /micDeniedRef\.current = false;\r?\n\s*micStartAttemptsRef\.current = 0;/.test(visaUi)
 );
 const listeningStart = visaUi.slice(visaUi.indexOf("function startListening()"), visaUi.indexOf("async function ensureMicPermissionThenListen"));
 const micPermissionPath = visaUi.slice(visaUi.indexOf("async function ensureMicPermissionThenListen"), visaUi.indexOf("function autoListen"));
