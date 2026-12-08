@@ -47,7 +47,7 @@ export function FlightLanding({ markup, onStart, onSignIn }: {
         show();
         observer?.disconnect();
       }
-    }, { rootMargin: "600px" });
+    });
     if (observer) observer.observe(target);
     else show();
     return () => {
@@ -63,6 +63,29 @@ export function FlightLanding({ markup, onStart, onSignIn }: {
     waveTimer.current = setTimeout(() => setWaving(false), 1100);
   }
   const activeLocale = useRef(locale);
+  useEffect(() => {
+    if (!menuOpen) return;
+    const trigger = root.current?.querySelector<HTMLButtonElement>("[data-flight-menu]");
+    function close() {
+      trigger?.setAttribute("aria-expanded", "false");
+      setMenuOpen(false);
+    }
+    function escape(event: KeyboardEvent) {
+      if (event.key === "Escape") {
+        close();
+        trigger?.focus();
+      }
+    }
+    function outside(event: PointerEvent) {
+      if (event.target instanceof Element && !event.target.closest("#flight-page-sections,[data-flight-menu]")) close();
+    }
+    document.addEventListener("keydown", escape);
+    document.addEventListener("pointerdown", outside);
+    return () => {
+      document.removeEventListener("keydown", escape);
+      document.removeEventListener("pointerdown", outside);
+    };
+  }, [menuOpen]);
   const interactions = useRef<ReturnType<typeof import("./flight-interactions").mountFlightLanding> | null>(null);
   useEffect(() => {
     root.current?.querySelector("[data-flight-theme]")?.setAttribute(
