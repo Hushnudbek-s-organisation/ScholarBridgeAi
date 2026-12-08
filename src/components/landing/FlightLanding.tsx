@@ -42,26 +42,17 @@ export function FlightLanding({ markup, onStart, onSignIn }: {
     if (!target) return;
     const frame = requestAnimationFrame(() => setMascot(target));
     const show = () => setShowModel(true);
-    const autoPreview = window.matchMedia("(min-width: 1025px) and (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference)");
     const observer = typeof IntersectionObserver === "undefined" ? null : new IntersectionObserver((entries) => {
-      if (autoPreview.matches && entries.some((entry) => entry.isIntersecting)) {
+      if (entries.some((entry) => entry.isIntersecting)) {
         show();
         observer?.disconnect();
       }
-    }, { rootMargin: "600px" });
-    const syncPreview = () => {
-      observer?.disconnect();
-      if (autoPreview.matches) {
-        if (observer) observer.observe(target);
-        else show();
-      }
-    };
-    autoPreview.addEventListener("change", syncPreview);
-    syncPreview();
+    });
+    if (observer) observer.observe(target);
+    else show();
     return () => {
       cancelAnimationFrame(frame);
       observer?.disconnect();
-      autoPreview.removeEventListener("change", syncPreview);
       if (waveTimer.current) clearTimeout(waveTimer.current);
     };
   }, []);
