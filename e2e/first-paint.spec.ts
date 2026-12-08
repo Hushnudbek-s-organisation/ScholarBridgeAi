@@ -1,5 +1,30 @@
 import { test, expect } from "@playwright/test";
 
+test("phone and tablet visitors can reach the landing actions and catalogue menu", async ({ page }) => {
+  for (const viewport of [{ width: 320, height: 454 }, { width: 844, height: 390 }]) {
+    await page.setViewportSize(viewport);
+    await page.goto("/");
+    const start = page.locator("#navStartBtn");
+    await expect(start).toBeInViewport({ ratio: 1 });
+    const menu = page.locator("[data-flight-menu]");
+    await menu.click();
+    const sections = page.locator("#flight-page-sections");
+    if (viewport.width === 320) {
+      await sections.getByRole("button", { name: "UZ", exact: true }).click();
+      await expect(page.locator("html")).toHaveAttribute("lang", "uz");
+    }
+    const scholarships = sections.locator('a[href="/scholarships"]');
+    await scholarships.scrollIntoViewIfNeeded();
+    await expect(scholarships).toBeInViewport({ ratio: 1 });
+    await page.keyboard.press("Escape");
+    await expect(sections).toBeHidden();
+    await expect(menu).toBeFocused();
+    await expect(page.locator("#constellationCanvas")).toBeHidden();
+    await page.locator("[data-preset=jasur]").click();
+    await expect(page.locator("#gpaSlider")).toHaveValue("4.5");
+  }
+});
+
 test("landing hero and primary actions paint even before JavaScript runs", async ({ browser, baseURL }) => {
   const context = await browser.newContext({ baseURL, javaScriptEnabled: false, viewport: { width: 390, height: 844 } });
   try {

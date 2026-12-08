@@ -42,17 +42,26 @@ export function FlightLanding({ markup, onStart, onSignIn }: {
     if (!target) return;
     const frame = requestAnimationFrame(() => setMascot(target));
     const show = () => setShowModel(true);
+    const autoPreview = window.matchMedia("(min-width: 1025px) and (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference)");
     const observer = typeof IntersectionObserver === "undefined" ? null : new IntersectionObserver((entries) => {
-      if (entries.some((entry) => entry.isIntersecting)) {
+      if (autoPreview.matches && entries.some((entry) => entry.isIntersecting)) {
         show();
         observer?.disconnect();
       }
     }, { rootMargin: "600px" });
-    if (observer) observer.observe(target);
-    else show();
+    const syncPreview = () => {
+      observer?.disconnect();
+      if (autoPreview.matches) {
+        if (observer) observer.observe(target);
+        else show();
+      }
+    };
+    autoPreview.addEventListener("change", syncPreview);
+    syncPreview();
     return () => {
       cancelAnimationFrame(frame);
       observer?.disconnect();
+      autoPreview.removeEventListener("change", syncPreview);
       if (waveTimer.current) clearTimeout(waveTimer.current);
     };
   }, []);
@@ -63,6 +72,29 @@ export function FlightLanding({ markup, onStart, onSignIn }: {
     waveTimer.current = setTimeout(() => setWaving(false), 1100);
   }
   const activeLocale = useRef(locale);
+  useEffect(() => {
+    if (!menuOpen) return;
+    const trigger = root.current?.querySelector<HTMLButtonElement>("[data-flight-menu]");
+    function close() {
+      trigger?.setAttribute("aria-expanded", "false");
+      setMenuOpen(false);
+    }
+    function escape(event: KeyboardEvent) {
+      if (event.key === "Escape") {
+        close();
+        trigger?.focus();
+      }
+    }
+    function outside(event: PointerEvent) {
+      if (event.target instanceof Element && !event.target.closest("#flight-page-sections,[data-flight-menu]")) close();
+    }
+    document.addEventListener("keydown", escape);
+    document.addEventListener("pointerdown", outside);
+    return () => {
+      document.removeEventListener("keydown", escape);
+      document.removeEventListener("pointerdown", outside);
+    };
+  }, [menuOpen]);
   const interactions = useRef<ReturnType<typeof import("./flight-interactions").mountFlightLanding> | null>(null);
   useEffect(() => {
     root.current?.querySelector("[data-flight-theme]")?.setAttribute(

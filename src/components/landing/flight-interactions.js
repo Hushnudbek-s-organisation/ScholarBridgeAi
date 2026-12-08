@@ -8,6 +8,7 @@ export function mountFlightLanding(root, initialLocale, authLabels) {
   const { signal } = controller;
   const byId = id => root.querySelector("#" + id);
   const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
+  const flightMotion = window.matchMedia("(min-width: 1025px) and (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference)");
   let headlineSwap = 0;
     let currentLang = initialLocale;
     let rotIndex = 0;
@@ -99,15 +100,22 @@ export function mountFlightLanding(root, initialLocale, authLabels) {
       }).join("");
     }
 
+    let fitFrame = 0;
     [gpaSlider, ieltsSlider, budgetSlider].forEach((s) => {
       s.addEventListener("input", () => {
-        root.querySelectorAll(".preset-pill").forEach((b) => b.classList.remove("is-active"));
-        computeFitAndMatches();
+        if (fitFrame) return;
+        fitFrame = requestAnimationFrame(() => {
+          fitFrame = 0;
+          root.querySelector(".preset-pill.is-active")?.classList.remove("is-active");
+          computeFitAndMatches();
+        });
       }, { signal });
     });
 
     root.querySelectorAll(".preset-pill").forEach((btn) => {
       btn.addEventListener("click", () => {
+        cancelAnimationFrame(fitFrame);
+        fitFrame = 0;
         root.querySelectorAll(".preset-pill").forEach((b) => b.classList.remove("is-active"));
         btn.classList.add("is-active");
         const p = PRESETS[btn.dataset.preset];
@@ -495,11 +503,7 @@ export function mountFlightLanding(root, initialLocale, authLabels) {
     const flightPath = byId("scrollFlightCurve");
     const flightActive = byId("scrollFlightActive");
     const flightJet = byId("flightJet");
-    const totalLen = flightPath ? flightPath.getTotalLength() : 2000;
-    if (flightActive) {
-      flightActive.style.strokeDasharray = `${totalLen}`;
-      flightActive.style.strokeDashoffset = `${totalLen}`;
-    }
+    let totalLen;
 
     const ticks = root.querySelectorAll(".altimeter-tick");
     const altitude = byId("altimeterPct");
@@ -513,12 +517,12 @@ export function mountFlightLanding(root, initialLocale, authLabels) {
       const progress = Math.min(1, Math.max(0, scrollY / maxScroll));
 
       const pctInt = Math.round(progress * 100);
-      if (pctInt !== lastPercent) {
+      if (window.innerWidth > 1024 && pctInt !== lastPercent) {
         altitude.textContent = `${String(pctInt).padStart(3, "0")} %`;
         lastPercent = pctInt;
       }
       const activeTick = Math.round(progress * (tickCount - 1));
-      if (activeTick !== lastTick) {
+      if (window.innerWidth > 1024 && activeTick !== lastTick) {
         ticks.forEach((tick, idx) => tick.classList.toggle("is-near", Math.abs(idx - activeTick) <= 1));
         lastTick = activeTick;
       }
@@ -528,7 +532,11 @@ export function mountFlightLanding(root, initialLocale, authLabels) {
         if (target !== activeSceneIdx) setActiveScene(target, false);
       }
 
-      if (!reduced.matches && flightPath && flightJet) {
+      if (flightMotion.matches && flightPath && flightJet) {
+        if (totalLen === undefined) {
+          totalLen = flightPath.getTotalLength();
+          if (flightActive) flightActive.style.strokeDasharray = String(totalLen);
+        }
         const drawLen = totalLen * progress;
         if (flightActive) flightActive.style.strokeDashoffset = `${Math.max(0, totalLen - drawLen)}`;
         const pt = flightPath.getPointAtLength(drawLen);
@@ -546,7 +554,8 @@ export function mountFlightLanding(root, initialLocale, authLabels) {
 
     // Subtle Starfield Canvas
     const canvas = byId("constellationCanvas");
-    const ctx = canvas.getContext("2d");
+    let ctx;
+    let stars = 0;
     let pts = [];
     function initCanvas() {
       canvas.width = window.innerWidth;
@@ -574,10 +583,24 @@ export function mountFlightLanding(root, initialLocale, authLabels) {
       }
 
     }
-    const stars = ctx && !reduced.matches && window.innerWidth >= 768 ? window.setInterval(drawCanvas, 100) : 0;
-    window.addEventListener("resize", () => { initCanvas(); drawCanvas(); }, { signal });
-    initCanvas();
-    drawCanvas();
+    function syncStars() {
+      if (document.hidden || !flightMotion.matches) {
+        clearInterval(stars);
+        stars = 0;
+        return;
+      }
+      ctx ??= canvas.getContext("2d");
+      if (!ctx) return;
+      if (!stars || canvas.width !== window.innerWidth || canvas.height !== window.innerHeight) {
+        initCanvas();
+        drawCanvas();
+      }
+      if (!stars) stars = window.setInterval(drawCanvas, 100);
+    }
+    window.addEventListener("resize", syncStars, { signal });
+    document.addEventListener("visibilitychange", syncStars, { signal });
+    flightMotion.addEventListener("change", () => { syncStars(); requestScroll(); }, { signal });
+    syncStars();
     applyLanguage(initialLocale);
     updateScroll();
     function dispose() {
@@ -586,6 +609,7 @@ export function mountFlightLanding(root, initialLocale, authLabels) {
       clearInterval(headline);
       clearTimeout(headlineSwap);
       cancelAnimationFrame(scrollFrame);
+      cancelAnimationFrame(fitFrame);
     }
     return { setLanguage: applyLanguage, dispose };
 }

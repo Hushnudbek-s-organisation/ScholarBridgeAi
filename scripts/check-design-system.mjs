@@ -56,7 +56,7 @@ for (const path of files("src")) {
       }
     }
     if ((ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node) || ts.isJsxClosingElement(node)) &&
-        ["button", "motion.button"].includes(node.tagName.getText(sf)) && path !== "src/components/ui/Button.tsx") {
+        ["button", "motion.button"].includes(node.tagName.getText(sf)) && path !== join("src", "components", "ui", "Button.tsx")) {
       fail(path, "native button outside ui/Button.tsx");
     }
     if (ts.isStringLiteralLike(node) || [ts.SyntaxKind.TemplateHead, ts.SyntaxKind.TemplateMiddle, ts.SyntaxKind.TemplateTail].includes(node.kind)) {
