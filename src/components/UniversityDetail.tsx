@@ -44,7 +44,7 @@ import {
   ChevronRight,
   Zap,
 } from "lucide-react";
-import { formatMoney, formatCount, formatNumber, formatYear } from "@/lib/format";
+import { formatMoney, formatCount, formatNumber, formatYear, formatProgrammeDuration } from "@/lib/format";
 import { useLocaleContext } from "@/i18n/LocaleProvider";
 import { isStaleVerified } from "@/lib/provenance";
 import { AppNote } from "@/components/AppNote";
@@ -150,6 +150,8 @@ interface ProgramData {
   id: number;
   name: string;
   field: string | null;
+  officialName?: string | null;
+  officialField?: string | null;
   degree: string | null;
   description?: string | null;
   durationYears: number | null;
@@ -710,12 +712,13 @@ export function UniversityDetail({
   const filteredGroups = programmeGroups.map((group) => ({
     ...group,
     rows: searchText
-      ? group.rows.filter(({ program }) => normalizeStudySearchText([program.name, program.field, localizeMajorOrField(program.field, locale)].filter(Boolean).join(" ")).includes(searchText))
+      ? group.rows.filter(({ program }) => normalizeStudySearchText([program.name, program.field, program.officialName, program.officialField].filter(Boolean).join(" ")).includes(searchText))
       : group.rows,
   })).filter(({ rows }) => rows.length > 0);
   const shownGroups = programLevel === "all" ? filteredGroups : filteredGroups.filter(({ level }) => level === programLevel);
   const levelName = (level: ProgrammeGroup) => level === "other" ? t("detailNavigation.otherLevels") : <DegreeLevelLabel value={level} />;
   const p = programs.find((program) => program.id === openedProgramId);
+  const openedDuration = p && formatProgrammeDuration(p.durationYears, p.durationUnit, locale);
   const hasLongReqs = p && (p.requirements.length > 0 || Boolean(p.recordedRequirements?.length) || Boolean(p.requirementGroup) || Object.values(p.recordedFlags ?? {}).some(Boolean));
 
   return (
@@ -955,25 +958,28 @@ export function UniversityDetail({
                           {preferred && <span className="rounded-control bg-indigo-100 px-2 py-0.5 text-xs text-indigo-800 dark:bg-indigo-950 dark:text-indigo-200">{t("detailNavigation.preferredLevel")}</span>}
                         </h3>
                         <div className="space-y-2">
-                          {rows.slice(0, limit).map(({ program, match: programmeMatch }) => (
-                            <article key={program.id} className="flex items-center rounded-surface border border-slate-200 bg-white shadow-xs hover:border-indigo-400 dark:border-slate-700 dark:bg-slate-900">
-                              <Button type="button" variant="unstyled" aria-haspopup="dialog" onClick={() => setOpenedProgramId(program.id)}
-                                className="flex min-h-16 min-w-0 flex-1 items-center gap-2.5 rounded-surface p-2.5 text-left focus-visible:outline-2 focus-visible:outline-indigo-500 sm:gap-3 sm:p-3">
-                                <span className="grid size-9 shrink-0 place-items-center rounded-control bg-indigo-100 text-indigo-700 dark:bg-indigo-950 dark:text-indigo-300"><GraduationCap size={18} aria-hidden /></span>
-                                <span className="grid min-w-0 flex-1 gap-1 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center sm:gap-2">
-                                  <span className="min-w-0">
-                                    <span className="block break-words text-sm font-bold text-ink-heading">{program.name}</span>
-                                    <span className="mt-0.5 flex flex-wrap gap-x-2 gap-y-0.5 text-xs text-ink-body">
-                                      {program.durationYears != null && <span>{program.durationYears} {program.durationUnit || t("yearsUnit", { years: program.durationYears })}</span>}
-                                      {program.field && <span>{localizeMajorOrField(program.field, locale)}</span>}
+                          {rows.slice(0, limit).map(({ program, match: programmeMatch }) => {
+                            const duration = formatProgrammeDuration(program.durationYears, program.durationUnit, locale);
+                            return (
+                              <article key={program.id} className="flex items-center rounded-surface border border-slate-200 bg-white shadow-xs hover:border-indigo-400 dark:border-slate-700 dark:bg-slate-900">
+                                <Button type="button" variant="unstyled" aria-haspopup="dialog" onClick={() => setOpenedProgramId(program.id)}
+                                  className="flex min-h-16 min-w-0 flex-1 items-center gap-2.5 rounded-surface p-2.5 text-left focus-visible:outline-2 focus-visible:outline-indigo-500 sm:gap-3 sm:p-3">
+                                  <span className="grid size-9 shrink-0 place-items-center rounded-control bg-indigo-100 text-indigo-700 dark:bg-indigo-950 dark:text-indigo-300"><GraduationCap size={18} aria-hidden /></span>
+                                  <span className="grid min-w-0 flex-1 gap-1 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center sm:gap-2">
+                                    <span className="min-w-0">
+                                      <span className="block break-words text-sm font-bold text-ink-heading">{program.name}</span>
+                                      <span className="mt-0.5 flex flex-wrap gap-x-2 gap-y-0.5 text-xs text-ink-body">
+                                        {duration && <span>{duration}</span>}
+                                        {program.field && <span>{program.field}</span>}
+                                      </span>
                                     </span>
+                                    {programmeMatch && <span className="w-fit rounded-control bg-emerald-50 px-1.5 py-0.5 text-xs font-bold text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300">{t(programmeMatch === "exact" ? "detailNavigation.exactProgram" : programmeMatch === "field" ? "detailNavigation.fieldMatch" : "detailNavigation.relatedField")}</span>}
                                   </span>
-                                  {programmeMatch && <span className="w-fit rounded-control bg-emerald-50 px-1.5 py-0.5 text-xs font-bold text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300">{t(programmeMatch === "exact" ? "detailNavigation.exactProgram" : programmeMatch === "field" ? "detailNavigation.fieldMatch" : "detailNavigation.relatedField")}</span>}
-                                </span>
-                                <ChevronRight size={17} className="shrink-0 text-ink-body" aria-hidden />
-                              </Button>
-                            </article>
-                          ))}
+                                  <ChevronRight size={17} className="shrink-0 text-ink-body" aria-hidden />
+                                </Button>
+                              </article>
+                            );
+                          })}
                         </div>
                         {rows.length > limit && (
                           <Button type="button" variant="secondary" onClick={() => setProgramLimits((prev) => ({ ...prev, [level]: limit + 8 }))}>
@@ -1543,7 +1549,7 @@ export function UniversityDetail({
           <div className="flex flex-wrap items-start justify-between gap-2">
             <div className="text-sm text-ink-body">
               <DegreeLevelLabel value={p.degree} />
-              {p.durationYears != null && <> · {p.durationYears} {p.durationUnit || t("yearsUnit", { years: p.durationYears })}</>}
+              {openedDuration && <> · {openedDuration}</>}
               {p.studyMode && <> · {p.studyMode}</>}
             </div>
             <div className="flex items-center gap-2">

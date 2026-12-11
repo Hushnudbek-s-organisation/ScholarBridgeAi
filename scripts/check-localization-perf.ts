@@ -32,9 +32,12 @@ import {
   localizeDegreeLevel,
   localizeStudyMode,
   localizeProgramLanguage,
+  localizeProgramRow,
   localizeFundingType,
   localizeHighlights,
 } from "../src/lib/catalogLocalizer";
+import { formatProgrammeDuration } from "../src/lib/format";
+import { orderUniversityProgrammes } from "../src/lib/universityProgrammeOrder";
 import { invalidateLocalizeMemo, localizeMemoStats } from "../src/lib/localizeMemo";
 import { invalidateMatchMemo, matchMemoStats, memoizeMatch } from "../src/lib/matchMemo";
 import { profileMatchFingerprint } from "../src/lib/profileMatchFingerprint";
@@ -111,6 +114,38 @@ check("every study field in the programme catalogue has a uz and a ru label", ()
   const ruGaps = untranslated(fields, (v) => localizeMajorOrField(v, "ru"));
   assert.deepEqual(uzGaps, [], `uz field gaps: ${uzGaps.join(", ")}`);
   assert.deepEqual(ruGaps, [], `ru field gaps: ${ruGaps.join(", ")}`);
+});
+
+check("MIT programme labels are complete in Uzbek and matching retains the official terms", () => {
+  const source = {
+    id: 5900,
+    name: "Data, Economics, and Design of Policy (Master’s)",
+    field: "Data, Economics, and Design of Policy",
+    degree: "Master's",
+  };
+  const translated = localizeProgramRow(source, "uz");
+  assert.equal(translated.name, "Ma’lumotlar, iqtisodiyot va siyosatni ishlab chiqish (DEDP)");
+  assert.equal(translated.field, "Ma’lumotlar, iqtisodiyot va siyosatni ishlab chiqish");
+  const groups = orderUniversityProgrammes([translated], {
+    degreeLevel: "Master",
+    exactTerms: [source.name],
+    fieldTerms: [source.field],
+  }, "uz");
+  assert.equal(groups[0]?.rows[0]?.match, "exact");
+  assert.strictEqual(localizeProgramRow(source, "en"), source);
+  assert.equal(localizeProgramRow({
+    id: 5909, name: "MIT Sloan Master of Business Analytics", field: "Business Analytics",
+  }, "uz").name, "MIT Sloan biznes analitikasi magistraturasi");
+});
+
+check("programme durations keep months and use localized units for new and legacy rows", () => {
+  assert.equal(formatProgrammeDuration(8, "months", "uz"), "8 oy");
+  assert.equal(formatProgrammeDuration(0.666666666666667, "years", "uz"), "8 oy");
+  assert.equal(formatProgrammeDuration(1.83333333333333, "years", "uz"), "22 oy");
+  assert.equal(formatProgrammeDuration(4, "years", "uz"), "4 yil");
+  assert.equal(formatProgrammeDuration(3.5, "years", "uz"), "3,5 yil");
+  assert.equal(formatProgrammeDuration(1, "years", "en"), "1 year");
+  assert.equal(formatProgrammeDuration(null, "years", "uz"), null);
 });
 
 check("every degree level in the programme catalogue is localized", () => {
