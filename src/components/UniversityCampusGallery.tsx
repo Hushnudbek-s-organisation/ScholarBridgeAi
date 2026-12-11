@@ -38,8 +38,9 @@ export function UniversityCampusGallery({ images, headingId, universityName }: {
       <div className={`mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2 ${images.length > 4 ? "xl:grid-cols-3" : ""}`}>
         {images.map((photo, index) => (
           <figure key={photo.id} className="min-w-0 overflow-hidden rounded-surface border border-slate-200 bg-slate-50 dark:border-slate-700 dark:bg-slate-800">
-            <button
+            <Button
               type="button"
+              variant="unstyled"
               aria-haspopup="dialog"
               aria-label={t("detailNavigation.openPhoto", { name: photo.altText || photo.caption || universityName })}
               className="group relative block w-full bg-slate-100 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-indigo-500 dark:bg-slate-800"
@@ -54,10 +55,10 @@ export function UniversityCampusGallery({ images, headingId, universityName }: {
                 onError={onWikimediaThumbError(photo.imageUrl)}
                 className="aspect-[8/5] w-full object-cover"
               />
-              <span className="absolute right-2 bottom-2 rounded-control bg-slate-950/75 p-2 text-white group-hover:bg-indigo-700">
+              <span className="absolute right-2 bottom-2 rounded-control bg-black/75 p-2 text-white group-hover:bg-indigo-700">
                 <Maximize2 size={16} aria-hidden />
               </span>
-            </button>
+            </Button>
             <figcaption className="space-y-1 px-3 py-2 text-xs text-ink-body">
               <p className="font-semibold break-words">{photo.caption || photo.altText || universityName}</p>
               <a href={photo.sourceUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-indigo-700 hover:underline dark:text-indigo-300">

@@ -735,7 +735,7 @@ export function UniversityDetail({
             className="absolute inset-y-0 right-0 -z-20 h-full w-full object-cover object-center sm:w-2/3"
           />
         )}
-        <div className="absolute inset-0 -z-10 bg-gradient-to-r from-[#171638] via-[#212053]/95 to-[#272658]/45 sm:to-[#272658]/20" />
+        <div className="absolute inset-0 -z-10 bg-gradient-to-r from-indigo-950 via-indigo-950/95 to-indigo-950/45 sm:to-indigo-950/20" />
         <div className="relative flex min-h-[16rem] flex-col justify-center gap-3 px-5 py-6 sm:px-8 sm:py-7">
           {uni.qsRanking && (
             <a href={uni.qsRanking.sourceUrl} target="_blank" rel="noopener noreferrer"
@@ -756,7 +756,7 @@ export function UniversityDetail({
           </div>
           <div className="mt-2 flex flex-wrap items-center gap-2">
             {website && (
-              <a href={website} target="_blank" rel="noopener noreferrer" className="sb-ink-on-bright inline-flex min-h-11 items-center gap-2 rounded-control bg-white px-3.5 text-sm font-bold text-slate-900 hover:bg-indigo-50">
+              <a href={website} target="_blank" rel="noopener noreferrer" className="sb-ink-on-bright inline-flex min-h-11 items-center gap-2 rounded-control bg-white px-3.5 text-sm font-bold text-slate-900 hover:bg-indigo-50 dark:bg-white dark:text-slate-900 dark:hover:bg-indigo-100">
                 <ExternalLink size={15} aria-hidden /> {t("officialWebsiteLower")}
               </a>
             )}
@@ -968,7 +968,7 @@ export function UniversityDetail({
                                       {program.field && <span>{localizeMajorOrField(program.field, locale)}</span>}
                                     </span>
                                   </span>
-                                  {programmeMatch && <span className="w-fit rounded-control bg-emerald-50 px-1.5 py-0.5 text-[11px] font-bold text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300">{t(programmeMatch === "exact" ? "detailNavigation.exactProgram" : programmeMatch === "field" ? "detailNavigation.fieldMatch" : "detailNavigation.relatedField")}</span>}
+                                  {programmeMatch && <span className="w-fit rounded-control bg-emerald-50 px-1.5 py-0.5 text-xs font-bold text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300">{t(programmeMatch === "exact" ? "detailNavigation.exactProgram" : programmeMatch === "field" ? "detailNavigation.fieldMatch" : "detailNavigation.relatedField")}</span>}
                                 </span>
                                 <ChevronRight size={17} className="shrink-0 text-ink-body" aria-hidden />
                               </Button>
