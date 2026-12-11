@@ -46,7 +46,7 @@ export function UniversityCampusGallery({ images, headingId, universityName }: {
               onClick={() => setSelected(index)}
             >
               <Image
-                src={campusPhotoSrc(photo.imageUrl, 640)}
+                src={campusPhotoSrc(photo.imageUrl, 960)}
                 unoptimized
                 alt=""
                 width={640}
