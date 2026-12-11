@@ -219,6 +219,7 @@ type Kind = "u" | "s";
 type DetailTarget = { kind: Kind; item: Item };
 type SavedEntry = { rowId: number; item: Item };
 type SavedMap = Map<number, SavedEntry>;
+type SearchMemory = { input: string; filter: string };
 
 /**
  * Instant catalogue cache (per tab switch). A `useRef` would die together with
@@ -308,6 +309,13 @@ export function MiniApp({ initialLang = "uz" }: { initialLang?: Lang }) {
   const [savedOnlyNav, setSavedOnlyNav] = useState<{ kind: Kind; token: number } | null>(null);
   // "View all" on the home deadlines strip opens the Deadlines view.
   const [appView, setAppView] = useState<"apps" | "deadlines">("apps");
+  const [searchMemory, setSearchMemory] = useState<Record<Kind, SearchMemory>>({
+    u: { input: "", filter: "all" },
+    s: { input: "", filter: "all" },
+  });
+  const updateSearchMemory = useCallback((kind: Kind, memory: SearchMemory) => {
+    setSearchMemory((previous) => ({ ...previous, [kind]: memory }));
+  }, []);
 
   const exchange = useCallback(async (): Promise<boolean> => {
     const tg = tgRef.current;
@@ -655,6 +663,8 @@ export function MiniApp({ initialLang = "uz" }: { initialLang?: Lang }) {
             initialSavedOnly={savedOnlyNav?.kind === "u"}
             onSavedOnlyConsumed={() => setSavedOnlyNav(null)}
             notice={saveNotice}
+            memory={searchMemory.u}
+            onMemoryChange={updateSearchMemory}
           />
         )}
         {screen === "scholarships" && profile && (
@@ -673,13 +683,15 @@ export function MiniApp({ initialLang = "uz" }: { initialLang?: Lang }) {
             initialSavedOnly={savedOnlyNav?.kind === "s"}
             onSavedOnlyConsumed={() => setSavedOnlyNav(null)}
             notice={saveNotice}
+            memory={searchMemory.s}
+            onMemoryChange={updateSearchMemory}
           />
         )}
         {screen === "applications" && profile && (
           <ApplicationsScreen t={t} api={api} profile={profile} view={appView} setView={setAppView} />
         )}
         {screen === "profile" && profile && (
-          <ProfileScreen t={t} api={api} profile={profile} openSite={openSite} tg={tg} onUnlinked={() => exchange()} />
+          <ProfileScreen t={t} api={api} profile={profile} openSite={openSite} tg={tg} onUnlinked={() => exchange()} onProfileUpdated={setProfile} />
         )}
       </main>
 
@@ -773,6 +785,11 @@ function errorText(t: T, err: unknown): string {
 
 function useLoad<R>(loader: () => Promise<R>, deps: React.DependencyList) {
   const [state, setState] = useState<{ loading: boolean; data: R | null; error: unknown }>({ loading: true, data: null, error: null });
+  const [attempt, setAttempt] = useState(0);
+  const retry = useCallback(() => {
+    setState((prev) => ({ ...prev, loading: true, error: null }));
+    setAttempt((value) => value + 1);
+  }, []);
   useEffect(() => {
     let cancelled = false;
     const id = setTimeout(() => {
@@ -785,8 +802,8 @@ function useLoad<R>(loader: () => Promise<R>, deps: React.DependencyList) {
       clearTimeout(id);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, deps);
-  return state;
+  }, [...deps, attempt]);
+  return { ...state, retry };
 }
 
 function Spinner() {
@@ -914,6 +931,81 @@ function HomeScreen({
     <div className="space-y-4">
       <h1 className="text-xl font-bold">{formatMessage(t.hello, { name: profile.name })}</h1>
 
+      {state.loading && <Spinner />}
+      {state.error ? (
+        <div role="alert" className="space-y-2">
+          <Notice text={errorText(t, state.error)} />
+          <div className="flex justify-center">
+            <PrimaryButton onClick={state.retry}>{t.retry}</PrimaryButton>
+          </div>
+        </div>
+      ) : null}
+
+      {/* Put actionable guidance before stats and profile details. */}
+      {state.data && (
+        <section className="space-y-2">
+          <h2 className={cn("text-sm font-bold uppercase tracking-wide", "tg-hint")}>{t.nextSteps}</h2>
+          {state.data.next.headline && <p className="text-sm">{state.data.next.headline}</p>}
+          {(state.data.next.actions ?? []).length === 0 && <Notice text={t.nothingUrgent} />}
+          {(state.data.next.actions ?? []).map((a) => (
+            <Card
+              key={a.id}
+              onClick={() => {
+                haptic.tap();
+                const to = targetScreen(a.target);
+                go(to.screen, to.view);
+              }}
+            >
+              <div className="flex items-start gap-2">
+                <span className={cn("mt-1.5 h-2 w-2 shrink-0 rounded-full", (dot[a.urgency] ?? "tg-status-neutral"))} />
+                <div className="min-w-0">
+                  <p className="text-sm font-semibold break-words">{a.title}</p>
+                  <p className={cn("mt-0.5 text-sm leading-relaxed break-words", "tg-hint")}>{a.why}</p>
+                </div>
+              </div>
+            </Card>
+          ))}
+        </section>
+      )}
+
+      {state.data && (
+        <>
+          {/* Upcoming deadlines strip */}
+          <section className="space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <h2 className={cn("text-sm font-bold uppercase tracking-wide", "tg-hint")}>{t.upcomingDeadlines}</h2>
+              <Button variant="unstyled"
+                type="button"
+                onClick={() => {
+                  haptic.tap();
+                  go("applications", "deadlines");
+                }}
+                className={cn("min-h-11 min-w-11 rounded-control px-2 text-xs font-bold focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600", "tg-link")}
+
+              >
+                {t.viewAllDeadlines}
+              </Button>
+            </div>
+            {state.data.deadlines.length === 0 ? (
+              <Card>
+                <p className={cn("text-sm", "tg-hint")}>{t.noDeadlines}</p>
+              </Card>
+            ) : (
+              state.data.deadlines.map((d, i) => (
+                <Card key={String(d.id ?? i)} onClick={() => go("applications", "deadlines")}>
+                  <div className="flex items-start justify-between gap-2">
+                    <p className="min-w-0 text-sm font-semibold break-words">{d.title}</p>
+                    <DeadlineBadge days={d.daysRemaining ?? null} urgency={d.urgency} t={t} />
+                  </div>
+                </Card>
+              ))
+            )}
+          </section>
+
+
+        </>
+      )}
+
       {/* Profile readiness summary */}
       <Card>
         <div className="flex items-center gap-2">
@@ -989,70 +1081,6 @@ function HomeScreen({
           </Card>
         </Button>
       </div>
-
-      {state.loading && <Spinner />}
-      {state.error ? <Notice text={errorText(t, state.error)} /> : null}
-
-      {state.data && (
-        <>
-          {/* Upcoming deadlines strip */}
-          <section className="space-y-2">
-            <div className="flex items-center justify-between gap-2">
-              <h2 className={cn("text-sm font-bold uppercase tracking-wide", "tg-hint")}>{t.upcomingDeadlines}</h2>
-              <Button variant="unstyled"
-                type="button"
-                onClick={() => {
-                  haptic.tap();
-                  go("applications", "deadlines");
-                }}
-                className={cn("min-h-11 min-w-11 rounded-control px-2 text-xs font-bold focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600", "tg-link")}
-
-              >
-                {t.viewAllDeadlines}
-              </Button>
-            </div>
-            {state.data.deadlines.length === 0 ? (
-              <Card>
-                <p className={cn("text-sm", "tg-hint")}>{t.noDeadlines}</p>
-              </Card>
-            ) : (
-              state.data.deadlines.map((d, i) => (
-                <Card key={String(d.id ?? i)} onClick={() => go("applications", "deadlines")}>
-                  <div className="flex items-start justify-between gap-2">
-                    <p className="min-w-0 text-sm font-semibold break-words">{d.title}</p>
-                    <DeadlineBadge days={d.daysRemaining ?? null} urgency={d.urgency} t={t} />
-                  </div>
-                </Card>
-              ))
-            )}
-          </section>
-
-          {/* Interactive next steps */}
-          <section className="space-y-2">
-            <h2 className={cn("text-sm font-bold uppercase tracking-wide", "tg-hint")}>{t.nextSteps}</h2>
-            {state.data.next.headline && <p className="text-sm">{state.data.next.headline}</p>}
-            {(state.data.next.actions ?? []).length === 0 && <Notice text={t.nothingUrgent} />}
-            {(state.data.next.actions ?? []).map((a) => (
-              <Card
-                key={a.id}
-                onClick={() => {
-                  haptic.tap();
-                  const to = targetScreen(a.target);
-                  go(to.screen, to.view);
-                }}
-              >
-                <div className="flex items-start gap-2">
-                  <span className={cn("mt-1.5 h-2 w-2 shrink-0 rounded-full", (dot[a.urgency] ?? "tg-status-neutral"))} />
-                  <div className="min-w-0">
-                    <p className="text-sm font-semibold break-words">{a.title}</p>
-                    <p className={cn("mt-0.5 text-sm leading-relaxed break-words", "tg-hint")}>{a.why}</p>
-                  </div>
-                </div>
-              </Card>
-            ))}
-          </section>
-        </>
-      )}
 
       <AskAiBox t={t} api={api} profile={profile} />
     </div>
@@ -1200,6 +1228,8 @@ function SearchScreen({
   initialSavedOnly,
   onSavedOnlyConsumed,
   notice,
+  memory,
+  onMemoryChange,
 }: {
   kind: Kind;
   t: T;
@@ -1212,18 +1242,27 @@ function SearchScreen({
   initialSavedOnly?: boolean;
   onSavedOnlyConsumed?: () => void;
   notice?: string | null;
+  memory: SearchMemory;
+  onMemoryChange: (kind: Kind, memory: SearchMemory) => void;
 }) {
-  const [input, setInput] = useState("");
-  const [query, setQuery] = useState("");
+  const [input, setInput] = useState(memory.input);
+  const [query, setQuery] = useState(memory.input.trim().slice(0, 80));
   // Live search: the term commits 280 ms after typing (the form + button stay).
-  const [filter, setFilter] = useState<FilterId>(initialSavedOnly ? "saved" : "all");
+  const [filter, setFilter] = useState<FilterId>(initialSavedOnly ? "saved" : memory.filter as FilterId);
   const [page, setPage] = useState(1);
   const [items, setItems] = useState<Item[]>([]);
   const [totalPages, setTotalPages] = useState(1);
   const [loading, setLoading] = useState(true);
   const [message, setMessage] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState(false);
+  const [loadAttempt, setLoadAttempt] = useState(0);
+  const lastHandledAttempt = useRef(0);
   const listKey = kind === "u" ? "universities" : "scholarships";
   const chips = chipsFor(kind, t);
+
+  useEffect(() => {
+    onMemoryChange(kind, { input, filter });
+  }, [filter, input, kind, onMemoryChange]);
 
   useEffect(() => {
     if (initialSavedOnly) onSavedOnlyConsumed?.();
@@ -1250,6 +1289,7 @@ function SearchScreen({
     // Microtask: the effect body itself must not call setState synchronously.
     void Promise.resolve().then(() => {
       if (cancelled) return;
+      setLoadError(false);
       setItems(savedItems);
       setTotalPages(1);
       setLoading(false);
@@ -1263,6 +1303,8 @@ function SearchScreen({
   useEffect(() => {
     if (filter === "saved") return;
     let cancelled = false;
+    const forceRefresh = loadAttempt > lastHandledAttempt.current;
+    lastHandledAttempt.current = loadAttempt;
 
     const load = () => {
       if (cancelled) return;
@@ -1273,36 +1315,46 @@ function SearchScreen({
       const cached = searchCache.get(cacheKey);
 
       const run = async (silent: boolean) => {
+        setLoadError(false);
         if (!silent) {
-          // Only the very first paint of a query shows the spinner.
-          setLoading((prev) => (page === 1 && !cached ? true : prev));
+          // Keep existing results visible while the next page is loading.
+          setLoading(true);
         }
         setMessage(null);
         try {
           const { data, fallback } = await api<Record<string, unknown>>(`/api/${listKey}?${params.toString()}`);
           if (cancelled) return;
           if (fallback) {
-            setItems([]);
+            if (page === 1) setItems([]);
             setMessage(t.unavailable);
+            setLoadError(true);
             return;
           }
           const list = (data[listKey] as Item[]) ?? [];
           const nextTotal = Math.max(1, Number(data.totalPages ?? 1));
           searchCache.set(cacheKey, { items: list, totalPages: nextTotal, at: Date.now() });
           pruneSearchCache();
-          setItems(list);
+          setItems((previous) => page > 1
+            ? [...previous, ...list.filter((item) => !previous.some((existing) => existing.id === item.id))]
+            : list);
           setTotalPages(nextTotal);
           if (list.length === 0 && page === 1) setMessage(t.noResults);
         } catch (err) {
-          if (!cancelled) setMessage(errorText(t, err));
+          if (!cancelled) {
+            setMessage(errorText(t, err));
+            setLoadError(true);
+          }
         } finally {
           if (!cancelled) setLoading(false);
         }
       };
 
-      if (cached) {
+      if (cached && !forceRefresh) {
         // Instant paint from cache; a stale copy revalidates in the background.
-        setItems(cached.items);
+        setLoadError(false);
+        setItems((previous) => page > 1
+          ? [...previous, ...cached.items.filter((item) => !previous.some((existing) => existing.id === item.id))]
+          : cached.items);
         setTotalPages(cached.totalPages);
         setLoading(false);
         setMessage(cached.items.length === 0 && page === 1 ? t.noResults : null);
@@ -1319,7 +1371,7 @@ function SearchScreen({
       cancelled = true;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [api, kind, listKey, page, profile.id, query, filter, t]);
+  }, [api, kind, listKey, page, profile.id, query, filter, loadAttempt, t]);
 
   const submitNow = () => {
     haptic.tap();
@@ -1408,6 +1460,13 @@ function SearchScreen({
       ))}
       {loading && <Spinner />}
       {message && <Notice text={message} />}
+      {loadError && !loading && (
+        <div className="flex justify-center">
+          <PrimaryButton onClick={() => { setLoading(true); setLoadError(false); setLoadAttempt((value) => value + 1); }}>
+            {t.retry}
+          </PrimaryButton>
+        </div>
+      )}
       {notice && <Notice text={notice} />}
       {!loading && !message && filter !== "saved" && page < totalPages && (
         <div className="flex justify-center">
@@ -1844,12 +1903,15 @@ function ApplicationsScreen({
   const [error, setError] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<number | null>(null);
   const [flash, setFlash] = useState<string | null>(null);
+  const [loadAttempt, setLoadAttempt] = useState(0);
+  const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     let cancelled = false;
     // Microtask: the effect body itself must not call setState synchronously.
     void Promise.resolve().then(() => {
       if (cancelled) return;
+      setLoading(true);
       setError(null);
       Promise.all([
         api<{ applications?: AppRow[] }>(`/api/applications?profileId=${profile.id}`).then((r) => r.data),
@@ -1866,13 +1928,19 @@ function ApplicationsScreen({
               .sort((a, b) => (a.daysRemaining ?? 0) - (b.daysRemaining ?? 0))
           );
         })
-        .catch((err) => !cancelled && setError(errorText(t, err)));
+        .catch((err) => !cancelled && setError(errorText(t, err)))
+        .finally(() => !cancelled && setLoading(false));
     });
     return () => {
       cancelled = true;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [profile.id]);
+  }, [profile.id, loadAttempt]);
+
+  const retryLoad = () => {
+    setError(null);
+    setLoadAttempt((value) => value + 1);
+  };
 
   const updateStatus = async (row: AppRow, next: string) => {
     if (busyId != null || next === row.status) return;
@@ -1928,12 +1996,19 @@ function ApplicationsScreen({
         ))}
       </div>
 
-      {error && <Notice text={error} />}
+      {error && (
+        <div role="alert" className="space-y-2">
+          <Notice text={error} />
+          <div className="flex justify-center">
+            <PrimaryButton onClick={retryLoad}>{t.retry}</PrimaryButton>
+          </div>
+        </div>
+      )}
       {flash && <p className={cn("text-sm font-semibold", "tg-link")}>{flash}</p>}
 
       {view === "apps" ? (
         <>
-          {rows == null && !error && <Spinner />}
+          {loading && <Spinner />}
           {rows != null && rows.length === 0 && <Notice text={t.appsEmpty} />}
           {(rows ?? []).map((a) => {
             const color = STATUS_CLASSES[a.status] ?? "tg-status-neutral";
@@ -1977,7 +2052,7 @@ function ApplicationsScreen({
         </>
       ) : (
         <>
-          {deadlines == null && !error && <Spinner />}
+          {loading && <Spinner />}
           {deadlines != null && deadlines.length === 0 && <Notice text={t.noDeadlines} />}
           {(deadlines ?? []).map((d, i) => (
             <Card key={String(d.id ?? i)}>
@@ -2001,6 +2076,43 @@ function ApplicationsScreen({
 
 // ---- Profile -----------------------------------------------------------------
 
+type ProfileDraft = {
+  degreeLevel: string;
+  targetMajor: string;
+  gpa: string;
+  gpaScale: string;
+  ieltsScore: string;
+  toeflScore: string;
+  budgetAnnualUsd: string;
+  preferredCountries: string;
+};
+
+function profileToDraft(profile: MiniProfile): ProfileDraft {
+  let countries = "";
+  try {
+    const parsed = JSON.parse(profile.preferredCountries || "[]");
+    countries = Array.isArray(parsed) ? parsed.join(", ") : "";
+  } catch {
+    countries = profile.preferredCountries || "";
+  }
+  return {
+    degreeLevel: profile.degreeLevel ?? "",
+    targetMajor: profile.targetMajor ?? "",
+    gpa: profile.gpa == null ? "" : String(profile.gpa),
+    gpaScale: profile.gpaScale == null ? "" : String(profile.gpaScale),
+    ieltsScore: profile.ieltsScore == null ? "" : String(profile.ieltsScore),
+    toeflScore: profile.toeflScore == null ? "" : String(profile.toeflScore),
+    budgetAnnualUsd: profile.budgetAnnualUsd == null ? "" : String(profile.budgetAnnualUsd),
+    preferredCountries: countries,
+  };
+}
+
+function draftNumber(value: string): number | null {
+  if (!value.trim()) return null;
+  const number = Number(value);
+  return Number.isFinite(number) ? number : null;
+}
+
 function ProfileScreen({
   t,
   api,
@@ -2008,6 +2120,7 @@ function ProfileScreen({
   openSite,
   tg,
   onUnlinked,
+  onProfileUpdated,
 }: {
   t: T;
   api: Api;
@@ -2015,8 +2128,14 @@ function ProfileScreen({
   openSite: (path?: string) => void;
   tg: TgWebApp | null;
   onUnlinked: () => void;
+  onProfileUpdated: (profile: MiniProfile) => void;
 }) {
   const [plan, setPlan] = useState<string | null>(null);
+  const [editingProfile, setEditingProfile] = useState(false);
+  const [savingProfile, setSavingProfile] = useState(false);
+  const [profileError, setProfileError] = useState<string | null>(null);
+  const [profileNotice, setProfileNotice] = useState<string | null>(null);
+  const [profileDraft, setProfileDraft] = useState(() => profileToDraft(profile));
   const [link, setLink] = useState<{ notifyEnabled: boolean; reminderDays: number[] } | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -2077,6 +2196,75 @@ function ProfileScreen({
         ? t.planNames.admin
         : plan ?? "…";
 
+  const saveProfile = async () => {
+    const limits: [keyof ProfileDraft, number, number, number][] = [
+      ["gpa", 0, 100, 0.01],
+      ["gpaScale", 1, 100, 0.01],
+      ["ieltsScore", 0, 9, 0.5],
+      ["toeflScore", 0, 120, 1],
+      ["budgetAnnualUsd", 0, 10000000, 1],
+    ];
+    const invalid = limits.some(([key, min, max, step]) => {
+      const value = profileDraft[key].trim();
+      if (!value) return false;
+      const number = Number(value);
+      return !Number.isFinite(number) || number < min || number > max || Math.abs(number / step - Math.round(number / step)) > 1e-8;
+    });
+    if (invalid) {
+      setProfileError(t.profileInvalid);
+      return;
+    }
+    setSavingProfile(true);
+    setProfileError(null);
+    setProfileNotice(null);
+    try {
+      const { data } = await api<{ profile: MiniProfile }>(`/api/profiles/${profile.id}`, {
+        method: "PUT",
+        body: JSON.stringify({
+          degreeLevel: profileDraft.degreeLevel.trim() || null,
+          targetMajor: profileDraft.targetMajor.trim() || null,
+          gpa: draftNumber(profileDraft.gpa),
+          gpaScale: draftNumber(profileDraft.gpaScale),
+          ieltsScore: draftNumber(profileDraft.ieltsScore),
+          toeflScore: draftNumber(profileDraft.toeflScore),
+          budgetAnnualUsd: draftNumber(profileDraft.budgetAnnualUsd),
+          preferredCountries: profileDraft.preferredCountries.split(",").map((country) => country.trim()).filter(Boolean),
+        }),
+      });
+      onProfileUpdated(data.profile);
+      setProfileDraft(profileToDraft(data.profile));
+      setEditingProfile(false);
+      setProfileNotice(t.profileSaved);
+      haptic.success();
+    } catch (err) {
+      setProfileError(errorText(t, err));
+      haptic.error();
+    } finally {
+      setSavingProfile(false);
+    }
+  };
+
+  const cancelProfileEdit = () => {
+    setProfileDraft(profileToDraft(profile));
+    setProfileError(null);
+    setEditingProfile(false);
+  };
+
+  const editField = (label: string, key: keyof ProfileDraft, options: { type?: string; min?: number; max?: number; step?: number } = {}) => (
+    <label key={key} className="block space-y-1 text-sm font-medium">
+      <span>{label}</span>
+      <input
+        type={options.type ?? "text"}
+        value={profileDraft[key]}
+        onChange={(event) => setProfileDraft((draft) => ({ ...draft, [key]: event.target.value }))}
+        min={options.min}
+        max={options.max}
+        step={options.step}
+        className={cn("min-h-11 w-full rounded-control px-3 text-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600", "tg-bg tg-text tg-border-card border")}
+      />
+    </label>
+  );
+
   return (
     <div className="space-y-4">
       <Card>
@@ -2084,6 +2272,35 @@ function ProfileScreen({
         <p className={cn("text-sm", "tg-hint")}>
           {t.plan}: <b>{planLabel}</b>
         </p>
+        {!editingProfile && (
+          <Button variant="unstyled" type="button" onClick={() => { setProfileNotice(null); setEditingProfile(true); }} className={cn("mt-2 min-h-11 min-w-11 rounded-control px-3 py-2 text-sm font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600", "tg-button")}>
+            {t.editProfile}
+          </Button>
+        )}
+        {editingProfile ? (
+          <div className="mt-3 space-y-3">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              {editField(t.level, "degreeLevel")}
+              {editField(t.major, "targetMajor")}
+              {editField(t.gpa, "gpa", { type: "number", min: 0, max: 100, step: 0.01 })}
+              {editField(t.gpaScale, "gpaScale", { type: "number", min: 1, max: 100, step: 0.01 })}
+              {editField("IELTS", "ieltsScore", { type: "number", min: 0, max: 9, step: 0.5 })}
+              {editField("TOEFL", "toeflScore", { type: "number", min: 0, max: 120, step: 1 })}
+              {editField(t.budget, "budgetAnnualUsd", { type: "number", min: 0, max: 10000000, step: 100 })}
+              {editField(t.countries, "preferredCountries")}
+            </div>
+            <p className={cn("text-xs", "tg-hint")}>{t.countriesHint}</p>
+            <div className="flex flex-wrap gap-2">
+              <PrimaryButton onClick={() => void saveProfile()} disabled={savingProfile}>
+                {savingProfile && <Loader2 className="h-4 w-4 animate-spin" />}{t.saveChanges}
+              </PrimaryButton>
+              <Button variant="unstyled" type="button" onClick={cancelProfileEdit} disabled={savingProfile} className={cn("min-h-11 min-w-11 rounded-surface px-4 py-2 text-sm font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600", "tg-card tg-text")}>
+                {t.cancelChanges}
+              </Button>
+            </div>
+            {profileError && <Notice text={profileError} />}
+          </div>
+        ) : (
         <dl className="mt-3 grid grid-cols-2 gap-x-3 gap-y-2 text-xs">
           <dt className="tg-hint">{t.level}</dt>
           <dd>{profile.degreeLevel || t.notSet}</dd>
@@ -2098,7 +2315,9 @@ function ProfileScreen({
           <dt className="tg-hint">{t.budget}</dt>
           <dd>{money(profile.budgetAnnualUsd) ?? t.notSet}</dd>
         </dl>
+        )}
       </Card>
+      {profileNotice && <p role="status" className={cn("text-sm font-semibold", "tg-link")}>{profileNotice}</p>}
 
       {link && (
         <Card>

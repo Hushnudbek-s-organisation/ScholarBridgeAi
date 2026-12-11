@@ -713,6 +713,17 @@ check("new UI strings exist in en/uz/ru", () => {
   const miniAppSource = read("src/components/telegram/MiniApp.tsx");
   assert.ok(miniAppSource.includes("dictionaries.en.telegram.miniApp"), "Mini App uses checked-in message dictionaries");
   assert.ok(miniAppSource.includes("formatMessage(t.hello"), "Mini App interpolation uses the shared message formatter");
+  assert.match(miniAppSource, /onClick=\{state\.retry\}/, "home dashboard errors have an explicit retry action");
+  assert.match(miniAppSource, /setLoadAttempt\(\(value\) => value \+ 1\)/, "catalogue and application failures can be retried in place");
+  assert.ok(miniAppSource.includes("{t.retry}"), "retry actions use localized copy rather than a hardcoded label");
+  assert.ok(miniAppSource.includes("/api/profiles/${profile.id}"), "Telegram profile details can be edited in-app without opening the website");
+  assert.ok(miniAppSource.includes("onProfileUpdated={setProfile}"), "profile changes update the current Mini App session immediately");
+  assert.ok(miniAppSource.indexOf("{t.nextSteps}") < miniAppSource.indexOf("Profile readiness summary"), "the home screen puts actionable guidance before dashboard details");
+  assert.ok(miniAppSource.includes("onMemoryChange(kind, { input, filter })"), "catalogue search terms and filters survive tab changes");
+  assert.ok(miniAppSource.includes("...previous, ...list.filter"), "loading another catalogue page appends rather than replaces results");
+  for (const key of ["editProfile", "saveChanges", "cancelChanges", "countriesHint", "gpaScale", "profileSaved"]) {
+    assert.equal(typeof enMini[key], "string", `Mini App has localized profile editor copy: ${key}`);
+  }
 });
 
 check("a forwarded channel post reaches the admin, not the command list", () => {
