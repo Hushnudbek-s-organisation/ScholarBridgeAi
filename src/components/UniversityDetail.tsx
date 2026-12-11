@@ -39,7 +39,7 @@ import {
   Bookmark,
   BookmarkCheck,
   Target,
-  ImageIcon,
+  Image as ImageIcon,
   Search,
   ChevronRight,
   Zap,
