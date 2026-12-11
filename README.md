@@ -37,8 +37,9 @@ npm run desktop:dist               # build the installer for this OS
   so a phone can use the same install over the local network.
 - **Android** — `mobile/` is a complete Capacitor/Gradle project (`npm run
   mobile:apk`, or open `mobile/android` in Android Studio). The `.apk` installs
-  with its own icon and asks once for the server address (the laptop's, or a
-  hosted deployment) and remembers it.
+  with its own icon and opens the ScholarBridge website directly (same account
+  as the browser). You can also point it at a laptop desktop app on the same
+  Wi-Fi via *Change server*.
 
 GitHub Actions builds the real binaries for you: **Actions → “Desktop app”** and
 **Actions → “Android APK”** produce downloadable installers/APKs, and a `v*`
