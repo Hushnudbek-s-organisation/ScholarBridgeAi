@@ -6,9 +6,9 @@
  *   node scripts/build-mobile.mjs --release        # signed release APK
  *   SCHOLARBRIDGE_DEFAULT_SERVER=https://x.example node scripts/build-mobile.mjs
  *
- * The APK is an installed program on the phone — it does not run a database of
- * its own; it connects to the ScholarBridge server you run (the laptop app, or
- * a hosted deployment) and remembers the address between launches.
+ * The APK is an installed program on the phone: it opens your ScholarBridge
+ * website directly (same account/data as the browser). It can also be pointed
+ * at a laptop desktop app on the same Wi-Fi (Change server in the app).
  *
  * Requirements for the build step: JDK 21 and the Android SDK
  * (`ANDROID_HOME` / `ANDROID_SDK_ROOT`, or `mobile/android/local.properties`
@@ -19,6 +19,7 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { DEFAULT_SERVER_URL } from "../mobile/server-default.mjs";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const mobileDir = path.join(repoRoot, "mobile");
@@ -55,15 +56,30 @@ if (run(process.execPath, [path.join(mobileDir, "scripts", "generate-icons.mjs")
   fail("icon generation failed");
 }
 
-// A build can bake in the default server address so the app opens straight
-// onto a hosted deployment instead of asking for an address on first launch.
-const defaultServer = (process.env.SCHOLARBRIDGE_DEFAULT_SERVER || "").trim();
+// A build bakes in the ScholarBridge website address so the installed app
+// opens your own website directly (no server setup on first launch). This is
+// the same production URL the desktop app uses by default. Override it for a
+// fork/staging build with SCHOLARBRIDGE_DEFAULT_SERVER=https://your-site.example
+const defaultServer = (process.env.SCHOLARBRIDGE_DEFAULT_SERVER || DEFAULT_SERVER_URL).trim();
 if (defaultServer) {
   const configPath = path.join(mobileDir, "www", "config.js");
   const value = JSON.stringify(defaultServer);
   fs.writeFileSync(
     configPath,
-    `/** Set at build time by scripts/build-mobile.mjs (SCHOLARBRIDGE_DEFAULT_SERVER). */\n` +
+    `/**\n` +
+      ` * Default ScholarBridge website for this Android build.\n` +
+      ` *\n` +
+      ` * The APK is a window onto the ScholarBridge site: it opens this address and\n` +
+      ` * uses the site's own account/data (same as the browser and desktop app).\n` +
+      ` * The session is remembered by the WebView, so sign-in is needed once.\n` +
+      ` *\n` +
+      ` * Source of truth: mobile/server-default.mjs (DEFAULT_SERVER_URL).\n` +
+      ` * Override for a fork/staging build:\n` +
+      ` *   SCHOLARBRIDGE_DEFAULT_SERVER=https://your-domain.example npm run mobile:apk\n` +
+      ` *\n` +
+      ` * A user can still change the address inside the app (Change server). The\n` +
+      ` * value is not a secret — it is the app's public website address.\n` +
+      ` */\n` +
       `window.SCHOLARBRIDGE_DEFAULT_SERVER = ${value};\n`
   );
   say(`Default server baked into the app: ${defaultServer}`);

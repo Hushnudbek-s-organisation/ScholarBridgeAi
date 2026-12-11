@@ -93,13 +93,14 @@ is the size of any Electron app such as Slack, Discord or VS Code.
 1. Download `ScholarBridge.apk` **on the phone** (or transfer it by USB/Drive).
 2. Open it. Android asks to allow installing from this source →
    **Settings → Allow from this source** → back → **Install**.
-3. Open the app. It asks for a **server address** the first time:
-   * on the laptop open ScholarBridge → **Share → Show phone connection (QR)**,
-   * scan that QR with the phone (or type the address it shows), and press
-     **Connect**.
-4. The address is remembered — next time the app opens straight into your
-   account. The laptop app must be running and both devices on the same Wi-Fi
-   (or point the app at a hosted deployment, §5).
+3. Open the app. It opens the **ScholarBridge website** directly — the same
+   account and the same data as the browser (sign in once; the session is
+   remembered).
+4. **Optional — use a laptop desktop app instead (same Wi-Fi):** tap *Change
+   server*, then on the laptop open ScholarBridge → **Share → Show phone
+   connection (QR)** and enter/scan the address it shows (e.g.
+   `192.168.1.42:4310`). The phone and the laptop must be on the same Wi-Fi.
+   The address is remembered until you change it back.
 
 ### Install — macOS and Linux
 
@@ -240,14 +241,18 @@ Build/obtain `app-debug.apk` (§1 or §4), copy it to the phone (USB, Google
 Drive, or any link) and open it. Android asks once for permission to install
 apps from this source (*Settings → Install unknown apps*).
 
-On first launch the app asks for the **server address** — type the address the
-desktop app shows, or open *Share → Show phone connection (QR)* on the laptop
-and scan it. The address is remembered, so the app opens straight onto your
-account next time.
+The app opens the **ScholarBridge website** by default (`https://scholarbridgeai-9bmd.onrender.com`,
+the same default the desktop app uses) — the same account and data as the
+browser. Sign in once and the session is remembered.
+
+To use a **laptop desktop app on the same Wi-Fi** instead: tap *Change server*
+in the app, then open *Share → Show phone connection (QR)* on the laptop and
+enter the address it shows. The address is remembered, so the app opens
+straight onto that server next time.
 
 > **Same Wi-Fi required** for the "laptop as server" setup, and the laptop app
 > must be running. Guest Wi-Fi and some routers isolate devices from each other
-> — use your normal home network, or a hosted deployment (§5).
+> — use your normal home network, or the hosted website (the default).
 
 ### 3b. Nothing to install: the phone browser
 
@@ -317,13 +322,13 @@ accident:
 | Where | How it is set | How the user changes it |
 | --- | --- | --- |
 | Desktop | `desktop/server-default.mjs` → `DEFAULT_SERVER_URL` (`https://scholarbridgeai-9bmd.onrender.com`) | *Server → Open the online site…* (the address is saved in `desktop-config.json`), then restart-free |
-| Android | `mobile/www/config.js` → `SCHOLARBRIDGE_DEFAULT_SERVER` | the connect screen; the address is remembered on the phone |
+| Android | `mobile/server-default.mjs` → `DEFAULT_SERVER_URL` (baked into `mobile/www/config.js` at build time; default `https://scholarbridgeai-9bmd.onrender.com`) | *Change server* in the app; the address is remembered on the phone |
 
 Ship a build for another deployment (a fork, a staging site):
 
 ```bash
 SCHOLARBRIDGE_SERVER_URL=https://app.your-domain.com node scripts/build-desktop.mjs
-SCHOLARBRIDGE_DEFAULT_SERVER=https://app.your-domain.com npm run mobile:prepare
+SCHOLARBRIDGE_DEFAULT_SERVER=https://app.your-domain.com npm run mobile:apk
 ```
 
 Both write the value into the files above, which are part of the repository, so

@@ -14,7 +14,7 @@ on:
   workflow_dispatch:
     inputs:
       server:
-        description: "Optional: default server address to bake in (e.g. https://app.example.com). Empty = ask on first launch."
+        description: "Optional: server address to bake in (e.g. https://app.example.com). Empty = use the built-in ScholarBridge website (recommended)."
         required: false
         default: ""
   push:
