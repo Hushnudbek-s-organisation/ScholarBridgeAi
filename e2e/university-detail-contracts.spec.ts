@@ -126,3 +126,78 @@ test("detail shares exact scope, native units, conflict/unknown and real-program
   await test.info().attach("detail-contract-summary",{body:JSON.stringify({exactScope:true,nativeToefl6:true,nativeGpa100:true,noSyntheticProgramme:true,modelOptIn:true,localizedMobile:["en","uz","ru"],conflictUnknown:true,inactiveUnknown:true,reviewWithdrawal:true}),contentType:"application/json"});
  }finally{await db.query("DELETE FROM catalogue_facts WHERE id=ANY($1::uuid[])",[ids]);await adminContext.close();await db.end();}
 });
+
+test("first-year scores show verified cohorts and conditional tests in the admissions cards", async ({page}) => {
+  const url = new URL(process.env.E2E_DATABASE_URL!);
+  expect(url.hostname).toBe("127.0.0.1");
+  expect(url.pathname).toMatch(/^\/sb_e2e_\d+$/);
+  const db = new Client({connectionString:url.toString()});
+  const ids: string[] = [];
+  await db.connect();
+  const firstYear = "First-year undergraduate";
+  const englishTest = firstYear + " submitting this English proficiency test";
+  const submitter = "First-year enrolled test submitters";
+  const year = "Fall 2021 / Class of 2025";
+  const add = async (field: string, value: number | string, unit: string | null, type: string, scope: string | null, cycle: string | null = null, verified = true) => {
+    const id = randomUUID();
+    ids.push(id);
+    await db.query(
+      `INSERT INTO catalogue_facts(id,entity_type,entity_id,field_key,value_numeric,value_text,unit,degree_level,applicant_scope,admission_cycle,source_url,verification_status,value_type,verified_at,is_active)
+       VALUES($1,'university',$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,timezone('UTC',now()),true)`,
+      [id,f.verifiedUniversityId,field,typeof value === "number" ? value : null,typeof value === "string" ? value : null,unit,cycle ? "Bachelor's" : null,scope,cycle,f.fixturePublisherUrl,verified ? "verified" : "unverified",type],
+    );
+  };
+  try {
+    await add("default_detail_applicant_scope",firstYear,null,"evidence_coverage",null);
+    await add("min_ielts",7,"9","official_requirement",englishTest);
+    await add("recommended_ielts",7.5,"9","recommended_score",englishTest);
+    await add("min_toefl",5,"6","official_requirement",englishTest);
+    await add("recommended_toefl_ibt",5.5,"6","recommended_score",englishTest);
+    await add("min_toefl_ibt_legacy",90,"120","official_requirement",englishTest);
+    await add("recommended_toefl_ibt_legacy",100,"120","recommended_score",englishTest);
+    await add("sat_erw_mean",750,"800","observed_statistic",submitter,year);
+    await add("sat_math_mean",790,"800","observed_statistic",submitter,year);
+    await add("act_median",36,"36","observed_statistic",submitter,year);
+    await add("act_composite_p50",34,"36","observed_statistic",submitter,year,false);
+    await add("act_composite_p50",35,"36","observed_statistic",submitter,"Fall 2022 / Class of 2026");
+    await add("gpa_mean","Unpublished",null,"not_published","First-year enrolled students",year);
+    await add("first_year_preparation_recommendation","calculus|physics|chemistry|biology|four_years_english",null,"recommended_score",firstYear);
+
+    const path = `/api/universities/${f.verifiedUniversityId}?locale=uz&defaultApplicantScope=1`;
+    const current = await (await page.request.get(path)).json();
+    const profile = current.universityRequirements.firstYearScores;
+    expect(profile.history).toHaveLength(2);
+    expect(profile.history[1].actMedian).toBeNull();
+    expect(profile.english).toHaveLength(3);
+    expect(current.university.academicRequirements.summary.ielts).toBeUndefined();
+    const historical = await (await page.request.get(path + "&applicantScope=" + encodeURIComponent(firstYear) + "&admissionCycle=" + encodeURIComponent(year))).json();
+    expect(historical.universityRequirements.firstYearScores.english).toHaveLength(0);
+    expect(historical.universityRequirements.firstYearScores.history.map((row: {year:number}) => row.year)).toEqual([2021]);
+    const programme = await (await page.request.get(path + "&programId=" + f.fixtureProgramId)).json();
+    expect(programme.universityRequirements.firstYearScores).toBeNull();
+
+    await page.context().addCookies([{name:"scholarbridge_locale",value:"uz",url:process.env.E2E_BASE_URL!}]);
+    await page.setViewportSize({width:390,height:844});
+    expect((await page.request.post("/api/auth/sign-in",{data:{email:f.studentEmail,password:f.studentPassword}})).status()).toBe(200);
+    await page.goto("/#universities/search");
+    await page.locator(`[data-university-id="${f.verifiedUniversityId}"]`).getByRole("button",{name:uz.university.exViewUniversity,exact:true}).click();
+    await page.getByRole("tab",{name:uz.university.detailNavigation.admissions,exact:true}).click();
+    const ielts = page.getByRole("region",{name:"IELTS",exact:true});
+    await expect(ielts.getByText("Minimum 7",{exact:true})).toBeVisible();
+    await expect(ielts.getByText(/Tavsiya 7[.,]5/)).toBeVisible();
+    const toefl = page.getByRole("region",{name:"TOEFL",exact:true});
+    await expect(toefl.getByText("Minimum 5",{exact:true})).toBeVisible();
+    await expect(toefl.getByText("Minimum 90",{exact:true})).toBeVisible();
+    await expect(page.getByRole("region",{name:"ACT",exact:true}).getByText("35 / 36")).toBeVisible();
+    await expect(page.getByText(uz.university.firstYearPreparationSubjects)).toBeVisible();
+    await page.getByText(uz.university.cohortScoreHistory,{exact:true}).click();
+    await expect(page.getByRole("row",{name:/2021/})).toContainText(uz.university.cohortMedianUnavailable);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
+    await page.locator("#university-requirement-cycle").selectOption(year);
+    await expect(page.getByRole("region",{name:"IELTS",exact:true}).getByText("Minimum 7",{exact:true})).toHaveCount(0);
+    await expect(page.getByRole("region",{name:"ACT",exact:true}).getByText(uz.university.cohortScoreUnavailable)).toBeVisible();
+  } finally {
+    await db.query("DELETE FROM catalogue_facts WHERE id=ANY($1::uuid[])",[ids]);
+    await db.end();
+  }
+});

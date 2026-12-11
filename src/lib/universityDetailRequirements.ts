@@ -1,6 +1,6 @@
 import type {CatalogueFact} from "./evidencePolicy";
 import {resolveScopedFact,type FactContext} from "./factResolver";
-import {adaptLegacyField,fromCatalogueFact,isVerifiedOfficialRequirement,mayAutoReject} from "./typedEvidence";
+import {adaptLegacyField,fromCatalogueFact,isVerifiedOfficialRequirement,mayAutoReject,verifiedEvidenceDate} from "./typedEvidence";
 import {presentFact,type PresentedFact} from "./factPresentation";
 import {undergraduateTestApplies} from "./degreeLevels";
 
@@ -61,6 +61,77 @@ export function defaultDetailApplicantScope(facts: CatalogueFact[], context: Fac
   return configured.value;
 }
 
+const firstYearScope = "First-year undergraduate";
+const testSubmitterScope = "First-year enrolled test submitters";
+const englishTestScope = firstYearScope + " submitting this English proficiency test";
+const englishTests = {
+  ielts: ["min_ielts", "recommended_ielts"],
+  toefl: ["min_toefl", "recommended_toefl_ibt"],
+  duolingo: ["min_det", "recommended_det"],
+  pte: ["min_pte", "recommended_pte"],
+  cambridgeEnglish: ["min_cambridge_english", "recommended_cambridge_english"],
+} as const;
+
+/** Detail-page statistics and conditional score guidance do not enter the
+ * academic-decision envelope. The published applicant groups stay distinct. */
+function firstYearScoreProfile(facts: CatalogueFact[], context: FactContext) {
+  if (defaultDetailApplicantScope(facts, {degreeLevel:context.degreeLevel}) !== firstYearScope ||
+    ![firstYearScope, testSubmitterScope, englishTestScope, "First-year enrolled students"].includes(context.applicantScope ?? "")) return null;
+
+  const official = facts.filter(fact => !fact.programName && fact.publisherOfficial &&
+    fact.verificationStatus === "verified" && fact.sourceUrl?.startsWith("https://") && verifiedEvidenceDate(fact.verifiedAt));
+  const observations = official.filter(fact => fact.applicantScope === testSubmitterScope && fact.degreeLevel === "Bachelor's" &&
+    fact.valueType === "observed_statistic" && /^Fall \d{4} \/ Class of \d{4}$/.test(fact.admissionCycle ?? ""));
+  const cycles = [...new Set(observations.map(fact => fact.admissionCycle!))].sort().reverse();
+  const visibleCycles = context.applicantScope === englishTestScope ? [] :
+    context.admissionCycle ? cycles.filter(cycle => cycle === context.admissionCycle) : cycles.slice(0,5);
+  const history = visibleCycles.map(cycle => {
+    const observed = (key: string, unit: string) => {
+      const fact = resolveScopedFact(observations, key, {admissionCycle:cycle, applicantScope:testSubmitterScope, degreeLevel:"Bachelor's",unit});
+      return typeof fact?.value === "number" && Number.isFinite(fact.value) && fact.value > 0 && fact.value <= Number(unit)
+        ? {value:fact.value,sourceUrl:fact.sourceUrl!} : null;
+    };
+    return {
+      year:Number(cycle.slice(5,9)),
+      satReadingMean:observed("sat_erw_mean","800"), satMathMean:observed("sat_math_mean","800"),
+      satLow:observed("sat_composite_p25","1600"), satMedian:observed("sat_composite_p50","1600"), satHigh:observed("sat_composite_p75","1600"),
+      actLow:observed("act_composite_p25","36"), actMedian:observed("act_composite_p50","36"), actHigh:observed("act_composite_p75","36"),
+    };
+  }).filter(row => row.satLow || row.satMedian || row.satHigh || row.actLow || row.actMedian || row.actHigh || (row.satReadingMean && row.satMathMean));
+
+  const gpaFacts = official.filter(fact => fact.fieldKey === "gpa_mean" && fact.applicantScope === "First-year enrolled students" &&
+    fact.degreeLevel === "Bachelor's" && fact.valueType === "not_published" && fact.admissionCycle);
+  const gpaSource = context.applicantScope === englishTestScope ? null : (context.admissionCycle
+    ? gpaFacts.find(fact => fact.admissionCycle === context.admissionCycle)
+    : gpaFacts.sort((a,b) => b.admissionCycle!.localeCompare(a.admissionCycle!))[0])?.sourceUrl ?? null;
+
+  const current = !context.admissionCycle && [firstYearScope, englishTestScope].includes(context.applicantScope ?? "");
+  const english = (Object.keys(englishTests) as (keyof typeof englishTests)[]).flatMap(key => {
+    if (!current) return [];
+    const candidates = official.filter(fact => fact.applicantScope === englishTestScope && !fact.admissionCycle);
+    const variants = [englishTests[key], ...(key === "toefl" ? [["min_toefl_ibt_legacy", "recommended_toefl_ibt_legacy"] as const] : [])];
+    return variants.flatMap(([minimumKey, recommendedKey]) => {
+      const scope = {applicantScope:englishTestScope, degreeLevel:"Bachelor's"};
+      const minimum = resolveScopedFact(candidates, minimumKey, scope);
+      if (!minimum || !mayAutoReject(minimum) || !validNumeric(key,minimum.value,minimum.unit)) return [];
+      const recommended = resolveScopedFact(candidates,recommendedKey,{...scope,unit:minimum.unit});
+      return [{
+        key, minimum:minimum.value, unit:minimum.unit, sourceUrl:minimum.sourceUrl!,
+        recommended:recommended?.trust === "official_verified" && recommended.valueType === "recommended_score" && validNumeric(key,recommended.value,recommended.unit)
+          ? recommended.value : null,
+      }];
+    });
+  });
+  const preparationFact = current ? resolveScopedFact(official.filter(fact => !fact.admissionCycle),"first_year_preparation_recommendation",{applicantScope:firstYearScope}) : null;
+  const preparation = preparationFact?.trust === "official_verified" && preparationFact.valueType === "recommended_score" &&
+    preparationFact.value === "calculus|physics|chemistry|biology|four_years_english" ? preparationFact.sourceUrl : null;
+  const currentTestPolicy = current ? official.find(fact => fact.fieldKey === "min_sat" &&
+    fact.applicantScope === firstYearScope && !fact.admissionCycle && fact.valueType === "not_published")?.sourceUrl ?? null : null;
+  return history.length || english.length || gpaSource || preparation ? {history,english,gpaSource,preparation,currentTestPolicy} : null;
+}
+
+export type FirstYearScoreProfile = NonNullable<ReturnType<typeof firstYearScoreProfile>>;
+
 const flags=["portfolioRequired","interviewRequired","recommendationRequired","personalStatementRequired"] as const;
 /** Operates on a RESPONSE copy, not the shared public base cache. Personal or
  * query scope is never baked into that university-id-only cache. */
@@ -86,7 +157,8 @@ export function withScopedDetailRequirements(base:Record<string,unknown>,facts:C
   const resolved=defaultScope?resolveAcademicRequirements(facts,{...context,programName:null,applicantScope:defaultScope}):comparison;
   const recordedCatalogue=base.universityRequirements??null;
   const requirementScope={programId:selected?.id??null,programName:selected?.name??null,degreeLevel:selected?.degree??context.degreeLevel??null,admissionCycle:context.admissionCycle??null,applicantScope:context.applicantScope??defaultScope};
-  const universityRequirements={...resolved.summary,scope:requirementScope,evidence:resolved.evidence,requirementGroup:resolved.requirementGroup,recordedCatalogue,
+  const firstYearScores = selected ? null : firstYearScoreProfile(facts, requirementScope);
+  const universityRequirements={...resolved.summary,scope:requirementScope,evidence:resolved.evidence,requirementGroup:resolved.requirementGroup,recordedCatalogue,firstYearScores,
     undergraduateTestsApply:null,
     hasUndergraduateAdmission:(recordedCatalogue as Record<string,unknown>|null)?.hasUndergraduateAdmission??null,
     satRequired:resolved.minima.minSat!=null?true:null,actRequired:resolved.minima.minAct!=null?true:null,
