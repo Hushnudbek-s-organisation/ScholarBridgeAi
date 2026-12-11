@@ -40,6 +40,7 @@ import type { Locale } from "@/i18n/config";
 import { localizeUniversityNarrative, reconcileEmbeddedRank } from "@/lib/universityProse";
 import countryNames from "@/i18n/staged/country-names.json";
 import { countryTranslationKey } from "@/lib/countries";
+import { reviewedProgrammeLabelUz } from "@/lib/catalogueProgrammeLabels.uz";
 import { memoizedLocalize, memoizedText, type LocalizedFields } from "@/lib/localizeMemo";
 
 /* ============================================================================
@@ -1795,6 +1796,10 @@ export function localizeProgramName(name: string | null | undefined, locale: Loc
   if (locale === "en" || name == null || name === "") return name ?? "";
   const tl = targetLocale(locale);
   if (!tl) return name;
+  if (tl === "uz") {
+    const reviewed = reviewedProgrammeLabelUz(name);
+    if (reviewed) return reviewed;
+  }
   const trimmed = name.trim();
   const full = PROGRAM_NAME_FULL[trimmed];
   if (full) return full[tl];
@@ -2708,7 +2713,10 @@ const PROGRAM_LOCALIZED_FIELDS = ["name", "field", "degree", "studyMode", "langu
 function translateProgramFields<T extends ProgramRowLike>(p: T, locale: Locale): LocalizedFields {
   const out: LocalizedFields = {};
   if (typeof p.name === "string") out.name = localizeProgramName(p.name, locale);
-  if (typeof p.field === "string") out.field = localizeMajorOrField(p.field, locale);
+  if (typeof p.field === "string") {
+    const reviewed = locale === "uz" ? reviewedProgrammeLabelUz(p.field) : undefined;
+    out.field = reviewed ?? localizeMajorOrField(p.field, locale);
+  }
   if (typeof p.degree === "string") out.degree = localizeDegreeLevel(p.degree, locale);
   if (typeof p.studyMode === "string") out.studyMode = localizeStudyMode(p.studyMode, locale);
   if (typeof p.language === "string") out.language = localizeProgramLanguage(p.language, locale);
@@ -2730,6 +2738,7 @@ export function localizeProgramRow<T extends ProgramRowLike>(p: T, locale: Local
     // Keep the original catalogue/programme name available as well as the
     // localized display form; official application links may use it verbatim.
     officialName: p.name ?? null,
+    officialField: p.field ?? null,
     ...fields,
     // Nested requirement rows are translated (and memoized) one level down.
     requirements: Array.isArray(p.requirements)

@@ -54,6 +54,45 @@ export function formatNumber(
   return `${formatted}${suffix}`;
 }
 
+type DurationUnit = "year" | "month" | "week" | "day" | "semester";
+
+const durationUnits = new Map<string, DurationUnit>([
+  ["year", "year"], ["yr", "year"], ["month", "month"],
+  ["week", "week"], ["day", "day"], ["semester", "semester"],
+]);
+
+/** Format the native unit and recover old durations recorded as fractional years. */
+export function formatProgrammeDuration(
+  value: number | null | undefined,
+  storedUnit: string | null | undefined,
+  locale: "en" | "uz" | "ru",
+): string | null {
+  if (!isFiniteNumber(value) || value <= 0) return null;
+  let unit = durationUnits.get(storedUnit?.trim().toLowerCase().replace(/s$/, "") || "year");
+  if (!unit) return null;
+
+  let duration = value;
+  if (unit === "year" && !Number.isInteger(duration)) {
+    const months = Math.round(duration * 12);
+    const hasLongFraction = Math.abs(duration * 100 - Math.round(duration * 100)) > 1e-8;
+    if (months > 0 && (duration < 1 || hasLongFraction) && Math.abs(duration * 12 - months) < 1e-8) {
+      unit = "month";
+      duration = months;
+    }
+  }
+
+  if (unit === "semester") {
+    const n = new Intl.NumberFormat(locale, { maximumFractionDigits: 2 }).format(duration);
+    const plural = new Intl.PluralRules(locale).select(duration);
+    const russian = { one: "семестр", few: "семестра", many: "семестров", other: "семестра", two: "семестра", zero: "семестров" };
+    const label = locale === "uz" ? "semestr" : locale === "ru" ? russian[plural] : plural === "one" ? "semester" : "semesters";
+    return `${n} ${label}`;
+  }
+  return new Intl.NumberFormat(locale, {
+    style: "unit", unit, unitDisplay: "long", maximumFractionDigits: 2,
+  }).format(duration);
+}
+
 /**
  * Safe money formatter with currency symbol (never converts currencies —
  * the currency is displayed as stored). null/undefined/NaN → placeholder.

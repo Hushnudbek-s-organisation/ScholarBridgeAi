@@ -5,7 +5,7 @@ export type ProgrammeGroup = Exclude<DegreeLevel, "All"> | "other";
 
 const groupOrder: ProgrammeGroup[] = ["Bachelor", "Master", "PhD", "Diploma", "other"];
 
-export function orderUniversityProgrammes<T extends { name: string; field: string | null; degree: string | null }>(
+export function orderUniversityProgrammes<T extends { name: string; field: string | null; degree: string | null; officialName?: string | null; officialField?: string | null }>(
   programs: readonly T[],
   preferences: { degreeLevel?: string | null; exactTerms: string[]; fieldTerms: string[] },
   locale: string,
@@ -16,9 +16,10 @@ export function orderUniversityProgrammes<T extends { name: string; field: strin
   for (const program of programs) {
     const level = normalizeDegreeLevel(program.degree);
     const group = level && level !== "All" ? level : "other";
-    const exact = exactTerms.has(normalizeSubject(program.name));
+    const name = program.officialName || program.name;
+    const exact = exactTerms.has(normalizeSubject(name));
     const field = preferences.fieldTerms.length > 0
-      ? subjectAffinity(preferences.fieldTerms, program.field || program.name)
+      ? subjectAffinity(preferences.fieldTerms, program.officialField || program.field || name)
       : null;
     const match = exact ? "exact" : field?.level === "exact" || field?.level === "synonym" ? "field" : field?.level === "partial" ? "related" : null;
     const row = { program, match, score: exact ? 2 : field?.score ?? 0 } as const;
