@@ -2,7 +2,7 @@
 import {originalAcademicRequirementInput,type ResolvedAcademicDecisionInput} from "@/lib/academicDecision";
 
 import React, { useEffect, useState } from "react";
-import Image from "next/image";
+import { flushSync } from "react-dom";
 import { ShowMoreToggle } from "@/components/ui/hubs";
 import { notifyApplicationsChanged } from "@/lib/applicationEvents";
 import { useTranslations } from "next-intl";
@@ -14,6 +14,10 @@ import { presentRaw, type PresentedFact } from "@/lib/factPresentation";
 import { fitTier } from "@/lib/fitBadge";
 import { DegreeLevelLabel } from "./DegreeLevelLabel";
 import { normalizeDegreeLevel } from "@/lib/degreeLevels";
+import { orderUniversityProgrammes, type ProgrammeGroup } from "@/lib/universityProgrammeOrder";
+import { normalizeStudySearchText, selectionsFromProfile, studyInterestDisplayTerms, studyInterestRecommendationTerms } from "@/lib/studyInterests";
+import { PanelDialog } from "@/components/ui/PanelDialog";
+import { UniversityCampusGallery, type UniversityCampusImage } from "./UniversityCampusGallery";
 import type { SourcedQsRanking } from "@/lib/universityRank";
 import {
   ArrowLeft,
@@ -28,7 +32,6 @@ import {
   Calendar,
   CheckCircle2,
   Building2,
-  Star,
   ShieldCheck,
   Languages,
   Award,
@@ -36,6 +39,9 @@ import {
   Bookmark,
   BookmarkCheck,
   Target,
+  ImageIcon,
+  Search,
+  ChevronRight,
   Zap,
 } from "lucide-react";
 import { formatMoney, formatCount, formatNumber, formatYear } from "@/lib/format";
@@ -46,9 +52,9 @@ import { MatchEvidenceBadge } from "@/components/MatchEvidenceBadge";
 import { DecisionPillStrip } from "./DecisionPillStrip";
 import type { DecisionProfileInput } from "@/lib/decisionPills";
 import type { MatchBreakdown } from "@/lib/matching";
-import { toWikimediaThumb, onWikimediaThumbError, campusPhotoSrc } from "@/lib/wikimediaThumb";
+import { onWikimediaThumbError, campusPhotoSrc } from "@/lib/wikimediaThumb";
 import { getCatalogSwr, setCatalogSwr, invalidateCatalogSwr } from "@/lib/clientCatalogSwr";
-import { localizeCity, localizeCountry, localizeCoverageType } from "@/lib/catalogLocalizer";
+import { localizeCity, localizeCountry, localizeCoverageType, localizeMajorOrField } from "@/lib/catalogLocalizer";
 import { CountryFlag } from "@/components/CountryFlag";
 import { profileMatchFingerprint } from "@/lib/profileMatchFingerprint";
 import { Button } from "@/components/ui/Button";
@@ -145,6 +151,7 @@ interface ProgramData {
   name: string;
   field: string | null;
   degree: string | null;
+  description?: string | null;
   durationYears: number | null;
   durationUnit: string;
   studyMode: string | null;
@@ -254,8 +261,11 @@ interface UniversityDetailProps {
    * optional: an anonymous visitor or a profile that has not recorded a GPA
    * still gets the strip, with honest "not provided" pills instead of a guess.
    */
-  activeProfile?: ({ id: number; country?: string | null; applicantContext?: import("@/lib/applicantContext").ApplicantContext | null; actScore?: number | null; duolingoScore?: number | null } & DecisionProfileInput) | null;
+  activeProfile?: ({ id: number; country?: string | null; degreeLevel?: string | null; targetMajor?: string | null; studyInterests?: string | null; applicantContext?: import("@/lib/applicantContext").ApplicantContext | null; actScore?: number | null; duolingoScore?: number | null } & DecisionProfileInput) | null;
   onBack: () => void;
+  saved?: boolean;
+  onToggleSave?: () => Promise<void>;
+  onEditProfile?: () => void;
   /** Priority 4.1 — where the hub wants to go after an application is created. */
   onNavigate?: (id: string) => void;
   onApplicationStarted?: (applicationId: number, universityName: string) => void;
@@ -280,14 +290,6 @@ interface CampusData {
   websiteUrl: string | null;
 }
 
-interface CampusImageData {
-  id: number;
-  imageUrl: string;
-  altText: string | null;
-  caption: string | null;
-  sourceUrl: string;
-}
-
 interface UniversityDetailPayload {
   university: UniversityDetailData;
   resolvedFacts?: Array<PresentedFact & { fieldKey: string }>;
@@ -300,7 +302,7 @@ interface UniversityDetailPayload {
   scholarships?: ScholarshipData[];
   sources?: SourceData[];
   campuses?: CampusData[];
-  images?: CampusImageData[];
+  images?: UniversityCampusImage[];
   match?: UniversityDetailData["match"] | null;
   /** Canonical assessment; `chance` is a deprecated alias of the same object. */
   assessment?: UniversityDetailData["assessment"] | null;
@@ -378,10 +380,23 @@ function AcademicRequirementField({label,name,requirements,format,notApplicable=
   </div>;
 }
 
+const detailSections = [
+  { id: "overview", label: "detailNavigation.overview", icon: BookOpen },
+  { id: "programmes", label: "detailNavigation.programmes", icon: GraduationCap },
+  { id: "admissions", label: "detailNavigation.admissions", icon: FileText },
+  { id: "funding", label: "detailNavigation.costs", icon: DollarSign },
+  { id: "sources", label: "sourcesTitle", icon: ShieldCheck },
+] as const;
+
+type DetailSection = (typeof detailSections)[number]["id"];
+
 export function UniversityDetail({
   universityId,
   activeProfile,
   onBack,
+  saved = false,
+  onToggleSave,
+  onEditProfile,
   onNavigate,
   onApplicationStarted,
   experimentalChancing=false,
@@ -405,7 +420,7 @@ export function UniversityDetail({
   const [scholarships, setScholarships] = useState<ScholarshipData[]>([]);
   const [sources, setSources] = useState<SourceData[]>([]);
   const [campuses, setCampuses] = useState<CampusData[]>([]);
-  const [campusImages, setCampusImages] = useState<CampusImageData[]>([]);
+  const [campusImages, setCampusImages] = useState<UniversityCampusImage[]>([]);
   const [match, setMatch] = useState<UniversityDetailData["match"]>(null);
   const [assessment, setAssessment] = useState<UniversityDetailData["assessment"]>(null);
   const [loading, setLoading] = useState(true);
@@ -413,13 +428,22 @@ export function UniversityDetail({
   const [retryVersion,setRetryVersion]=useState(0);
   // Presentation-only UI state (no fetch/API changes)
   const [reqsExpanded, setReqsExpanded] = useState(false);
-  const [showAllPrograms, setShowAllPrograms] = useState(false);
+  const [section, setSection] = useState<DetailSection>("programmes");
+  const [programSearch, setProgramSearch] = useState("");
+  const [programLevel, setProgramLevel] = useState<ProgrammeGroup | "all">("all");
+  const [programLimits, setProgramLimits] = useState<Partial<Record<ProgrammeGroup, number>>>({});
+  const [openedProgramId, setOpenedProgramId] = useState<number | null>(null);
+  const [savingUniversity, setSavingUniversity] = useState(false);
+  const [shortlistError, setShortlistError] = useState(false);
+  const detailId = React.useId();
+  const galleryHeadingId = `${detailId}-gallery`;
+  const panelId = `${detailId}-panel`;
+  const headingRef = React.useRef<HTMLHeadingElement>(null);
   // Clean-UI pass: cycles, awards and sources open as short previews; the
   // full list is one quiet toggle away instead of a page-stretching stack.
   const [showAllCycles, setShowAllCycles] = useState(false);
   const [showAllScholarships, setShowAllScholarships] = useState(false);
   const [showAllSources, setShowAllSources] = useState(false);
-  const [expandedProgramReqs, setExpandedProgramReqs] = useState<Record<number, boolean>>({});
   // Saved programs (spec §24) — programId -> saved-row id, for save/unsave.
   const [savedProgramIds, setSavedProgramIds] = useState<Record<number, number>>({});
   const [savingProgramId, setSavingProgramId] = useState<number | null>(null);
@@ -618,6 +642,39 @@ export function UniversityDetail({
     };
   }, [universityId, activeProfile?.id, applyDetailPayload, locale, profileFingerprint, experimentalChancing, scope, retryVersion]);
 
+  const { degreeLevel, studyInterests, targetMajor } = activeProfile ?? {};
+  const interests = React.useMemo(() => selectionsFromProfile(studyInterests, targetMajor), [studyInterests, targetMajor]);
+  const interestLabels = React.useMemo(() => studyInterestDisplayTerms(interests), [interests]);
+  const programmeGroups = React.useMemo(() => orderUniversityProgrammes(programs, {
+    degreeLevel,
+    exactTerms: interestLabels,
+    fieldTerms: studyInterestRecommendationTerms(interests),
+  }, locale), [programs, degreeLevel, interestLabels, interests, locale]);
+
+  const loadedId = uni?.id;
+  useEffect(() => {
+    if (loadedId === universityId) headingRef.current?.focus();
+  }, [loadedId, universityId]);
+  const showCampusPhotos = () => {
+    if (section !== "overview") flushSync(() => setSection("overview"));
+    const heading = document.getElementById(galleryHeadingId);
+    heading?.focus({ preventScroll: true });
+    heading?.scrollIntoView({ block: "start" });
+  };
+
+  const toggleUniversity = async () => {
+    if (!onToggleSave || savingUniversity) return;
+    setSavingUniversity(true);
+    setShortlistError(false);
+    try {
+      await onToggleSave();
+    } catch {
+      setShortlistError(true);
+    } finally {
+      setSavingUniversity(false);
+    }
+  };
+
   if ((loading && !uni) || (uni && uni.id !== universityId && !error)) {
     return (
       <div className="flex items-center justify-center gap-2 p-16 text-xs font-semibold text-slate-500">
@@ -646,947 +703,987 @@ export function UniversityDetail({
   const summaryGpa = publishedRequirements?.evidence?.gpa as PresentedFact | undefined;
   const summaryIelts = publishedRequirements?.evidence?.ielts as PresentedFact | undefined;
 
+  const website = uni.officialWebsiteUrl || uni.websiteUrl;
+  const applyUrl = uni.applicationUrl || uni.internationalAdmissionsUrl || uni.admissionsUrl;
+  const activeTabId = `${detailId}-${section}`;
+  const searchText = normalizeStudySearchText(programSearch);
+  const filteredGroups = programmeGroups.map((group) => ({
+    ...group,
+    rows: searchText
+      ? group.rows.filter(({ program }) => normalizeStudySearchText([program.name, program.field, localizeMajorOrField(program.field, locale)].filter(Boolean).join(" ")).includes(searchText))
+      : group.rows,
+  })).filter(({ rows }) => rows.length > 0);
+  const shownGroups = programLevel === "all" ? filteredGroups : filteredGroups.filter(({ level }) => level === programLevel);
+  const levelName = (level: ProgrammeGroup) => level === "other" ? t("detailNavigation.otherLevels") : <DegreeLevelLabel value={level} />;
+  const p = programs.find((program) => program.id === openedProgramId);
+  const hasLongReqs = p && (p.requirements.length > 0 || Boolean(p.recordedRequirements?.length) || Boolean(p.requirementGroup) || Object.values(p.recordedFlags ?? {}).some(Boolean));
+
   return (
-    <div className="space-y-6">
-      {/* Back */}
-      <Button variant="unstyled"
-        onClick={onBack}
-        className="inline-flex min-h-11 items-center gap-1.5 text-xs font-bold text-indigo-600 hover:text-indigo-800"
-      >
-        <ArrowLeft className="h-3.5 w-3.5" /> {t("backToUnis")}
+    <div className="space-y-4">
+      <Button variant="unstyled" onClick={onBack} className="inline-flex min-h-11 items-center gap-2 text-sm font-bold text-indigo-700 hover:underline dark:text-indigo-300">
+        <ArrowLeft size={17} aria-hidden /> {t("backToUnis")}
       </Button>
 
-      {/* ===== HERO (spec §2) ===== */}
-      <div className="relative overflow-hidden rounded-overlay bg-gradient-to-br from-slate-900 via-indigo-950 to-slate-900 text-white shadow-xl">
-        {uni.imageUrl ? (
+      <section className="relative isolate overflow-hidden rounded-overlay bg-indigo-950 text-white shadow-xl">
+        {uni.imageUrl && (
           // eslint-disable-next-line @next/next/no-img-element
           <img
-            src={campusPhotoSrc(uni.imageUrl, 1200)}
+            src={campusPhotoSrc(uni.imageUrl, 960)}
             onError={onWikimediaThumbError(uni.imageUrl)}
             alt=""
-            crossOrigin="anonymous"
             decoding="async"
-            className="absolute inset-0 w-full h-full object-cover scale-105"
+            className="absolute inset-y-0 right-0 -z-20 h-full w-full object-cover object-center sm:w-2/3"
           />
-        ) : (
-          <div className="absolute inset-0 opacity-10 bg-[radial-gradient(circle_at_80%_10%,white_1px,transparent_1px)] bg-[length:24px_24px]" />
         )}
-        <div className="absolute inset-0 bg-gradient-to-br from-slate-900/85 via-indigo-950/75 to-slate-900/85 backdrop-blur-[2px]" />
-        <div className="absolute inset-0 bg-black/10" />
-        <div className="relative p-6 sm:p-8">
-          <div className="flex flex-col sm:flex-row items-start gap-5">
-            <div className="sb-logo-well h-24 w-24 sm:h-28 sm:w-28 rounded-overlay bg-white shadow-2xl border overflow-hidden flex items-center justify-center shrink-0">
-              {uni.imageUrl ? (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img
-                  src={campusPhotoSrc(uni.imageUrl, 320)}
-                  crossOrigin="anonymous"
-                  onError={onWikimediaThumbError(uni.imageUrl)}
-                  alt={`${uni.name} logo`}
-                  loading="eager"
-                  decoding="async"
-                  // The campus photo is landscape: `object-contain` letterboxed
-                  // it into a thin strip with white bars. `object-cover` fills
-                  // the square emblem cleanly.
-                  className="h-full w-full object-cover"
-                />
-              ) : (
-                <div className="sb-ink-on-bright flex flex-col items-center justify-center gap-1">
-                  <CountryFlag country={uni.country} flagEmoji={uni.flagEmoji} size="lg" />
-                  <Building2 className="h-7 w-7 text-amber-500 dark:text-amber-600" />
+        <div className="absolute inset-0 -z-10 bg-gradient-to-r from-[#171638] via-[#212053]/95 to-[#272658]/45 sm:to-[#272658]/20" />
+        <div className="relative flex min-h-[16rem] flex-col justify-center gap-3 px-5 py-6 sm:px-8 sm:py-7">
+          {uni.qsRanking && (
+            <a href={uni.qsRanking.sourceUrl} target="_blank" rel="noopener noreferrer"
+              className="w-fit rounded-control border border-amber-200/40 bg-amber-400/10 px-2.5 py-1 text-xs font-bold text-amber-100 hover:underline">
+              {uni.qsRanking.label} · {t("qsRanking")} {formatYear(uni.qsRanking.year)}
+            </a>
+          )}
+          <h1 ref={headingRef} tabIndex={-1} className="max-w-[43rem] text-pretty break-words text-3xl leading-[1.06] font-extrabold tracking-tight focus:outline-none sm:text-4xl xl:text-5xl">
+            {uni.name}
+          </h1>
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-indigo-100">
+            <span className="inline-flex items-center gap-1.5">
+              <MapPin size={16} className="shrink-0" aria-hidden />
+              {[localizeCity(uni.city, locale), localizeCountry(uni.country, locale)].filter(Boolean).join(", ")}
+              <CountryFlag country={uni.country} flagEmoji={uni.flagEmoji} size="xs" />
+            </span>
+            {programs.length > 0 && <span className="inline-flex items-center gap-1.5"><GraduationCap size={16} aria-hidden /> {t("programs", { count: programs.length })}</span>}
+          </div>
+          <div className="mt-2 flex flex-wrap items-center gap-2">
+            {website && (
+              <a href={website} target="_blank" rel="noopener noreferrer" className="sb-ink-on-bright inline-flex min-h-11 items-center gap-2 rounded-control bg-white px-3.5 text-sm font-bold text-slate-900 hover:bg-indigo-50">
+                <ExternalLink size={15} aria-hidden /> {t("officialWebsiteLower")}
+              </a>
+            )}
+            {activeProfile?.id && onToggleSave && (
+              <Button type="button" variant="unstyled" aria-pressed={saved} disabled={savingUniversity} onClick={() => void toggleUniversity()}
+                className="inline-flex min-h-11 items-center gap-2 rounded-control border border-white/40 bg-white/10 px-3.5 text-sm font-bold text-white hover:bg-white/20 disabled:opacity-60">
+                {saved ? <BookmarkCheck size={16} aria-hidden /> : <Bookmark size={16} aria-hidden />}
+                {t(saved ? "exSaved" : "exShortlist")}
+              </Button>
+            )}
+            {campusImages.length > 0 && (
+              <Button type="button" variant="unstyled" aria-controls={panelId} onClick={showCampusPhotos} className="inline-flex min-h-11 items-center gap-2 rounded-control border border-white/40 bg-indigo-950/80 px-3.5 text-sm font-bold text-white hover:bg-indigo-900 sm:absolute sm:right-5 sm:bottom-5">
+                <ImageIcon size={16} aria-hidden /> {t("detailNavigation.showPhotos")}
+              </Button>
+            )}
+          </div>
+          {shortlistError && <p role="alert" className="text-sm font-semibold text-rose-200">{t("detailNavigation.saveFailed")}</p>}
+        </div>
+      </section>
+
+      <div aria-label={t("detailNavigation.sections")} role="tablist"
+        className="grid grid-cols-6 gap-1.5 rounded-overlay border border-slate-200 bg-white p-1.5 shadow-xs dark:border-slate-700 dark:bg-slate-900 sm:grid-cols-5 sm:p-2.5">
+        {detailSections.map(({ id, label, icon: Icon }, index) => (
+          <Button
+            key={id}
+            id={`${detailId}-${id}`}
+            type="button"
+            variant="unstyled"
+            role="tab"
+            aria-selected={section === id}
+            aria-controls={panelId}
+            tabIndex={section === id ? 0 : -1}
+            onClick={() => setSection(id)}
+            onKeyDown={(event) => {
+              const last = detailSections.length - 1;
+              const target = { ArrowLeft: (index + last) % detailSections.length, ArrowRight: (index + 1) % detailSections.length, Home: 0, End: last }[event.key];
+              if (target === undefined) return;
+              event.preventDefault();
+              const next = detailSections[target].id;
+              setSection(next);
+              document.getElementById(`${detailId}-${next}`)?.focus();
+            }}
+            className={`col-span-2 flex min-h-11 min-w-0 items-center justify-center gap-1.5 rounded-control border px-1.5 py-2 text-center text-xs leading-tight font-bold focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-indigo-500 sm:col-span-1 sm:px-2 sm:text-sm ${index >= 3 ? "max-sm:col-span-3" : ""} ${section === id ? "border-indigo-700 bg-indigo-600 text-white shadow-xs" : "border-slate-200 bg-slate-50 text-ink-heading hover:border-indigo-400 hover:bg-indigo-50 dark:border-slate-700 dark:bg-slate-800 dark:hover:bg-indigo-950"}`}
+          >
+            <Icon size={16} className={`shrink-0 ${section === id ? "text-white" : "text-indigo-600 dark:text-indigo-300"}`} aria-hidden />
+            <span className="min-w-0 break-words">{t(label)}</span>
+          </Button>
+        ))}
+      </div>
+
+      <div className="grid min-w-0 items-start gap-5 lg:grid-cols-[minmax(0,1fr)_17rem] xl:grid-cols-[minmax(0,1fr)_19rem]">
+        <aside className={`space-y-3 lg:col-start-2 lg:row-start-1 ${section === "programmes" ? "" : "hidden lg:block"}`}>
+          {section === "programmes" && (
+            <section className="rounded-overlay border border-slate-200 bg-white p-4 shadow-xs dark:border-slate-700 dark:bg-slate-900">
+              <h2 className="flex items-center gap-2 font-extrabold text-ink-heading">
+                <Target size={19} className="text-indigo-600 dark:text-indigo-300" aria-hidden /> {t("detailNavigation.preferences")}
+              </h2>
+              {interestLabels.length > 0 || normalizeDegreeLevel(degreeLevel) ? (
+                <div className="mt-2 flex flex-wrap gap-1.5 text-xs text-ink-heading">
+                  {interestLabels.map((label) => <span key={label} className="rounded-control border border-slate-200 bg-slate-50 px-2 py-1 font-semibold dark:border-slate-700 dark:bg-slate-800">{localizeMajorOrField(label, locale)}</span>)}
+                  {normalizeDegreeLevel(degreeLevel) && <span className="rounded-control border border-slate-200 bg-slate-50 px-2 py-1 font-semibold dark:border-slate-700 dark:bg-slate-800"><DegreeLevelLabel value={degreeLevel} /></span>}
                 </div>
-              )}
-            </div>
-            <div className="flex-1 min-w-0">
-              <div className="flex items-center gap-2 flex-wrap">
-                <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight">{uni.name}</h1>
+              ) : <p className="mt-2 text-sm text-ink-body">{t("detailNavigation.preferencesMissing")}</p>}
+              {activeProfile && onEditProfile && <Button type="button" variant="secondary" className="mt-3 w-full" onClick={onEditProfile}>{t("detailNavigation.editPreferences")}</Button>}
+            </section>
+          )}
+          {(website || applyUrl || uni.admissionsUrl) && (
+            <section className="hidden rounded-overlay border border-slate-200 bg-white p-4 shadow-xs dark:border-slate-700 dark:bg-slate-900 lg:block">
+              <h2 className="font-extrabold text-ink-heading">{t("detailNavigation.officialLinks")}</h2>
+              <div className="mt-1 grid text-sm">
+                {website && <a href={website} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-10 items-center gap-2 text-indigo-700 hover:underline dark:text-indigo-300"><Globe size={15} aria-hidden />{t("officialWebsiteLower")}</a>}
+                {uni.admissionsUrl && uni.admissionsUrl !== applyUrl && <a href={uni.admissionsUrl} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-10 items-center gap-2 text-indigo-700 hover:underline dark:text-indigo-300"><ExternalLink size={15} aria-hidden />{t("detailNavigation.admissions")}</a>}
+                {applyUrl && <a href={applyUrl} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-10 items-center gap-2 text-indigo-700 hover:underline dark:text-indigo-300"><ExternalLink size={15} aria-hidden />{t("applyNow")}</a>}
               </div>
-              <p className="text-sm text-indigo-200 mt-1 flex items-center gap-1.5">
-                <MapPin className="h-3.5 w-3.5" />
-                {localizeCity(uni.city, locale)}, {localizeCountry(uni.country, locale)} <CountryFlag country={uni.country} flagEmoji={uni.flagEmoji} size="xs" />
+            </section>
+          )}
+        </aside>
+
+        <div id={panelId} role="tabpanel" aria-labelledby={activeTabId} tabIndex={0} className="min-w-0 space-y-4 lg:col-start-1 lg:row-start-1">
+          {section === "overview" && <>
+            {/* ===== ABOUT (spec §3) ===== */}
+            <div className="rounded-overlay border border-slate-200 bg-white p-5 shadow-xs dark:border-slate-700 dark:bg-slate-900">
+              <h2 className="text-base font-extrabold text-slate-900 flex items-center gap-2">
+                <BookOpen className="h-4 w-4 text-indigo-600" /> {t("about", { name: uni.name })}
+              </h2>
+              <div className="mt-3 grid grid-cols-2 gap-3">
+                <Field label={t("uniType")} value={fmtValue(uni.universityType)} icon={<Building2 className="h-3 w-3" />} />
+                <Field label={t("founded")} value={formatYear(uni.foundedYear, { placeholder: NOT_SPECIFIED })} icon={<Calendar className="h-3 w-3" />} />
+                <Field label={t("acceptanceRate")} value={uni.acceptanceRate != null ? `${uni.acceptanceRate}%` : NOT_SPECIFIED}
+                  evidence={uni.acceptanceRateEvidence ?? (uni.acceptanceRate != null ? presentRaw({ value: uni.acceptanceRate, fieldLabel: t("acceptanceRate"), trust: "observed", valueType: "historical_acceptance_rate", unit: "percent" }) : undefined)} />
+                <Field label={t("address")} value={fmtValue(uni.address)} icon={<MapPin className="h-3 w-3" />} />
+              </div>
+              {uni.descriptionSourceLanguage === "en" && (
+                <p className="mt-4 inline-flex items-center gap-1 rounded-control bg-slate-100 px-1.5 py-0.5 text-sm font-semibold text-slate-600 ring-1 ring-slate-200 ring-inset">
+                  <Languages className="h-3 w-3 shrink-0" aria-hidden />
+                  <span>{t("sourceLanguageLabel")}</span>
+                </p>
+              )}
+              <p
+                className={`${uni.descriptionSourceLanguage === "en" ? "mt-1.5" : "mt-4"} text-sm text-slate-600 leading-relaxed`}
+                lang={uni.descriptionSourceLanguage === "en" ? "en" : undefined}
+              >
+                {uni.description && uni.description !== "" ? uni.description : t("descriptionUnavailable")}
               </p>
-              {match && (
-                <div className="mt-3 space-y-1">
-                  <div className="inline-flex flex-wrap items-center gap-2 rounded-surface bg-emerald-400/15 backdrop-blur-md border border-emerald-300/30 px-3 py-1.5">
-                    <Target className="h-4 w-4 text-emerald-300" />
-                    <span className="text-xs font-bold">
-                      {t("fitBadge", { score: match.score, category: t(`fitTier.${fitTier(match.score)}` as never) })}
-                    </span>
+              {campuses.length > 0 && (
+                <section className="mt-5">
+                  <h3 className="flex items-center gap-2 font-bold text-ink-heading">
+                    <MapPin className="h-4 w-4 text-indigo-600" aria-hidden /> {t("campusHeading")}
+                  </h3>
+                  <ul className="mt-3 space-y-2 text-sm text-ink-body">
+                    {campuses.map((campus) => (
+                      <li key={campus.id}>
+                        <span className="font-semibold">{campus.name}</span>
+                        {(campus.address || campus.city) && <span className="block">{campus.address || campus.city}</span>}
+                        {campus.websiteUrl?.startsWith("https://") && (
+                          <a href={campus.websiteUrl} target="_blank" rel="noopener noreferrer" className="mt-1 inline-flex underline">
+                            {t("campusWebsite")}
+                          </a>
+                        )}
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+              )}
+              {uni.qsRanking && uni.qsRanking.upperRank <= 300 && (
+                <p className="mt-3 rounded-control bg-amber-50 px-3 py-2 text-sm font-semibold text-amber-900 dark:bg-amber-950 dark:text-amber-200">
+                  {t("exTop300Badge")}
+                </p>
+              )}
+              <UniversityCampusGallery images={campusImages} headingId={galleryHeadingId} universityName={uni.name} />
+            </div>
+            {/* ===== INTERNATIONAL STUDENTS (spec §9) ===== */}
+            <div className="rounded-overlay border border-slate-200 bg-white p-5 shadow-xs dark:border-slate-700 dark:bg-slate-900">
+              <h2 className="text-base font-extrabold text-slate-900 flex items-center gap-2">
+                <Globe className="h-4 w-4 text-teal-600" /> {t("intlStudentsTitle")}
+              </h2>
+              <div className="mt-3 grid grid-cols-2 sm:grid-cols-3 gap-3">
+                <Field
+                  label={t("intlStudentsCount")}
+                  value={formatCount(uni.internationalStudentsCount, { placeholder: NOT_AVAILABLE })}
+                />
+                <Field
+                  label={t("shareOfStudents")}
+                  value={uni.internationalStudentsPercentage != null ? `${uni.internationalStudentsPercentage}%` : NOT_AVAILABLE}
+                />
+              </div>
+            </div>
+            {/* ===== POST-STUDY (spec §11) ===== */}
+            <div className="rounded-overlay border border-slate-200 bg-white p-5 shadow-xs dark:border-slate-700 dark:bg-slate-900">
+              <h2 className="text-base font-extrabold text-slate-900 flex items-center gap-2">
+                <CheckCircle2 className="h-4 w-4 text-sky-600" /> {t("postStudyWorkTitle")}
+              </h2>
+              <div className="mt-3 grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <Field
+                  label={t("pswVisa")}
+                  value={uni.postStudyWorkVisaYears != null ? t("pswYears", { years: uni.postStudyWorkVisaYears }) : NOT_SPECIFIED}
+                />
+
+              </div>
+            </div>
+          </>}
+          {section === "programmes" && (
+            <section className="space-y-4">
+              <div className="flex flex-wrap items-baseline justify-between gap-2">
+                <h2 className="text-2xl font-extrabold tracking-tight text-ink-heading sm:text-3xl">{t("detailNavigation.programmes")}</h2>
+                <span className="rounded-control border border-slate-200 bg-white px-2 py-1 text-xs font-semibold text-ink-body dark:border-slate-700 dark:bg-slate-900">
+                  {t("programs", { count: programs.length })}
+                </span>
+              </div>
+              {loading || error ? <p className="text-sm text-ink-body">{t(loading ? "loading" : "loadFailed")}</p> : programs.length === 0 ? (
+                <p className="text-sm text-ink-body">{t("noPrograms")}</p>
+              ) : (
+                <>
+                  <div className="relative">
+                    <Search size={18} className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-ink-body" aria-hidden />
+                    <input type="search" value={programSearch} onChange={(event) => setProgramSearch(event.target.value)}
+                      aria-label={t("detailNavigation.searchPrograms")} placeholder={t("detailNavigation.searchPrograms")}
+                      className="min-h-11 w-full rounded-surface border border-slate-200 bg-white py-2 pr-3 pl-10 text-sm text-ink-heading placeholder:text-ink-body focus-visible:outline-2 focus-visible:outline-indigo-500 dark:border-slate-700 dark:bg-slate-900" />
                   </div>
-                  <p className="max-w-xl text-sm leading-snug text-indigo-100/90">
-                    {t("fitNotChance")}
-                    {match.reasons[0] ? ` ${match.reasons[0]}` : ""}
+                  <div className="flex flex-wrap gap-2" role="group" aria-label={t("detailNavigation.degreeFilters")}>
+                    {(["all", ...programmeGroups.map(({ level }) => level)] as const).map((level) => (
+                      <Button key={level} type="button" variant="unstyled" aria-pressed={programLevel === level} onClick={() => setProgramLevel(level)}
+                        className={`inline-flex min-h-10 items-center gap-1.5 rounded-control border px-2.5 text-xs font-bold ${programLevel === level ? "border-indigo-300 bg-indigo-100 text-indigo-800 dark:border-indigo-500/50 dark:bg-indigo-950 dark:text-indigo-200" : "border-slate-200 bg-white text-ink-heading dark:border-slate-700 dark:bg-slate-900"}`}>
+                        {level === "all" ? t("detailNavigation.allLevels") : levelName(level)}
+                      </Button>
+                    ))}
+                  </div>
+                  {shownGroups.length === 0 && <p role="status" className="rounded-overlay border border-dashed border-slate-300 p-4 text-sm text-ink-body">{t("detailNavigation.noMatchingPrograms")}</p>}
+                  {shownGroups.map(({ level, preferred, rows }) => {
+                    const limit = programLimits[level] ?? 4;
+                    return (
+                      <section key={level} className="space-y-2.5">
+                        <h3 className="flex flex-wrap items-baseline gap-x-2 gap-y-1 text-base font-extrabold text-ink-heading">
+                          {levelName(level)}
+                          <span className="text-xs font-medium text-ink-body">{formatCount(rows.length)}</span>
+                          {preferred && <span className="rounded-control bg-indigo-100 px-2 py-0.5 text-xs text-indigo-800 dark:bg-indigo-950 dark:text-indigo-200">{t("detailNavigation.preferredLevel")}</span>}
+                        </h3>
+                        <div className="space-y-2">
+                          {rows.slice(0, limit).map(({ program, match: programmeMatch }) => (
+                            <article key={program.id} className="flex items-center rounded-surface border border-slate-200 bg-white shadow-xs hover:border-indigo-400 dark:border-slate-700 dark:bg-slate-900">
+                              <Button type="button" variant="unstyled" aria-haspopup="dialog" onClick={() => setOpenedProgramId(program.id)}
+                                className="flex min-h-16 min-w-0 flex-1 items-center gap-2.5 rounded-surface p-2.5 text-left focus-visible:outline-2 focus-visible:outline-indigo-500 sm:gap-3 sm:p-3">
+                                <span className="grid size-9 shrink-0 place-items-center rounded-control bg-indigo-100 text-indigo-700 dark:bg-indigo-950 dark:text-indigo-300"><GraduationCap size={18} aria-hidden /></span>
+                                <span className="grid min-w-0 flex-1 gap-1 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center sm:gap-2">
+                                  <span className="min-w-0">
+                                    <span className="block break-words text-sm font-bold text-ink-heading">{program.name}</span>
+                                    <span className="mt-0.5 flex flex-wrap gap-x-2 gap-y-0.5 text-xs text-ink-body">
+                                      {program.durationYears != null && <span>{program.durationYears} {program.durationUnit || t("yearsUnit", { years: program.durationYears })}</span>}
+                                      {program.field && <span>{localizeMajorOrField(program.field, locale)}</span>}
+                                    </span>
+                                  </span>
+                                  {programmeMatch && <span className="w-fit rounded-control bg-emerald-50 px-1.5 py-0.5 text-[11px] font-bold text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300">{t(programmeMatch === "exact" ? "detailNavigation.exactProgram" : programmeMatch === "field" ? "detailNavigation.fieldMatch" : "detailNavigation.relatedField")}</span>}
+                                </span>
+                                <ChevronRight size={17} className="shrink-0 text-ink-body" aria-hidden />
+                              </Button>
+                            </article>
+                          ))}
+                        </div>
+                        {rows.length > limit && (
+                          <Button type="button" variant="secondary" onClick={() => setProgramLimits((prev) => ({ ...prev, [level]: limit + 8 }))}>
+                            {t("detailNavigation.morePrograms", { count: Math.min(8, rows.length - limit) })}
+                          </Button>
+                        )}
+                      </section>
+                    );
+                  })}
+                </>
+              )}
+            </section>
+          )}
+          {section === "admissions" && <>
+            {/* ===== INSTANT DECISION (Priority 4.1) =====
+                The three comparisons that decide whether this university is worth an
+                application fee — the same engine, and therefore the same answer, as
+                the pill strip on the explorer card. */}
+            <div className="rounded-overlay border border-slate-200 bg-white p-5 shadow-xs">
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div className="min-w-0">
+                  <h2 className="text-base font-extrabold text-slate-900 flex items-center gap-2">
+                    <Target className="h-4 w-4 text-indigo-600" /> {t("decisionTitle")}
+                  </h2>
+                  <p className="mt-1 max-w-2xl text-sm leading-relaxed text-slate-500">
+                    {t("decisionSubtitle")}
                   </p>
-                  <MatchEvidenceBadge
-                    comparedDimensions={match.breakdown.comparedDimensions}
-                    totalDimensions={match.breakdown.totalDimensions}
-                    evidenceCoveragePct={match.breakdown.evidenceCoveragePct}
-                    evidenceLevel={match.breakdown.evidenceLevel}
-                  />
                 </div>
-              )}
-              {/* The canonical assessment, shown as two SEPARATE statements: the
-                  preference match (an interval when a factor is unknown) and the
-                  documented-requirements status. No chance percentage and no
-                  Safety/Target/Reach label (spec §8). */}
-              {assessment?.preferenceFit && (
-                <div className="mt-3 flex flex-wrap items-center gap-2">
-                  <span className="inline-flex items-center gap-1.5 rounded-surface bg-indigo-500/20 px-3 py-1.5 text-xs font-bold backdrop-blur-md border border-indigo-300/30">
-                    {t("assessFitLabel")}:{" "}
-                    {assessment.preferenceFit.pointFit != null
-                      ? `${Math.round(assessment.preferenceFit.pointFit * 10) / 10}/100`
-                      : assessment.preferenceFit.lowerBound != null && assessment.preferenceFit.upperBound != null
-                        ? `${Math.round(assessment.preferenceFit.lowerBound * 10) / 10}–${Math.round(assessment.preferenceFit.upperBound * 10) / 10}/100`
-                        : t("assessFitUnknown")}
-                    {assessment.preferenceFit.coverage != null ? ` · ${t("assessCoverage", { pct: Math.round(assessment.preferenceFit.coverage) })}` : ""}
-                  </span>
-                  {assessment.eligibility && (
-                    <span className="inline-flex items-center gap-1.5 rounded-surface bg-white/15 px-3 py-1.5 text-xs font-bold backdrop-blur-md border border-white/20">
-                      {t("assessRequirements")}: {assessmentEligibilityLabel(assessment.eligibility.status, t)}
+                <Button variant="unstyled"
+                  type="button"
+                  onClick={() => void startApplication()}
+                  disabled={startingApplication || !activeProfile?.id}
+                  title={activeProfile?.id ? t("startAppHint", { name: uni.name }) : t("startAppNeedsProfile")}
+                  className="inline-flex min-h-11 items-center gap-1.5 rounded-surface bg-indigo-600 px-4 py-2 text-xs font-bold text-white shadow-xs transition-colors hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-60"
+                >
+                  {startingApplication ? <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden /> : <Zap className="h-3.5 w-3.5" aria-hidden />}
+                  {startAppDone ? t("startAppDoneShort") : t("startApp")}
+                </Button>
+              </div>
+
+              {match && (
+                              <div className="mt-3 space-y-1">
+                    <div className="inline-flex flex-wrap items-center gap-2 rounded-surface border border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-200 px-3 py-1.5">
+                      <Target className="h-4 w-4 text-emerald-700 dark:text-emerald-200" />
+                      <span className="text-xs font-bold">
+                        {t("fitBadge", { score: match.score, category: t(`fitTier.${fitTier(match.score)}` as never) })}
+                      </span>
+                    </div>
+                    <p className="max-w-xl text-sm leading-snug text-ink-body">
+                      {t("fitNotChance")}
+                      {match.reasons[0] ? ` ${match.reasons[0]}` : ""}
+                    </p>
+                    <MatchEvidenceBadge
+                      comparedDimensions={match.breakdown.comparedDimensions}
+                      totalDimensions={match.breakdown.totalDimensions}
+                      evidenceCoveragePct={match.breakdown.evidenceCoveragePct}
+                      evidenceLevel={match.breakdown.evidenceLevel}
+                    />
+                              </div>
+                            )}
+                            {/* The canonical assessment, shown as two SEPARATE statements: the
+                    preference match (an interval when a factor is unknown) and the
+                    documented-requirements status. No chance percentage and no
+                    Safety/Target/Reach label (spec §8). */}
+                            {assessment?.preferenceFit && (
+                              <div className="mt-3 flex flex-wrap items-center gap-2">
+                    <span className="inline-flex items-center gap-1.5 rounded-surface border border-indigo-200 bg-indigo-50 px-3 py-1.5 text-xs font-bold text-ink-heading dark:border-indigo-500/30 dark:bg-indigo-500/15">
+                      {t("assessFitLabel")}:{" "}
+                      {assessment.preferenceFit.pointFit != null
+                        ? `${Math.round(assessment.preferenceFit.pointFit * 10) / 10}/100`
+                        : assessment.preferenceFit.lowerBound != null && assessment.preferenceFit.upperBound != null
+                          ? `${Math.round(assessment.preferenceFit.lowerBound * 10) / 10}–${Math.round(assessment.preferenceFit.upperBound * 10) / 10}/100`
+                          : t("assessFitUnknown")}
+                      {assessment.preferenceFit.coverage != null ? ` · ${t("assessCoverage", { pct: Math.round(assessment.preferenceFit.coverage) })}` : ""}
                     </span>
-                  )}
-                </div>
-              )}
-              {uni.qsRanking && (
-                <a href={uni.qsRanking.sourceUrl} target="_blank" rel="noopener noreferrer"
-                  className="mt-3 inline-flex items-center gap-2 rounded-surface border border-white/20 bg-white/15 px-3 py-1.5 backdrop-blur-md hover:underline">
-                  <Star className="h-4 w-4 fill-amber-300 text-amber-300" aria-hidden />
-                  <span className="text-xs font-bold">{t("qsRanking")} {formatYear(uni.qsRanking.year)}</span>
-                  <span className="text-sm font-extrabold text-amber-300">{uni.qsRanking.label}</span>
+                    {assessment.eligibility && (
+                      <span className="inline-flex items-center gap-1.5 rounded-surface border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-bold text-ink-heading dark:border-slate-700 dark:bg-slate-800">
+                        {t("assessRequirements")}: {assessmentEligibilityLabel(assessment.eligibility.status, t)}
+                      </span>
+                    )}
+                              </div>
+                            )}
+
+              {applyUrl && (
+                <a href={applyUrl} target="_blank" rel="noopener noreferrer" className="mt-3 inline-flex min-h-11 items-center gap-2 rounded-control border border-indigo-300 px-3 text-sm font-semibold text-indigo-700 hover:bg-indigo-50 dark:border-indigo-500/40 dark:text-indigo-300 dark:hover:bg-indigo-950">
+                  <ExternalLink size={15} aria-hidden /> {t("applyNow")}
                 </a>
               )}
-              {/* Pillar 5.1 — rank-verified state-scholarship eligibility. Stated
-                  as a criterion match, never as an award promise. */}
-              {uni.qsRanking && uni.qsRanking.upperRank <= 300 && (
-                <p className="mt-2 inline-flex max-w-full items-center rounded-surface bg-amber-300/15 px-2.5 py-1 text-sm font-bold leading-snug text-amber-100 ring-1 ring-inset ring-amber-300/40">
-                  <span className="min-w-0 break-words">{t("exTop300Badge")}</span>
+              <DecisionPillStrip university={loading||error?{...uni,academicRequirements:null}:uni} profile={activeProfile ?? null} className="mt-3" />
+
+              <div className={`mt-3 grid grid-cols-2 gap-2.5 ${uni.postStudyWorkVisaYears == null ? "sm:grid-cols-3" : "sm:grid-cols-4"}`}>
+                <Field label={t("pillFactGpa")} value={summaryGpa?.valueType === "not_published" ? t("minimumNotPublished") : req(publishedRequirements,"gpa",(value,unit)=>unit?`${value} / ${unit}`:String(value))}
+                  evidence={summaryGpa?.trust === "official_verified" ? summaryGpa : undefined} />
+                <Field label={t("pillFactIelts")} value={req(publishedRequirements,"ielts",value=>formatNumber(value, { decimals: 1 }))}
+                  evidence={summaryIelts?.trust === "official_verified" ? summaryIelts : undefined} />
+                <Field
+                  label={t("pillFactTuition")}
+                  value={fmtMoney(money?.annualTuition ?? uni.annualTuitionUsd, money?.tuitionCurrency ?? "USD", money?.tuitionPeriod ?? "year")}
+                />
+                {uni.postStudyWorkVisaYears != null && <Field label={t("pillFactWorkVisa")} value={t("pswYears", { years: uni.postStudyWorkVisaYears })} />}
+              </div>
+              {startAppError && (
+                <p role="alert" className="mt-3 break-words rounded-surface border border-rose-200 bg-rose-50 px-3 py-2 text-sm font-semibold text-rose-800 dark:border-rose-500/30 dark:bg-rose-500/10 dark:text-rose-200">
+                  {startAppError}
+                </p>
+              )}
+              {startAppDone && !startAppError && (
+                <p role="status" className="mt-3 break-words rounded-surface border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm font-semibold text-emerald-800 dark:border-emerald-500/30 dark:bg-emerald-500/10 dark:text-emerald-200">
+                  {t("startAppDone", { name: uni.name })}
                 </p>
               )}
             </div>
-            <div className="flex flex-col gap-2 sm:items-end">
+            {/* ===== ACADEMIC REQUIREMENTS (spec §5) — compact, collapsible ===== */}
+            <div className="rounded-overlay border border-slate-200 bg-white p-5 shadow-xs dark:border-slate-700 dark:bg-slate-900">
+              <h2 className="text-base font-extrabold text-slate-900 flex items-center gap-2">
+                <GraduationCap className="h-4 w-4 text-indigo-600" /> {t("academicReqs")}
+              </h2>
+
+              <p className="mt-2 text-sm text-slate-500">{firstYear ? t("firstYearEnglishScoreHint") : t("requirementScopeHint")}</p>
+              <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-3" aria-busy={loading}>
+                <label className="min-w-0 text-sm">{t("requirementProgramme")}<select id="university-requirement-programme" className="mt-1 min-h-11 w-full max-w-full rounded-control border border-slate-300 bg-white px-2 dark:border-slate-700 dark:bg-slate-900" value={scope.programId} onChange={event=>selectRequirementScope("programId",event.target.value)}><option value="">{t("institutionOnly")}</option>{programs.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
+                <label className="min-w-0 text-sm">{t("requirementCycle")}<select id="university-requirement-cycle" className="mt-1 min-h-11 w-full max-w-full rounded-control border border-slate-300 bg-white px-2 dark:border-slate-700 dark:bg-slate-900" value={scope.admissionCycle} onChange={event=>selectRequirementScope("admissionCycle",event.target.value)}><option value="">{t("scopeNotSelected")}</option>{requirementContexts.admissionCycles.map(value=><option key={value} value={value}>{value}</option>)}</select></label>
+                <label className="min-w-0 text-sm">{t("requirementApplicantScope")}<select id="university-requirement-applicants" className="mt-1 min-h-11 w-full max-w-full rounded-control border border-slate-300 bg-white px-2 dark:border-slate-700 dark:bg-slate-900" value={applicantGroup} onChange={event=>selectRequirementScope("applicantScope",event.target.value)}><option value="">{t("scopeNotSelected")}</option>{requirementContexts.applicantScopes.map(value=><option key={value} value={value}>{value === "First-year undergraduate" ? t("firstYearUndergraduate") : value}</option>)}</select></label>
+              </div>
+              {loading && <p role="status" className="mt-3 text-sm text-slate-500">{t("loading")}</p>}
+              {error && <div className="mt-3"><p role="alert" className="text-sm text-rose-700">{t("loadFailed")}</p><Button variant="unstyled" className="mt-1 min-h-11 text-sm font-semibold" onClick={()=>{setLoading(true);setError("");setRetryVersion(value=>value+1);}}>{t("exTryAgain")}</Button></div>}
+              <div className="mt-3 grid grid-cols-2 sm:grid-cols-4 gap-2.5" aria-busy={loading}>
+                <AcademicRequirementField label="IELTS" name="ielts" requirements={loading || error ? null : universityRequirements} format={value=>String(value)}/>
+                <AcademicRequirementField label="TOEFL" name="toefl" requirements={loading || error ? null : universityRequirements} format={(value,unit)=>unit?`${value} / ${unit}`:`${value} (${t("scoreScaleNotRecorded")})`}/>
+                <AcademicRequirementField label="Duolingo" name="duolingo" requirements={loading || error ? null : universityRequirements} format={value=>String(value)}/>
+                <AcademicRequirementField label="GPA" name="gpa" requirements={loading || error ? null : universityRequirements} format={(value,unit)=>unit?`${value} / ${unit}`:`${value} (${t("scoreScaleNotRecorded")})`}/>
+                <AcademicRequirementField label="SAT" name="sat" requirements={loading || error ? null : universityRequirements} format={value=>String(value)} notApplicable={!loading && !error && universityRequirements?.undergraduateTestsApply===false}/>
+                <AcademicRequirementField label="ACT" name="act" requirements={loading || error ? null : universityRequirements} format={value=>String(value)} notApplicable={!loading && !error && universityRequirements?.undergraduateTestsApply===false}/>
+                <AcademicRequirementField label="PTE Academic" name="pte" requirements={loading || error ? null : universityRequirements} format={value=>String(value)}/>
+                <AcademicRequirementField label="Cambridge English" name="cambridgeEnglish" requirements={loading || error ? null : universityRequirements} format={value=>String(value)}/>
+              </div>
+              {!loading&&!error&&universityRequirements?.requirementGroup&&<div className="mt-3"><EvidenceNote label={t("publishedCriteria")} fact={universityRequirements.requirementGroup}/><RequirementGroupView evaluation={evaluateGroup(universityRequirements.requirementGroup.value)}/></div>}
+              {/* The grid summarises every catalogued programme. When the values
+                  differ per programme it shows a range (e.g. IELTS 7-7.5) — say so,
+                  otherwise a lower bound reads like the requirement for all of
+                  them. */}
+              <p className="mt-2 break-words text-sm leading-relaxed text-slate-500 dark:text-slate-400">{t("catalogueRequirementsScope")}</p>
+              <p className="mt-1 text-sm text-slate-500">{t("recordedCatalogueValue")}</p>
+              {["ielts", "toefl", "duolingo", "gpa", "sat", "act", "pte", "cambridgeEnglish"].some(
+                (key) => Array.isArray(universityRequirements?.[key]?.values) && universityRequirements[key].values.length > 1,
+              ) && (
+                <p className="mt-2 text-sm text-amber-700">{t("reqVariesByProgram")}</p>
+              )}
+
+              {/* Long text requirements: full-width, clamped by default */}
               {(() => {
-                const site = uni.officialWebsiteUrl || uni.websiteUrl;
-                const apply = uni.applicationUrl || uni.internationalAdmissionsUrl || uni.admissionsUrl;
+                const catalogue=universityRequirements?.recordedCatalogue??universityRequirements;
+                const subjectReqs: string[] = Array.isArray(catalogue?.subject) ? catalogue.subject : [];
+                const otherReqs: string[] = Array.isArray(catalogue?.other) ? catalogue.other : [];
+                const flags = [
+                  catalogue?.portfolioRequired && t("flagPortfolio"),
+                  catalogue?.interviewRequired && t("flagInterview"),
+                  catalogue?.recommendationRequired && t("flagRecommendation"),
+                  catalogue?.personalStatementRequired && t("flagPersonalStatement"),
+                ].filter(Boolean) as string[];
+                const hasLongContent = subjectReqs.length > 0 || otherReqs.length > 0;
+                if (!hasLongContent && flags.length === 0) {
+                  return (
+                    <p className="mt-3 text-sm text-slate-500 italic">{t("provenanceNote")}</p>
+                  );
+                }
                 return (
-                  <div className="flex flex-col gap-2 sm:items-end">
-                    {site && (
-                      <a
-                        href={site}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="sb-ink-on-bright inline-flex min-h-11 items-center gap-1.5 rounded-surface bg-white text-slate-900 px-5 py-2.5 text-xs font-bold shadow-lg hover:bg-indigo-50 dark:bg-white dark:text-slate-900 dark:hover:bg-indigo-200"
+                  <>
+                    <div className="relative">
+                      <div
+                        className={`overflow-hidden transition-[max-height] duration-300 ease-in-out ${reqsExpanded ? "max-h-[2000px]" : "max-h-[5.5rem]"}`}
                       >
-                        <Globe className="h-3.5 w-3.5" /> {t("officialWebsite")}
-                      </a>
-                    )}
-                    {apply && (
-                      <a
-                        href={apply}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="inline-flex min-h-11 items-center gap-1.5 rounded-surface bg-gradient-to-r from-amber-400 to-yellow-500 text-slate-900 sb-ink-on-warm px-5 py-2.5 text-xs font-bold shadow-lg hover:from-amber-300 hover:to-yellow-400"
-                      >
-                        <ExternalLink className="h-3.5 w-3.5" /> {t("applyNow")}
-                      </a>
-                    )}
-                  </div>
+                        {subjectReqs.length > 0 && (
+                          <div className="mt-3 w-full rounded-surface border border-slate-100 bg-slate-50/60 px-3.5 py-3">
+                            <p className="text-sm font-bold text-slate-500 uppercase tracking-wide">{t("subjectReqs")}</p>
+                            <p className="mt-1 text-sm text-slate-700 leading-relaxed">{subjectReqs.join("; ")}</p>
+                          </div>
+                        )}
+                        {otherReqs.length > 0 && (
+                          <div className="mt-3 w-full rounded-surface border border-slate-100 bg-slate-50/60 px-3.5 py-3">
+                            <p className="text-sm font-bold text-slate-500 uppercase tracking-wide">{t("otherReqs")}</p>
+                            <p className="mt-1 text-sm text-slate-700 leading-relaxed">{otherReqs.join("; ")}</p>
+                          </div>
+                        )}
+                        {flags.length > 0 && (
+                          <div className="mt-3 flex flex-wrap gap-x-3 gap-y-1 text-xs text-slate-600">
+                            {flags.map((f) => (
+                              <span key={f}>{f}</span>
+                            ))}
+                          </div>
+                        )}
+                        <p className="mt-3 text-sm text-slate-500 italic">{t("provenanceNote")}</p>
+                      </div>
+                      {!reqsExpanded && (
+                        <div className="pointer-events-none absolute inset-x-0 bottom-0 h-10 bg-gradient-to-t from-white to-transparent" />
+                      )}
+                    </div>
+                    <Button variant="unstyled"
+                      type="button"
+                      onClick={() => setReqsExpanded((v) => !v)}
+                      className="mt-2 inline-flex min-h-11 items-center gap-1 text-xs font-semibold text-slate-500 hover:text-slate-700"
+                      aria-expanded={reqsExpanded}
+                    >
+                      {reqsExpanded ? t("showLess") : t("showMore")}
+                    </Button>
+                  </>
                 );
               })()}
             </div>
-          </div>
-        </div>
-      </div>
-
-      {/* ===== INSTANT DECISION (Priority 4.1) =====
-          The three comparisons that decide whether this university is worth an
-          application fee — the same engine, and therefore the same answer, as
-          the pill strip on the explorer card. */}
-      <div className="rounded-overlay border border-slate-200 bg-white p-5 shadow-xs">
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div className="min-w-0">
-            <h2 className="text-base font-extrabold text-slate-900 flex items-center gap-2">
-              <Target className="h-4 w-4 text-indigo-600" /> {t("decisionTitle")}
-            </h2>
-            <p className="mt-1 max-w-2xl text-sm leading-relaxed text-slate-500">
-              {t("decisionSubtitle")}
-            </p>
-          </div>
-          <Button variant="unstyled"
-            type="button"
-            onClick={() => void startApplication()}
-            disabled={startingApplication || !activeProfile?.id}
-            title={activeProfile?.id ? t("startAppHint", { name: uni.name }) : t("startAppNeedsProfile")}
-            className="inline-flex min-h-11 items-center gap-1.5 rounded-surface bg-indigo-600 px-4 py-2 text-xs font-bold text-white shadow-xs transition-colors hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-60"
-          >
-            {startingApplication ? <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden /> : <Zap className="h-3.5 w-3.5" aria-hidden />}
-            {startAppDone ? t("startAppDoneShort") : t("startApp")}
-          </Button>
-        </div>
-
-        <DecisionPillStrip university={loading||error?{...uni,academicRequirements:null}:uni} profile={activeProfile ?? null} className="mt-3" />
-
-        <div className={`mt-3 grid grid-cols-2 gap-2.5 ${uni.postStudyWorkVisaYears == null ? "sm:grid-cols-3" : "sm:grid-cols-4"}`}>
-          <Field label={t("pillFactGpa")} value={summaryGpa?.valueType === "not_published" ? t("minimumNotPublished") : req(publishedRequirements,"gpa",(value,unit)=>unit?`${value} / ${unit}`:String(value))}
-            evidence={summaryGpa?.trust === "official_verified" ? summaryGpa : undefined} />
-          <Field label={t("pillFactIelts")} value={req(publishedRequirements,"ielts",value=>formatNumber(value, { decimals: 1 }))}
-            evidence={summaryIelts?.trust === "official_verified" ? summaryIelts : undefined} />
-          <Field
-            label={t("pillFactTuition")}
-            value={fmtMoney(money?.annualTuition ?? uni.annualTuitionUsd, money?.tuitionCurrency ?? "USD", money?.tuitionPeriod ?? "year")}
-          />
-          {uni.postStudyWorkVisaYears != null && <Field label={t("pillFactWorkVisa")} value={t("pswYears", { years: uni.postStudyWorkVisaYears })} />}
-        </div>
-        {startAppError && (
-          <p role="alert" className="mt-3 break-words rounded-surface border border-rose-200 bg-rose-50 px-3 py-2 text-sm font-semibold text-rose-800 dark:border-rose-500/30 dark:bg-rose-500/10 dark:text-rose-200">
-            {startAppError}
-          </p>
-        )}
-        {startAppDone && !startAppError && (
-          <p role="status" className="mt-3 break-words rounded-surface border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm font-semibold text-emerald-800 dark:border-emerald-500/30 dark:bg-emerald-500/10 dark:text-emerald-200">
-            {t("startAppDone", { name: uni.name })}
-          </p>
-        )}
-      </div>
-
-      {/* ===== ADMISSIONS / APPLICATION CYCLES (spec §2, §3, §12) ===== */}
-      <div className="rounded-overlay border border-slate-200 bg-white p-5 shadow-xs">
-        <h2 className="text-base font-extrabold text-slate-900 flex items-center gap-2">
-          <FileText className="h-4 w-4 text-amber-600" /> {t("applicationTitle")}
-        </h2>
-        {cycles.length === 0 ? (
-          <div className="mt-3">
-            <p className="text-sm text-slate-500">{t("noCycles")}</p>
-            {(() => {
-              const apply = uni.applicationUrl || uni.internationalAdmissionsUrl || uni.admissionsUrl;
-              const site = uni.officialWebsiteUrl || uni.websiteUrl;
-              return (
-                <div className="mt-2 flex flex-wrap gap-2">
-                  {apply && (
-                    <a
-                      href={apply}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-flex min-h-11 items-center gap-1.5 rounded-surface bg-amber-400 text-slate-900 sb-ink-on-warm px-4 py-2 text-xs font-bold hover:bg-amber-300"
-                    >
-                      <ExternalLink className="h-3.5 w-3.5" /> {t("applyNow")}
-                    </a>
-                  )}
-                  {uni.undergraduateAdmissionsUrl && (
-                    <a
-                      href={uni.undergraduateAdmissionsUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-flex min-h-11 items-center gap-1.5 rounded-surface border border-slate-200 px-4 py-2 text-xs font-bold text-slate-600 hover:bg-slate-50"
-                    >
-                      <ExternalLink className="h-3.5 w-3.5" /> {t("undergradAdmissions")}
-                    </a>
-                  )}
-                  {uni.admissionsUrl && !apply && (
-                    <a
-                      href={uni.admissionsUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-flex min-h-11 items-center gap-1.5 rounded-surface border border-slate-200 px-4 py-2 text-xs font-bold text-slate-600 hover:bg-slate-50"
-                    >
-                      <ExternalLink className="h-3.5 w-3.5" /> {t("admissions")}
-                    </a>
-                  )}
-                  {site && (
-                    <a
-                      href={site}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-flex min-h-11 items-center gap-1.5 rounded-surface border border-slate-200 px-4 py-2 text-xs font-bold text-slate-600 hover:bg-slate-50"
-                    >
-                      <Globe className="h-3.5 w-3.5" /> {t("officialWebsiteLower")}
-                    </a>
-                  )}
-                </div>
-              );
-            })()}
-          </div>
-        ) : (
-          <div className="mt-3 space-y-3">
-            {(showAllCycles ? cycles : cycles.slice(0, 2)).map((c) => (
-              <div key={c.id} className="rounded-surface border border-slate-200 p-4">
-                <div className="flex items-center gap-2 flex-wrap">
-                  <span className="text-sm font-extrabold text-slate-800">
-                    {/* "Fall 2027" already carries the year — repeating the
-                        academic year after it read as "Fall 2027 2027-2028". */}
-                    {c.intake || c.academicYear || c.cycleYear || t("applicationTitle")}
-                  </span>
-                  {c.applicationType && (
-                    <span className="rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200 px-2 py-0.5 text-xs font-bold">
-                      {c.applicationType}
-                    </span>
-                  )}
-                  {c.isEstimated && (
-                    <span className="rounded-full bg-amber-50 text-amber-700 border border-amber-200 px-2 py-0.5 text-xs font-bold">
-                      {t("estimated")}
-                    </span>
-                  )}
-                </div>
-                <div className="mt-2.5 grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-xs">
-                  <div>
-                    <span className="text-slate-500 block">{t("opens")}</span>
-                    <strong className="text-slate-800">
-                      {c.openingDate ? new Date(c.openingDate + "T00:00:00").toLocaleDateString(locale) : t("notAnnounced")}
-                    </strong>
-                  </div>
-                  <div>
-                    <span className="text-slate-500 block">{t("deadline")}</span>
-                    <strong className="text-slate-800">
-                      {c.deadline ? new Date(c.deadline + "T00:00:00").toLocaleDateString(locale) : t("notAnnounced")}
-                    </strong>
-                  </div>
-                  <div>
-                    <span className="text-slate-500 block">{t("applicationFee")}</span>
-                    <strong className="text-slate-800">
-                      {formatMoney(c.applicationFee, c.applicationFeeCurrency)}
-                    </strong>
-                  </div>
-                  <div>
-                    <span className="text-slate-500 block">{t("timezone")}</span>
-                    <strong className="text-slate-800">
-                      {c.deadlineTimezone || t("notSpecified")}
-                    </strong>
-                  </div>
-                  <div className="flex items-end justify-end">
-                    {/* APPLY NOW — only with a verified URL (spec §19) */}
-                    {c.applicationUrl ? (
-                      <a
-                        href={c.applicationUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="inline-flex min-h-11 items-center gap-1 rounded-surface bg-slate-900 text-white px-3.5 py-2 text-xs font-bold hover:bg-slate-800"
-                      >
-                        {t("applyNow")} <ArrowRight className="h-3 w-3" />
-                      </a>
-                    ) : (
-                      <span className="text-xs text-slate-500 italic">{t("applyLinkUnavailable")}</span>
-                    )}
-                  </div>
-                </div>
-                {/* Provenance (spec §19): an unverified cycle must read as
-                    "not confirmed", and the source is linked when we have it. */}
-                <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
-                  {c.isEstimated && <span className="text-amber-600 font-semibold">{t("notConfirmed")}</span>}
-                  {c.sourceUrl && (
-                    <a
-                      href={c.sourceUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-flex min-h-11 items-center gap-1 font-semibold text-violet-700 hover:underline"
-                    >
-                      <ExternalLink className="h-3 w-3" /> {t("sourceLink")}
-                    </a>
-                  )}
-                  {c.lastVerifiedAt && (
-                    <span className="text-slate-500">
-                      {t("lastVerifiedDate")} {new Date(c.lastVerifiedAt).toLocaleDateString(locale)}
-                      {isStaleVerified(c.lastVerifiedAt) && ` ${t("staleNote")}`}
-                    </span>
-                  )}
-                </div>
-              </div>
-            ))}
-            <ShowMoreToggle
-              className="pt-1"
-              totalCount={cycles.length}
-              visibleCount={2}
-              expanded={showAllCycles}
-              onToggle={() => setShowAllCycles((v) => !v)}
-            />
-          </div>
-        )}
-      </div>
-
-      {/* ===== LAPTOP (lg+): QUICK FACTS · FINANCIAL OVERVIEW · REQUIREMENTS =====
-          On a 1440px screen three full-width cards are a column of narrow
-          text. From `lg` the quick facts and the money block sit side by side
-          and the requirement grid spans the full width under them. */}
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-      {/* ===== ABOUT (spec §3) ===== */}
-      <div className="rounded-overlay border border-slate-200 bg-white p-5 shadow-xs">
-        <h2 className="text-base font-extrabold text-slate-900 flex items-center gap-2">
-          <BookOpen className="h-4 w-4 text-indigo-600" /> {t("about", { name: uni.name })}
-        </h2>
-        <div className="mt-3 grid grid-cols-2 sm:grid-cols-4 gap-3">
-          <Field label={t("uniType")} value={fmtValue(uni.universityType)} icon={<Building2 className="h-3 w-3" />} />
-          <Field label={t("founded")} value={formatYear(uni.foundedYear, { placeholder: NOT_SPECIFIED })} icon={<Calendar className="h-3 w-3" />} />
-          <Field label={t("acceptanceRate")} value={uni.acceptanceRate != null ? `${uni.acceptanceRate}%` : NOT_SPECIFIED}
-            evidence={uni.acceptanceRateEvidence ?? (uni.acceptanceRate != null ? presentRaw({ value: uni.acceptanceRate, fieldLabel: t("acceptanceRate"), trust: "observed", valueType: "historical_acceptance_rate", unit: "percent" }) : undefined)} />
-          <Field label={t("address")} value={fmtValue(uni.address)} icon={<MapPin className="h-3 w-3" />} />
-        </div>
-        {uni.descriptionSourceLanguage === "en" && (
-          <p className="mt-4 inline-flex items-center gap-1 rounded-control bg-slate-100 px-1.5 py-0.5 text-sm font-semibold text-slate-600 ring-1 ring-slate-200 ring-inset">
-            <Languages className="h-3 w-3 shrink-0" aria-hidden />
-            <span>{t("sourceLanguageLabel")}</span>
-          </p>
-        )}
-        <p
-          className={`${uni.descriptionSourceLanguage === "en" ? "mt-1.5" : "mt-4"} text-sm text-slate-600 leading-relaxed`}
-          lang={uni.descriptionSourceLanguage === "en" ? "en" : undefined}
-        >
-          {uni.description && uni.description !== "" ? uni.description : t("descriptionUnavailable")}
-        </p>
-      </div>
-
-      {(campuses.length > 0 || campusImages.length > 0) && (
-        <section className="min-w-0 rounded-overlay border border-slate-200 bg-white p-5 shadow-xs">
-          <h2 className="flex items-center gap-2 text-base font-extrabold text-ink-heading">
-            <MapPin className="h-4 w-4 text-indigo-600" aria-hidden />
-            {t("campusHeading")}
-          </h2>
-          {campuses.length > 0 && (
-            <ul className="mt-3 space-y-2 text-sm text-ink-body">
-              {campuses.map((campus) => (
-                <li key={campus.id}>
-                  <span className="font-semibold">{campus.name}</span>
-                  {(campus.address || campus.city) && <span className="block">{campus.address || campus.city}</span>}
-                  {campus.websiteUrl?.startsWith("https://") && (
-                    <a href={campus.websiteUrl} target="_blank" rel="noopener noreferrer" className="mt-1 inline-flex underline">
-                      {t("campusWebsite")}
-                    </a>
-                  )}
-                </li>
-              ))}
-            </ul>
-          )}
-          {campusImages.length > 0 && (
-            <div className="mt-3 grid grid-cols-2 gap-3">
-              {campusImages.map((image) => (
-                <figure key={image.id}>
-                  <Image src={image.imageUrl} alt={image.altText ?? image.caption ?? uni.name}
-                    width={320} height={200} unoptimized className="aspect-[8/5] w-full rounded-control object-cover" />
-                  <figcaption className="mt-1 text-xs text-ink-body">
-                    {image.caption && <span className="block">{image.caption}</span>}
-                    <a href={image.sourceUrl} target="_blank" rel="noopener noreferrer" className="underline">
-                      {t("sourceLink")}
-                    </a>
-                  </figcaption>
-                </figure>
-              ))}
-            </div>
-          )}
-        </section>
-      )}
-
-      {/* ===== ACADEMIC REQUIREMENTS (spec §5) — compact, collapsible ===== */}
-      <div className="rounded-overlay border border-slate-200 bg-white p-5 shadow-xs lg:col-span-2">
-        <h2 className="text-base font-extrabold text-slate-900 flex items-center gap-2">
-          <GraduationCap className="h-4 w-4 text-indigo-600" /> {t("academicReqs")}
-        </h2>
-
-        <p className="mt-2 text-sm text-slate-500">{firstYear ? t("firstYearEnglishScoreHint") : t("requirementScopeHint")}</p>
-        <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-3" aria-busy={loading}>
-          <label className="min-w-0 text-sm">{t("requirementProgramme")}<select id="university-requirement-programme" className="mt-1 min-h-11 w-full max-w-full rounded-control border border-slate-300 bg-white px-2 dark:border-slate-700 dark:bg-slate-900" value={scope.programId} onChange={event=>selectRequirementScope("programId",event.target.value)}><option value="">{t("institutionOnly")}</option>{programs.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
-          <label className="min-w-0 text-sm">{t("requirementCycle")}<select id="university-requirement-cycle" className="mt-1 min-h-11 w-full max-w-full rounded-control border border-slate-300 bg-white px-2 dark:border-slate-700 dark:bg-slate-900" value={scope.admissionCycle} onChange={event=>selectRequirementScope("admissionCycle",event.target.value)}><option value="">{t("scopeNotSelected")}</option>{requirementContexts.admissionCycles.map(value=><option key={value} value={value}>{value}</option>)}</select></label>
-          <label className="min-w-0 text-sm">{t("requirementApplicantScope")}<select id="university-requirement-applicants" className="mt-1 min-h-11 w-full max-w-full rounded-control border border-slate-300 bg-white px-2 dark:border-slate-700 dark:bg-slate-900" value={applicantGroup} onChange={event=>selectRequirementScope("applicantScope",event.target.value)}><option value="">{t("scopeNotSelected")}</option>{requirementContexts.applicantScopes.map(value=><option key={value} value={value}>{value === "First-year undergraduate" ? t("firstYearUndergraduate") : value}</option>)}</select></label>
-        </div>
-        {loading && <p role="status" className="mt-3 text-sm text-slate-500">{t("loading")}</p>}
-        {error && <div className="mt-3"><p role="alert" className="text-sm text-rose-700">{t("loadFailed")}</p><Button variant="unstyled" className="mt-1 min-h-11 text-sm font-semibold" onClick={()=>{setLoading(true);setError("");setRetryVersion(value=>value+1);}}>{t("exTryAgain")}</Button></div>}
-        <div className="mt-3 grid grid-cols-2 sm:grid-cols-4 gap-2.5" aria-busy={loading}>
-          <AcademicRequirementField label="IELTS" name="ielts" requirements={loading || error ? null : universityRequirements} format={value=>String(value)}/>
-          <AcademicRequirementField label="TOEFL" name="toefl" requirements={loading || error ? null : universityRequirements} format={(value,unit)=>unit?`${value} / ${unit}`:`${value} (${t("scoreScaleNotRecorded")})`}/>
-          <AcademicRequirementField label="Duolingo" name="duolingo" requirements={loading || error ? null : universityRequirements} format={value=>String(value)}/>
-          <AcademicRequirementField label="GPA" name="gpa" requirements={loading || error ? null : universityRequirements} format={(value,unit)=>unit?`${value} / ${unit}`:`${value} (${t("scoreScaleNotRecorded")})`}/>
-          <AcademicRequirementField label="SAT" name="sat" requirements={loading || error ? null : universityRequirements} format={value=>String(value)} notApplicable={!loading && !error && universityRequirements?.undergraduateTestsApply===false}/>
-          <AcademicRequirementField label="ACT" name="act" requirements={loading || error ? null : universityRequirements} format={value=>String(value)} notApplicable={!loading && !error && universityRequirements?.undergraduateTestsApply===false}/>
-          <AcademicRequirementField label="PTE Academic" name="pte" requirements={loading || error ? null : universityRequirements} format={value=>String(value)}/>
-          <AcademicRequirementField label="Cambridge English" name="cambridgeEnglish" requirements={loading || error ? null : universityRequirements} format={value=>String(value)}/>
-        </div>
-        {!loading&&!error&&universityRequirements?.requirementGroup&&<div className="mt-3"><EvidenceNote label={t("publishedCriteria")} fact={universityRequirements.requirementGroup}/><RequirementGroupView evaluation={evaluateGroup(universityRequirements.requirementGroup.value)}/></div>}
-        {/* The grid summarises every catalogued programme. When the values
-            differ per programme it shows a range (e.g. IELTS 7-7.5) — say so,
-            otherwise a lower bound reads like the requirement for all of
-            them. */}
-        <p className="mt-2 break-words text-sm leading-relaxed text-slate-500 dark:text-slate-400">{t("catalogueRequirementsScope")}</p>
-        <p className="mt-1 text-sm text-slate-500">{t("recordedCatalogueValue")}</p>
-        {["ielts", "toefl", "duolingo", "gpa", "sat", "act", "pte", "cambridgeEnglish"].some(
-          (key) => Array.isArray(universityRequirements?.[key]?.values) && universityRequirements[key].values.length > 1,
-        ) && (
-          <p className="mt-2 text-sm text-amber-700">{t("reqVariesByProgram")}</p>
-        )}
-
-        {/* Long text requirements: full-width, clamped by default */}
-        {(() => {
-          const catalogue=universityRequirements?.recordedCatalogue??universityRequirements;
-          const subjectReqs: string[] = Array.isArray(catalogue?.subject) ? catalogue.subject : [];
-          const otherReqs: string[] = Array.isArray(catalogue?.other) ? catalogue.other : [];
-          const flags = [
-            catalogue?.portfolioRequired && t("flagPortfolio"),
-            catalogue?.interviewRequired && t("flagInterview"),
-            catalogue?.recommendationRequired && t("flagRecommendation"),
-            catalogue?.personalStatementRequired && t("flagPersonalStatement"),
-          ].filter(Boolean) as string[];
-          const hasLongContent = subjectReqs.length > 0 || otherReqs.length > 0;
-          if (!hasLongContent && flags.length === 0) {
-            return (
-              <p className="mt-3 text-sm text-slate-500 italic">{t("provenanceNote")}</p>
-            );
-          }
-          return (
-            <>
-              <div className="relative">
-                <div
-                  className={`overflow-hidden transition-[max-height] duration-300 ease-in-out ${reqsExpanded ? "max-h-[2000px]" : "max-h-[5.5rem]"}`}
-                >
-                  {subjectReqs.length > 0 && (
-                    <div className="mt-3 w-full rounded-surface border border-slate-100 bg-slate-50/60 px-3.5 py-3">
-                      <p className="text-sm font-bold text-slate-500 uppercase tracking-wide">{t("subjectReqs")}</p>
-                      <p className="mt-1 text-sm text-slate-700 leading-relaxed">{subjectReqs.join("; ")}</p>
-                    </div>
-                  )}
-                  {otherReqs.length > 0 && (
-                    <div className="mt-3 w-full rounded-surface border border-slate-100 bg-slate-50/60 px-3.5 py-3">
-                      <p className="text-sm font-bold text-slate-500 uppercase tracking-wide">{t("otherReqs")}</p>
-                      <p className="mt-1 text-sm text-slate-700 leading-relaxed">{otherReqs.join("; ")}</p>
-                    </div>
-                  )}
-                  {flags.length > 0 && (
-                    <div className="mt-3 flex flex-wrap gap-x-3 gap-y-1 text-xs text-slate-600">
-                      {flags.map((f) => (
-                        <span key={f}>{f}</span>
-                      ))}
-                    </div>
-                  )}
-                  <p className="mt-3 text-sm text-slate-500 italic">{t("provenanceNote")}</p>
-                </div>
-                {!reqsExpanded && (
-                  <div className="pointer-events-none absolute inset-x-0 bottom-0 h-10 bg-gradient-to-t from-white to-transparent" />
-                )}
-              </div>
-              <Button variant="unstyled"
-                type="button"
-                onClick={() => setReqsExpanded((v) => !v)}
-                className="mt-2 inline-flex min-h-11 items-center gap-1 text-xs font-semibold text-slate-500 hover:text-slate-700"
-                aria-expanded={reqsExpanded}
-              >
-                {reqsExpanded ? t("showLess") : t("showMore")}
-              </Button>
-            </>
-          );
-        })()}
-      </div>
-
-      {/* ===== TUITION & COSTS (spec §6) ===== */}
-      <div className="rounded-overlay border border-slate-200 bg-white p-5 shadow-xs">
-        <h2 className="text-base font-extrabold text-slate-900 flex items-center gap-2">
-          <DollarSign className="h-4 w-4 text-emerald-600" /> {t("tuitionCosts")}
-        </h2>
-        <div className="mt-3 grid grid-cols-2 sm:grid-cols-4 gap-3">
-          <Field
-            label={t("annualTuition")}
-            value={fmtMoney(money?.annualTuition ?? uni.annualTuitionUsd, money?.tuitionCurrency ?? "USD", money?.tuitionPeriod ?? "year")}
-          />
-          <Field
-            label={t("livingEstimate")}
-            value={fmtMoney(money?.annualLivingEstimate ?? uni.annualLivingEstUsd, money?.livingCostCurrency ?? "USD", money?.livingCostPeriod ?? "year")}
-          />
-          <Field
-            label={t("accommodation")}
-            value={fmtMoney(money?.accommodationCost ?? uni.accommodationCostUsd, money?.accommodationCostCurrency ?? "USD", money?.accommodationCostPeriod ?? "year")}
-          />
-          <Field
-            label={t("applicationFee")}
-            value={money?.applicationFee != null ? fmtMoney(money.applicationFee, money.applicationFeeCurrency ?? "USD", "application") : NOT_AVAILABLE}
-          />
-        </div>
-      </div>
-      </div>
-
-      {/* ===== PROGRAMS (spec §7) ===== */}
-      <div className="rounded-overlay border border-slate-200 bg-white p-5 shadow-xs">
-        <h2 className="text-base font-extrabold text-slate-900 flex items-center gap-2">
-          <FileText className="h-4 w-4 text-violet-600" /> {t("programs", { count: programs.length })}
-        </h2>
-        {loading || error ? <p className="mt-3 text-sm text-slate-500">{t(loading ? "loading" : "loadFailed")}</p> : programs.length === 0 ? (
-          <p className="mt-3 text-sm text-slate-500">{t("noPrograms")}</p>
-        ) : (
-          <>
-            <div className="mt-3 grid grid-cols-1 sm:grid-cols-2 gap-3">
-              {(showAllPrograms ? programs : programs.slice(0, 4)).map((p) => {
-                const reqsOpen = !!expandedProgramReqs[p.id];
-                const hasLongReqs = p.requirements.length > 0 || Boolean(p.recordedRequirements?.length) || Boolean(p.requirementGroup) || Object.values(p.recordedFlags??{}).some(Boolean);
-                return (
-                  <div key={p.id} className="rounded-surface border border-slate-200 p-4 hover:border-violet-300 transition-colors">
-                    <div className="flex items-start justify-between gap-2">
-                      <div className="min-w-0">
-                        <p className="text-sm font-extrabold text-slate-800">{p.name}</p>
-                        <p className="text-sm text-slate-500 mt-0.5">
-                          {normalizeDegreeLevel(p.degree) ? <DegreeLevelLabel value={p.degree} /> : tVal(fmtValue(p.degree))} · {p.durationYears != null ? `${p.durationYears} ${p.durationUnit || t("yearsUnit", { years: p.durationYears })}` : t("durationNotSpecified")} · {tVal(fmtValue(p.studyMode))}
-                        </p>
-                      </div>
-                      <div className="flex items-center gap-1 shrink-0">
-                        {/* Save to shortlist (spec §24) — only for signed-in students */}
-                        {activeProfile?.id != null && (
-                          <Button variant="unstyled"
-                            type="button"
-                            onClick={() => toggleSaveProgram(p.id)}
-                            disabled={savingProgramId != null}
-                            className={`flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-control transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${
-                              savedProgramIds[p.id] != null
-                                ? "bg-violet-600 text-white hover:bg-violet-700"
-                                : "text-slate-500 hover:bg-violet-50 hover:text-violet-600"
-                            } disabled:opacity-50`}
-                            title={savedProgramIds[p.id] != null ? t("removeFromShortlist") : t("saveToShortlist")}
-                            aria-pressed={savedProgramIds[p.id] != null}
+            {/* ===== ADMISSIONS / APPLICATION CYCLES (spec §2, §3, §12) ===== */}
+            <div className="rounded-overlay border border-slate-200 bg-white p-5 shadow-xs dark:border-slate-700 dark:bg-slate-900">
+              <h2 className="text-base font-extrabold text-slate-900 flex items-center gap-2">
+                <FileText className="h-4 w-4 text-amber-600" /> {t("applicationTitle")}
+              </h2>
+              {cycles.length === 0 ? (
+                <div className="mt-3">
+                  <p className="text-sm text-slate-500">{t("noCycles")}</p>
+                  {(() => {
+                    const apply = uni.applicationUrl || uni.internationalAdmissionsUrl || uni.admissionsUrl;
+                    const site = uni.officialWebsiteUrl || uni.websiteUrl;
+                    return (
+                      <div className="mt-2 flex flex-wrap gap-2">
+                        {apply && (
+                          <a
+                            href={apply}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex min-h-11 items-center gap-1.5 rounded-surface bg-amber-400 text-slate-900 sb-ink-on-warm px-4 py-2 text-xs font-bold hover:bg-amber-300"
                           >
-                            {savedProgramIds[p.id] != null ? (
-                              <BookmarkCheck className="h-4 w-4" />
-                            ) : (
-                              <Bookmark className="h-4 w-4" />
-                            )}
-                          </Button>
+                            <ExternalLink className="h-3.5 w-3.5" /> {t("applyNow")}
+                          </a>
                         )}
-                        {p.programUrl && (
-                          <a href={p.programUrl} target="_blank" rel="noopener noreferrer" className="text-violet-600 hover:text-violet-800 shrink-0" title={t("viewProgram")}>
-                            <ExternalLink className="h-4 w-4" />
+                        {uni.undergraduateAdmissionsUrl && (
+                          <a
+                            href={uni.undergraduateAdmissionsUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex min-h-11 items-center gap-1.5 rounded-surface border border-slate-200 px-4 py-2 text-xs font-bold text-slate-600 hover:bg-slate-50"
+                          >
+                            <ExternalLink className="h-3.5 w-3.5" /> {t("undergradAdmissions")}
+                          </a>
+                        )}
+                        {uni.admissionsUrl && !apply && (
+                          <a
+                            href={uni.admissionsUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex min-h-11 items-center gap-1.5 rounded-surface border border-slate-200 px-4 py-2 text-xs font-bold text-slate-600 hover:bg-slate-50"
+                          >
+                            <ExternalLink className="h-3.5 w-3.5" /> {t("admissions")}
+                          </a>
+                        )}
+                        {site && (
+                          <a
+                            href={site}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex min-h-11 items-center gap-1.5 rounded-surface border border-slate-200 px-4 py-2 text-xs font-bold text-slate-600 hover:bg-slate-50"
+                          >
+                            <Globe className="h-3.5 w-3.5" /> {t("officialWebsiteLower")}
                           </a>
                         )}
                       </div>
-                    </div>
-                    <div className="mt-2.5 flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-600">
-                      <span><b>{t("tuitionLabel")}</b> {tVal(fmtMoney(p.tuitionAmount, p.tuitionCurrency, p.tuitionPeriod))}</span>
-                      <span><b>{t("ieltsLabel")}</b> {p.minIelts != null ? p.minIelts : t("notSpecified")}</span>
-                      {p.language && <span><b>{t("languageLabel")}</b> {p.language}</span>}
-                      {p.applicationDeadline && <span><b>{t("deadlineLabel")}</b> {p.applicationDeadline}</span>}
-                    </div>
-
-                    {/* Provenance (spec §19): verification state + sources.
-                        Rendered only from DB data — unknown stays unknown,
-                        and an unverified program is never shown as verified. */}
-                    <div className="mt-2.5 space-y-1.5">
-                      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
-                        {p.verificationStatus === "verified" ? (
-                          <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 font-bold text-emerald-700">
-                            <CheckCircle2 className="h-3 w-3" /> {t("verified")}
-                            {p.lastVerifiedAt && (
-                              <span className="font-medium text-emerald-600">
-                                {t("lastVerifiedDate")} {new Date(p.lastVerifiedAt).toLocaleDateString(locale)}
-                                {isStaleVerified(p.lastVerifiedAt) && ` ${t("staleNote")}`}
-                              </span>
-                            )}
-                          </span>
-                        ) : (
-                          <span className="inline-flex items-center gap-1 rounded-full border border-slate-200 bg-slate-100 px-2 py-0.5 font-bold text-slate-500">
-                            {p.sourceUrl ? t("unverified") : t("programUnverified")}
+                    );
+                  })()}
+                </div>
+              ) : (
+                <div className="mt-3 space-y-3">
+                  {(showAllCycles ? cycles : cycles.slice(0, 2)).map((c) => (
+                    <div key={c.id} className="rounded-surface border border-slate-200 p-4">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className="text-sm font-extrabold text-slate-800">
+                          {/* "Fall 2027" already carries the year — repeating the
+                              academic year after it read as "Fall 2027 2027-2028". */}
+                          {c.intake || c.academicYear || c.cycleYear || t("applicationTitle")}
+                        </span>
+                        {c.applicationType && (
+                          <span className="rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200 px-2 py-0.5 text-xs font-bold">
+                            {c.applicationType}
                           </span>
                         )}
-                        {p.sourceUrl && (
+                        {c.isEstimated && (
+                          <span className="rounded-full bg-amber-50 text-amber-700 border border-amber-200 px-2 py-0.5 text-xs font-bold">
+                            {t("estimated")}
+                          </span>
+                        )}
+                      </div>
+                      <div className="mt-2.5 grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-xs">
+                        <div>
+                          <span className="text-slate-500 block">{t("opens")}</span>
+                          <strong className="text-slate-800">
+                            {c.openingDate ? new Date(c.openingDate + "T00:00:00").toLocaleDateString(locale) : t("notAnnounced")}
+                          </strong>
+                        </div>
+                        <div>
+                          <span className="text-slate-500 block">{t("deadline")}</span>
+                          <strong className="text-slate-800">
+                            {c.deadline ? new Date(c.deadline + "T00:00:00").toLocaleDateString(locale) : t("notAnnounced")}
+                          </strong>
+                        </div>
+                        <div>
+                          <span className="text-slate-500 block">{t("applicationFee")}</span>
+                          <strong className="text-slate-800">
+                            {formatMoney(c.applicationFee, c.applicationFeeCurrency)}
+                          </strong>
+                        </div>
+                        <div>
+                          <span className="text-slate-500 block">{t("timezone")}</span>
+                          <strong className="text-slate-800">
+                            {c.deadlineTimezone || t("notSpecified")}
+                          </strong>
+                        </div>
+                        <div className="flex items-end justify-end">
+                          {/* APPLY NOW — only with a verified URL (spec §19) */}
+                          {c.applicationUrl ? (
+                            <a
+                              href={c.applicationUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="inline-flex min-h-11 items-center gap-1 rounded-surface bg-slate-900 text-white px-3.5 py-2 text-xs font-bold hover:bg-slate-800"
+                            >
+                              {t("applyNow")} <ArrowRight className="h-3 w-3" />
+                            </a>
+                          ) : (
+                            <span className="text-xs text-slate-500 italic">{t("applyLinkUnavailable")}</span>
+                          )}
+                        </div>
+                      </div>
+                      {/* Provenance (spec §19): an unverified cycle must read as
+                          "not confirmed", and the source is linked when we have it. */}
+                      <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
+                        {c.isEstimated && <span className="text-amber-600 font-semibold">{t("notConfirmed")}</span>}
+                        {c.sourceUrl && (
                           <a
-                            href={p.sourceUrl}
+                            href={c.sourceUrl}
                             target="_blank"
                             rel="noopener noreferrer"
                             className="inline-flex min-h-11 items-center gap-1 font-semibold text-violet-700 hover:underline"
-                            aria-label={`${t("sourceLink")}: ${p.name}`}
                           >
                             <ExternalLink className="h-3 w-3" /> {t("sourceLink")}
                           </a>
                         )}
-                      </div>
-                      {p.sources.length > 0 && (
-                        <ul className="space-y-0.5" aria-label={t("sourcesTitle")}>
-                          {p.sources.slice(0, 3).map((s, i) => (
-                            <li key={i} className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-sm text-slate-500">
-                              <a
-                                href={s.url}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                className="font-medium text-violet-700 hover:underline"
-                              >
-                                {s.title || s.url}
-                              </a>
-                              <span className="text-xs uppercase tracking-wide text-slate-500">{s.sourceType}</span>
-                              {s.isOfficial && (
-                                <span className="rounded-full border border-blue-200 bg-blue-50 px-1.5 text-xs font-bold text-blue-700">
-                                  {t("official")}
-                                </span>
-                              )}
-                              {s.accessedAt && (
-                                <span className="text-slate-500">
-                                  {t("lastChecked")} {new Date(s.accessedAt).toLocaleDateString(locale)}
-                                  {isStaleVerified(s.accessedAt) && ` ${t("staleNote")}`}
-                                </span>
-                              )}
-                            </li>
-                          ))}
-                        </ul>
-                      )}
-                    </div>
-
-                    {/* Program-specific requirements — clamped to 3 lines until expanded */}
-                    {hasLongReqs && (
-                      <div className="mt-2.5 rounded-surface bg-slate-50 border border-slate-100 p-2.5">
-                        <div
-                          className={`overflow-hidden transition-[max-height] duration-300 ease-in-out ${reqsOpen ? "" : "max-h-[3.9rem]"}`}
-                        >
-                          <div className="space-y-1">
-                            {p.requirements.map((r, i) => (
-                              <div key={i} className="text-sm text-slate-600">
-                                <b className="capitalize">{r.requirementType}:</b>{" "}
-                                {r.minimumValue != null ? r.minimumValue : r.valueText ? r.valueText : r.evidence?.valueType==="not_published"?t("minimumNotPublished"):r.evidence?.valueType==="not_applicable"?t("requirementNotApplicable"):t("notSpecified")}
-                                {r.unit&&<span> / {r.unit}</span>}
-                                <EvidenceNote compact label={r.requirementType} fact={r.evidence??null}/>
-                              </div>
-                            ))}
-                            {p.requirementGroup&&<div><EvidenceNote label={t("publishedCriteria")} fact={p.requirementGroup}/><RequirementGroupView evaluation={evaluateGroup(p.requirementGroup.value)}/></div>}
-                            {Boolean(p.recordedRequirements?.length)&&<div className="border-t border-slate-200 pt-2"><p className="text-sm font-semibold">{t("recordedCatalogueValue")}</p>{p.recordedRequirements?.map((row,index)=><div key={index} className="mt-1 text-sm break-words"><span>{row.requirementType}: {row.minimumValue??row.valueText??t("notSpecified")}{row.minimumValue!=null&&["gpa", "toefl"].includes(row.requirementType)?` (${t("scoreScaleNotRecorded")})`:""}</span><EvidenceNote compact label={row.requirementType} fact={row.evidence??null}/></div>)}</div>}
-                            <div className="flex flex-wrap gap-x-3 gap-y-0.5 pt-1 border-t border-slate-100">
-                              {Object.values(p.recordedFlags??{}).some(Boolean)&&<p className="w-full text-sm text-slate-500">{t("recordedCatalogueValue")}</p>}
-                              {(p.recordedFlags?.portfolioRequired??p.portfolioRequired) && <span className="text-xs text-slate-500">{t("flagPortfolio")}</span>}
-                              {(p.recordedFlags?.interviewRequired??p.interviewRequired) && <span className="text-xs text-slate-500">{t("flagInterview")}</span>}
-                              {(p.recordedFlags?.recommendationRequired??p.recommendationRequired) && <span className="text-xs text-slate-500">{t("flagRecommendation")}</span>}
-                              {(p.recordedFlags?.personalStatementRequired??p.personalStatementRequired) && <span className="text-xs text-slate-500">{t("flagPersonalStatement")}</span>}
-                            </div>
-                          </div>
-                        </div>
-                        <Button variant="unstyled"
-                          type="button"
-                          onClick={() =>
-                            setExpandedProgramReqs((prev) => ({ ...prev, [p.id]: !prev[p.id] }))
-                          }
-                          className="mt-1 inline-flex min-h-11 items-center gap-1 text-xs font-semibold text-slate-500 hover:text-slate-700"
-                          aria-expanded={reqsOpen}
-                        >
-                          {reqsOpen ? t("showLess") : t("showMore")}
-                        </Button>
-                      </div>
-                    )}
-
-                    {p.applicationUrl && (
-                      <a
-                        href={p.applicationUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="mt-2.5 inline-flex min-h-11 items-center gap-1 text-xs font-bold text-violet-700 hover:underline"
-                      >
-                        <ExternalLink className="h-3 w-3" /> {t("applyForProgram")}
-                      </a>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
-            {programs.length > 4 && (
-              <Button variant="unstyled"
-                type="button"
-                onClick={() => setShowAllPrograms((v) => !v)}
-                className="mt-3 inline-flex min-h-11 items-center gap-1 text-xs font-semibold text-slate-500 hover:text-slate-700"
-                aria-expanded={showAllPrograms}
-              >
-                {showAllPrograms ? t("showFewerPrograms") : t("viewAllPrograms", { count: programs.length })}
-              </Button>
-            )}
-          </>
-        )}
-      </div>
-
-      {/* ===== SCHOLARSHIPS (spec §8) ===== */}
-      <div className="rounded-overlay border border-slate-200 bg-white p-5 shadow-xs">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-base font-extrabold text-slate-900 flex items-center gap-2">
-            <Award className="h-4 w-4 text-amber-500" /> {t("scholarships", { count: scholarships.length })}
-          </h2>
-          {/* Pillar 5.1 — the grants catalogue, pre-filtered to THIS country.
-              A single click from a university page to every grant it offers. */}
-          {uni.country ? (
-            <Button variant="unstyled"
-              type="button"
-              onClick={() => {
-                window.dispatchEvent(
-                  new CustomEvent("scholarbridge:focus-record", {
-                    detail: { kind: "scholarships", country: uni.country },
-                  })
-                );
-              }}
-              className="inline-flex min-h-11 items-center gap-1 rounded-surface border border-amber-200 bg-amber-50 px-3 text-xs font-bold text-amber-800 transition-colors hover:bg-amber-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-amber-500 dark:border-amber-400/30 dark:bg-amber-400/10 dark:text-amber-200"
-            >
-              <span className="min-w-0 break-words">{t("exViewCountryScholarships")}</span>
-            </Button>
-          ) : null}
-        </div>
-        {scholarships.length === 0 ? (
-          <p className="mt-3 text-sm text-slate-500">{t("noScholarships")}</p>
-        ) : (
-          <>
-          <div className="mt-3 grid grid-cols-1 sm:grid-cols-2 gap-3">
-            {(showAllScholarships ? scholarships : scholarships.slice(0, 3)).map((sch) => {
-              const schName = sch.name || sch.title;
-              const deadline = sch.deadlineDate || null;
-              const deadlineLabel = deadline && /^\d{4}-\d{2}-\d{2}$/.test(deadline)
-                ? new Date(deadline + "T00:00:00Z").toLocaleDateString(locale, {timeZone: "UTC"})
-                : sch.deadline || t("notAnnounced");
-              const period = sch.awardPeriod === "year" ? t("exFeeYear") : sch.awardPeriod === "semester" ? t("exFeeSemester")
-                : sch.awardPeriod === "total" ? t("exFeeTotal") : sch.awardPeriod === "month"
-                  ? ({ en: "per month", uz: "oyiga", ru: "в месяц" }[locale]) : "";
-              const award = sch.isVerified && sch.awardAmount != null && sch.awardAmount > 0 && sch.awardCurrency
-                ? formatMoney(sch.awardAmount, sch.awardCurrency, {suffix: period ? " · " + period : ""})
-                : t("notSpecified");
-              const url = sch.applicationUrl || sch.websiteUrl || null;
-              return (
-                <div key={sch.id} className="rounded-surface border border-slate-200 p-4 hover:border-amber-300 transition-colors">
-                  <p className="text-sm font-extrabold text-slate-800">{schName}</p>
-                  <p className="text-sm text-slate-500 mt-0.5">{sch.coverageType ? localizeCoverageType(sch.coverageType, locale) : t("coverageNotSpecified")}</p>
-                  <div className="mt-2 space-y-1 text-xs text-slate-600">
-                    <p><b>{t("amountLabel")}</b> {award}</p>
-                    <p><b>{t("deadlineLabel")}</b> {deadlineLabel}</p>
-                    <p><b>{t("eligibilityLabel")}</b> {sch.eligibilityText || t("notSpecified")}</p>
-                  </div>
-                  {url && (
-                    <a
-                      href={url}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="mt-2.5 inline-flex min-h-11 items-center gap-1 text-xs font-bold text-amber-700 hover:underline"
-                    >
-                      <ExternalLink className="h-3 w-3" /> {t("officialScholarshipPage")}
-                    </a>
-                  )}
-                </div>
-              );
-            })}
-          </div>
-          <ShowMoreToggle
-            className="mt-3"
-            totalCount={scholarships.length}
-            visibleCount={3}
-            expanded={showAllScholarships}
-            onToggle={() => setShowAllScholarships((v) => !v)}
-          />
-          </>
-        )}
-      </div>
-
-      {/* ===== POST-STUDY (spec §11) ===== */}
-      <div className="rounded-overlay border border-slate-200 bg-white p-5 shadow-xs">
-        <h2 className="text-base font-extrabold text-slate-900 flex items-center gap-2">
-          <CheckCircle2 className="h-4 w-4 text-sky-600" /> {t("postStudyWorkTitle")}
-        </h2>
-        <div className="mt-3 grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <Field
-            label={t("pswVisa")}
-            value={uni.postStudyWorkVisaYears != null ? t("pswYears", { years: uni.postStudyWorkVisaYears }) : NOT_SPECIFIED}
-          />
-
-        </div>
-      </div>
-
-      {/* ===== INTERNATIONAL STUDENTS (spec §9) ===== */}
-      <div className="rounded-overlay border border-slate-200 bg-white p-5 shadow-xs">
-        <h2 className="text-base font-extrabold text-slate-900 flex items-center gap-2">
-          <Globe className="h-4 w-4 text-teal-600" /> {t("intlStudentsTitle")}
-        </h2>
-        <div className="mt-3 grid grid-cols-2 sm:grid-cols-3 gap-3">
-          <Field
-            label={t("intlStudentsCount")}
-            value={formatCount(uni.internationalStudentsCount, { placeholder: NOT_AVAILABLE })}
-          />
-          <Field
-            label={t("shareOfStudents")}
-            value={uni.internationalStudentsPercentage != null ? `${uni.internationalStudentsPercentage}%` : NOT_AVAILABLE}
-          />
-        </div>
-      </div>
-
-      {/* ===== SOURCES (spec §13) ===== */}
-      <div className="rounded-overlay border border-slate-200 bg-white p-5 shadow-xs">
-        <h2 className="text-base font-extrabold text-slate-900 flex items-center gap-2">
-          <ShieldCheck className="h-4 w-4 text-emerald-600" /> {t("sourcesTitle")}
-        </h2>
-        <div className="mt-3 space-y-2">
-          {/* Main website link */}
-          {(() => {
-            const site = uni.officialWebsiteUrl || uni.websiteUrl;
-            if (!site) return null;
-            return (
-              <a href={site} target="_blank" rel="noopener noreferrer" className="flex min-h-11 min-w-0 items-center gap-2 rounded-surface border border-slate-200 px-3.5 py-2.5 transition-colors hover:border-indigo-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500">
-                <Globe className="h-4 w-4 text-indigo-600 shrink-0" />
-                <span className="min-w-0 flex-1">
-                  <span className="block text-xs font-extrabold text-slate-800">{t("officialUniWebsite")}</span>
-                  <span className="block break-all text-xs text-slate-500">{site}</span>
-                </span>
-                <span className="inline-flex items-center gap-0.5 rounded-full bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 text-xs font-bold text-emerald-700 shrink-0">
-                  <CheckCircle2 className="h-2.5 w-2.5" /> {t("official")}
-                </span>
-                <ExternalLink className="h-3.5 w-3.5 text-slate-500 shrink-0" />
-              </a>
-            );
-          })()}
-
-          {/* Secondary official links + linked sources, curated: the
-              admissions page stays visible, everything longer opens behind
-              one Show-more pill (the expanded list is the SAME JSX). */}
-          {(() => {
-            const extraLinks = [
-              { url: uni.admissionsUrl, label: t("admissionsSource"), type: "official_admissions" },
-              { url: uni.internationalAdmissionsUrl, label: t("intlAdmissionsSource"), type: "official_international_admissions" },
-              { url: uni.undergraduateAdmissionsUrl, label: t("undergradAdmissionsSource"), type: "official_undergraduate_admissions" },
-              { url: uni.applicationUrl, label: t("applicationPortal"), type: "official_application_portal" },
-            ].filter((link): link is { url: string; label: string; type: string } => Boolean(link.url));
-            const total = extraLinks.length + sources.length;
-            const visibleCount = showAllSources ? total : Math.min(1, extraLinks.length);
-            const visibleLinks = showAllSources ? extraLinks : extraLinks.slice(0, 1);
-            const visibleSources = showAllSources ? sources : [];
-            return (
-              <>
-                {visibleLinks.map((link) => (
-                  <a key={link.type} href={link.url} target="_blank" rel="noopener noreferrer" className="flex min-h-11 min-w-0 flex-wrap items-center gap-2 rounded-surface border border-slate-200 px-3.5 py-2.5 transition-colors hover:border-indigo-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500">
-                    <ExternalLink className="h-4 w-4 text-indigo-600 shrink-0" />
-                    <span className="min-w-0 flex-1">
-                      <span className="block text-xs font-extrabold text-slate-800">{link.label}</span>
-                      <span className="block break-all text-xs text-slate-500">{link.url}</span>
-                    </span>
-                    <span className="shrink-0 text-xs font-bold text-slate-500">{t("official")}</span>
-                    <ExternalLink className="h-3.5 w-3.5 text-slate-500 shrink-0" />
-                  </a>
-                ))}
-                {visibleSources.map((sc) => {
-                  const url = sc.source?.url || sc.url;
-                  const title = sc.source?.title || sc.title || t("sourceFallback");
-                  const type = sc.sourceType || sc.source?.title ? "official" : "source";
-                  return (
-                    <a key={sc.id} href={url} target="_blank" rel="noopener noreferrer" className="flex min-h-11 min-w-0 items-center gap-2 rounded-surface border border-slate-200 px-3.5 py-2.5 transition-colors hover:border-indigo-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500">
-                      <ShieldCheck className="h-4 w-4 text-emerald-600 shrink-0" />
-                      <span className="min-w-0 flex-1">
-                        <span className="block text-xs font-extrabold text-slate-800">{title}</span>
-                        <span className="block break-all text-xs text-slate-500">{url}</span>
-                        {sc.source?.accessedAt && (
-                          <span className="block text-xs text-slate-500">
-                            {t("lastChecked")} {new Date(sc.source.accessedAt).toLocaleDateString(locale)}
-                            {isStaleVerified(sc.source.accessedAt) && ` ${t("staleNote")}`}
+                        {c.lastVerifiedAt && (
+                          <span className="text-slate-500">
+                            {t("lastVerifiedDate")} {new Date(c.lastVerifiedAt).toLocaleDateString(locale)}
+                            {isStaleVerified(c.lastVerifiedAt) && ` ${t("staleNote")}`}
                           </span>
                         )}
+                      </div>
+                    </div>
+                  ))}
+                  <ShowMoreToggle
+                    className="pt-1"
+                    totalCount={cycles.length}
+                    visibleCount={2}
+                    expanded={showAllCycles}
+                    onToggle={() => setShowAllCycles((v) => !v)}
+                  />
+                </div>
+              )}
+            </div>
+          </>}
+          {section === "funding" && <>
+            {/* ===== TUITION & COSTS (spec §6) ===== */}
+            <div className="rounded-overlay border border-slate-200 bg-white p-5 shadow-xs dark:border-slate-700 dark:bg-slate-900">
+              <h2 className="text-base font-extrabold text-slate-900 flex items-center gap-2">
+                <DollarSign className="h-4 w-4 text-emerald-600" /> {t("tuitionCosts")}
+              </h2>
+              <div className="mt-3 grid grid-cols-2 sm:grid-cols-4 gap-3">
+                <Field
+                  label={t("annualTuition")}
+                  value={fmtMoney(money?.annualTuition ?? uni.annualTuitionUsd, money?.tuitionCurrency ?? "USD", money?.tuitionPeriod ?? "year")}
+                />
+                <Field
+                  label={t("livingEstimate")}
+                  value={fmtMoney(money?.annualLivingEstimate ?? uni.annualLivingEstUsd, money?.livingCostCurrency ?? "USD", money?.livingCostPeriod ?? "year")}
+                />
+                <Field
+                  label={t("accommodation")}
+                  value={fmtMoney(money?.accommodationCost ?? uni.accommodationCostUsd, money?.accommodationCostCurrency ?? "USD", money?.accommodationCostPeriod ?? "year")}
+                />
+                <Field
+                  label={t("applicationFee")}
+                  value={money?.applicationFee != null ? fmtMoney(money.applicationFee, money.applicationFeeCurrency ?? "USD", "application") : NOT_AVAILABLE}
+                />
+              </div>
+            </div>
+            {/* ===== SCHOLARSHIPS (spec §8) ===== */}
+            <div className="rounded-overlay border border-slate-200 bg-white p-5 shadow-xs">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h2 className="text-base font-extrabold text-slate-900 flex items-center gap-2">
+                  <Award className="h-4 w-4 text-amber-500" /> {t("scholarships", { count: scholarships.length })}
+                </h2>
+                {/* Pillar 5.1 — the grants catalogue, pre-filtered to THIS country.
+                    A single click from a university page to every grant it offers. */}
+                {uni.country ? (
+                  <Button variant="unstyled"
+                    type="button"
+                    onClick={() => {
+                      window.dispatchEvent(
+                        new CustomEvent("scholarbridge:focus-record", {
+                          detail: { kind: "scholarships", country: uni.country },
+                        })
+                      );
+                    }}
+                    className="inline-flex min-h-11 items-center gap-1 rounded-surface border border-amber-200 bg-amber-50 px-3 text-xs font-bold text-amber-800 transition-colors hover:bg-amber-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-amber-500 dark:border-amber-400/30 dark:bg-amber-400/10 dark:text-amber-200"
+                  >
+                    <span className="min-w-0 break-words">{t("exViewCountryScholarships")}</span>
+                  </Button>
+                ) : null}
+              </div>
+              {scholarships.length === 0 ? (
+                <p className="mt-3 text-sm text-slate-500">{t("noScholarships")}</p>
+              ) : (
+                <>
+                <div className="mt-3 grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  {(showAllScholarships ? scholarships : scholarships.slice(0, 3)).map((sch) => {
+                    const schName = sch.name || sch.title;
+                    const deadline = sch.deadlineDate || null;
+                    const deadlineLabel = deadline && /^\d{4}-\d{2}-\d{2}$/.test(deadline)
+                      ? new Date(deadline + "T00:00:00Z").toLocaleDateString(locale, {timeZone: "UTC"})
+                      : sch.deadline || t("notAnnounced");
+                    const period = sch.awardPeriod === "year" ? t("exFeeYear") : sch.awardPeriod === "semester" ? t("exFeeSemester")
+                      : sch.awardPeriod === "total" ? t("exFeeTotal") : sch.awardPeriod === "month"
+                        ? ({ en: "per month", uz: "oyiga", ru: "в месяц" }[locale]) : "";
+                    const award = sch.isVerified && sch.awardAmount != null && sch.awardAmount > 0 && sch.awardCurrency
+                      ? formatMoney(sch.awardAmount, sch.awardCurrency, {suffix: period ? " · " + period : ""})
+                      : t("notSpecified");
+                    const url = sch.applicationUrl || sch.websiteUrl || null;
+                    return (
+                      <div key={sch.id} className="rounded-surface border border-slate-200 p-4 hover:border-amber-300 transition-colors">
+                        <p className="text-sm font-extrabold text-slate-800">{schName}</p>
+                        <p className="text-sm text-slate-500 mt-0.5">{sch.coverageType ? localizeCoverageType(sch.coverageType, locale) : t("coverageNotSpecified")}</p>
+                        <div className="mt-2 space-y-1 text-xs text-slate-600">
+                          <p><b>{t("amountLabel")}</b> {award}</p>
+                          <p><b>{t("deadlineLabel")}</b> {deadlineLabel}</p>
+                          <p><b>{t("eligibilityLabel")}</b> {sch.eligibilityText || t("notSpecified")}</p>
+                        </div>
+                        {url && (
+                          <a
+                            href={url}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="mt-2.5 inline-flex min-h-11 items-center gap-1 text-xs font-bold text-amber-700 hover:underline"
+                          >
+                            <ExternalLink className="h-3 w-3" /> {t("officialScholarshipPage")}
+                          </a>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+                <ShowMoreToggle
+                  className="mt-3"
+                  totalCount={scholarships.length}
+                  visibleCount={3}
+                  expanded={showAllScholarships}
+                  onToggle={() => setShowAllScholarships((v) => !v)}
+                />
+                </>
+              )}
+            </div>
+          </>}
+          {section === "sources" && <>
+            {/* ===== SOURCES (spec §13) ===== */}
+            <div className="rounded-overlay border border-slate-200 bg-white p-5 shadow-xs dark:border-slate-700 dark:bg-slate-900">
+              <h2 className="text-base font-extrabold text-slate-900 flex items-center gap-2">
+                <ShieldCheck className="h-4 w-4 text-emerald-600" /> {t("sourcesTitle")}
+              </h2>
+              <div className="mt-3 space-y-2">
+                {/* Main website link */}
+                {(() => {
+                  const site = uni.officialWebsiteUrl || uni.websiteUrl;
+                  if (!site) return null;
+                  return (
+                    <a href={site} target="_blank" rel="noopener noreferrer" className="flex min-h-11 min-w-0 items-center gap-2 rounded-surface border border-slate-200 px-3.5 py-2.5 transition-colors hover:border-indigo-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500">
+                      <Globe className="h-4 w-4 text-indigo-600 shrink-0" />
+                      <span className="min-w-0 flex-1">
+                        <span className="block text-xs font-extrabold text-slate-800">{t("officialUniWebsite")}</span>
+                        <span className="block break-all text-xs text-slate-500">{site}</span>
                       </span>
-                      <span className="shrink-0 text-xs font-bold text-slate-500">{t(type === "official" ? "official" : "sourceLink")}</span>
-                      {(sc.source?.isOfficial || sc.sourceType !== "ranking") && (
-                        <span className="inline-flex items-center gap-0.5 rounded-full bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 text-xs font-bold text-emerald-700 shrink-0">
-                          <CheckCircle2 className="h-2.5 w-2.5" /> {t("official")}
-                        </span>
-                      )}
+                      <span className="inline-flex items-center gap-0.5 rounded-full bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 text-xs font-bold text-emerald-700 shrink-0">
+                        <CheckCircle2 className="h-2.5 w-2.5" /> {t("official")}
+                      </span>
                       <ExternalLink className="h-3.5 w-3.5 text-slate-500 shrink-0" />
                     </a>
                   );
-                })}
-                <ShowMoreToggle
-                  className="pt-1"
-                  totalCount={total}
-                  visibleCount={visibleCount}
-                  expanded={showAllSources}
-                  onToggle={() => setShowAllSources((v) => !v)}
-                />
-              </>
-            );
-          })()}
+                })()}
 
-          {sources.length === 0 && !uni.admissionsUrl && !uni.applicationUrl && (
-            <p className="text-sm text-slate-500">{t("noVerifiedSources")}</p>
-          )}
+                {/* Secondary official links + linked sources, curated: the
+                    admissions page stays visible, everything longer opens behind
+                    one Show-more pill (the expanded list is the SAME JSX). */}
+                {(() => {
+                  const extraLinks = [
+                    { url: uni.admissionsUrl, label: t("admissionsSource"), type: "official_admissions" },
+                    { url: uni.internationalAdmissionsUrl, label: t("intlAdmissionsSource"), type: "official_international_admissions" },
+                    { url: uni.undergraduateAdmissionsUrl, label: t("undergradAdmissionsSource"), type: "official_undergraduate_admissions" },
+                    { url: uni.applicationUrl, label: t("applicationPortal"), type: "official_application_portal" },
+                  ].filter((link): link is { url: string; label: string; type: string } => Boolean(link.url));
+                  const total = extraLinks.length + sources.length;
+                  const visibleCount = showAllSources ? total : Math.min(1, extraLinks.length);
+                  const visibleLinks = showAllSources ? extraLinks : extraLinks.slice(0, 1);
+                  const visibleSources = showAllSources ? sources : [];
+                  return (
+                    <>
+                      {visibleLinks.map((link) => (
+                        <a key={link.type} href={link.url} target="_blank" rel="noopener noreferrer" className="flex min-h-11 min-w-0 flex-wrap items-center gap-2 rounded-surface border border-slate-200 px-3.5 py-2.5 transition-colors hover:border-indigo-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500">
+                          <ExternalLink className="h-4 w-4 text-indigo-600 shrink-0" />
+                          <span className="min-w-0 flex-1">
+                            <span className="block text-xs font-extrabold text-slate-800">{link.label}</span>
+                            <span className="block break-all text-xs text-slate-500">{link.url}</span>
+                          </span>
+                          <span className="shrink-0 text-xs font-bold text-slate-500">{t("official")}</span>
+                          <ExternalLink className="h-3.5 w-3.5 text-slate-500 shrink-0" />
+                        </a>
+                      ))}
+                      {visibleSources.map((sc) => {
+                        const url = sc.source?.url || sc.url;
+                        const title = sc.source?.title || sc.title || t("sourceFallback");
+                        const type = sc.sourceType || sc.source?.title ? "official" : "source";
+                        return (
+                          <a key={sc.id} href={url} target="_blank" rel="noopener noreferrer" className="flex min-h-11 min-w-0 items-center gap-2 rounded-surface border border-slate-200 px-3.5 py-2.5 transition-colors hover:border-indigo-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500">
+                            <ShieldCheck className="h-4 w-4 text-emerald-600 shrink-0" />
+                            <span className="min-w-0 flex-1">
+                              <span className="block text-xs font-extrabold text-slate-800">{title}</span>
+                              <span className="block break-all text-xs text-slate-500">{url}</span>
+                              {sc.source?.accessedAt && (
+                                <span className="block text-xs text-slate-500">
+                                  {t("lastChecked")} {new Date(sc.source.accessedAt).toLocaleDateString(locale)}
+                                  {isStaleVerified(sc.source.accessedAt) && ` ${t("staleNote")}`}
+                                </span>
+                              )}
+                            </span>
+                            <span className="shrink-0 text-xs font-bold text-slate-500">{t(type === "official" ? "official" : "sourceLink")}</span>
+                            {(sc.source?.isOfficial || sc.sourceType !== "ranking") && (
+                              <span className="inline-flex items-center gap-0.5 rounded-full bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 text-xs font-bold text-emerald-700 shrink-0">
+                                <CheckCircle2 className="h-2.5 w-2.5" /> {t("official")}
+                              </span>
+                            )}
+                            <ExternalLink className="h-3.5 w-3.5 text-slate-500 shrink-0" />
+                          </a>
+                        );
+                      })}
+                      <ShowMoreToggle
+                        className="pt-1"
+                        totalCount={total}
+                        visibleCount={visibleCount}
+                        expanded={showAllSources}
+                        onToggle={() => setShowAllSources((v) => !v)}
+                      />
+                    </>
+                  );
+                })()}
+
+                {sources.length === 0 && !uni.admissionsUrl && !uni.applicationUrl && (
+                  <p className="text-sm text-slate-500">{t("noVerifiedSources")}</p>
+                )}
+              </div>
+            </div>
+          </>}
+          <AppNote kind="catalogue" className="mt-2" />
         </div>
       </div>
-      {/* Standing small print: this panel can be wrong — say so where it is read. */}
-      <AppNote kind="catalogue" className="mt-2" />
+
+      {p && (
+        <PanelDialog title={p.name} onClose={() => setOpenedProgramId(null)} className="max-w-2xl">
+          <div className="flex flex-wrap items-start justify-between gap-2">
+            <div className="text-sm text-ink-body">
+              <DegreeLevelLabel value={p.degree} />
+              {p.durationYears != null && <> · {p.durationYears} {p.durationUnit || t("yearsUnit", { years: p.durationYears })}</>}
+              {p.studyMode && <> · {p.studyMode}</>}
+            </div>
+            <div className="flex items-center gap-2">
+              {activeProfile?.id != null && (
+                <Button variant="unstyled"
+                  type="button"
+                  onClick={() => toggleSaveProgram(p.id)}
+                  disabled={savingProgramId != null}
+                  className={`flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-control transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${
+                    savedProgramIds[p.id] != null
+                      ? "bg-violet-600 text-white hover:bg-violet-700"
+                      : "text-slate-500 hover:bg-violet-50 hover:text-violet-600"
+                  } disabled:opacity-50`}
+                  aria-label={savedProgramIds[p.id] != null ? t("removeFromShortlist") : t("saveToShortlist")}
+                  title={savedProgramIds[p.id] != null ? t("removeFromShortlist") : t("saveToShortlist")}
+                  aria-pressed={savedProgramIds[p.id] != null}
+                >
+                  {savedProgramIds[p.id] != null ? (
+                    <BookmarkCheck className="h-4 w-4" />
+                  ) : (
+                    <Bookmark className="h-4 w-4" />
+                  )}
+                </Button>
+              )}
+              {p.programUrl && (
+                <a href={p.programUrl} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center gap-2 rounded-control bg-indigo-600 px-3 text-xs font-bold text-white hover:bg-indigo-700">
+                  <ExternalLink size={15} aria-hidden /> {t("viewProgram")}
+                </a>
+              )}
+            </div>
+          </div>
+          {p.description && <p className="mt-3 text-sm text-ink-body">{p.description}</p>}
+          <div className="mt-2.5 flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-600">
+            <span><b>{t("tuitionLabel")}</b> {tVal(fmtMoney(p.tuitionAmount, p.tuitionCurrency, p.tuitionPeriod))}</span>
+            <span><b>{t("ieltsLabel")}</b> {p.minIelts != null ? p.minIelts : t("notSpecified")}</span>
+            {p.language && <span><b>{t("languageLabel")}</b> {p.language}</span>}
+            {p.applicationDeadline && <span><b>{t("deadlineLabel")}</b> {p.applicationDeadline}</span>}
+          </div>
+
+          {/* Provenance (spec §19): verification state + sources.
+              Rendered only from DB data — unknown stays unknown,
+              and an unverified program is never shown as verified. */}
+          <div className="mt-2.5 space-y-1.5">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
+              {p.verificationStatus === "verified" ? (
+                <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 font-bold text-emerald-700">
+                  <CheckCircle2 className="h-3 w-3" /> {t("verified")}
+                  {p.lastVerifiedAt && (
+                    <span className="font-medium text-emerald-600">
+                      {t("lastVerifiedDate")} {new Date(p.lastVerifiedAt).toLocaleDateString(locale)}
+                      {isStaleVerified(p.lastVerifiedAt) && ` ${t("staleNote")}`}
+                    </span>
+                  )}
+                </span>
+              ) : (
+                <span className="inline-flex items-center gap-1 rounded-full border border-slate-200 bg-slate-100 px-2 py-0.5 font-bold text-slate-500">
+                  {p.sourceUrl ? t("unverified") : t("programUnverified")}
+                </span>
+              )}
+              {p.sourceUrl && (
+                <a
+                  href={p.sourceUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex min-h-11 items-center gap-1 font-semibold text-violet-700 hover:underline"
+                  aria-label={`${t("sourceLink")}: ${p.name}`}
+                >
+                  <ExternalLink className="h-3 w-3" /> {t("sourceLink")}
+                </a>
+              )}
+            </div>
+            {p.sources.length > 0 && (
+              <ul className="space-y-0.5" aria-label={t("sourcesTitle")}>
+                {p.sources.slice(0, 3).map((s, i) => (
+                  <li key={i} className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-sm text-slate-500">
+                    <a
+                      href={s.url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="font-medium text-violet-700 hover:underline"
+                    >
+                      {s.title || s.url}
+                    </a>
+                    <span className="text-xs uppercase tracking-wide text-slate-500">{s.sourceType}</span>
+                    {s.isOfficial && (
+                      <span className="rounded-full border border-blue-200 bg-blue-50 px-1.5 text-xs font-bold text-blue-700">
+                        {t("official")}
+                      </span>
+                    )}
+                    {s.accessedAt && (
+                      <span className="text-slate-500">
+                        {t("lastChecked")} {new Date(s.accessedAt).toLocaleDateString(locale)}
+                        {isStaleVerified(s.accessedAt) && ` ${t("staleNote")}`}
+                      </span>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+
+          {/* Program-specific requirements */}
+          {hasLongReqs && (
+            <div className="mt-2.5 rounded-surface bg-slate-50 border border-slate-100 p-2.5">
+              <div>
+                <div className="space-y-1">
+                  {p.requirements.map((r, i) => (
+                    <div key={i} className="text-sm text-slate-600">
+                      <b className="capitalize">{r.requirementType}:</b>{" "}
+                      {r.minimumValue != null ? r.minimumValue : r.valueText ? r.valueText : r.evidence?.valueType==="not_published"?t("minimumNotPublished"):r.evidence?.valueType==="not_applicable"?t("requirementNotApplicable"):t("notSpecified")}
+                      {r.unit&&<span> / {r.unit}</span>}
+                      <EvidenceNote compact label={r.requirementType} fact={r.evidence??null}/>
+                    </div>
+                  ))}
+                  {p.requirementGroup&&<div><EvidenceNote label={t("publishedCriteria")} fact={p.requirementGroup}/><RequirementGroupView evaluation={evaluateGroup(p.requirementGroup.value)}/></div>}
+                  {Boolean(p.recordedRequirements?.length)&&<div className="border-t border-slate-200 pt-2"><p className="text-sm font-semibold">{t("recordedCatalogueValue")}</p>{p.recordedRequirements?.map((row,index)=><div key={index} className="mt-1 text-sm break-words"><span>{row.requirementType}: {row.minimumValue??row.valueText??t("notSpecified")}{row.minimumValue!=null&&["gpa", "toefl"].includes(row.requirementType)?` (${t("scoreScaleNotRecorded")})`:""}</span><EvidenceNote compact label={row.requirementType} fact={row.evidence??null}/></div>)}</div>}
+                  <div className="flex flex-wrap gap-x-3 gap-y-0.5 pt-1 border-t border-slate-100">
+                    {Object.values(p.recordedFlags??{}).some(Boolean)&&<p className="w-full text-sm text-slate-500">{t("recordedCatalogueValue")}</p>}
+                    {(p.recordedFlags?.portfolioRequired??p.portfolioRequired) && <span className="text-xs text-slate-500">{t("flagPortfolio")}</span>}
+                    {(p.recordedFlags?.interviewRequired??p.interviewRequired) && <span className="text-xs text-slate-500">{t("flagInterview")}</span>}
+                    {(p.recordedFlags?.recommendationRequired??p.recommendationRequired) && <span className="text-xs text-slate-500">{t("flagRecommendation")}</span>}
+                    {(p.recordedFlags?.personalStatementRequired??p.personalStatementRequired) && <span className="text-xs text-slate-500">{t("flagPersonalStatement")}</span>}
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {p.applicationUrl && (
+            <a
+              href={p.applicationUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="mt-2.5 inline-flex min-h-11 items-center gap-1 text-xs font-bold text-violet-700 hover:underline"
+            >
+              <ExternalLink className="h-3 w-3" /> {t("applyForProgram")}
+            </a>
+          )}
+        </PanelDialog>
+      )}
     </div>
   );
 }

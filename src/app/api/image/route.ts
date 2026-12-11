@@ -6,7 +6,7 @@
  * blank while the rest of the app loaded fine). The SERVER has clean egress,
  * so the browser asks US and we fetch upstream. Strictly closed:
  *
- *   • only https://upload.wikimedia.org/wikipedia/commons/** is accepted —
+ *   • only Wikimedia Commons original and thumbnail CDN paths are accepted —
  *     exact host + path prefix, no credentials, image extensions only, so
  *     this can never become an open SSRF relay — and the upstream fetch runs
  *     through `fetchGuarded`, so a Wikimedia 302 aimed at a private address
@@ -22,7 +22,7 @@
  * happy; plain <img> (no crossorigin) works too.
  */
 import { NextResponse } from "next/server";
-import { WIKIMEDIA_HOST, WIKIMEDIA_PREFIX } from "@/lib/wikimediaThumb";
+import { isWikimediaCommonsUrl } from "@/lib/wikimediaThumb";
 import { fetchGuarded } from "@/lib/research-agent/fetch";
 
 export const dynamic = "force-dynamic";
@@ -90,9 +90,7 @@ export async function GET(req: Request): Promise<Response> {
     return rejected("invalid_url");
   }
   if (
-    target.protocol !== "https:" ||
-    target.hostname !== WIKIMEDIA_HOST ||
-    !target.pathname.startsWith(WIKIMEDIA_PREFIX) ||
+    !isWikimediaCommonsUrl(target.toString()) ||
     !IMAGE_EXT_RE.test(target.pathname) ||
     target.username !== "" ||
     target.password !== ""

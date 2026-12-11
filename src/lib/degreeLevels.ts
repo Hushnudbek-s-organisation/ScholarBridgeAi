@@ -18,7 +18,7 @@ const aliasGroups: Record<DegreeLevel, readonly string[]> = {
     "ma", "ms", "msc", "meng", "mba", "med", "magistr", "magistratura", "магистр", "магистратура",
   ],
   PhD: [
-    "phd", "ph d", "doctorate", "doctorates", "doctoral", "doctor of philosophy", "dphil", "d phil",
+    "phd", "ph d", "doctorate", "doctorates", "professional doctorate", "doctoral", "doctor of philosophy", "dphil", "d phil",
     "doktorantura", "докторантура", "аспирантура",
   ],
   Diploma: [
