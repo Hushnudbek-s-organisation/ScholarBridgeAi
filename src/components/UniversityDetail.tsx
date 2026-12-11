@@ -58,6 +58,8 @@ import { localizeCity, localizeCountry, localizeCoverageType, localizeMajorOrFie
 import { CountryFlag } from "@/components/CountryFlag";
 import { profileMatchFingerprint } from "@/lib/profileMatchFingerprint";
 import { Button } from "@/components/ui/Button";
+import { FirstYearScoreCards } from "@/components/FirstYearScoreCards";
+import type { FirstYearScoreProfile } from "@/lib/universityDetailRequirements";
 
 interface UniversityDetailData {
   recordedMinimums?: {minGpa:number|null;minIelts:number|null;minSat:number|null};
@@ -416,7 +418,15 @@ export function UniversityDetail({
   const [requirementContexts,setRequirementContexts]=useState({admissionCycles:[] as string[],applicantScopes:[] as string[]});
   const [requirementSelection,setRequirementSelection]=useState({universityId,programId:"",admissionCycle:"",applicantScope:null as string|null});
   const scope=React.useMemo(()=>requirementSelection.universityId===universityId?requirementSelection:{universityId,programId:"",admissionCycle:"",applicantScope:null},[requirementSelection,universityId]);
-  const selectRequirementScope=(key:"programId"|"admissionCycle"|"applicantScope",value:string)=>{setLoading(true);setError("");setRequirementSelection({...scope,[key]:value});};
+  const selectRequirementScope=(key:"programId"|"admissionCycle"|"applicantScope",value:string)=>{
+    const selected = {...scope,[key]:value};
+    if (key === "admissionCycle" && value && !scope.programId && scope.applicantScope === null && universityRequirements?.firstYearScores) {
+      selected.applicantScope = universityRequirements.scope.applicantScope;
+    }
+    setLoading(true);
+    setError("");
+    setRequirementSelection(selected);
+  };
   const evaluateGroup=(value:unknown)=>evaluateApplicantRequirementGroup(value,originalAcademicRequirementInput(activeProfile),new Date().toISOString().slice(0,10));
   const [money, setMoney] = useState<any>(null);
   const [scholarships, setScholarships] = useState<ScholarshipData[]>([]);
@@ -702,6 +712,16 @@ export function UniversityDetail({
   const publishedRequirements = loading || error ? null : universityRequirements;
   const applicantGroup = publishedRequirements?.scope?.applicantScope ?? scope.applicantScope ?? "";
   const firstYear = applicantGroup === "First-year undergraduate";
+  const firstYearScores = publishedRequirements?.firstYearScores as FirstYearScoreProfile | null | undefined;
+  const applicantScopeLabel = (value: string) => {
+    switch (value) {
+      case "First-year undergraduate": return t("firstYearUndergraduate");
+      case "First-year enrolled test submitters": return t("firstYearTestSubmitters");
+      case "First-year enrolled students": return t("firstYearEnrolled");
+      case "First-year undergraduate submitting this English proficiency test": return t("firstYearEnglishTestSubmitters");
+      default: return value;
+    }
+  };
   const summaryGpa = publishedRequirements?.evidence?.gpa as PresentedFact | undefined;
   const summaryIelts = publishedRequirements?.evidence?.ielts as PresentedFact | undefined;
 
@@ -1098,14 +1118,15 @@ export function UniversityDetail({
                 <GraduationCap className="h-4 w-4 text-indigo-600" /> {t("academicReqs")}
               </h2>
 
-              <p className="mt-2 text-sm text-slate-500">{firstYear ? t("firstYearEnglishScoreHint") : t("requirementScopeHint")}</p>
+              <p className="mt-2 text-sm text-slate-500">{firstYearScores?.english.length ? t("firstYearTestGuidance") : firstYear && !firstYearScores ? t("firstYearEnglishScoreHint") : t("requirementScopeHint")}</p>
               <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-3" aria-busy={loading}>
                 <label className="min-w-0 text-sm">{t("requirementProgramme")}<select id="university-requirement-programme" className="mt-1 min-h-11 w-full max-w-full rounded-control border border-slate-300 bg-white px-2 dark:border-slate-700 dark:bg-slate-900" value={scope.programId} onChange={event=>selectRequirementScope("programId",event.target.value)}><option value="">{t("institutionOnly")}</option>{programs.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
                 <label className="min-w-0 text-sm">{t("requirementCycle")}<select id="university-requirement-cycle" className="mt-1 min-h-11 w-full max-w-full rounded-control border border-slate-300 bg-white px-2 dark:border-slate-700 dark:bg-slate-900" value={scope.admissionCycle} onChange={event=>selectRequirementScope("admissionCycle",event.target.value)}><option value="">{t("scopeNotSelected")}</option>{requirementContexts.admissionCycles.map(value=><option key={value} value={value}>{value}</option>)}</select></label>
-                <label className="min-w-0 text-sm">{t("requirementApplicantScope")}<select id="university-requirement-applicants" className="mt-1 min-h-11 w-full max-w-full rounded-control border border-slate-300 bg-white px-2 dark:border-slate-700 dark:bg-slate-900" value={applicantGroup} onChange={event=>selectRequirementScope("applicantScope",event.target.value)}><option value="">{t("scopeNotSelected")}</option>{requirementContexts.applicantScopes.map(value=><option key={value} value={value}>{value === "First-year undergraduate" ? t("firstYearUndergraduate") : value}</option>)}</select></label>
+                <label className="min-w-0 text-sm">{t("requirementApplicantScope")}<select id="university-requirement-applicants" className="mt-1 min-h-11 w-full max-w-full rounded-control border border-slate-300 bg-white px-2 dark:border-slate-700 dark:bg-slate-900" value={applicantGroup} onChange={event=>selectRequirementScope("applicantScope",event.target.value)}><option value="">{t("scopeNotSelected")}</option>{requirementContexts.applicantScopes.map(value=><option key={value} value={value}>{applicantScopeLabel(value)}</option>)}</select></label>
               </div>
               {loading && <p role="status" className="mt-3 text-sm text-slate-500">{t("loading")}</p>}
               {error && <div className="mt-3"><p role="alert" className="text-sm text-rose-700">{t("loadFailed")}</p><Button variant="unstyled" className="mt-1 min-h-11 text-sm font-semibold" onClick={()=>{setLoading(true);setError("");setRetryVersion(value=>value+1);}}>{t("exTryAgain")}</Button></div>}
+              {firstYearScores ? <FirstYearScoreCards profile={firstYearScores}/> : <>
               <div className="mt-3 grid grid-cols-2 sm:grid-cols-4 gap-2.5" aria-busy={loading}>
                 <AcademicRequirementField label="IELTS" name="ielts" requirements={loading || error ? null : universityRequirements} format={value=>String(value)}/>
                 <AcademicRequirementField label="TOEFL" name="toefl" requirements={loading || error ? null : universityRequirements} format={(value,unit)=>unit?`${value} / ${unit}`:`${value} (${t("scoreScaleNotRecorded")})`}/>
@@ -1188,6 +1209,7 @@ export function UniversityDetail({
                   </>
                 );
               })()}
+              </>}
             </div>
             {/* ===== ADMISSIONS / APPLICATION CYCLES (spec §2, §3, §12) ===== */}
             <div className="rounded-overlay border border-slate-200 bg-white p-5 shadow-xs dark:border-slate-700 dark:bg-slate-900">
