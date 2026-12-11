@@ -11,7 +11,7 @@ import { logAIUsage } from "@/lib/ai/usage";
 import { getStoredConfig } from "@/lib/config";
 import { openRouterKey } from "@/lib/ai/openrouterModels";
 import { LIMITS, rateLimitedResponse } from "@/lib/rate-limit";
-import { checkSharedRateLimit } from "@/lib/rate-limit-shared";
+import { checkSharedRateLimit, rateLimitStoreUnavailableResponse } from "@/lib/rate-limit-shared";
 import { readJsonBody } from "@/lib/request";
 import type { VisaOfficerGender } from "@/lib/visa-interview";
 
@@ -105,7 +105,8 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: auth.error, code: auth.code }, { status: auth.status });
     }
     const profileId = auth.session.profile.id;
-    const limit = await checkSharedRateLimit(`visa:tts:${profileId}`, LIMITS.ai);
+    const limit = await checkSharedRateLimit(`visa:tts:${profileId}`, LIMITS.ai, "closed");
+    if (limit.storeUnavailable) return rateLimitStoreUnavailableResponse(limit.retryAfterSec);
     if (!limit.ok) return rateLimitedResponse(limit.retryAfterSec);
 
     const parsed = await readJsonBody<{ text?: unknown; gender?: unknown }>(req, 32 * 1024);

@@ -21,11 +21,12 @@
  * Call sites use exactly the same `LIMITS` presets and the same result shape
  * as the in-process limiter, so nothing downstream changes.
  *
- * Failure mode: if the database is unavailable the call falls back to the
- * in-process limiter (logged). It deliberately fails OPEN with the weaker
- * local budget rather than locking the app out of sign-in — the per-process
- * limits still apply, and a DB outage is already visible elsewhere.
+ * Failure mode: by default, if the database is unavailable the call falls back
+ * to the in-process limiter (logged), preserving sign-in availability. Paid or
+ * provider-backed work can opt into `failureMode: "closed"` so a partial DB
+ * outage cannot multiply its budget across app instances.
  */
+import { NextResponse } from "next/server";
 import { and, eq, gt, lt, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { rateLimitHits } from "@/db/schema";
@@ -43,10 +44,23 @@ let fallbackNoticedAt = 0;
  * Record one hit for `key` and report whether it is inside the budget.
  * Sliding window, counted from the shared table.
  */
+export interface SharedRateLimitResult extends RateLimitResult {
+  /** True means the shared store failed and the result is an explicit fail-closed rejection. */
+  storeUnavailable?: boolean;
+}
+
+export function rateLimitStoreUnavailableResponse(retryAfterSec = 5) {
+  return NextResponse.json(
+    { error: "The usage protection service is temporarily unavailable. Please try again shortly.", code: "rate_limit_store_unavailable" },
+    { status: 503, headers: { "Retry-After": String(retryAfterSec) } },
+  );
+}
+
 export async function checkSharedRateLimit(
   key: string,
-  options: RateLimitOptions
-): Promise<RateLimitResult> {
+  options: RateLimitOptions,
+  failureMode: "open" | "closed" = "open"
+): Promise<SharedRateLimitResult> {
   const now = options.now ? options.now() : Date.now();
   const windowStart = new Date(now - options.windowMs);
 
@@ -87,9 +101,22 @@ export async function checkSharedRateLimit(
     if (now - fallbackNoticedAt > 60_000) {
       fallbackNoticedAt = now;
       console.error(
-        "Shared rate-limit store unavailable — falling back to the in-process limiter:",
+        failureMode === "closed"
+          ? "Shared rate-limit store unavailable — rejecting work under fail-closed policy:"
+          : "Shared rate-limit store unavailable — falling back to the in-process limiter:",
         (err as Error)?.message
       );
+    }
+    if (failureMode === "closed") {
+      const retryAfterSec = 5;
+      return {
+        ok: false,
+        remaining: 0,
+        limit: options.limit,
+        retryAfterSec,
+        resetMs: retryAfterSec * 1000,
+        storeUnavailable: true,
+      };
     }
     return checkRateLimit(key, options);
   }
@@ -156,9 +183,14 @@ export async function sharedHitCount(
  * per-hour abuse limiters above (`checkSharedRateLimit`) keep recording every
  * hit on purpose.
  *
- * Degrades to the in-process limiter (logged) if the database is unavailable.
+ * Degrades to the in-process limiter (logged) by default. Cost-sensitive
+ * reservations can opt into fail-closed behavior when the shared store fails.
  */
-export async function reserveSharedSlot(key: string, options: RateLimitOptions): Promise<RateLimitResult> {
+export async function reserveSharedSlot(
+  key: string,
+  options: RateLimitOptions,
+  failureMode: "open" | "closed" = "open"
+): Promise<SharedRateLimitResult> {
   const now = options.now ? options.now() : Date.now();
   const windowStart = new Date(now - options.windowMs);
   try {
@@ -196,9 +228,22 @@ export async function reserveSharedSlot(key: string, options: RateLimitOptions):
     if (now - fallbackNoticedAt > 60_000) {
       fallbackNoticedAt = now;
       console.error(
-        "Shared rate-limit store unavailable — falling back to the in-process limiter:",
+        failureMode === "closed"
+          ? "Shared rate-limit store unavailable — rejecting reservation under fail-closed policy:"
+          : "Shared rate-limit store unavailable — falling back to the in-process limiter:",
         (err as Error)?.message
       );
+    }
+    if (failureMode === "closed") {
+      const retryAfterSec = 5;
+      return {
+        ok: false,
+        remaining: 0,
+        limit: options.limit,
+        retryAfterSec,
+        resetMs: retryAfterSec * 1000,
+        storeUnavailable: true,
+      };
     }
     return checkRateLimit(key, options);
   }

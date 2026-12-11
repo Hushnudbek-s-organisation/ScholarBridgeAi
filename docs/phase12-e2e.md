@@ -56,6 +56,10 @@ no retries; failures are not hidden by automatic retries.
 - Locale persistence, theme switching and missing reset-link recovery.
 - Catalogue search/filter disclosure, profile-owned dashboards, saved awards,
   deadlines and document-vault isolation.
+- Payment checkout UI: provider initiation failure remains recoverable, and a
+  successful mocked response opens the returned checkout URL. This uses a
+  route stub only; it does not contact Payme/Click, charge money or certify a
+  provider's live hosted checkout.
 
 A mounted panel is **not** proof that every control inside it works. Tests do
 not certify every account role, translated paragraph, external link, source

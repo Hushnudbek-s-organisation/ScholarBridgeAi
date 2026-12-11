@@ -63,6 +63,7 @@
     "test:catalogue-migrations": "tsx scripts/check-catalogue-migrations.ts",
     "audit:catalogue-evidence": "tsx scripts/audit-catalogue-evidence.ts",
     "test:api-security": "tsx scripts/check-api-anonymous.ts",
+    "test:rate-limit-store-policy": "tsx scripts/check-rate-limit-store-policy.ts",
     "test:chancing": "tsx scripts/check-chancing.ts",
     "test:assessment": "tsx scripts/check-assessment.ts",
     "test:assessment-db": "tsx scripts/check-assessment-db.ts",

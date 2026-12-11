@@ -71,9 +71,18 @@ function isInternalLiteralIp(hostname: string): boolean {
 export function isInternalIpAddress(rawIp: string): boolean {
   const ip = String(rawIp ?? "").trim().toLowerCase().replace(/^\[|\]$/g, "");
   if (!ip) return true; // an empty answer is not proof of a public address
-  // IPv4 mapped IPv6 such as ::ffff:169.254.169.254.
-  const mapped = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/.exec(ip);
-  if (mapped) return isInternalLiteralIp(mapped[1]);
+  // IPv4-mapped IPv6 such as ::ffff:169.254.169.254. DNS resolvers may
+  // return either dotted form or canonical hexadecimal form (for example
+  // ::ffff:7f00:1 for 127.0.0.1); classify the embedded IPv4 in both cases.
+  const mappedDotted = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/.exec(ip);
+  if (mappedDotted) return isInternalLiteralIp(mappedDotted[1]);
+  const mappedHex = /^::ffff:([0-9a-f]{1,4}):([0-9a-f]{1,4})$/i.exec(ip);
+  if (mappedHex) {
+    const hi = parseInt(mappedHex[1], 16);
+    const lo = parseInt(mappedHex[2], 16);
+    const dotted = `${hi >>> 8}.${hi & 255}.${lo >>> 8}.${lo & 255}`;
+    return isInternalLiteralIp(dotted);
+  }
   if (ip.includes(":")) {
     if (ip === "::" || ip === "::1") return true;
     if (ip.startsWith("fc") || ip.startsWith("fd") || ip.startsWith("fe80")) return true;

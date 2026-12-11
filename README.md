@@ -13,6 +13,31 @@ Put `DATABASE_URL=postgresql://sb:sb@127.0.0.1:5433/scholarbridge` and a
 `SESSION_SECRET` in `.env.local` (see `.env.example`). No Docker needed —
 the database comes from the `embedded-postgres` dev dependency.
 
+## Verification and tests
+
+Start with the fast checks before opening a pull request:
+
+```bash
+npm run typecheck
+npm run check:i18n
+npm run test:security
+npm run test:payments
+npm run build
+```
+
+`test:payments` starts its own disposable PostgreSQL instance and uses mocked
+Payme/Click protocol requests; it does not charge money or need provider
+credentials. Browser and broader stack tests need the pinned Chromium and
+embedded-Postgres prerequisites described in [`docs/phase12-e2e.md`](./docs/phase12-e2e.md):
+
+```bash
+E2E_NEXT_MODE=start npm run test:e2e   # run npm run build first
+npm run test:stack-integration
+```
+
+The full CI gate is documented in [`DEPLOYMENT.md`](./DEPLOYMENT.md#8-releases-ci-gate--production-checklist)
+and enforced by [`.github/workflows/ci.yml`](./.github/workflows/ci.yml).
+
 ## Desktop app and Android app
 
 **Download the ready-made builds:** [latest release](https://github.com/Hushnudbek-s-organisation/ScholarBridgeAi/releases/latest)

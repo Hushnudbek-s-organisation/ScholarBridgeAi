@@ -13,7 +13,7 @@ import {
   type VisaOfficerGender,
 } from "@/lib/visa-interview";
 import { LIMITS, clientIp, rateLimitedResponse } from "@/lib/rate-limit";
-import { checkSharedRateLimit } from "@/lib/rate-limit-shared";
+import { checkSharedRateLimit, rateLimitStoreUnavailableResponse } from "@/lib/rate-limit-shared";
 import { readJsonBody } from "@/lib/request";
 
 /**
@@ -39,8 +39,9 @@ export async function POST(req: Request) {
     const session = auth.ok ? auth.session : null;
 
     const limit = session
-      ? await checkSharedRateLimit(`visa:chat:${session.profile.id}`, LIMITS.ai)
-      : await checkSharedRateLimit(`visa:ip:${clientIp(req)}`, LIMITS.aiAnonymous);
+      ? await checkSharedRateLimit(`visa:chat:${session.profile.id}`, LIMITS.ai, "closed")
+      : await checkSharedRateLimit(`visa:ip:${clientIp(req)}`, LIMITS.aiAnonymous, "closed");
+    if (limit.storeUnavailable) return rateLimitStoreUnavailableResponse(limit.retryAfterSec);
     if (!limit.ok) return rateLimitedResponse(limit.retryAfterSec);
 
     const parsed = await readJsonBody<Record<string, any>>(req, 128 * 1024);

@@ -9,7 +9,7 @@ import {
 } from "@/lib/visa-interview";
 import { scoreVisaInterview, visaPreparationDisclosure } from "@/lib/visaScoring";
 import { LIMITS, clientIp, rateLimitedResponse } from "@/lib/rate-limit";
-import { checkSharedRateLimit } from "@/lib/rate-limit-shared";
+import { checkSharedRateLimit, rateLimitStoreUnavailableResponse } from "@/lib/rate-limit-shared";
 import { readJsonBody } from "@/lib/request";
 import { db } from "@/db";
 import { aiEvaluations, fundingItems, studentProfiles } from "@/db/schema";
@@ -51,8 +51,9 @@ export async function POST(req: Request) {
     const session = auth.ok ? auth.session : null;
 
     const limit = session
-      ? await checkSharedRateLimit(`visa:analyze:${session.profile.id}`, LIMITS.ai)
-      : await checkSharedRateLimit(`visa:analyze:${clientIp(req)}`, LIMITS.aiAnonymous);
+      ? await checkSharedRateLimit(`visa:analyze:${session.profile.id}`, LIMITS.ai, "closed")
+      : await checkSharedRateLimit(`visa:analyze:${clientIp(req)}`, LIMITS.aiAnonymous, "closed");
+    if (limit.storeUnavailable) return rateLimitStoreUnavailableResponse(limit.retryAfterSec);
     if (!limit.ok) return rateLimitedResponse(limit.retryAfterSec);
 
     const parsed = await readJsonBody<Record<string, any>>(req, 256 * 1024);
