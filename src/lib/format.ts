@@ -81,6 +81,12 @@ export function formatProgrammeDuration(
     }
   }
 
+  // Some browsers fall back to another language for Uzbek unit names.
+  if (locale === "uz" && unit === "year") {
+    const number = new Intl.NumberFormat(locale, { maximumFractionDigits: 2 }).format(duration);
+    return `${number} yil`;
+  }
+
   if (unit === "semester") {
     const n = new Intl.NumberFormat(locale, { maximumFractionDigits: 2 }).format(duration);
     const plural = new Intl.PluralRules(locale).select(duration);
