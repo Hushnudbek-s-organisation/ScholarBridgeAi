@@ -652,6 +652,25 @@ async function main() {
   check("the router is the only caller that writes ai_usage for AI replies", () => {
     assert.match(read("src/lib/ai/index.ts"), /logAIUsage\(/);
   });
+  check("paid AI and payment limits fail closed when the shared store is unavailable", () => {
+    for (const f of [
+      "src/lib/ai/guard.ts",
+      "src/app/api/ai/embeddings/route.ts",
+      "src/app/api/visa/chat/route.ts",
+      "src/app/api/visa/analyze/route.ts",
+      "src/app/api/visa/tts/route.ts",
+      "src/app/api/visa/live-token/route.ts",
+      "src/app/api/payments/initiate/route.ts",
+    ]) {
+      assert.match(read(f), /checkSharedRateLimit\([\s\S]{0,180}\"closed\"\)/, `${f} must opt into fail-closed shared limits`);
+    }
+    const quota = read("src/lib/ai/quota.ts");
+    assert.equal((quota.match(/reserveSharedSlot\([\s\S]{0,180}\"closed\"\)/g) ?? []).length, 2,
+      "both anonymous and signed-in AI quota reservations must fail closed");
+    const live = read("src/app/api/visa/live-token/route.ts");
+    assert.equal((live.match(/reserveSharedSlot\([\s\S]{0,160}\"closed\"\)/g) ?? []).length, 2,
+      "global and per-profile live-session reservations must fail closed");
+  });
   check("no in-memory per-process limiter on the visa AI routes (shared store only)", () => {
     for (const f of ["src/app/api/visa/chat/route.ts", "src/app/api/visa/analyze/route.ts"]) {
       assert.doesNotMatch(read(f), /checkRateLimit\(/, f);

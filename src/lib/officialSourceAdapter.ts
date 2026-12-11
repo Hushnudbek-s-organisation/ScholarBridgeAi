@@ -23,6 +23,10 @@
  * SSRF rejection and evidence rules without contacting any official site.
  */
 import { lookup } from "node:dns/promises";
+import { isIP } from "node:net";
+import { request as httpsRequest } from "node:https";
+import type { RequestOptions as HttpsRequestOptions } from "node:https";
+import { Readable } from "node:stream";
 import {
   assertSafeOutboundUrl,
   assertPublicResolvedAddresses,
@@ -238,6 +242,67 @@ export interface FetchDeps {
   lookupImpl?: (hostname: string) => Promise<{ address: string }[]>;
 }
 
+type OfficialFetchResponse = Awaited<ReturnType<NonNullable<FetchDeps["fetchImpl"]>>>;
+
+/**
+ * Build a Node DNS lookup callback from an already-validated answer set. This
+ * is exported so the no-network regression harness can verify the exact socket
+ * lookup result without opening an external connection.
+ */
+export function createPinnedDnsLookup(
+  addresses: { address: string }[],
+): NonNullable<HttpsRequestOptions["lookup"]> {
+  const records = addresses.map(({ address }) => ({ address, family: isIP(address) as 4 | 6 }));
+  return (_hostname, options, callback) => {
+    if (options.all) callback(null, records);
+    else callback(null, records[0].address, records[0].family);
+  };
+}
+
+/**
+ * Fetch through the exact DNS answers that passed the SSRF check. A normal
+ * fetch(url) resolves the hostname again, leaving a DNS-rebinding window
+ * between validation and connection. The custom https.lookup callback pins
+ * Node's socket to the validated public address while the URL hostname remains
+ * intact for Host and TLS SNI verification.
+ */
+function fetchPinnedHttps(
+  rawUrl: string,
+  signal: AbortSignal,
+  addresses: { address: string }[],
+): Promise<OfficialFetchResponse> {
+  const parsed = new URL(rawUrl);
+  return new Promise((resolve, reject) => {
+    const req = httpsRequest(parsed, {
+      method: "GET",
+      signal,
+      lookup: createPinnedDnsLookup(addresses),
+    }, (res) => {
+      const body = Readable.toWeb(res) as ReadableStream<Uint8Array>;
+      resolve({
+        status: res.statusCode ?? 0,
+        headers: { get: (name) => {
+          const value = res.headers[name.toLowerCase()];
+          return Array.isArray(value) ? value.join(", ") : value ?? null;
+        } },
+        body,
+        text: async () => {
+          const reader = body.getReader();
+          const chunks: Uint8Array[] = [];
+          for (;;) {
+            const { done, value } = await reader.read();
+            if (done) break;
+            if (value) chunks.push(value);
+          }
+          return new TextDecoder().decode(Buffer.concat(chunks));
+        },
+      });
+    });
+    req.once("error", reject);
+    req.end();
+  });
+}
+
 /**
  * SSRF-safe fetch. Every hop (including redirects) is re-validated: the URL
  * allowlist, DNS resolution to public IPs, a hard timeout, and a streaming
@@ -254,7 +319,7 @@ export async function fetchOfficialPage(
   html: string;
   reason: string | null;
 }> {
-  const fetchImpl = deps.fetchImpl ?? (globalThis.fetch as unknown as FetchDeps["fetchImpl"]);
+  const fetchImpl = deps.fetchImpl;
   const lookupImpl = deps.lookupImpl ?? (async (hostname: string) =>
     lookup(hostname, { all: true, verbatim: true }) as Promise<{ address: string }[]>);
 
@@ -269,9 +334,12 @@ export async function fetchOfficialPage(
     if (parsed.protocol !== "https:") {
       return { status: 0, finalUrl: url, html: "", reason: "official sources must use https" };
     }
-    // DNS rebinding guard: EVERY resolved address must be public.
+    // DNS rebinding guard: EVERY resolved address must be public, and the same
+    // answers are pinned into the socket lookup below (not resolved a second
+    // time by fetch).
+    let addresses: { address: string }[];
     try {
-      const addresses = await lookupImpl(parsed.hostname);
+      addresses = await lookupImpl(parsed.hostname);
       assertPublicResolvedAddresses(addresses);
     } catch (err) {
       return { status: 0, finalUrl: url, html: "", reason: (err as Error).message };
@@ -280,10 +348,15 @@ export async function fetchOfficialPage(
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), policy.timeoutMs);
     try {
-      const response = await fetchImpl!(url, { signal: controller.signal, redirect: "manual" });
+      const response = fetchImpl
+        ? await fetchImpl(url, { signal: controller.signal, redirect: "manual" })
+        : await fetchPinnedHttps(url, controller.signal, addresses);
       const status = response.status;
       const location = response.headers.get("location");
       if (status >= 300 && status < 400 && location) {
+        // We follow redirects manually to re-check their DNS and URL. Cancel
+        // the unused response stream before continuing so sockets are released.
+        await response.body?.getReader?.().cancel().catch(() => {});
         if (hop >= policy.maxRedirects) {
           return { status, finalUrl: url, html: "", reason: "too many redirects" };
         }

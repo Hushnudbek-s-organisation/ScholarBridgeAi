@@ -89,8 +89,10 @@ Hosting assumptions (all portable):
   minutes while awake. On sleeping or serverless hosts, call `POST /api/cron/scholly-reminders` every 15 minutes with the
   same authorization header. Set the bot’s public HTTPS site URL so reminders
   can include the link to turn them off.
-- **Rate limits are per process** (in memory). With several instances each
-  enforces its own window — acceptable, but not a global limit.
+- **Rate limits use two stores.** Sign-in/sign-up, AI, payment initiation,
+  Telegram login and admin writes are shared through PostgreSQL; low-risk
+  buckets such as routine student writes remain per process. AI and payment
+  initiation fail closed if their shared limiter store is unavailable.
 - Behind a proxy/CDN set `TRUSTED_PROXY_HOPS` / `CLIENT_IP_HEADER` so per-IP
   limits see the real client address.
 
@@ -312,29 +314,28 @@ or via `supabase/add_analytics.sql`.
 
 ### CI gate (before any deploy)
 
-The workflow in [`.github/workflows/ci.yml`](./.github/workflows/ci.yml) (kept
-in sync with [`ci/security-ci.yml`](./ci/security-ci.yml)) runs on every push
-to `main` and every pull request:
+The active workflow is [`.github/workflows/ci.yml`](./.github/workflows/ci.yml).
+It runs on pushes to `main` and pull requests. `ci/security-ci.yml` is a
+portable reference mirror, not a separately auto-discovered GitHub Actions
+workflow. The active gate includes:
 
-- `npm audit --audit-level=high` — no known high/critical dependency issues;
-- `npm run typecheck` — 0 TypeScript errors;
-- `npm run test:security`, `test:api-security`, `test:ai-settings`,
-  `test:ai-format` — security and AI-configuration regressions;
-- `npm run test:ownership`, `test:portability`, `test:telegram-integration`,
-  `test:integration`, `test:journey` — full API/E2E suites against embedded
-  Postgres (the integration suite contains the 2026-10 re-audit checks:
-  rate limiting, visa usage, sessions, deadlines policy, instructors guard);
-- `npm run check:i18n` — every user-facing string exists in all 3 languages;
-- `npm run lint:baseline` — lint gate (see [docs/LINT.md](./docs/LINT.md)):
-  fails on any NEW file with lint problems or any WORSENED rule count; the
-  50 pre-existing issues are pinned in `lint-baseline.json` and shrink as
-  debt is fixed (never hidden);
-- `npm run test:dark` — dark-mode contrast audit (0 unreadable pairs);
-- `npm run build` — the production bundle compiles.
+- `npm audit --omit=dev --audit-level=high` for shipped dependencies and
+  `npm run audit:check` for the complete dependency tree with reviewed
+  exceptions;
+- typecheck, schema/security regressions, i18n parity, the lint-baseline gate,
+  and a production build;
+- API security probing over a live local Next server, plus API, journey,
+  payment-provider callback, ownership, Telegram and other Postgres-backed
+  suites using disposable databases;
+- production browser E2E, stack integration, site-completeness, responsiveness,
+  and dark-mode checks.
 
-> `npm run test:api-security` (anonymous-caller probe of every route) is a
-> **local** check that needs a running server + seeded dev DB, so it is not a
-> CI step. Run it in a PR review when auth/routing changes.
+For the exact current gate, see the workflow itself; it is intentionally more
+comprehensive than this summary. `npm run test:payments` uses provider protocol
+fixtures and disposable PostgreSQL, not live Payme/Click credentials. The
+anonymous API security probe is also run in CI; it is not limited to local PR
+review. The lint gate is now expected to remain at zero baseline findings (see
+[docs/LINT.md](./docs/LINT.md)).
 
 **Enforcement (the part this repository cannot do for you).** The workflow
 only *runs*; making it a *gate* is configured in the live service, and these

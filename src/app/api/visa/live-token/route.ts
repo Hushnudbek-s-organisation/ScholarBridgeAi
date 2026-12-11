@@ -23,7 +23,7 @@ import { getConfig, getConfigNumber } from "@/lib/config";
 import { getPremiumStatus } from "@/lib/premium";
 import { logAIUsage } from "@/lib/ai/usage";
 import { LIMITS, rateLimitedResponse } from "@/lib/rate-limit";
-import { checkSharedRateLimit, reserveSharedSlot, sharedHitCount } from "@/lib/rate-limit-shared";
+import { checkSharedRateLimit, rateLimitStoreUnavailableResponse, reserveSharedSlot, sharedHitCount } from "@/lib/rate-limit-shared";
 import { readJsonBody } from "@/lib/request";
 
 export const runtime = "nodejs";
@@ -154,7 +154,8 @@ export async function POST(req: Request) {
       );
     }
 
-    const limit = await checkSharedRateLimit(`visa:live:${profileId}`, LIMITS.visaLiveToken);
+    const limit = await checkSharedRateLimit(`visa:live:${profileId}`, LIMITS.visaLiveToken, "closed");
+    if (limit.storeUnavailable) return rateLimitStoreUnavailableResponse(limit.retryAfterSec);
     if (!limit.ok) return rateLimitedResponse(limit.retryAfterSec);
 
     // Platform-wide daily cap (checked read-only; reserved after the mint below).
@@ -299,10 +300,12 @@ export async function POST(req: Request) {
 
     // The token exists: now the session is counted. Exact under concurrency; if a
     // parallel request took the last slot, this token is discarded unused.
-    const globalSlot = await reserveSharedSlot(LIVE_GLOBAL_KEY, { limit: globalCap, windowMs: DAY_MS });
+    const globalSlot = await reserveSharedSlot(LIVE_GLOBAL_KEY, { limit: globalCap, windowMs: DAY_MS }, "closed");
+    if (globalSlot.storeUnavailable) return rateLimitStoreUnavailableResponse(globalSlot.retryAfterSec);
     if (!globalSlot.ok) return liveCapacityResponse(null, globalSlot.retryAfterSec);
     if (liveAllowance !== null) {
-      const slot = await reserveSharedSlot(dayKey, { limit: liveAllowance, windowMs: DAY_MS });
+      const slot = await reserveSharedSlot(dayKey, { limit: liveAllowance, windowMs: DAY_MS }, "closed");
+      if (slot.storeUnavailable) return rateLimitStoreUnavailableResponse(slot.retryAfterSec);
       if (!slot.ok) return liveQuotaResponse(livePlan, liveAllowance, null, slot.retryAfterSec);
       quota = { limit: liveAllowance, remaining: slot.remaining };
     }

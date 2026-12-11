@@ -68,21 +68,25 @@ lever if the secret ever leaks.
 
 ## 4. Rate limiting
 
-`src/lib/rate-limit.ts` implements a sliding-window limiter (in-process memory,
-correct for a single Node instance). Presets live in `LIMITS`:
+`src/lib/rate-limit.ts` implements the in-process sliding-window limiter;
+`src/lib/rate-limit-shared.ts` stores budgets that need to be shared across
+instances in PostgreSQL. Presets live in `LIMITS`:
 
 | Bucket | Budget |
 | --- | --- |
 | Sign-in | 8 / 15 min per IP **and** per email (brute-force protection) |
-| Sign-up | 5 / hour per IP |
+| Sign-up | 10 / hour per IP |
 | AI endpoints | 20 / min per account, 6 / min per anonymous IP |
 | Forum writes | 20 / 10 min per account |
 | Payment initiation | 10 / 10 min per account |
 | Consulting form | 5 / hour per IP |
 | Analytics beacon | 60 / min per IP |
 
-If the app is ever scaled to more than one instance, swap the store for Redis —
-the call sites do not change.
+Sign-in/sign-up, AI, payment initiation, Telegram login and admin-write budgets
+use the shared PostgreSQL store. Other buckets remain per-process. AI and
+payment initiation fail closed with HTTP 503 if their shared limiter store is
+unavailable; ordinary sign-in keeps the local fallback to avoid locking users
+out during a transient database problem. See `npm run test:rate-limit-store-policy`.
 
 ## 5. Input handling
 
@@ -192,8 +196,10 @@ by `npm run test:security`).
 
 - Set `SESSION_SECRET` (>= 32 chars) in Render. Without it the signing key is
   derived from `DATABASE_URL`.
-- The rate limiter is in-process memory: correct for one instance, but limits
-  are per-instance if you scale horizontally (move to Redis/Postgres then).
+- Some low-risk rate-limit buckets remain in-process and are per-instance when
+  scaled horizontally; budgets for sign-in, AI, payment, Telegram login and
+  admin writes use shared PostgreSQL. Cost-sensitive AI/payment limits fail
+  closed when that shared store is unavailable.
 - The request security layer lives in `src/proxy.ts` (Next.js 16 proxy entry
   point). Keep CSP, CSRF, size-cap and locale-routing behavior covered when
   changing it; `npm run test:security` exercises these controls.

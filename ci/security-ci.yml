@@ -59,6 +59,9 @@ jobs:
       - name: Security regression tests
         run: bash ci/run-step.sh "Security regression tests" npm run test:security
 
+      - name: Shared rate-limit database outage policy
+        run: bash ci/run-step.sh "Shared rate-limit database outage policy" npm run test:rate-limit-store-policy
+
       # Phase AG: the reset-link lifetime, the hash-only storage, and a real SMTP
       # conversation against a throwaway server (no network, no credentials).
       - name: Password reset tests (token lifetime, single use, SMTP)
@@ -136,6 +139,11 @@ jobs:
 
       - name: API integration tests — ownership, Premium, AI quota (embedded Postgres)
         run: bash ci/run-step.sh "API integration tests — ownership, Premium, AI quota (embedded Postgres)" npm run test:integration
+
+      # The real-money path is tested against disposable Postgres and provider
+      # protocol fixtures; no live Payme or Click credentials are used.
+      - name: Payment provider callbacks and Premium activation (embedded Postgres)
+        run: bash ci/run-step.sh "Payment provider callbacks and Premium activation (embedded Postgres)" npm run test:payments
 
       - name: E2E journey tests (embedded Postgres)
         run: bash ci/run-step.sh "E2E journey tests (embedded Postgres)" npm run test:journey

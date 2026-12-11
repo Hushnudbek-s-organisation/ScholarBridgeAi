@@ -15,6 +15,7 @@ import {
   fieldLabelTokens,
   verifyFactOnPage,
   fetchOfficialPage,
+  createPinnedDnsLookup,
   createOfficialSourceAdapter,
   DEFAULT_FETCH_POLICY,
   type OfficialSourceTarget,
@@ -58,6 +59,21 @@ function htmlResponse(html: string, status = 200, headers: Record<string, string
 
 async function main() {
   console.log("Official-source adapter — parsing, SSRF and evidence rules");
+
+  const pinnedLookup = createPinnedDnsLookup([{ address: "93.184.216.34" }]);
+  const pinnedSingles: { address: string; family?: number }[] = [];
+  pinnedLookup("yenchingacademy.pku.edu.cn", { family: 0, hints: 0, all: false }, (error, address, family) => {
+    if (!error && typeof address === "string") pinnedSingles.push({ address, family });
+  });
+  check("the HTTPS socket lookup returns the validated IP instead of resolving the hostname again",
+    pinnedSingles[0]?.address === "93.184.216.34" && pinnedSingles[0]?.family === 4);
+
+  const pinnedAnswers: { address: string; family: number }[][] = [];
+  pinnedLookup("yenchingacademy.pku.edu.cn", { family: 0, hints: 0, all: true }, (error, addresses) => {
+    if (!error && Array.isArray(addresses)) pinnedAnswers.push(addresses);
+  });
+  check("multi-address socket lookups receive only the already-validated DNS answer set",
+    pinnedAnswers[0]?.length === 1 && pinnedAnswers[0]?.[0]?.address === "93.184.216.34");
 
   // ---- htmlToText ---------------------------------------------------------
   check("script/style/comment/hidden text is stripped before fact matching",
@@ -146,6 +162,18 @@ async function main() {
     lookupImpl: async () => [{ address: "127.0.0.1" }],
   });
   check("DNS resolving a public domain to a private IP (rebinding) is refused", /internal\/reserved address/.test(rebind.reason ?? "") && fetchCount === 0);
+
+  const mappedHexRebind = await fetchOfficialPage("https://yenchingacademy.pku.edu.cn/a", DEFAULT_FETCH_POLICY, {
+    fetchImpl: neverFetch,
+    lookupImpl: async () => [{ address: "::ffff:7f00:1" }],
+  });
+  check("DNS-resolved IPv4-mapped IPv6 loopback in hex form is refused", /internal\/reserved address/.test(mappedHexRebind.reason ?? "") && fetchCount === 0);
+
+  const mappedHexMetadata = await fetchOfficialPage("https://yenchingacademy.pku.edu.cn/a", DEFAULT_FETCH_POLICY, {
+    fetchImpl: neverFetch,
+    lookupImpl: async () => [{ address: "::ffff:a9fe:a9fe" }],
+  });
+  check("DNS-resolved IPv4-mapped IPv6 metadata address in hex form is refused", /internal\/reserved address/.test(mappedHexMetadata.reason ?? "") && fetchCount === 0);
 
   const emptyDns = await fetchOfficialPage("https://yenchingacademy.pku.edu.cn/a", DEFAULT_FETCH_POLICY, {
     fetchImpl: neverFetch, lookupImpl: async () => [],
