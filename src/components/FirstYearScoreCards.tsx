@@ -48,7 +48,7 @@ export function FirstYearScoreCards({ profile }: { profile: FirstYearScoreProfil
           <ScoreCard key={key} label={label}>
             {profile.english.some(score => score.key === key) ? profile.english.filter(score => score.key === key).map(score => (
               <div key={score.unit} className="space-y-1 [&+&]:border-t [&+&]:border-slate-200 [&+&]:pt-1 dark:[&+&]:border-slate-600">
-                {key === "toefl" && <p className="text-xs font-semibold">{t(score.unit === "6" ? "toeflNewScale" : "toeflOldScale")}</p>}
+                {key === "toefl" && <p className="text-sm font-semibold">{t(score.unit === "6" ? "toeflNewScale" : "toeflOldScale")}</p>}
                 <p className="font-bold">{t("scoreMinimum", { score: number(score.minimum) })}</p>
                 {score.recommended !== null && <p>{t("scoreRecommended", { score: number(score.recommended) })}</p>}
                 {source(score.sourceUrl)}
@@ -78,7 +78,7 @@ export function FirstYearScoreCards({ profile }: { profile: FirstYearScoreProfil
       {profile.history.length > 0 && (
         <details className="mt-3 rounded-surface border border-slate-200 px-3 dark:border-slate-700">
           <summary className="min-h-11 cursor-pointer py-3 text-sm font-semibold text-indigo-700 dark:text-indigo-300">{t("cohortScoreHistory")}</summary>
-          <p className="mb-2 text-xs text-slate-600 dark:text-slate-300">{t("cohortScoreMethod")}</p>
+          <p className="mb-2 text-sm text-slate-600 dark:text-slate-300">{t("cohortScoreMethod")}</p>
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs text-slate-700 dark:text-slate-200">
               <thead><tr><th scope="col" className="p-2">{t("cohortYear")}</th><th scope="col" className="p-2">SAT</th><th scope="col" className="p-2">ACT</th><th scope="col" className="p-2">{t("scoreSource")}</th></tr></thead>
