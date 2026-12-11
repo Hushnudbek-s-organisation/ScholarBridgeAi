@@ -726,8 +726,12 @@ export function UniversityExplorer({
   if (selectedUniId != null) {
     return (
       <UniversityDetail
+        key={selectedUniId}
         universityId={selectedUniId}
         activeProfile={activeProfile}
+        saved={savedUniIds.has(selectedUniId)}
+        onToggleSave={() => savedUniIds.has(selectedUniId) ? onUnsaveUniversity(selectedUniId) : onSaveUniversity(selectedUniId)}
+        onEditProfile={onOpenProfileModal}
         onBack={() => setSelectedUniId(null)}
         onNavigate={onNavigate}
         onApplicationStarted={onApplicationStarted}

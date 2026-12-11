@@ -72,11 +72,14 @@ test("detail shares exact scope, native units, conflict/unknown and real-program
    await page.context().addCookies([{name:"scholarbridge_locale",value:locale,url:process.env.E2E_BASE_URL!}]);
    await page.setViewportSize({width:390,height:844});await page.goto("/#universities/search");await page.reload();
    const copy=({en,uz,ru} as const)[locale as "en"|"uz"|"ru"];
+   const admissions=page.getByRole("tab",{name:copy.university.detailNavigation.admissions,exact:true});
    const open=page.getByRole("button",{name:copy.university.exViewUniversity,exact:true});
    await expect(open.first()).toBeVisible();
    const card=page.locator(`[data-university-id="${f.verifiedUniversityId}"]`);
    await expect(card.getByText(f.verifiedUniversityName,{exact:true})).toBeVisible();
    await card.getByRole("button",{name:copy.university.exViewUniversity,exact:true}).click();
+   await expect(page.getByRole("tab",{name:copy.university.detailNavigation.programmes,exact:true})).toHaveAttribute("aria-selected","true");
+   await admissions.click();
    const programmeSelect=page.locator("#university-requirement-programme");await expect(programmeSelect).toBeVisible();await programmeSelect.focus();await programmeSelect.selectOption(String(f.fixtureProgramId));
    await expect(programmeSelect.locator("..").locator("..")).toHaveAttribute("aria-busy","false");await expect(programmeSelect).toBeFocused();
    await expect(page.locator("#university-requirement-cycle")).toBeVisible();await page.locator("#university-requirement-cycle").selectOption("2027");await expect(page.locator("#university-requirement-cycle").locator("..").locator("..")).toHaveAttribute("aria-busy","false");
@@ -104,6 +107,7 @@ test("detail shares exact scope, native units, conflict/unknown and real-program
     expect((await page.request.put(`/api/profiles/${f.studentId}`,{data:{applicantContext:nativeContext}})).status()).toBe(200);
     await page.reload();
     await page.locator(`[data-university-id="${f.verifiedUniversityId}"]`).getByRole("button",{name:copy.university.exViewUniversity,exact:true}).click();
+    await admissions.click();
     for(const [selector,value] of [["#university-requirement-programme",String(f.fixtureProgramId)],["#university-requirement-cycle","2027"],["#university-requirement-applicants","international"]]){
      await page.locator(selector).selectOption(value);await expect(page.locator(selector).locator("..").locator("..")).toHaveAttribute("aria-busy","false");
     }

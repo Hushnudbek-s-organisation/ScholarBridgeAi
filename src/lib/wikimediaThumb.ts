@@ -48,7 +48,7 @@ export function onWikimediaThumbError(originalUrl: string | null | undefined) {
   };
 }
 
-/** The exact upstream this proxy is allowed to serve — nothing else. */
+/** The canonical source for full-resolution Commons files. */
 export const WIKIMEDIA_HOST = "upload.wikimedia.org";
 export const WIKIMEDIA_PREFIX = "/wikipedia/commons/";
 
@@ -58,9 +58,9 @@ export function isWikimediaCommonsUrl(url: string | null | undefined): boolean {
   try {
     const u = new URL(url);
     return (
-      u.protocol === "https:" &&
-      u.hostname === WIKIMEDIA_HOST &&
-      u.pathname.startsWith(WIKIMEDIA_PREFIX)
+      u.protocol === "https:" && !u.port && !u.username && !u.password &&
+      ((u.hostname === WIKIMEDIA_HOST && u.pathname.startsWith(WIKIMEDIA_PREFIX)) ||
+        (u.hostname === "thumb.wikimedia.org" && u.pathname.startsWith(`${WIKIMEDIA_PREFIX}thumb/`)))
     );
   } catch {
     return false;
