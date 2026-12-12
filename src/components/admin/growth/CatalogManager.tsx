@@ -1,4 +1,5 @@
 "use client";
+import { textFilter } from "@/lib/searchText";
 
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslations } from "next-intl";
@@ -153,7 +154,8 @@ export function CatalogManager({
     else setError((await res.json().catch(() => ({}))).error || t("failed"));
   };
 
-  const filtered = (rows ?? []).filter((r) => !q.trim() || JSON.stringify(r).toLowerCase().includes(q.trim().toLowerCase()));
+  const matches = textFilter(q);
+  const filtered = (rows ?? []).filter(row => !q.trim() || matches(JSON.stringify(Object.values(row))));
   const groups = groupKey
     ? [...new Set(filtered.map((r) => String(r[groupKey] ?? "")))].map((g) => ({ g, items: filtered.filter((r) => String(r[groupKey] ?? "") === g) }))
     : [{ g: "", items: filtered }];

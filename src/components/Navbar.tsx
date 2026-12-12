@@ -292,7 +292,7 @@ const PANE_KEYWORDS: Record<string, string> = {
   "scholarships/recommended": "Scholarship Autopilot autopilot matched queue",
   "scholarships/opportunities": "Opportunities feed competitions summer schools",
   "study-plan/plan": "My Study Plan phases plan",
-  "study-plan/tests": "Test Planner IELTS TOEFL SAT test prep",
+  "study-plan/tests": "Test Planner IELTS TOEFL SAT ACT GRE TOPIK Duolingo mock exam exams test prep sinov imtihonlari testlar пробные экзамены",
   "study-plan/tools": "Cost calculator planning scholarship portfolio CV comparison",
   "tasks/tasks": "Tasks & Roadmap task roadmap todo",
   "tasks/deadlines": "Deadlines deadline center calendar",

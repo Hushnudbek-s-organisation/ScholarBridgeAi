@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
-import { and, asc, desc, eq, inArray } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
+import { privateNoStoreJson } from "@/lib/apiResponse";
 import { db } from "@/db";
 import { applications, testAttempts, testPlans, testTasks, universities } from "@/db/schema";
 import { dateOnly, guardStudent, idParam, isoDate, jsonError, oneOf, readBody, serverError, text } from "@/lib/journey/api";
@@ -159,22 +160,22 @@ export async function GET(req: Request) {
   if (!g.ok) return g.response;
   const { profileId } = g.value;
   try {
-    const plans = await db.select().from(testPlans).where(eq(testPlans.profileId, profileId)).orderBy(asc(testPlans.testType));
+    // Fetch only the fields that appear in this student's test references.
+    const [plans, unis] = await Promise.all([
+      db.select().from(testPlans).where(eq(testPlans.profileId, profileId)).orderBy(asc(testPlans.testType)),
+      db.selectDistinct({
+        id: universities.id, name: universities.name, degreeLevel: universities.degreeLevel,
+        minIelts: universities.minIelts, minSat: universities.minSat,
+      }).from(applications).innerJoin(universities, eq(applications.universityId, universities.id))
+        .where(eq(applications.profileId, profileId)),
+    ]);
     const planIds = plans.map((p) => p.id);
     const [attempts, tasks] = planIds.length
       ? await Promise.all([
-          db.select().from(testAttempts).where(inArray(testAttempts.testPlanId, planIds)).orderBy(desc(testAttempts.testDate)),
+          db.select().from(testAttempts).where(inArray(testAttempts.testPlanId, planIds)).orderBy(desc(testAttempts.testDate), desc(testAttempts.id)),
           db.select().from(testTasks).where(inArray(testTasks.testPlanId, planIds)).orderBy(asc(testTasks.sortOrder), asc(testTasks.id)),
         ])
       : [[], []];
-
-    // Which universities does this student actually target?
-    const apps = await db
-      .select({ universityId: applications.universityId, universityName: applications.universityName })
-      .from(applications)
-      .where(eq(applications.profileId, profileId));
-    const ids = [...new Set(apps.map((a) => a.universityId).filter((x): x is number => x != null))];
-    const unis = ids.length ? await db.select().from(universities).where(inArray(universities.id, ids)) : [];
 
     const out = plans.map((p) => {
       const meta = TEST_TYPES.find((t) => t.key === p.testType);
@@ -208,7 +209,7 @@ export async function GET(req: Request) {
       };
     });
 
-    return NextResponse.json({
+    return privateNoStoreJson({
       testTypes: TEST_TYPES,
       /** One-click starter roadmaps — see STARTER_ROADMAPS above. */
       roadmaps: STARTER_ROADMAPS,
@@ -239,63 +240,68 @@ export async function POST(req: Request) {
   }
   const effectiveTestType = roadmap ? roadmap.testType : testType;
   try {
-    const [existing] = await db
-      .select()
-      .from(testPlans)
-      .where(and(eq(testPlans.profileId, profileId), eq(testPlans.testType, effectiveTestType)))
-      .limit(1);
-    if (existing) {
-      const [updated] = await db
-        .update(testPlans)
-        .set({
-          currentScore: numberOr(b.value.currentScore, existing.currentScore),
-          targetScore: roadmap
-            ? roadmap.targetScore
-            : numberOr(b.value.targetScore, existing.targetScore),
-          targetDate: b.value.targetDate === undefined ? existing.targetDate : isoDate(dateOnly(b.value.targetDate)),
-          nextTestDate: b.value.nextTestDate === undefined ? existing.nextTestDate : isoDate(dateOnly(b.value.nextTestDate)),
-          notes: b.value.notes === undefined ? existing.notes : text(b.value.notes),
-          updatedAt: new Date(),
+    // Serialize creation for the same profile and test. A retry must never create a
+    // second plan, and a failed task insert must roll back the entire plan.
+    return await db.transaction(async tx => {
+      await tx.execute(sql`select pg_advisory_xact_lock(${profileId}::int, hashtext(${effectiveTestType}))`);
+      const [existing] = await tx
+        .select()
+        .from(testPlans)
+        .where(and(eq(testPlans.profileId, profileId), eq(testPlans.testType, effectiveTestType)))
+        .limit(1);
+      if (existing) {
+        const [updated] = await tx
+          .update(testPlans)
+          .set({
+            currentScore: numberOr(b.value.currentScore, existing.currentScore),
+            targetScore: roadmap
+              ? roadmap.targetScore
+              : numberOr(b.value.targetScore, existing.targetScore),
+            targetDate: b.value.targetDate === undefined ? existing.targetDate : isoDate(dateOnly(b.value.targetDate)),
+            nextTestDate: b.value.nextTestDate === undefined ? existing.nextTestDate : isoDate(dateOnly(b.value.nextTestDate)),
+            notes: b.value.notes === undefined ? existing.notes : text(b.value.notes),
+            updatedAt: new Date(),
+          })
+          .where(eq(testPlans.id, existing.id))
+          .returning();
+        return NextResponse.json({ ok: true, plan: updated, created: false });
+      }
+
+      const [plan] = await tx
+        .insert(testPlans)
+        .values({
+          profileId,
+          testType: effectiveTestType,
+          currentScore: numberOr(b.value.currentScore, null),
+          targetScore: roadmap ? roadmap.targetScore : numberOr(b.value.targetScore, null),
+          targetDate: isoDate(dateOnly(b.value.targetDate)),
+          nextTestDate: isoDate(dateOnly(b.value.nextTestDate)),
+          notes: text(b.value.notes),
         })
-        .where(eq(testPlans.id, existing.id))
         .returning();
-      return NextResponse.json({ ok: true, plan: updated, created: false });
-    }
 
-    const [plan] = await db
-      .insert(testPlans)
-      .values({
-        profileId,
-        testType: effectiveTestType,
-        currentScore: numberOr(b.value.currentScore, null),
-        targetScore: roadmap ? roadmap.targetScore : numberOr(b.value.targetScore, null),
-        targetDate: isoDate(dateOnly(b.value.targetDate)),
-        nextTestDate: isoDate(dateOnly(b.value.nextTestDate)),
-        notes: text(b.value.notes),
-      })
-      .returning();
-
-    const meta = TEST_TYPES.find((t) => t.key === effectiveTestType);
-    // A roadmap ships its own five concrete milestones; a bare test type keeps
-    // the generic per-skill tasks.
-    const tasks = roadmap
-      ? roadmap.milestones.map((title, i) => ({
-          testPlanId: plan.id,
-          title,
-          skill: (meta?.skills ?? ["general"])[i % Math.max(1, meta?.skills?.length ?? 1)] ?? "general",
-          sortOrder: i,
-        }))
-      : [
-          ...(meta?.skills ?? ["general"]).map((skill, i) => ({
+      const meta = TEST_TYPES.find((t) => t.key === effectiveTestType);
+      // A roadmap ships its own five concrete milestones; a bare test type keeps
+      // the generic per-skill tasks.
+      const tasks = roadmap
+        ? roadmap.milestones.map((title, i) => ({
             testPlanId: plan.id,
-            title: `${cap(skill)} practice`,
-            skill,
+            title,
+            skill: (meta?.skills ?? ["general"])[i % Math.max(1, meta?.skills?.length ?? 1)] ?? "general",
             sortOrder: i,
-          })),
-          { testPlanId: plan.id, title: "Full mock test", skill: "mock", sortOrder: 90 },
-        ];
-    await db.insert(testTasks).values(tasks);
-    return NextResponse.json({ ok: true, plan, created: true, roadmap: roadmap?.id ?? null });
+          }))
+        : [
+            ...(meta?.skills ?? ["general"]).map((skill, i) => ({
+              testPlanId: plan.id,
+              title: `${cap(skill)} practice`,
+              skill,
+              sortOrder: i,
+            })),
+            { testPlanId: plan.id, title: "Full mock test", skill: "mock", sortOrder: 90 },
+          ];
+      await tx.insert(testTasks).values(tasks);
+      return NextResponse.json({ ok: true, plan, created: true, roadmap: roadmap?.id ?? null });
+    });
   } catch (err) {
     return serverError("test-planner POST", err);
   }
@@ -311,18 +317,18 @@ export async function PATCH(req: Request) {
   const planId = Number(b.value.testPlanId);
   try {
     if (b.value.taskId) {
-      const [task] = await db
-        .select()
-        .from(testTasks)
-        .innerJoin(testPlans, eq(testPlans.id, testTasks.testPlanId))
-        .where(and(eq(testTasks.id, Number(b.value.taskId)), eq(testPlans.profileId, profileId)))
-        .limit(1);
+      const taskId = Number(b.value.taskId);
+      if (!Number.isSafeInteger(taskId) || taskId < 1 || taskId > 2147483647 ||
+          (b.value.isCompleted != null && typeof b.value.isCompleted !== "boolean")) {
+        return jsonError(400, "Invalid task", "bad_request");
+      }
+      const [task] = await db.update(testTasks)
+        .set({ isCompleted: b.value.isCompleted == null ? sql`not ${testTasks.isCompleted}` : b.value.isCompleted })
+        .where(and(eq(testTasks.id, taskId), inArray(testTasks.testPlanId,
+          db.select({ id: testPlans.id }).from(testPlans).where(eq(testPlans.profileId, profileId)))))
+        .returning({ id: testTasks.id, isCompleted: testTasks.isCompleted });
       if (!task) return jsonError(404, "Task not found", "not_found");
-      await db
-        .update(testTasks)
-        .set({ isCompleted: b.value.isCompleted == null ? !task.test_tasks.isCompleted : !!b.value.isCompleted })
-        .where(eq(testTasks.id, Number(b.value.taskId)));
-      return NextResponse.json({ ok: true, taskId: Number(b.value.taskId) });
+      return NextResponse.json({ ok: true, taskId, isCompleted: task.isCompleted });
     }
 
     if (!Number.isInteger(planId) || planId <= 0) return jsonError(400, "testPlanId is required", "bad_request");
@@ -334,21 +340,24 @@ export async function PATCH(req: Request) {
     if (!plan) return jsonError(404, "Test plan not found", "not_found");
 
     if (b.value.attemptDate) {
-      const [attempt] = await db
-        .insert(testAttempts)
-        .values({
-          testPlanId: planId,
-          testDate: isoDate(dateOnly(b.value.attemptDate)) ?? new Date().toISOString().slice(0, 10),
-          score: numberOr(b.value.score, null),
-          resultLabel: text(b.value.resultLabel, 60),
-          notes: text(b.value.notes),
-        })
-        .returning();
-      // The newest attempt becomes the student's "current" score.
-      if (typeof b.value.score === "number" && Number.isFinite(b.value.score)) {
-        await db.update(testPlans).set({ currentScore: b.value.score, updatedAt: new Date() }).where(eq(testPlans.id, planId));
-      }
-      return NextResponse.json({ ok: true, attempt });
+      const attemptDate = isoDate(dateOnly(b.value.attemptDate));
+      const score = numberOr(b.value.score, null);
+      if (!attemptDate || score == null || score < 0 || score > (TEST_TYPES.find(t=>t.key===plan.testType)?.max ?? 100))
+        return jsonError(400, "Invalid attempt", "bad_request");
+      return await db.transaction(async tx => {
+        await tx.select({id: testPlans.id}).from(testPlans)
+          .where(and(eq(testPlans.id, planId),eq(testPlans.profileId, profileId))).for("update");
+        const [attempt] = await tx.insert(testAttempts).values({
+          testPlanId: planId, testDate: attemptDate, score,
+          resultLabel: text(b.value.resultLabel, 60), notes: text(b.value.notes),
+        }).returning();
+        // Backdated entries belong in history without replacing a newer score.
+        await tx.update(testPlans).set({ currentScore: score, updatedAt: new Date() })
+          .where(and(eq(testPlans.id, planId), eq(testPlans.profileId, profileId),
+            sql`not exists (select 1 from ${testAttempts} where ${testAttempts.testPlanId} = ${planId}
+              and ${testAttempts.testDate} > ${attemptDate})`));
+        return NextResponse.json({ ok: true, attempt });
+      });
     }
 
     const patch: Record<string, unknown> = { updatedAt: new Date() };
@@ -385,7 +394,7 @@ export async function DELETE(req: Request) {
 
 // ---------------------------------------------------------------------------
 
-function catalogueFiguresBy(unis: (typeof universities.$inferSelect)[]) {
+function catalogueFiguresBy(unis: Pick<typeof universities.$inferSelect, "name" | "degreeLevel" | "minIelts" | "minSat">[]) {
   const signals: { testType: string; catalogueFigure: number; universities: string[] }[] = [];
   for (const [type, col] of Object.entries(SCORE_COLUMN)) {
     if (!col) continue;

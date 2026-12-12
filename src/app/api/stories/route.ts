@@ -1,3 +1,4 @@
+import { catalogueFilter } from "@/lib/catalogueQuery";
 import { NextResponse } from "next/server";
 import { and, desc, eq, sql } from "drizzle-orm";
 import { db } from "@/db";
@@ -68,12 +69,10 @@ export async function GET(req: Request) {
     if (country) rows = rows.filter((r) => countriesMatch(r.admittedCountry, country));
     if (degree) rows = rows.filter((r) => (r.degreeLevel || "") === degree);
     if (q) {
-      rows = rows.filter((r) =>
-        [r.admittedUniversity, r.major, r.admittedCountry, r.displayName, r.essayTitle, r.otherAdmits]
-          .join(" ")
-          .toLowerCase()
-          .includes(q) || countriesMatch(r.admittedCountry, q)
-      );
+      const matches = catalogueFilter(q);
+      rows = rows.filter(r => matches(
+        [r.admittedUniversity, r.major, r.admittedCountry, r.displayName, r.essayTitle, r.otherAdmits], r.admittedCountry,
+      ));
     }
 
     let twinOf: TwinProfile | null = null;

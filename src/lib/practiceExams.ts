@@ -9,6 +9,19 @@ function field(value: unknown, max: number) {
   return typeof value === "string" && value.trim().length <= max ? value.trim() : "";
 }
 
+/** A paper may have an admin label such as “IELTS Academic”. Keep the
+ * original label on the paper, but route it to the matching study plan. */
+export function practiceKind(label: string): string {
+  const value = label.trim().toLowerCase().replace(/\./g, "");
+  if (/^(?:digital sat|dsat)(?:\b|$)/.test(value)) return "sat";
+  if (/^(?:det|duolingo)(?:\b|$)/.test(value)) return "duolingo";
+  return /^(ielts|sat|toefl|gre|act|ap|topik)\b/.exec(value)?.[1] ?? "other";
+}
+
+export function practicePercent(row: Pick<MockResult, "correct" | "total">) {
+  return Math.round(100 * row.correct / row.total);
+}
+
 export function parsePaper(body: Partial<MockPaper>): MockPaper | null {
   const exam = field(body.exam, 48);
   const title = field(body.title, 130);

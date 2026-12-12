@@ -1,3 +1,4 @@
+import { searchUniversities } from "@/lib/catalogueQuery";
 import { hasVerifiedProgramEvidence } from "@/lib/catalogEvidence";
 import { NextResponse } from "next/server";
 import { and, eq, inArray } from "drizzle-orm";
@@ -127,7 +128,7 @@ export async function GET(req: Request) {
     const singleId = Number(searchParams.get("universityId"));
     const requestedProgramId = Number(searchParams.get("programId"));
     const filterCountry = (searchParams.get("country") ?? "").trim();
-    const searchQuery = (searchParams.get("search") ?? "").trim().toLowerCase();
+    const searchQuery = (searchParams.get("search") ?? "").trim().slice(0, 200);
     const includeCatalog = searchParams.get("includeCatalog") === "1";
 
     let universityIds: number[] = [];
@@ -150,7 +151,8 @@ export async function GET(req: Request) {
     }
 
     const catalogue = await getCachedUniversitiesBundleForAssessment();
-    const allCatalogUnis = catalogue.unis;
+    const allCatalogUnis = searchUniversities(catalogue.unis, searchQuery, catalogue)
+      .filter(row => !filterCountry || countriesMatch(row.country, filterCountry));
     const fitUniversity = (row: (typeof allCatalogUnis)[number]) => {
       const input = toUniversityData(row, catalogue.facts.get(row.id), { degreeLevel: matchProfile.degreeLevel });
       return memoizeMatch("fit", fingerprint, row.id, input as unknown as Record<string, unknown>, () =>
@@ -163,19 +165,7 @@ export async function GET(req: Request) {
       : [];
 
     if ((!unis.length && allCatalogUnis.length > 0) || includeCatalog || filterCountry || searchQuery) {
-      let pool = allCatalogUnis;
-      if (filterCountry) pool = pool.filter((u) => countriesMatch(u.country, filterCountry));
-      if (searchQuery) {
-        pool = pool.filter(
-          (u) =>
-            u.name.toLowerCase().includes(searchQuery) ||
-            (u.canonicalName && u.canonicalName.toLowerCase().includes(searchQuery)) ||
-            (u.shortName && u.shortName.toLowerCase().includes(searchQuery)) ||
-            u.country.toLowerCase().includes(searchQuery) ||
-            (u.programMajor && u.programMajor.toLowerCase().includes(searchQuery))
-        );
-      }
-      const scoredPool = pool
+      const scoredPool = allCatalogUnis
         .map((uni) => {
           const fit = fitUniversity(uni);
           return { uni, score: hasUniversityMatchEvidence(fit.breakdown) ? fit.matchScore : -1 };

@@ -1,5 +1,7 @@
+import { searchText } from "./searchText";
+
 function words(value: string): string[] {
-  return value.toLowerCase().normalize("NFD").replace(/\p{Diacritic}/gu, "").match(/[\p{L}\p{N}]+/gu) ?? [];
+  return searchText(value).split(" ").filter(Boolean);
 }
 
 /** An exact institution name or short name takes priority over text matches. */
@@ -38,10 +40,11 @@ export function findCatalogueMatches<T>(
 ): T[] {
   const matches = rows.filter(exact);
   if (matches.length) return matches;
-  const terms = words(search).filter((term) => term.length <= 50);
+  const terms = words(search);
+  if (terms.some(term => term.length > 50)) return [];
   if (!terms.length || terms.length > 8 || !terms.some((term) => term.length >= 4)) return [];
   return rows.filter((row) => {
     const candidates = words(getNames(row).filter(Boolean).join(" "));
-    return terms.every((term) => candidates.some((word) => word.startsWith(term) || oneEditApart(term, word)));
+    return terms.every((term) => candidates.some((word) => term.length < 4 ? word === term : word.startsWith(term) || oneEditApart(term, word)));
   });
 }

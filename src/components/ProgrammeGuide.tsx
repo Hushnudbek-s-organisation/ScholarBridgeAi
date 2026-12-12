@@ -1,4 +1,5 @@
 "use client";
+import { textFilter } from "@/lib/searchText";
 
 import { useEffect, useState } from "react";
 import { useTranslations } from "next-intl";
@@ -28,8 +29,9 @@ function CourseList({ record }: { record: GuideRecord }) {
   const groups = [...new Set(courses.flatMap(course => course.groups))];
   const normalize = (value: string) => value.toLowerCase().replace(/\s+/g, "");
   const query = normalize(term);
+  const match = textFilter(term);
   const matches = courses.filter(course => (!group || course.groups.includes(group))
-    && normalize(course.code + " " + course.title).includes(query));
+    && (normalize(course.code ?? "").startsWith(query) || match(course.title)));
 
   return <div className={style.courseList}>
     <p>{t("guide.courseHint")}</p>

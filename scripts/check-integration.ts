@@ -4309,6 +4309,41 @@ async function main() {
     const results=(await call(GET,path+"?history=1")).body.results;
     check("server scores once for current student",results?.length===1 && results[0].correct===1 && results[0].total===2 && results[0].missed.join()==="Geometry");
     check("other user has no access",(await call(GET,path+"?history=1&profileId="+profile.id,{headers:{cookie:admin}})).body.results?.length===0);
+    check("retries return the stored score and attempt id", repeated.every(r => r.body?.result?.correct === 1 &&
+      r.body?.result?.id === results[0]?.id && r.body?.result?.exam === "SAT"));
+    const list = await call(GET, path);
+    check("published summary and practice history arrive together without answer keys",
+      list.body?.papers?.[0]?.count === 2 && list.body?.results?.[0]?.correct === 1 && !("questions" in list.body.papers[0]));
+    const planner = await import("../src/app/api/test-planner/route");
+    const [student] = await db.insert(schema.studentProfiles).values({
+      name: "Practice student", email: "practice.planner@example.com",
+    }).returning();
+    const studentCookie = 'sb_session=' + signSessionToken({id:student.id, passwordHash:student.passwordHash});
+    const plannerPath = "/api/test-planner?profileId=" + student.id;
+    const planCall = (method: "GET"|"POST"|"PATCH", data: Record<string,unknown> = {}) =>
+      call(planner[method], plannerPath, {method, headers:{cookie:studentCookie,"Content-Type":"application/json"},
+        body:method==="GET" ? undefined : JSON.stringify({profileId:student.id,...data})});
+    const plans = await Promise.all([planCall("POST",{testType:"sat"}),planCall("POST",{testType:"sat"})]);
+    const overview = await planCall("GET");
+    const sat = overview.body?.plans?.[0];
+    check("concurrent plan creation keeps one plan and one task list",
+      plans.every(r=>r.status===200) && overview.body?.plans?.length===1 && sat?.tasks?.length===4);
+    if (sat) {
+      const toggled = await planCall("PATCH",{taskId:sat.tasks[0].id,isCompleted:true});
+      check("task update is scoped to the plan owner",toggled.status===200 && toggled.body?.isCompleted===true);
+      const denied = await call(planner.PATCH, "/api/test-planner", {method:"PATCH", headers:{"Content-Type":"application/json"},
+        body:JSON.stringify({profileId:profile.id,taskId:sat.tasks[0].id,isCompleted:false})});
+      check("another student cannot change the task",denied.status===404);
+      await planCall("PATCH",{testPlanId:sat.id,attemptDate:"2026-09-10",score:1450});
+      await planCall("PATCH",{testPlanId:sat.id,attemptDate:"2026-05-01",score:1300});
+      const history = (await planCall("GET")).body?.plans[0];
+      check("a backdated attempt cannot replace a newer recorded score",history?.attempts?.length===2 && history.currentScore===1450);
+      const practice = await post({...submit,attempt:crypto.randomUUID()},studentCookie);
+      const after = (await planCall("GET")).body?.plans[0];
+      check("server-marked mock accuracy never overwrites an official attempt",practice.status===200 &&
+        after?.attempts?.length===2 && after.currentScore===1450);
+    }
+    await db.delete(schema.studentProfiles).where(eq(schema.studentProfiles.id,student.id));
     check("withdrawn paper closed",(await post({...publish,published:false},admin)).status===200 && (await post({...submit,attempt:crypto.randomUUID()})).status===404);
     await db.delete(schema.studentProfiles).where(eq(schema.studentProfiles.id,examAdmin.id));
   }

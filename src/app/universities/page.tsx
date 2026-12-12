@@ -1,6 +1,6 @@
 import { PublicCatalogCompare, PublicCompareButton } from "@/components/PublicCatalogCompare";
 import { catalogueParam, PublicCatalogFilters, type CatalogueQuery } from "@/components/PublicCatalogFilters";
-import { findCatalogueMatches } from "@/lib/catalogueSearch";
+import { searchUniversities } from "@/lib/catalogueQuery";
 import { countriesMatch } from "@/lib/countries";
 import { supportsDegreeLevel } from "@/lib/degreeLevels";
 import { subjectAffinity } from "@/lib/subjectAffinity";
@@ -24,7 +24,7 @@ import { ITEMS_PER_PAGE, paginateArray, parsePage } from "@/lib/pagination";
 import { resolvedUsdUniversityCosts } from "@/lib/usdCosts";
 import type { SourcedQsRanking } from "@/lib/universityRank";
 import { getCachedUniversitiesBundleForAssessment } from "@/lib/catalogCache";
-import { expandMultilingualSearchTerms, localizeCity, localizeCountry, localizeMajorOrField, localizeUniversityType } from "@/lib/catalogLocalizer";
+import { localizeCity, localizeCountry, localizeMajorOrField, localizeUniversityType } from "@/lib/catalogLocalizer";
 
 async function getPageLocale() {
   const stored = (await cookies()).get(LOCALE_COOKIE)?.value;
@@ -95,16 +95,12 @@ export default async function UniversitiesPage({
     const maxTuition = maxTuitionValue === "" ? null : Number(maxTuitionValue);
     const maxIelts = ieltsValue === "" ? null : Number(ieltsValue);
     const fields = (id: number) => bundle.programFieldsByUni.get(id) ?? [];
-    const candidates = active.filter((row) => (
+    const found = searchUniversities(active, search, bundle).filter((row) => (
       (!country || countriesMatch(row.country, country)) &&
       (!degree || supportsDegreeLevel(row.degreeLevel, degree)) &&
       (!major || [row.programMajor, ...fields(row.id)].some((field) => field && subjectAffinity([major], field).score > 0)) &&
       (!qsYear || bundle.qsRankings.get(row.id)?.year === qsYear)
     ));
-    const terms = search ? expandMultilingualSearchTerms(search) : [];
-    const found = search ? findCatalogueMatches(candidates, search, (row) => terms.some((term) =>
-      [row.name, row.country, row.city, row.programMajor, ...fields(row.id)].some((field) => field?.toLowerCase().includes(term)),
-    ), (row) => [row.name, row.country, row.city, row.programMajor, ...fields(row.id)]) : candidates;
     type Candidate = (typeof found)[number];
     const tuitionFor = (u: Candidate) => catalogueTuition(u, bundle.cardEvidence.programmes.get(u.id) ?? [], degree, major);
     const academicsFor = (u: Candidate) => resolveAcademicRequirements(bundle.facts.get(u.id) ?? [], { degreeLevel: degree || null });

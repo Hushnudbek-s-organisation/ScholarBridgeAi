@@ -1,6 +1,6 @@
 import { PublicCatalogCompare, PublicCompareButton } from "@/components/PublicCatalogCompare";
 import { catalogueParam, PublicCatalogFilters, type CatalogueQuery } from "@/components/PublicCatalogFilters";
-import { findCatalogueMatches } from "@/lib/catalogueSearch";
+import { searchAwards } from "@/lib/catalogueQuery";
 import { countriesMatch } from "@/lib/countries";
 import { supportsDegreeLevel } from "@/lib/degreeLevels";
 import { parseScholarshipDegreeLevels } from "@/lib/scholarshipFilters";
@@ -20,7 +20,7 @@ import { resolvedUsdScholarshipAmount } from "@/lib/usdCosts";
 import { getCachedScholarshipsBundle } from "@/lib/catalogCache";
 import { compareScholarshipDeadlines, formatScholarshipDate, scholarshipBrowsingWindow, scholarshipOfficialAction } from "@/lib/scholarshipBrowsing";
 import { statusLabel, type ScholarshipApplicationStatus } from "@/lib/scholarshipStatus";
-import { expandMultilingualSearchTerms, localizeCountry, localizeCoverageType, localizeScholarshipProvider, localizeScholarshipTitle } from "@/lib/catalogLocalizer";
+import { localizeCountry, localizeCoverageType, localizeScholarshipProvider, localizeScholarshipTitle } from "@/lib/catalogLocalizer";
 
 async function getPageLocale() {
   const stored = (await cookies()).get(LOCALE_COOKIE)?.value;
@@ -102,10 +102,7 @@ export default async function ScholarshipsPage({
         (!country || countriesMatch(row.country, country)) &&
         (!degree || parseScholarshipDegreeLevels(row.degreeLevels).some((level) => supportsDegreeLevel(level, degree)));
     });
-    const terms = search ? expandMultilingualSearchTerms(search) : [];
-    const found = search ? findCatalogueMatches(candidates, search, (row) => terms.some((term) =>
-      [row.title, row.provider, row.country, row.eligibleMajors].some((field) => field?.toLowerCase().includes(term)),
-    ), (row) => [row.title, row.provider, row.country, row.eligibleMajors]) : candidates;
+    const found = searchAwards(candidates, search);
     const page = paginateArray(found.sort(compareScholarshipDeadlines), requestedPage, ITEMS_PER_PAGE);
     ({ page: currentPage, totalPages, total: totalItems } = page);
     rows = page.items.map((scholarship) => ({
