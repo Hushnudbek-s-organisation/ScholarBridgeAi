@@ -2164,3 +2164,12 @@ html[data-scholly-inspecting] body :where(*:not(.sb-scholly-inspector-bar, .sb-s
 .sb-scholly-shortcuts, .sb-scholly-feedback { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .sb-scholly-shortcuts small { flex-basis: 100%; }
 .sb-scholly-shortcuts button, .sb-scholly-feedback button { padding-inline: 9px; }
+
+textarea.sb-writing-focus { height: clamp(240px, 46dvh, 680px); }
+@media (min-width: 1024px) {
+  textarea.sb-writing-focus { height: 62dvh; }
+}
+.sb-practice-meter { appearance: none; border: 0; background: var(--sb-border); border-radius: 1rem; overflow: hidden; }
+.sb-practice-meter::-webkit-progress-bar { background: var(--sb-border); }
+.sb-practice-meter::-webkit-progress-value { background: currentColor; border-radius: 1rem; }
+.sb-practice-meter::-moz-progress-bar { background: currentColor; border-radius: 1rem; }

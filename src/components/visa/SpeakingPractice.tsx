@@ -3,6 +3,7 @@ import { useLocale } from "next-intl";
 import { useEffect, useRef, useState } from "react";
 import { Mic, Send, Square, Volume2, AudioLines } from "lucide-react";
 import { Button } from "@/components/ui/Button";
+import { WhiteSpeakingOrb } from "./WhiteSpeakingOrb";
 import { SpeakingRoom } from "./SpeakingRoom";
 import { activities, allowsPersona, languageFor, scriptedPractice, styleFor, type Activity } from "@/lib/speakingPractice";
 import { speakerProfiles, type SpeakerStyle } from "@/lib/daily-speaking";
@@ -23,6 +24,7 @@ export default function SpeakingPractice() {
   const [feedback,setFeedback] = useState<string | null>(null);
   const [source,setSource] = useState<"script"|"ai"|"unavailable">("script");
   const [busy,setBusy] = useState(false);
+  const [speaking,setSpeaking] = useState(false);
   const [listening,setListening] = useState(false);
   const [micError,setMicError] = useState(false);
   const mic=useRef<Recognition|null>(null);
@@ -43,13 +45,15 @@ export default function SpeakingPractice() {
   function exit() {
     request.current?.abort(); request.current=null;
     const active=mic.current; mic.current=null; active?.abort(); window.speechSynthesis?.cancel();
-    setFeedback(null); setTurns([]); setBusy(false); setListening(false); setMicError(false); setDraft(""); setSource("script");
+    setSpeaking(false); setFeedback(null); setTurns([]); setBusy(false); setListening(false); setMicError(false); setDraft(""); setSource("script");
   }
   function speak(text:string) {
     if (!window.speechSynthesis) return;
     window.speechSynthesis.cancel();
     const speech=new SpeechSynthesisUtterance(text);
     speech.lang=language.locale; speech.rate=speakerProfiles[style].rate; speech.pitch=speakerProfiles[style].pitch;
+    speech.onstart=()=>setSpeaking(true);
+    speech.onend=speech.onerror=()=>setSpeaking(false);
     window.speechSynthesis.speak(speech);
   }
   function record() {
@@ -107,15 +111,21 @@ export default function SpeakingPractice() {
     </div>
     <SpeakingRoom open={!!turns.length} title={titles[mode]+" · "+language.language} onExit={exit} exitLabel={t("Mashqlarga qaytish","Back to practice","К упражнениям")}>
       <div className="mx-auto max-w-3xl space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <strong>{source==="ai"?"AI":source==="script"?t("Tayyor savol","Scripted prompt","Готовый вопрос"):t("Aloqa uzildi · tayyor savol","Offline · scripted prompt","Нет связи · готовый вопрос")}</strong>
+        <div className="flex flex-wrap items-center gap-3 rounded-overlay bg-indigo-50 px-4 py-2 dark:bg-indigo-950">
+          <div className="w-16 shrink-0"><WhiteSpeakingOrb preview speaking={speaking} mouthOpen={speaking?0.6:0}/></div>
+          <div className="min-w-0 flex-1">
+          <div className="font-semibold text-indigo-800 dark:text-indigo-200">
+            {listening?t("Tinglayapman…","Listening…","Слушаю…"):speaking?t("Gapiryapman…","Speaking…","Говорю…"):busy?t("Kuting…","One moment…","Подождите…"):feedback===null?t("Sizning navbatingiz","Your turn","Ваш ход"):t("Mashq tugadi","Practice complete","Готово")}
+          </div>
+          <span className="text-xs">{source==="ai"?"AI":source==="script"?t("Tayyor savol","Scripted prompt","Готовый вопрос"):t("Aloqa uzildi · tayyor savol","Offline · scripted prompt","Нет связи · готовый вопрос")}</span>
+          </div>
           <span>{t("Javoblar","Answers","Ответы")} · {own.length}</span>
         </div>
         <div className="max-h-[42dvh] space-y-3 overflow-y-auto rounded-overlay bg-slate-100 p-4 dark:bg-slate-900" role="log" ref={feed}>
           {turns.map((m,i)=><p key={i} className={"w-fit max-w-[90%] whitespace-pre-wrap break-words rounded-surface p-3 text-base "+(m.role==="user"?"ml-auto bg-indigo-600 text-white":"bg-white dark:bg-slate-800")}>{m.text}</p>)}
           {busy&&<p role="status">{t("Kuting…","One moment…","Подождите…")}</p>}
         </div>
-        {feedback!==null ? <section className="rounded-overlay border p-4">
+        {feedback!==null ? <section className="rounded-overlay border border-slate-200 p-4 dark:border-slate-700">
           <h3 className="text-lg font-bold">{t("Tahlil","Feedback","Разбор")}</h3>
           <p className="whitespace-pre-line">{feedback||t("AI tahlili mavjud emas. Javoblaringizni yuqorida tekshirishingiz mumkin.","AI feedback unavailable. Review your replies above.","Разбор ИИ недоступен. Проверьте ответы выше.")}</p>
         </section> : <>

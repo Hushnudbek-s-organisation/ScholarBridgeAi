@@ -10,6 +10,7 @@ import {
   nextScriptedQuestion,
   sanitizeHistory,
   type VisaApplicantProfile,
+  type VisaCountry,
   type VisaMessage,
   type VisaOfficerGender,
 } from "@/lib/visa-interview";
@@ -56,32 +57,12 @@ export async function POST(req: Request) {
     }
 
     const gender: VisaOfficerGender = body?.gender === "female" ? "female" : "male";
-    const history = sanitizeHistory(body?.messages);
     if (body?.practice !== undefined) {
       if (!session) return NextResponse.json({ error: "Sign in required" }, { status: 401 });
       if (!activities.includes(body.practice)) return NextResponse.json({ error: "Unknown mode" }, { status: 400 });
-      const mode = body.practice as Activity;
-      const review = body.review === true;
-      const turns = sanitizeHistory(body.messages, 48, 2000);
-      const offline = () => NextResponse.json({
-        aiUsed: false, source: "script",
-        reply: review ? "" : scriptedPractice(mode, country, body.persona, turns),
-      });
-      if (!turns.some(message => message.role === "user") || !(await isAiConfigured("visa"))) return offline();
-      const answer = await aiChat({
-        taskType: "visa", profileId: session.profile.id, prompt: "",
-        messages: [
-          { role: "system", content: practiceInstruction(mode, country, body.persona, review, body.locale) },
-          { role: "user", content: JSON.stringify(turns.map(turn => ({
-            speaker: turn.role === "user" ? "learner" : "partner", text: turn.text,
-          }))) },
-        ],
-        maxTokens: review ? 1100 : 650, temperature: review ? 0.3 : 0.7,
-        reasoningEffort: "low", timeoutMs: 10000,
-      }, { maxAttempts: 1 });
-      if (!answer.ok || !answer.response.text.trim()) return offline();
-      return NextResponse.json({ aiUsed: true, reply: answer.response.text.trim() });
+      return await practiceReply(body.practice as Activity, country, body, session.profile.id);
     }
+    const history = sanitizeHistory(body?.messages);
     // The applicant file comes from the signed-in profile, never the request
     // body: client text must not be placed in the officer's system prompt.
     const profile: VisaApplicantProfile | null = session
@@ -167,4 +148,27 @@ export async function POST(req: Request) {
       { status: 500 },
     );
   }
+}
+
+async function practiceReply(mode: Activity, country: VisaCountry, body: Record<string, unknown>, profileId: number) {
+  const review = body.review === true;
+  const turns = sanitizeHistory(body.messages, 48, 2000);
+  const offline = () => NextResponse.json({
+    aiUsed: false, source: "script",
+    reply: review ? "" : scriptedPractice(mode, country, body.persona, turns),
+  });
+  if (!turns.some(message => message.role === "user") || !(await isAiConfigured("visa"))) return offline();
+  const answer = await aiChat({
+    taskType: "visa", profileId, prompt: "",
+    messages: [
+      { role: "system", content: practiceInstruction(mode, country, body.persona, review, body.locale) },
+      { role: "user", content: JSON.stringify(turns.map(turn => ({
+        speaker: turn.role === "user" ? "learner" : "partner", text: turn.text,
+      }))) },
+    ],
+    maxTokens: review ? 1100 : 650, temperature: review ? 0.3 : 0.7,
+    reasoningEffort: "low", timeoutMs: 10000,
+  }, { maxAttempts: 1 });
+  if (!answer.ok || !answer.response.text.trim()) return offline();
+  return NextResponse.json({ aiUsed: true, reply: answer.response.text.trim() });
 }

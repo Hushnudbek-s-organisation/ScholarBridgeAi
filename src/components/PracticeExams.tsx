@@ -72,7 +72,7 @@ function Composer({ save, busy }: { save: (body: unknown) => Promise<boolean>; b
         <datalist id="practice-kinds">{["SAT","IELTS","TOEFL","ACT","GRE","Duolingo"].map(x=><option key={x}>{x}</option>)}</datalist>
         <label className="sm:col-span-2">{t("Test nomi","Test title","Название теста")}<input className={field} required value={title} maxLength={130} onChange={e=>setTitle(e.target.value)} /></label>
       </div>
-      {questions.map((q, i) => <fieldset key={i} className="min-w-0 space-y-2 rounded-surface border p-3">
+      {questions.map((q, i) => <fieldset key={i} className="min-w-0 space-y-2 rounded-surface border border-slate-200 p-3 dark:border-slate-700">
         <legend className="font-bold">{t("Savol","Question","Вопрос")} {i+1}</legend>
         <label className="block">{t("Mavzu","Topic","Тема")}<input className={field} value={q.topic} required maxLength={80} onChange={e => update(i, { topic:e.target.value })} /></label>
         <label className="block">{t("Matn va savol","Passage and question","Текст и вопрос")}<textarea className={field} rows={3} value={q.prompt} required maxLength={4000} onChange={e=>update(i,{prompt:e.target.value})} /></label>
@@ -143,11 +143,11 @@ export default function PracticeExams({ mode = "student" }: { mode?: "admin"|"st
     const answered = round.answers.filter(x=>x>=0).length;
     return <section className={surface}>
       <div className="flex flex-wrap items-center justify-between gap-2"><h3 className="text-lg font-bold">{round.paper.title}</h3><Button type="button" variant="ghost" disabled={busy} onClick={()=>setRound(undefined)}>{t("Chiqish","Exit test","Выйти")}</Button></div>
-      <progress aria-label={t("Javoblar","Answers","Ответы")} className="block w-full accent-indigo-600" value={answered} max={round.questions.length}/>
+      <progress aria-label={t("Javoblar","Answers","Ответы")} className="sb-practice-meter block h-2 w-full text-indigo-600 dark:text-indigo-400" value={answered} max={round.questions.length}/>
       <p>{index+1} / {round.questions.length} · {q.topic}</p>
       <fieldset disabled={busy} className="min-w-0 space-y-2">
         <legend className="mb-3 whitespace-pre-wrap break-words text-base font-semibold">{q.prompt}</legend>
-        {q.choices.map((text,i)=><label key={i} className="flex cursor-pointer items-center gap-3 rounded-surface border p-3 has-checked:border-indigo-500 has-checked:bg-indigo-50 dark:has-checked:bg-indigo-950">
+        {q.choices.map((text,i)=><label key={i} className="flex cursor-pointer items-center gap-3 rounded-surface border border-slate-200 p-3 dark:border-slate-700 has-checked:border-indigo-500 has-checked:bg-indigo-50 dark:has-checked:bg-indigo-950">
           <input type="radio" name="practice-choice" checked={round.answers[index]===i} onChange={()=>setRound({...round,answers:round.answers.map((v,j)=>index===j?i:v)})}/><span className="break-words">{text}</span>
         </label>)}
       </fieldset>
@@ -169,8 +169,8 @@ export default function PracticeExams({ mode = "student" }: { mode?: "admin"|"st
         {["",...new Set(data.papers.map(p=>p.exam))].map(kind=><Button variant={filter===kind?"primary":"outline"} type="button" key={kind} size="sm" aria-pressed={filter===kind} onClick={()=>setFilter(kind)}>{kind || t("Barchasi","All","Все")}</Button>)}
       </div>}
       {!data.papers.length && <p>{t("Hozircha sinov testi yo‘q.","No practice tests yet.","Пробных тестов пока нет.")}</p>}
-      {data.papers.filter(p=>!filter||p.exam===filter).map(p=><div className="flex flex-wrap items-center justify-between gap-2 rounded-surface border p-3" key={p.id}>
-        <div className="min-w-0 break-words"><strong>{p.title}</strong><p>{p.exam} · {p.count} {t("savol","questions","вопросов")}</p></div>
+      {data.papers.filter(p=>!filter||p.exam===filter).map(p=><div className="flex flex-wrap items-center justify-between gap-2 rounded-surface border border-slate-200 p-3 dark:border-slate-700" key={p.id}>
+        <div className="min-w-0 break-words"><strong>{p.title}</strong><p>{p.exam} · {p.count} {t("savol",p.count===1?"question":"questions",p.count===1?"вопрос":"вопросов")}</p></div>
         {admin ? <Button type="button" disabled={busy} variant={p.published?"outline":"primary"} onClick={()=>void save({action:"publish",id:p.id,published:!p.published})}>{p.published?t("Yashirish","Unpublish","Скрыть"):t("E’lon qilish","Publish","Опубликовать")}</Button> :
           <Button type="button" disabled={busy} onClick={()=>void start(p)}>{t("Boshlash","Start","Начать")}<ChevronRight size={16}/></Button>}
       </div>)}

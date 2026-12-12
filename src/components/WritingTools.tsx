@@ -48,7 +48,7 @@ export function WritingTools({ draft, change, cacheKey, sample, review=false }: 
   }
   const meter=<div className="space-y-1 text-sm">
     {max>0 && <progress aria-label={t("So‘zlar","Words","Слова")} max={max} value={Math.min(words,max)}
-      className={"block h-2 w-full "+(words>max?"accent-rose-600":"accent-indigo-600")}/>}
+      className={"sb-practice-meter block h-2 w-full "+(words>max?"text-rose-600":"text-indigo-600 dark:text-indigo-400")}/>}
     <div className="flex flex-wrap justify-between gap-1 text-slate-600 dark:text-slate-300">
       <span>{sample?t("Namuna","Example","Пример"):cached?t("Shu varaqda avtomatik saqlandi","Autosaved in this tab","Сохранено в этой вкладке"):t("Vaqtinchalik nusxa yo‘q","No local copy","Нет локальной копии")}</span>
       {max>0&&<strong>{Math.abs(max-words)} {words>max?t("so‘z ortiq","words over","слов сверх лимита"):t("so‘z qoldi","words left","слов осталось")}</strong>}
@@ -65,7 +65,7 @@ export function WritingTools({ draft, change, cacheKey, sample, review=false }: 
       <small>{t("Tahlil uchun 50–40 000 belgi","Review needs 50–40,000 characters","Для разбора нужно 50–40 000 символов")}</small>}
   </div>;
   const notes=error?<p role="alert">{t("Tahlil olinmadi. Qayta urining.","Review unavailable. Try again.","Не удалось получить разбор.")}</p>:
-    result?.source===key && <aside className="max-h-[50dvh] space-y-2 overflow-auto rounded-surface border p-4 text-sm leading-relaxed">
+    result?.source===key && <aside className="max-h-[50dvh] space-y-2 overflow-auto rounded-surface border border-slate-200 p-4 dark:border-slate-700 text-sm leading-relaxed">
       <strong>{result.ai?t("AI tavsiyalari","AI suggestions","Рекомендации ИИ"):t("Qoidalar bo‘yicha tahlil","Rule-based review","Проверка по правилам")}</strong>
       <p className="whitespace-pre-wrap break-words">{result.review}</p>
     </aside>;
@@ -76,10 +76,10 @@ export function WritingTools({ draft, change, cacheKey, sample, review=false }: 
         <div className="min-w-0 space-y-2">
           <strong>{words} {t("so‘z","words","слов")} · {text.length} {t("belgi","characters","символов")}</strong>
           {meter}
-          <EssayHighlightField value={text} onChange={change} className="min-h-[55dvh] text-base" ariaLabel={t("Matn","Draft","Текст")} placeholder={t("Yozishni boshlang…","Start writing…","Начните писать…")}/>
+          <EssayHighlightField value={text} onChange={change} className="sb-writing-focus" ariaLabel={t("Matn","Draft","Текст")} placeholder={t("Yozishni boshlang…","Start writing…","Начните писать…")}/>
         </div>
         <aside className="min-w-0 space-y-4">
-          {prompt && <div className="rounded-surface border p-4"><strong>{t("Topshiriq","Prompt","Задание")}</strong><p className="mt-2 whitespace-pre-wrap break-words text-sm">{prompt}</p></div>}
+          {prompt && <div className="rounded-surface border border-slate-200 p-4 dark:border-slate-700"><strong>{t("Topshiriq","Prompt","Задание")}</strong><p className="mt-2 whitespace-pre-wrap break-words text-sm">{prompt}</p></div>}
           {actions}{notes}
         </aside>
       </div>
