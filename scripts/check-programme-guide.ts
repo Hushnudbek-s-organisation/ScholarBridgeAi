@@ -18,7 +18,7 @@ assert.equal(programmeGuide(rows(
 ), 12).length, 0);
 
 const guide = programmeGuide(rows(
-  {}, { applicantScope: "Duplicate listing" }, { fieldKey: "university_minimum_units", valueNumeric: 135 },
+  { notes: "internal review only" }, { applicantScope: "Duplicate listing" }, { fieldKey: "university_minimum_units", valueNumeric: 135 },
   { fieldKey: "published_tuition_scenario", valueNumeric: 2000, currency: "USD", period: "year",
     applicantScope: "Part time", valueType: "planning_estimate" },
   { fieldKey: "curriculum_course_list", valueText: JSON.stringify({
@@ -28,6 +28,7 @@ const guide = programmeGuide(rows(
   }) },
 ), 12);
 assert.equal(guide.length, 4);
+assert.doesNotMatch(JSON.stringify(guide), /internal review only/);
 assert.equal(guide.find(row => row.section === "fees")?.estimate, true);
 const courses = guide.find(row => row.courses)?.courses;
 assert.equal(courses?.[0].units, "3–5");

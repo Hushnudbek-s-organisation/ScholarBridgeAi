@@ -1,10 +1,10 @@
-import { and, eq } from "drizzle-orm";
+import { and, eq, isNotNull } from "drizzle-orm";
 import { db } from "@/db";
 import { universities, universityPrograms } from "@/db/schema";
 import { privateNoStoreJson } from "@/lib/apiResponse";
 import { loadCatalogueFacts } from "@/lib/catalogueFacts.server";
 import { postgresId } from "@/lib/pagination";
-import { programmeGuide } from "@/lib/programmeGuide";
+import { programmeGuide, programmeGuideFields } from "@/lib/programmeGuide";
 
 export async function GET(_request: Request, { params }: { params: Promise<{ id: string; programId: string }> }) {
   const values = await params;
@@ -17,8 +17,8 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
     .innerJoin(universities, eq(universities.id, p.universityId))
     .where(and(eq(universities.id, university), eq(universities.isActive, true),
       eq(p.id, program), eq(p.isActive, true), eq(p.isVerified, true),
-      eq(p.verificationStatus, "verified"))).limit(1);
+      eq(p.verificationStatus, "verified"), isNotNull(p.lastVerifiedAt))).limit(1);
   if (!published) return privateNoStoreJson({ error: "Program not found" }, { status: 404 });
-  const rows = await loadCatalogueFacts("program", [program]);
+  const rows = await loadCatalogueFacts("program", [program], db, programmeGuideFields);
   return privateNoStoreJson({ entries: programmeGuide(rows.get(program) ?? [], program) });
 }

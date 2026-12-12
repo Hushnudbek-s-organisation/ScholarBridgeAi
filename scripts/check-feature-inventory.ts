@@ -28,7 +28,7 @@ function walk(dir: string, ext: string): string[] {
   for (const name of readdirSync(full)) {
     const p = join(full, name);
     if (statSync(p).isDirectory()) out.push(...walk(relative(ROOT, p), ext));
-    else if (name.endsWith(ext)) out.push(relative(ROOT, p));
+    else if (name.endsWith(ext)) out.push(relative(ROOT, p).replaceAll("\\", "/"));
   }
   return out.sort();
 }

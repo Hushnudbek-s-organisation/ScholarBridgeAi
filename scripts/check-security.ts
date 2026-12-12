@@ -970,7 +970,7 @@ async function main() {
         const p = join(dir, name);
         if (statSync(p).isDirectory()) walk(p);
         else if (name === "route.ts") {
-          const rel = p.slice(apiDir.length + 1).replace(/\/route\.ts$/, "");
+          const rel = p.slice(apiDir.length + 1).replaceAll("\\", "/").replace(/\/route\.ts$/, "");
           for (const h of handlerBodies(readFileSync(p, "utf8"))) {
             if (h.method === "GET") continue;
             if (!GUARD.test(h.body) && !PUBLIC.has(`${rel} ${h.method}`)) unguarded.push(`${rel} ${h.method}`);
@@ -1206,6 +1206,21 @@ async function main() {
     assert.deepEqual(offenders, [], `guard result used as a boolean: ${offenders.join(" | ")}`);
   });
 
+  check("public programme guides return only verified catalogue data for the requested university", () => {
+    const src = routeSrc("universities/[id]/programs/[programId]/route.ts");
+    assert.match(src, /eq\(universities\.id, p\.universityId\)/);
+    assert.match(src, /eq\(universities\.id, university\)/);
+    assert.match(src, /eq\(universities\.isActive, true\)/);
+    assert.match(src, /eq\(p\.id, program\)/);
+    assert.match(src, /eq\(p\.isActive, true\)/);
+    assert.match(src, /eq\(p\.isVerified, true\)/);
+    assert.match(src, /eq\(p\.verificationStatus, "verified"\)/);
+    assert.match(src, /isNotNull\(p\.lastVerifiedAt\)/);
+    assert.match(src, /loadCatalogueFacts\("program", \[program\], db, programmeGuideFields\)/);
+    assert.match(src, /privateNoStoreJson\(\{ entries: programmeGuide\(rows\.get\(program\) \?\? \[\], program\) \}\)/);
+    assert.doesNotMatch(src, /profiles|profileId|session|cookies|\.notes/i);
+  });
+
   check("every API read is either session-guarded or a reviewed public read", () => {
     const GUARD =
       /require(?:Admin|Session|ProfileAccess|RowAccess|FeatureSession)\(|optionalProfileAccess\(|authenticate\(|guard(?:Admin|Student|AiRequest)?\(|getRequester\(|cronAuthorized|verifyPaymeAuth|verifyClickSignature|verifyInitData|webhookSecret\(|makeAdminCrud/;
@@ -1234,6 +1249,7 @@ async function main() {
       "stories GET",
       "universities GET",
       "universities/[id] GET",
+      "universities/[id]/programs/[programId] GET",
       "certificates/verify GET",
       // Token-authenticated read-only parent summary: 20+ char unguessable
       // token compared in constant time, sharing is opt-in and revocable.
@@ -1261,7 +1277,7 @@ async function main() {
           continue;
         }
         if (name !== "route.ts") continue;
-        const rel = p.slice(apiDir.length + 1).replace(/\/route\.ts$/, "");
+        const rel = p.slice(apiDir.length + 1).replaceAll("\\", "/").replace(/\/route\.ts$/, "");
         for (const h of handlerBodies(readFileSync(p, "utf8"))) {
           if (h.method !== "GET") continue;
           if (!GUARD.test(h.body) && !PUBLIC_READS.has(`${rel} ${h.method}`)) offenders.push(`${rel} ${h.method}`);

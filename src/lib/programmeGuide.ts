@@ -16,6 +16,7 @@ const categories = {
     "joint_degree_funding_policy"],
 } as const;
 
+export const programmeGuideFields = Object.values(categories).flat();
 export type GuideSection = keyof typeof categories;
 export interface GuideCourse {
   code: string;

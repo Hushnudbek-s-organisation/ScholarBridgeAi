@@ -61,6 +61,7 @@ const PUBLIC = new Map<string, string>([
   ["stories GET", "moderated admission stories"],
   ["universities GET", "university catalogue"],
   ["universities/[id] GET", "university detail"],
+  ["universities/[id]/programs/[programId] GET", "public, verified programme guide for an active university"],
   ["visa/requirements GET", "admin-published, source-backed visa facts; no student data"],
   ["certificates/verify GET", "verifies a public certificate code"],
   ["parent-share GET", "constant-time share-token lookup, opt-in and revocable"],
@@ -111,6 +112,7 @@ function urlFor(file: string): string {
     "/api" +
     file
       .slice(API_DIR.length)
+      .replaceAll("\\", "/")
       .replace(/\/route\.ts$/, "")
       .replace(/\[[^\]]+\]/g, "1")
   );
@@ -175,7 +177,7 @@ async function main() {
     const methods = [...src.matchAll(/export\s+async\s+function\s+(GET|POST|PUT|PATCH|DELETE)/g)].map((m) => m[1]);
     // The allowlist is keyed by the *route pattern* (`universities/[id]`), not
     // by the probed URL (`universities/1`).
-    const keyRoute = file.slice(API_DIR.length).replace(/^\//, "").replace(/\/route\.ts$/, "");
+    const keyRoute = file.slice(API_DIR.length).replaceAll("\\", "/").replace(/^\//, "").replace(/\/route\.ts$/, "");
     for (const method of methods) {
       const key = `${keyRoute} ${method}`;
       const isPublic = PUBLIC.has(key);
