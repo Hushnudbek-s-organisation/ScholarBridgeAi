@@ -1,0 +1,152 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { useTranslations } from "next-intl";
+import { ArrowUpRight, BookOpen, ChevronDown, FileText, Landmark, Search, Wallet } from "lucide-react";
+import type { GuideRecord, GuideSection } from "@/lib/programmeGuide";
+import { formatMoney } from "@/lib/format";
+import { Button } from "@/components/ui/Button";
+import style from "./UniversityView.module.css";
+
+const sections = [
+  ["curriculum", BookOpen], ["entry", FileText], ["fees", Wallet], ["funding", Landmark],
+] as const;
+
+function Source({ url }: { url: string }) {
+  const t = useTranslations("university");
+  return <a href={url} className={style.source} target="_blank" rel="noopener noreferrer">
+    {t("guide.infoLink")} <ArrowUpRight size={14} aria-hidden />
+  </a>;
+}
+
+function CourseList({ record }: { record: GuideRecord }) {
+  const t = useTranslations("university");
+  const [term, setTerm] = useState("");
+  const [group, setGroup] = useState("");
+  const [limit, setLimit] = useState(8);
+  const courses = record.courses ?? [];
+  const groups = [...new Set(courses.flatMap(course => course.groups))];
+  const normalize = (value: string) => value.toLowerCase().replace(/\s+/g, "");
+  const query = normalize(term);
+  const matches = courses.filter(course => (!group || course.groups.includes(group))
+    && normalize(course.code + " " + course.title).includes(query));
+
+  return <div className={style.courseList}>
+    <p>{t("guide.courseHint")}</p>
+    {record.text && <p>{record.text}</p>}
+    <div className={style.filters}>
+      <label className={style.search}>
+        <Search size={17} aria-hidden />
+        <input type="search" aria-label={t("guide.findCourse")} placeholder={t("guide.findCourse")} value={term}
+          onChange={event => { setTerm(event.target.value); setLimit(8); }} />
+      </label>
+      {groups.length > 0 && <select value={group} aria-label={t("guide.groupLabel")}
+        onChange={event => { setGroup(event.target.value); setLimit(8); }}>
+        <option value="">{t("guide.group")}</option>
+        {groups.map(label => <option key={label} value={label}>{label}</option>)}
+      </select>}
+    </div>
+    <div className={style.between}>
+      <span role="status">{matches.length ? t("guide.courseCount", { count: matches.length, total: courses.length }) : t("guide.emptyCourse")}</span>
+      <Source url={record.source} />
+    </div>
+    {matches.length > 0 && <table className={style.courseTable}>
+      <thead><tr><th scope="col">{t("guide.courses")}</th><th scope="col">{t("guide.units")}</th></tr></thead>
+      <tbody>{matches.slice(0, limit).map(({ code, title, units, source }, i) =>
+        <tr key={code + i}><th scope="row">
+          <strong>{source ? <a href={source} target="_blank" rel="noopener noreferrer">{code} ↗</a> : code}</strong>
+          {title}
+        </th><td>{units || "—"}</td></tr>)}</tbody>
+    </table>}
+    {matches.length > limit && <Button type="button" variant="secondary" onClick={() => setLimit(n => n + 20)}>
+      {t("guide.seeMore")} (+{Math.min(matches.length - limit, 20)})
+    </Button>}
+  </div>;
+}
+
+function GuideContent({ section, rows }: { section: GuideSection; rows: GuideRecord[] }) {
+  const t = useTranslations("university");
+  const years = [...new Set(rows.map(row => row.year).filter(Boolean))];
+  const [year, setYear] = useState(() => {
+    const main = rows.find(row => row.year && (section === "fees"
+      ? row.amount != null && !row.field.endsWith("application_fee")
+      : Boolean(row.courses)));
+    return main?.year ?? years[0];
+  });
+  const current = rows.filter(row => !row.year || row.year === year);
+  const units = current.filter(row => row.field.endsWith("minimum_units") && row.amount != null);
+  const notes = current.filter(row => !row.courses && !units.includes(row));
+  const period = (key: string) => {
+    switch (key) {
+      case "year": case "academic year": return t("exFeeYear");
+      case "quarter": return t("guide.quarter");
+      case "semester": return t("exFeeSemester");
+      case "one_time": case "total": return t("exFeeTotal");
+      default: return key;
+    }
+  };
+  return <div className={style.content}>
+    {years.length > 0 && <div className={style.between}>
+      <strong>{t("guide.year")}</strong>
+      {years.length > 1 ? <select aria-label={t("guide.year")} value={year} onChange={event => setYear(event.target.value)}>
+        {years.map(value => <option key={value}>{value}</option>)}
+      </select> : <span>{year}</span>}
+    </div>}
+    {units.length > 0 && <>
+      <div className={style.units}>{units.map((row, index) => <div key={index}>
+        <span>{t(row.field === "program_minimum_units" ? "guide.programUnits" : "guide.degreeUnits")}</span>
+        <b>{row.amount} <small>{row.unit.replaceAll("_", " ")}</small></b>
+        {row.text && <p>{row.text}</p>}
+        <Source url={row.source} />
+      </div>)}</div>
+      {units.length > 1 && <p>{t("guide.unitHint")}</p>}
+    </>}
+    {current.filter(record => record.courses).map((record, index) =>
+      <CourseList key={record.year + index} record={record} />)}
+    {notes.map((row, index) => <div key={index} className={style.item}>
+      {row.estimate && <strong className={style.estimate}>{t("guide.estimate")}</strong>}
+      {section === "fees" && row.amount != null && <div className={style.price}>
+        {t(row.field.endsWith("application_fee") ? "guide.fee" : "guide.charges")} · {formatMoney(row.amount, row.currency)} {period(row.period)}
+      </div>}
+      {row.scope && <strong>{row.scope}</strong>}
+      {row.text && <p>{row.text}</p>}
+      <Source url={row.source} />
+    </div>)}
+  </div>;
+}
+
+export function ProgrammeGuide({ universityId, programId }: { universityId: number; programId: number }) {
+  const t = useTranslations("university");
+  const [records, setRecords] = useState<GuideRecord[] | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  useEffect(() => {
+    const request = new AbortController();
+    fetch("/api/universities/" + universityId + "/programs/" + programId, { signal: request.signal })
+      .then(async response => {
+        if (response.status === 404) return [];
+        if (!response.ok) throw new Error("Unable to load programme");
+        const result = await response.json();
+        return Array.isArray(result.entries) ? result.entries as GuideRecord[] : [];
+      })
+      .then(rows => { if (!request.signal.aborted) setRecords(rows); })
+      .catch(() => { if (!request.signal.aborted) setFailed(true); });
+    return () => request.abort();
+  }, [universityId, programId, attempt]);
+  if (failed) return <div className={style.between} role="alert">{t("loadFailed")}
+    <Button type="button" variant="secondary" onClick={() => { setFailed(false); setAttempt(v => v + 1); }}>{t("exTryAgain")}</Button>
+  </div>;
+  if (!records) return <p role="status" className={style.quiet}>{t("loading")}</p>;
+  if (!records.length) return <p className={style.quiet}>{t("guide.availability")}</p>;
+  return <div className={style.guide}>
+    {sections.map(([section, Icon]) => {
+      const rows = records.filter(item => item.section === section);
+      if (!rows.length) return null;
+      return <details key={section}>
+        <summary><Icon size={18} aria-hidden /> {t("guide." + section)} <ChevronDown size={18} aria-hidden /></summary>
+        <GuideContent section={section} rows={rows} />
+      </details>;
+    })}
+    <p className={style.quiet}>{t("guide.officialNote")}</p>
+  </div>;
+}

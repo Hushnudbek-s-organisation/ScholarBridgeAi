@@ -3,8 +3,10 @@ import {resolveScopedFact,type FactContext} from "./factResolver";
 import {adaptLegacyField,fromCatalogueFact,isVerifiedOfficialRequirement,mayAutoReject,verifiedEvidenceDate} from "./typedEvidence";
 import {presentFact,type PresentedFact} from "./factPresentation";
 import {undergraduateTestApplies} from "./degreeLevels";
+import { safeAcademicLink } from "./universityCardSummary";
 
 const fields={gpa:["min_gpa","minGpa"],ielts:["min_ielts","minIelts"],toefl:["min_toefl","minToefl"],duolingo:["min_det","minDuolingo"],sat:["min_sat","minSat"],act:["min_act","minAct"],pte:["min_pte","minPte"],cambridgeEnglish:["min_cambridge_english","minCambridgeEnglish"]} as const;
+export const programmeRequirementFields = [...Object.values(fields).map(([key]) => key), "requirement_group"];
 export type AcademicField=keyof typeof fields;
 export interface DetailRequirement {
   requirementType:string;minimumValue:number|null;valueText:string|null;
@@ -59,6 +61,30 @@ export function defaultDetailApplicantScope(facts: CatalogueFact[], context: Fac
   const configured = resolveScopedFact(facts, "default_detail_applicant_scope", context);
   if (configured?.verificationStatus !== "verified" || configured.valueType !== "evidence_coverage" || typeof configured.value !== "string") return null;
   return configured.value;
+}
+
+export interface FirstYearRange { test: string; year: string; low: number; high: number; url: string }
+/** Published 25th–75th percentiles stay separate from eligibility thresholds.
+ * Never assemble a pair across cohorts, scales or conflicting sources. */
+export function firstYearRanges(facts: CatalogueFact[], cycle?: string | null): FirstYearRange[] {
+  const rows = facts.filter(f => f.entityType === "university" && f.applicantScope === "First-year undergraduate"
+    && !f.programName && f.degreeLevel === "Bachelor's" && f.unit === "points"
+    && f.verificationStatus === "verified" && f.valueType === "observed_statistic" && f.publisherOfficial
+    && safeAcademicLink(f.sourceUrl) && verifiedEvidenceDate(f.verifiedAt)
+    && /^(sat|act)_composite_p(25|75)$/.test(f.fieldKey) && /^\d{4}-\d{4}$/.test(f.admissionCycle ?? ""));
+  const year = cycle || rows.map(f => f.admissionCycle!).sort().pop();
+  if (!year) return [];
+  const selected = rows.filter(f => f.admissionCycle === year);
+  return (["sat","act"] as const).flatMap(test => {
+    const pair = selected.filter(f => f.fieldKey.startsWith(test + "_"));
+    const low = pair.find(f => f.fieldKey.endsWith("_p25"));
+    const high = pair.find(f => f.fieldKey.endsWith("_p75"));
+    const scale = test === "sat" ? "1600" : "36";
+    if (pair.length !== 2 || !low?.sourceUrl || low.sourceUrl !== high?.sourceUrl || low.entityId !== high.entityId
+      || !validNumeric(test, low.valueNumeric, scale) || !validNumeric(test, high.valueNumeric, scale)
+      || low.valueNumeric < (test === "sat" ? 400 : 1) || low.valueNumeric > high.valueNumeric) return [];
+    return [{ test: test.toUpperCase(), year, low: low.valueNumeric, high: high.valueNumeric, url: low.sourceUrl }];
+  });
 }
 
 const firstYearScope = "First-year undergraduate";
@@ -159,6 +185,7 @@ export function withScopedDetailRequirements(base:Record<string,unknown>,facts:C
   const requirementScope={programId:selected?.id??null,programName:selected?.name??null,degreeLevel:selected?.degree??context.degreeLevel??null,admissionCycle:context.admissionCycle??null,applicantScope:context.applicantScope??defaultScope};
   const firstYearScores = selected ? null : firstYearScoreProfile(facts, requirementScope);
   const universityRequirements={...resolved.summary,scope:requirementScope,evidence:resolved.evidence,requirementGroup:resolved.requirementGroup,recordedCatalogue,firstYearScores,
+    firstYearRanges: !selected && requirementScope.applicantScope === firstYearScope ? firstYearRanges(facts, context.admissionCycle) : [],
     undergraduateTestsApply:null,
     hasUndergraduateAdmission:(recordedCatalogue as Record<string,unknown>|null)?.hasUndergraduateAdmission??null,
     satRequired:resolved.minima.minSat!=null?true:null,actRequired:resolved.minima.minAct!=null?true:null,
@@ -170,7 +197,13 @@ export function withScopedDetailRequirements(base:Record<string,unknown>,facts:C
   const recordedMinimums=Object.fromEntries(["minGpa","minIelts","minSat"].map(key=>[key,rawUniversity[key]??null]));
   return {...base,university:{...rawUniversity,minGpa:null,minIelts:null,minSat:null,recordedMinimums,academicRequirements:academicDecisionEnvelope(comparison)},programs,universityRequirements,
     requirementContext:requirementScope,
-    requirementContexts:{admissionCycles:[...new Set([...facts,...[...programFacts.values()].flat()].map(fact=>fact.admissionCycle).filter((value):value is string=>Boolean(value)))].sort(),applicantScopes:[...new Set([...facts,...[...programFacts.values()].flat()].map(fact=>fact.applicantScope).filter((value):value is string=>Boolean(value)))].sort()},
+    requirementContexts: {
+      admissionCycles: [...new Set([...facts, ...[...programFacts.values()].flat()]
+        .map(f => f.admissionCycle).filter((value): value is string => Boolean(value)))].sort().reverse(),
+      applicantScopes: [...new Set((selected ? programFacts.get(selected.id) ?? [] : facts)
+        .filter(f => programmeRequirementFields.includes(f.fieldKey) || f.fieldKey === "sat_composite_p25" || f.fieldKey === "gpa_mean")
+        .map(f => f.applicantScope).filter((value): value is string => Boolean(value)))].sort(),
+    },
     resolvedFacts:facts.map(fact=>({...presentFact(fromCatalogueFact(fact),fact.fieldKey),fieldKey:fact.fieldKey})),
   };
 }

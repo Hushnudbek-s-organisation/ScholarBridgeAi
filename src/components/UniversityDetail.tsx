@@ -1,5 +1,9 @@
 "use client";
 import {originalAcademicRequirementInput,type ResolvedAcademicDecisionInput} from "@/lib/academicDecision";
+import { ProgrammeGuide } from "./ProgrammeGuide";
+import { CohortRanges } from "./CohortRanges";
+import { todayYmd } from "@/lib/catalogueOrder";
+import style from "./UniversityView.module.css";
 
 import React, { useEffect, useState } from "react";
 import { flushSync } from "react-dom";
@@ -14,7 +18,7 @@ import { presentRaw, type PresentedFact } from "@/lib/factPresentation";
 import { fitTier } from "@/lib/fitBadge";
 import { DegreeLevelLabel } from "./DegreeLevelLabel";
 import { normalizeDegreeLevel } from "@/lib/degreeLevels";
-import { orderUniversityProgrammes, type ProgrammeGroup } from "@/lib/universityProgrammeOrder";
+import { orderUniversityProgrammes, programmeAliases, type ProgrammeGroup } from "@/lib/universityProgrammeOrder";
 import { normalizeStudySearchText, selectionsFromProfile, studyInterestDisplayTerms, studyInterestRecommendationTerms } from "@/lib/studyInterests";
 import { PanelDialog } from "@/components/ui/PanelDialog";
 import { UniversityCampusGallery, type UniversityCampusImage } from "./UniversityCampusGallery";
@@ -54,7 +58,8 @@ import type { DecisionProfileInput } from "@/lib/decisionPills";
 import type { MatchBreakdown } from "@/lib/matching";
 import { onWikimediaThumbError, campusPhotoSrc } from "@/lib/wikimediaThumb";
 import { getCatalogSwr, setCatalogSwr, invalidateCatalogSwr } from "@/lib/clientCatalogSwr";
-import { localizeCity, localizeCountry, localizeCoverageType, localizeMajorOrField } from "@/lib/catalogLocalizer";
+import { localizeCity, localizeCountry, localizeCoverageType, localizeDegreeLevel, localizeMajorOrField, localizeUniversityType } from "@/lib/catalogLocalizer";
+import { programmeTypeKey } from "@/lib/programmeTypeKey";
 import { CountryFlag } from "@/components/CountryFlag";
 import { profileMatchFingerprint } from "@/lib/profileMatchFingerprint";
 import { Button } from "@/components/ui/Button";
@@ -207,6 +212,7 @@ interface ProgramData {
 
 interface CycleData {
   id: number;
+  programId?: number | null;
   cycleYear: number;
   academicYear: string | null;
   intake: string | null;
@@ -388,7 +394,8 @@ const detailSections = [
   { id: "overview", label: "detailNavigation.overview", icon: BookOpen },
   { id: "programmes", label: "detailNavigation.programmes", icon: GraduationCap },
   { id: "admissions", label: "detailNavigation.admissions", icon: FileText },
-  { id: "funding", label: "detailNavigation.costs", icon: DollarSign },
+  { id: "funding", label: "guide.fees", icon: DollarSign },
+  { id: "awards", label: "guide.awards", icon: Award },
   { id: "sources", label: "sourcesTitle", icon: ShieldCheck },
 ] as const;
 
@@ -443,8 +450,10 @@ export function UniversityDetail({
   const [section, setSection] = useState<DetailSection>("programmes");
   const [programSearch, setProgramSearch] = useState("");
   const [programLevel, setProgramLevel] = useState<ProgrammeGroup | "all">("all");
+  const [otherType, setOtherType] = useState("");
   const [programLimits, setProgramLimits] = useState<Partial<Record<ProgrammeGroup, number>>>({});
   const [openedProgramId, setOpenedProgramId] = useState<number | null>(null);
+  const [upcomingOnly, setUpcomingOnly] = useState(false);
   const [savingUniversity, setSavingUniversity] = useState(false);
   const [shortlistError, setShortlistError] = useState(false);
   const detailId = React.useId();
@@ -728,70 +737,112 @@ export function UniversityDetail({
   const website = uni.officialWebsiteUrl || uni.websiteUrl;
   const applyUrl = uni.applicationUrl || uni.internationalAdmissionsUrl || uni.admissionsUrl;
   const activeTabId = `${detailId}-${section}`;
-  const searchText = normalizeStudySearchText(programSearch);
-  const filteredGroups = programmeGroups.map((group) => ({
+  const searchWords = normalizeStudySearchText(programSearch).split(/\s+/).filter(Boolean);
+  const filteredGroups = programmeGroups.map(group => ({
     ...group,
-    rows: searchText
-      ? group.rows.filter(({ program }) => normalizeStudySearchText([program.name, program.field, program.officialName, program.officialField].filter(Boolean).join(" ")).includes(searchText))
-      : group.rows,
-  })).filter(({ rows }) => rows.length > 0);
-  const shownGroups = programLevel === "all" ? filteredGroups : filteredGroups.filter(({ level }) => level === programLevel);
-  const levelName = (level: ProgrammeGroup) => level === "other" ? t("detailNavigation.otherLevels") : <DegreeLevelLabel value={level} />;
+    rows: group.rows.filter(({ program }) => {
+      if (!searchWords.length) return true;
+      const value = normalizeStudySearchText([program.name, program.field, program.officialName,
+        program.officialField, program.degree, programmeAliases(program.officialName || program.name)].filter(Boolean).join(" "));
+      return searchWords.every(word => value.includes(word));
+    }),
+  }));
+  const otherTypes = new Set(programmeGroups.find(group => group.level === "other")?.rows
+    .map(row => row.program.degree).filter((degree): degree is string => !!degree));
+  const degreeName = (degree: string) => {
+    const key = programmeTypeKey(degree);
+    return key ? t(key) : localizeDegreeLevel(degree, locale);
+  };
+  const shownGroups = filteredGroups.map(group => programLevel === "other" && otherType
+    ? { ...group, rows: group.rows.filter(row => row.program.degree === otherType) } : group)
+    .filter(group => group.rows.length && (programLevel === "all" || group.level === programLevel));
+  const resultCount = shownGroups.reduce((n, group) => n + group.rows.length, 0);
+  const today = todayYmd();
+  const upcoming = cycles.filter(cycle => cycle.deadline && cycle.deadline >= today && cycle.isVerified && !cycle.isEstimated)
+    .sort((a, b) => a.deadline!.localeCompare(b.deadline!));
+  const next = upcoming[0];
+  const upcomingIds = new Set(upcoming.map(cycle => cycle.id));
+  const calendar = upcomingOnly ? upcoming : [...upcoming, ...cycles.filter(c => !upcomingIds.has(c.id))];
+  const shortDate = (date: string) => {
+    const value = new Date(date.slice(0, 10) + "T00:00:00Z");
+    if (Number.isNaN(value.getTime())) return date;
+    if (locale === "uz") {
+      // Some browsers format Uzbek months as M01, M02, etc.
+      const months = ["yanvar", "fevral", "mart", "aprel", "may", "iyun", "iyul", "avgust", "sentabr", "oktabr", "noyabr", "dekabr"];
+      return value.getUTCDate() + "-" + months[value.getUTCMonth()] + ", " + value.getUTCFullYear();
+    }
+    return new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeZone: "UTC" }).format(value);
+  };
+  const goToSection = (id: DetailSection, anchor?: string) => {
+    flushSync(() => setSection(id));
+    const target = document.getElementById(anchor ?? detailId + "-" + id);
+    target?.focus({ preventScroll: true });
+    target?.scrollIntoView({ block: "nearest" });
+  };
+  const overviewFee = money?.applicationFee ?? uni.applicationFee;
+  const overviewTuition = money?.annualTuition ?? uni.annualTuitionUsd;
+  const summary = [
+    { label: t("detailNavigation.programmes"), value: formatCount(programs.length), icon: GraduationCap, id: "programmes" },
+    { label: t(money?.tuitionPeriod && money.tuitionPeriod !== "year" ? "guide.charges" : "guide.annualCost"), value: overviewTuition != null ? formatMoney(overviewTuition, money?.tuitionCurrency ?? "USD") : null, icon: DollarSign, id: "funding" },
+    { label: t("applicationFee"), value: overviewFee != null ? formatMoney(overviewFee, money?.applicationFeeCurrency ?? uni.applicationFeeCurrency ?? "USD") : null, icon: FileText, id: "admissions" },
+    { label: t("guide.awards"), value: formatCount(scholarships.length), icon: Award, id: "awards" },
+  ] as const;
+  const levelName = (level: ProgrammeGroup) => level === "other" ? t("guide.additional") :
+    level === "PhD" ? "PhD" : localizeDegreeLevel(level, locale);
   const p = programs.find((program) => program.id === openedProgramId);
   const openedDuration = p && formatProgrammeDuration(p.durationYears, p.durationUnit, locale);
   const hasLongReqs = p && (p.requirements.length > 0 || Boolean(p.recordedRequirements?.length) || Boolean(p.requirementGroup) || Object.values(p.recordedFlags ?? {}).some(Boolean));
 
   return (
-    <div className="space-y-4">
+    <div className={style.view}>
       <Button variant="unstyled" onClick={onBack} className="inline-flex min-h-11 items-center gap-2 text-sm font-bold text-indigo-700 hover:underline dark:text-indigo-300">
         <ArrowLeft size={17} aria-hidden /> {t("backToUnis")}
       </Button>
 
-      <section className="relative isolate overflow-hidden rounded-overlay bg-indigo-950 text-white shadow-xl">
+      <section className={style.hero}>
         {uni.imageUrl && (
           // eslint-disable-next-line @next/next/no-img-element
           <img
-            src={campusPhotoSrc(uni.imageUrl, 960)}
+            src={campusPhotoSrc(uni.imageUrl, 1440)}
             onError={onWikimediaThumbError(uni.imageUrl)}
             alt=""
             decoding="async"
-            className="absolute inset-y-0 right-0 -z-20 h-full w-full object-cover object-center sm:w-2/3"
+            className={style.photo}
           />
         )}
-        <div className="absolute inset-0 -z-10 bg-gradient-to-r from-indigo-950 via-indigo-950/95 to-indigo-950/45 sm:to-indigo-950/20" />
-        <div className="relative flex min-h-[16rem] flex-col justify-center gap-3 px-5 py-6 sm:px-8 sm:py-7">
+        <div className={style.headline}>
           {uni.qsRanking && (
             <a href={uni.qsRanking.sourceUrl} target="_blank" rel="noopener noreferrer"
-              className="w-fit rounded-control border border-amber-200/40 bg-amber-400/10 px-2.5 py-1 text-xs font-bold text-amber-100 hover:underline">
+              className={style.rank}>
               {uni.qsRanking.label} · {t("qsRanking")} {formatYear(uni.qsRanking.year)}
             </a>
           )}
-          <h1 ref={headingRef} tabIndex={-1} className="max-w-[43rem] text-pretty break-words text-3xl leading-[1.06] font-extrabold tracking-tight focus:outline-none sm:text-4xl xl:text-5xl">
+          <h1 ref={headingRef} tabIndex={-1}>
             {uni.name}
           </h1>
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-indigo-100">
+          <div className={style.place}>
             <span className="inline-flex items-center gap-1.5">
               <MapPin size={16} className="shrink-0" aria-hidden />
               {[localizeCity(uni.city, locale), localizeCountry(uni.country, locale)].filter(Boolean).join(", ")}
               <CountryFlag country={uni.country} flagEmoji={uni.flagEmoji} size="xs" />
             </span>
-            {programs.length > 0 && <span className="inline-flex items-center gap-1.5"><GraduationCap size={16} aria-hidden /> {t("programs", { count: programs.length })}</span>}
+            {uni.universityType && <span>{localizeUniversityType(uni.universityType, locale)}</span>}
           </div>
-          <div className="mt-2 flex flex-wrap items-center gap-2">
+          <div className={style.actions}>
             {website && (
-              <a href={website} target="_blank" rel="noopener noreferrer" className="sb-ink-on-bright inline-flex min-h-11 items-center gap-2 rounded-control bg-white px-3.5 text-sm font-bold text-slate-900 hover:bg-indigo-50 dark:bg-white dark:text-slate-900 dark:hover:bg-indigo-100">
+              <a href={website} target="_blank" rel="noopener noreferrer" className={style.primary}>
                 <ExternalLink size={15} aria-hidden /> {t("officialWebsiteLower")}
               </a>
             )}
             {activeProfile?.id && onToggleSave && (
               <Button type="button" variant="unstyled" aria-pressed={saved} disabled={savingUniversity} onClick={() => void toggleUniversity()}
-                className="inline-flex min-h-11 items-center gap-2 rounded-control border border-white/40 bg-white/10 px-3.5 text-sm font-bold text-white hover:bg-white/20 disabled:opacity-60">
+                className={style.outline}>
                 {saved ? <BookmarkCheck size={16} aria-hidden /> : <Bookmark size={16} aria-hidden />}
                 {t(saved ? "exSaved" : "exShortlist")}
               </Button>
             )}
             {campusImages.length > 0 && (
-              <Button type="button" variant="unstyled" aria-controls={panelId} onClick={showCampusPhotos} className="inline-flex min-h-11 items-center gap-2 rounded-control border border-white/40 bg-indigo-950/80 px-3.5 text-sm font-bold text-white hover:bg-indigo-900 sm:absolute sm:right-5 sm:bottom-5">
+              <Button type="button" variant="unstyled" aria-controls={panelId} onClick={showCampusPhotos} className={style.photos}>
                 <ImageIcon size={16} aria-hidden /> {t("detailNavigation.showPhotos")}
               </Button>
             )}
@@ -799,9 +850,17 @@ export function UniversityDetail({
           {shortlistError && <p role="alert" className="text-sm font-semibold text-rose-200">{t("detailNavigation.saveFailed")}</p>}
         </div>
       </section>
+      <div className={style.strip}>
+        {summary.map(({ label, value, icon: Icon, id }) => value != null && (
+          <Button type="button" key={label} variant="unstyled" onClick={() => goToSection(id)}>
+            <span className={style.symbol}><Icon size={19} aria-hidden /></span>
+            <span><small>{label}</small><strong>{value}</strong></span>
+            <ChevronRight size={15} aria-hidden />
+          </Button>
+        ))}
+      </div>
 
-      <div aria-label={t("detailNavigation.sections")} role="tablist"
-        className="grid grid-cols-6 gap-1.5 rounded-overlay border border-slate-200 bg-white p-1.5 shadow-xs dark:border-slate-700 dark:bg-slate-900 sm:grid-cols-5 sm:p-2.5">
+      <div aria-label={t("detailNavigation.sections")} role="tablist" className={style.tabs}>
         {detailSections.map(({ id, label, icon: Icon }, index) => (
           <Button
             key={id}
@@ -822,17 +881,28 @@ export function UniversityDetail({
               setSection(next);
               document.getElementById(`${detailId}-${next}`)?.focus();
             }}
-            className={`col-span-2 flex min-h-11 min-w-0 items-center justify-center gap-1.5 rounded-control border px-1.5 py-2 text-center text-xs leading-tight font-bold focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-indigo-500 sm:col-span-1 sm:px-2 sm:text-sm ${index >= 3 ? "max-sm:col-span-3" : ""} ${section === id ? "border-indigo-700 bg-indigo-600 text-white shadow-xs" : "border-slate-200 bg-slate-50 text-ink-heading hover:border-indigo-400 hover:bg-indigo-50 dark:border-slate-700 dark:bg-slate-800 dark:hover:bg-indigo-950"}`}
+            className={style.tab}
           >
-            <Icon size={16} className={`shrink-0 ${section === id ? "text-white" : "text-indigo-600 dark:text-indigo-300"}`} aria-hidden />
+            <Icon size={17} aria-hidden />
             <span className="min-w-0 break-words">{t(label)}</span>
           </Button>
         ))}
       </div>
 
-      <div className="grid min-w-0 items-start gap-5 lg:grid-cols-[minmax(0,1fr)_17rem] xl:grid-cols-[minmax(0,1fr)_19rem]">
-        <aside className={`space-y-3 lg:col-start-2 lg:row-start-1 ${section === "programmes" ? "" : "hidden lg:block"}`}>
-          {section === "programmes" && (
+      <div className={style.layout}>
+        <aside className={style.aside}>
+          {next?.deadline && !loading && !error && (
+            <section className={style.dateBox}>
+              <h2><Calendar size={18} aria-hidden />{t("guide.nextDeadline")}</h2>
+              <time dateTime={next.deadline}>{shortDate(next.deadline)}</time>
+              <p>{[programs.find(program => program.id === next.programId)?.name, next.applicationType, next.intake].filter(Boolean).join(" · ")}</p>
+              <Button type="button" variant="unstyled" onClick={() => {
+                setUpcomingOnly(false);
+                goToSection("admissions", detailId + "-dates");
+              }}>{t("guide.checks")} <ArrowRight size={16} aria-hidden /></Button>
+            </section>
+          )}
+          {section === "programmes" && (activeProfile || interestLabels.length > 0) && (
             <section className="rounded-overlay border border-slate-200 bg-white p-4 shadow-xs dark:border-slate-700 dark:bg-slate-900">
               <h2 className="flex items-center gap-2 font-extrabold text-ink-heading">
                 <Target size={19} className="text-indigo-600 dark:text-indigo-300" aria-hidden /> {t("detailNavigation.preferences")}
@@ -847,7 +917,7 @@ export function UniversityDetail({
             </section>
           )}
           {(website || applyUrl || uni.admissionsUrl) && (
-            <section className="hidden rounded-overlay border border-slate-200 bg-white p-4 shadow-xs dark:border-slate-700 dark:bg-slate-900 lg:block">
+            <section className="rounded-overlay border border-slate-200 bg-white p-4 shadow-xs dark:border-slate-700 dark:bg-slate-900">
               <h2 className="font-extrabold text-ink-heading">{t("detailNavigation.officialLinks")}</h2>
               <div className="mt-1 grid text-sm">
                 {website && <a href={website} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-10 items-center gap-2 text-indigo-700 hover:underline dark:text-indigo-300"><Globe size={15} aria-hidden />{t("officialWebsiteLower")}</a>}
@@ -858,7 +928,7 @@ export function UniversityDetail({
           )}
         </aside>
 
-        <div id={panelId} role="tabpanel" aria-labelledby={activeTabId} tabIndex={0} className="min-w-0 space-y-4 lg:col-start-1 lg:row-start-1">
+        <div id={panelId} role="tabpanel" aria-labelledby={activeTabId} tabIndex={0} className={style.panel}>
           {section === "overview" && <>
             {/* ===== ABOUT (spec §3) ===== */}
             <div className="rounded-overlay border border-slate-200 bg-white p-5 shadow-xs dark:border-slate-700 dark:bg-slate-900">
@@ -866,7 +936,7 @@ export function UniversityDetail({
                 <BookOpen className="h-4 w-4 text-indigo-600" /> {t("about", { name: uni.name })}
               </h2>
               <div className="mt-3 grid grid-cols-2 gap-3">
-                <Field label={t("uniType")} value={fmtValue(uni.universityType)} icon={<Building2 className="h-3 w-3" />} />
+                <Field label={t("uniType")} value={fmtValue(localizeUniversityType(uni.universityType, locale))} icon={<Building2 className="h-3 w-3" />} />
                 <Field label={t("founded")} value={formatYear(uni.foundedYear, { placeholder: NOT_SPECIFIED })} icon={<Calendar className="h-3 w-3" />} />
                 <Field label={t("acceptanceRate")} value={uni.acceptanceRate != null ? `${uni.acceptanceRate}%` : NOT_SPECIFIED}
                   evidence={uni.acceptanceRateEvidence ?? (uni.acceptanceRate != null ? presentRaw({ value: uni.acceptanceRate, fieldLabel: t("acceptanceRate"), trust: "observed", valueType: "historical_acceptance_rate", unit: "percent" }) : undefined)} />
@@ -942,32 +1012,42 @@ export function UniversityDetail({
             </div>
           </>}
           {section === "programmes" && (
-            <section className="space-y-4">
-              <div className="flex flex-wrap items-baseline justify-between gap-2">
-                <h2 className="text-2xl font-extrabold tracking-tight text-ink-heading sm:text-3xl">{t("detailNavigation.programmes")}</h2>
-                <span className="rounded-control border border-slate-200 bg-white px-2 py-1 text-xs font-semibold text-ink-body dark:border-slate-700 dark:bg-slate-900">
-                  {t("programs", { count: programs.length })}
-                </span>
+            <section className={style.browser}>
+              <div className={style.between}>
+                <h2>{t("detailNavigation.programmes")}</h2>
+                <span role="status">{t("guide.results", { count: resultCount, total: programs.length })}</span>
               </div>
               {loading || error ? <p className="text-sm text-ink-body">{t(loading ? "loading" : "loadFailed")}</p> : programs.length === 0 ? (
                 <p className="text-sm text-ink-body">{t("noPrograms")}</p>
               ) : (
                 <>
-                  <div className="relative">
-                    <Search size={18} className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-ink-body" aria-hidden />
-                    <input type="search" value={programSearch} onChange={(event) => setProgramSearch(event.target.value)}
-                      aria-label={t("detailNavigation.searchPrograms")} placeholder={t("detailNavigation.searchPrograms")}
-                      className="min-h-11 w-full rounded-surface border border-slate-200 bg-white py-2 pr-3 pl-10 text-sm text-ink-heading placeholder:text-ink-body focus-visible:outline-2 focus-visible:outline-indigo-500 dark:border-slate-700 dark:bg-slate-900" />
-                  </div>
-                  <div className="flex flex-wrap gap-2" role="group" aria-label={t("detailNavigation.degreeFilters")}>
-                    {(["all", ...programmeGroups.map(({ level }) => level)] as const).map((level) => (
-                      <Button key={level} type="button" variant="unstyled" aria-pressed={programLevel === level} onClick={() => setProgramLevel(level)}
-                        className={`inline-flex min-h-10 items-center gap-1.5 rounded-control border px-2.5 text-xs font-bold ${programLevel === level ? "border-indigo-300 bg-indigo-100 text-indigo-800 dark:border-indigo-500/50 dark:bg-indigo-950 dark:text-indigo-200" : "border-slate-200 bg-white text-ink-heading dark:border-slate-700 dark:bg-slate-900"}`}>
+                  <label className={style.search}>
+                    <Search size={18} aria-hidden />
+                    <input type="search" value={programSearch} onChange={event => { setProgramSearch(event.target.value); setProgramLimits({}); }}
+                  aria-label={t("detailNavigation.searchPrograms")} placeholder={t("guide.findProgramme")} />
+                  </label>
+                  <div className={style.pills} role="group" aria-label={t("detailNavigation.degreeFilters")}>
+                    {(["all", ...programmeGroups.map(({ level }) => level)] as const).map(level => (
+                      <Button key={level} type="button" variant="unstyled" aria-pressed={programLevel === level}
+                        onClick={() => { setProgramLevel(level); setOtherType(""); }}>
                         {level === "all" ? t("detailNavigation.allLevels") : levelName(level)}
+                        <small aria-hidden>{level === "all" ? filteredGroups.reduce((sum, group) => sum + group.rows.length, 0)
+                          : filteredGroups.find(group => group.level === level)?.rows.length}</small>
                       </Button>
                     ))}
                   </div>
-                  {shownGroups.length === 0 && <p role="status" className="rounded-overlay border border-dashed border-slate-300 p-4 text-sm text-ink-body">{t("detailNavigation.noMatchingPrograms")}</p>}
+                  {programLevel === "other" && otherTypes.size > 1 && <div className={style.filters}>
+                    <select value={otherType} aria-label={t("guide.additional")} onChange={event => setOtherType(event.target.value)}>
+                      <option value="">{t("detailNavigation.allLevels")}</option>
+                      {[...otherTypes].map(type => <option key={type} value={type}>{degreeName(type)}</option>)}
+                    </select>
+                  </div>}
+                  {(programSearch || programLevel !== "all") && <div className={style.between}>
+                    {resultCount === 0 && <p role="status">{t("detailNavigation.noMatchingPrograms")}</p>}
+                    <Button type="button" variant="unstyled" onClick={() => {
+                      setProgramLevel("all"); setOtherType(""); setProgramSearch(""); setProgramLimits({});
+                    }}>{t("guide.reset")}</Button>
+                  </div>}
                   {shownGroups.map(({ level, preferred, rows }) => {
                     const limit = programLimits[level] ?? 4;
                     return (
@@ -977,25 +1057,31 @@ export function UniversityDetail({
                           <span className="text-xs font-medium text-ink-body">{formatCount(rows.length)}</span>
                           {preferred && <span className="rounded-control bg-indigo-100 px-2 py-0.5 text-xs text-indigo-800 dark:bg-indigo-950 dark:text-indigo-200">{t("detailNavigation.preferredLevel")}</span>}
                         </h3>
-                        <div className="space-y-2">
+                        <div className={style.list}>
                           {rows.slice(0, limit).map(({ program, match: programmeMatch }) => {
                             const duration = formatProgrammeDuration(program.durationYears, program.durationUnit, locale);
                             return (
-                              <article key={program.id} className="flex items-center rounded-surface border border-slate-200 bg-white shadow-xs hover:border-indigo-400 dark:border-slate-700 dark:bg-slate-900">
+                              <article key={program.id}>
                                 <Button type="button" variant="unstyled" aria-haspopup="dialog" onClick={() => setOpenedProgramId(program.id)}
-                                  className="flex min-h-16 min-w-0 flex-1 items-center gap-2.5 rounded-surface p-2.5 text-left focus-visible:outline-2 focus-visible:outline-indigo-500 sm:gap-3 sm:p-3">
-                                  <span className="grid size-9 shrink-0 place-items-center rounded-control bg-indigo-100 text-indigo-700 dark:bg-indigo-950 dark:text-indigo-300"><GraduationCap size={18} aria-hidden /></span>
-                                  <span className="grid min-w-0 flex-1 gap-1 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center sm:gap-2">
+                                  className={style.row}>
+                                  <span className={style.symbol}><GraduationCap size={19} aria-hidden /></span>
+                                  <span className={style.rowMain}>
                                     <span className="min-w-0">
-                                      <span className="block break-words text-sm font-bold text-ink-heading">{program.name}</span>
-                                      <span className="mt-0.5 flex flex-wrap gap-x-2 gap-y-0.5 text-xs text-ink-body">
+                                      <strong>{program.name}</strong>
+                                      <span className={style.meta}>
                                         {duration && <span>{duration}</span>}
-                                        {program.field && <span>{program.field}</span>}
+                                        {program.field && program.field !== program.name && <span>{program.field}</span>}
+                                        {level === "other" && program.degree && <span>{degreeName(program.degree)}</span>}
+                                        {program.applicationDeadline && <span><Calendar size={13} aria-hidden /> {shortDate(program.applicationDeadline)}</span>}
                                       </span>
                                     </span>
                                     {programmeMatch && <span className="w-fit rounded-control bg-emerald-50 px-1.5 py-0.5 text-xs font-bold text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300">{t(programmeMatch === "exact" ? "detailNavigation.exactProgram" : programmeMatch === "field" ? "detailNavigation.fieldMatch" : "detailNavigation.relatedField")}</span>}
                                   </span>
-                                  <ChevronRight size={17} className="shrink-0 text-ink-body" aria-hidden />
+                                  {program.tuitionAmount != null && <span className={style.price}>
+                                    {formatMoney(program.tuitionAmount, program.tuitionCurrency)}
+                                    <small>{t(program.tuitionPeriod === "semester" ? "exFeeSemester" : program.tuitionPeriod === "year" ? "exFeeYear" : "exFeeTotal")}</small>
+                                  </span>}
+                                  <ChevronRight size={18} aria-hidden />
                                 </Button>
                               </article>
                             );
@@ -1126,6 +1212,7 @@ export function UniversityDetail({
               </div>
               {loading && <p role="status" className="mt-3 text-sm text-slate-500">{t("loading")}</p>}
               {error && <div className="mt-3"><p role="alert" className="text-sm text-rose-700">{t("loadFailed")}</p><Button variant="unstyled" className="mt-1 min-h-11 text-sm font-semibold" onClick={()=>{setLoading(true);setError("");setRetryVersion(value=>value+1);}}>{t("exTryAgain")}</Button></div>}
+              <CohortRanges ranges={publishedRequirements?.firstYearRanges} title={t("guide.cohort")} note={t("guide.middleHalf")} />
               {firstYearScores ? <FirstYearScoreCards profile={firstYearScores}/> : <>
               <div className="mt-3 grid grid-cols-2 sm:grid-cols-4 gap-2.5" aria-busy={loading}>
                 <AcademicRequirementField label="IELTS" name="ielts" requirements={loading || error ? null : universityRequirements} format={value=>String(value)}/>
@@ -1212,11 +1299,11 @@ export function UniversityDetail({
               </>}
             </div>
             {/* ===== ADMISSIONS / APPLICATION CYCLES (spec §2, §3, §12) ===== */}
-            <div className="rounded-overlay border border-slate-200 bg-white p-5 shadow-xs dark:border-slate-700 dark:bg-slate-900">
+            <div id={detailId + "-dates"} tabIndex={-1} className="rounded-overlay border border-slate-200 bg-white p-5 shadow-xs dark:border-slate-700 dark:bg-slate-900">
               <h2 className="text-base font-extrabold text-slate-900 flex items-center gap-2">
                 <FileText className="h-4 w-4 text-amber-600" /> {t("applicationTitle")}
               </h2>
-              {cycles.length === 0 ? (
+              {loading || error ? <p className={style.quiet}>{t(loading ? "loading" : "loadFailed")}</p> : cycles.length === 0 ? (
                 <div className="mt-3">
                   <p className="text-sm text-slate-500">{t("noCycles")}</p>
                   {(() => {
@@ -1270,9 +1357,18 @@ export function UniversityDetail({
                 </div>
               ) : (
                 <div className="mt-3 space-y-3">
-                  {(showAllCycles ? cycles : cycles.slice(0, 2)).map((c) => (
+                  <div className={style.pills}>
+                    {[false, true].map(future => <Button type="button" key={String(future)} variant="unstyled"
+                      aria-pressed={upcomingOnly === future} onClick={() => { setUpcomingOnly(future); setShowAllCycles(false); }}>
+                      {t(future ? "guide.future" : "guide.allDates")} ({future ? upcoming.length : cycles.length})
+                    </Button>)}
+                  </div>
+                  {!calendar.length && <p className={style.quiet}>{t("noCycles")}</p>}
+                  {(showAllCycles ? calendar : calendar.slice(0, 2)).map((c) => (
                     <div key={c.id} className="rounded-surface border border-slate-200 p-4">
+                      {c.programId && <p className="mb-2 font-bold text-ink-heading">{programs.find(program => program.id === c.programId)?.name}</p>}
                       <div className="flex items-center gap-2 flex-wrap">
+                        {c.deadline && c.deadline < today && <span className={style.estimate}>{t("guide.past")}</span>}
                         <span className="text-sm font-extrabold text-slate-800">
                           {/* "Fall 2027" already carries the year — repeating the
                               academic year after it read as "Fall 2027 2027-2028". */}
@@ -1293,13 +1389,13 @@ export function UniversityDetail({
                         <div>
                           <span className="text-slate-500 block">{t("opens")}</span>
                           <strong className="text-slate-800">
-                            {c.openingDate ? new Date(c.openingDate + "T00:00:00").toLocaleDateString(locale) : t("notAnnounced")}
+                            {c.openingDate ? shortDate(c.openingDate) : t("notAnnounced")}
                           </strong>
                         </div>
                         <div>
                           <span className="text-slate-500 block">{t("deadline")}</span>
                           <strong className="text-slate-800">
-                            {c.deadline ? new Date(c.deadline + "T00:00:00").toLocaleDateString(locale) : t("notAnnounced")}
+                            {c.deadline ? shortDate(c.deadline) : t("notAnnounced")}
                           </strong>
                         </div>
                         <div>
@@ -1316,7 +1412,7 @@ export function UniversityDetail({
                         </div>
                         <div className="flex items-end justify-end">
                           {/* APPLY NOW — only with a verified URL (spec §19) */}
-                          {c.applicationUrl ? (
+                          {c.deadline && c.deadline < today ? null : c.applicationUrl && c.isVerified && !c.isEstimated ? (
                             <a
                               href={c.applicationUrl}
                               target="_blank"
@@ -1355,7 +1451,7 @@ export function UniversityDetail({
                   ))}
                   <ShowMoreToggle
                     className="pt-1"
-                    totalCount={cycles.length}
+                    totalCount={calendar.length}
                     visibleCount={2}
                     expanded={showAllCycles}
                     onToggle={() => setShowAllCycles((v) => !v)}
@@ -1389,7 +1485,8 @@ export function UniversityDetail({
                 />
               </div>
             </div>
-            {/* ===== SCHOLARSHIPS (spec §8) ===== */}
+          </>}
+          {section === "awards" && <>
             <div className="rounded-overlay border border-slate-200 bg-white p-5 shadow-xs">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h2 className="text-base font-extrabold text-slate-900 flex items-center gap-2">
@@ -1422,7 +1519,7 @@ export function UniversityDetail({
                     const schName = sch.name || sch.title;
                     const deadline = sch.deadlineDate || null;
                     const deadlineLabel = deadline && /^\d{4}-\d{2}-\d{2}$/.test(deadline)
-                      ? new Date(deadline + "T00:00:00Z").toLocaleDateString(locale, {timeZone: "UTC"})
+                      ? shortDate(deadline)
                       : sch.deadline || t("notAnnounced");
                     const period = sch.awardPeriod === "year" ? t("exFeeYear") : sch.awardPeriod === "semester" ? t("exFeeSemester")
                       : sch.awardPeriod === "total" ? t("exFeeTotal") : sch.awardPeriod === "month"
@@ -1567,10 +1664,10 @@ export function UniversityDetail({
       </div>
 
       {p && (
-        <PanelDialog title={p.name} onClose={() => setOpenedProgramId(null)} className="max-w-2xl">
+        <PanelDialog title={p.name} onClose={() => setOpenedProgramId(null)} className={"max-w-2xl " + style.dialog}>
           <div className="flex flex-wrap items-start justify-between gap-2">
             <div className="text-sm text-ink-body">
-              <DegreeLevelLabel value={p.degree} />
+              {p.degree ? degreeName(p.degree) : <DegreeLevelLabel value={p.degree} />}
               {openedDuration && <> · {openedDuration}</>}
               {p.studyMode && <> · {p.studyMode}</>}
             </div>
@@ -1605,12 +1702,13 @@ export function UniversityDetail({
           </div>
           {p.description && <p className="mt-3 text-sm text-ink-body">{p.description}</p>}
           <div className="mt-2.5 flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-600">
-            <span><b>{t("tuitionLabel")}</b> {tVal(fmtMoney(p.tuitionAmount, p.tuitionCurrency, p.tuitionPeriod))}</span>
-            <span><b>{t("ieltsLabel")}</b> {p.minIelts != null ? p.minIelts : t("notSpecified")}</span>
+            {p.tuitionAmount != null && <span><b>{t("tuitionLabel")}</b> {tVal(fmtMoney(p.tuitionAmount, p.tuitionCurrency, p.tuitionPeriod))}</span>}
+            {p.minIelts != null && <span><b>{t("ieltsLabel")}</b> {p.minIelts}</span>}
             {p.language && <span><b>{t("languageLabel")}</b> {p.language}</span>}
-            {p.applicationDeadline && <span><b>{t("deadlineLabel")}</b> {p.applicationDeadline}</span>}
+            {p.applicationDeadline && <span><b>{t("deadlineLabel")}</b> {shortDate(p.applicationDeadline)}</span>}
           </div>
 
+          <ProgrammeGuide key={p.id} programId={p.id} universityId={universityId} />
           {/* Provenance (spec §19): verification state + sources.
               Rendered only from DB data — unknown stays unknown,
               and an unverified program is never shown as verified. */}
@@ -1644,8 +1742,10 @@ export function UniversityDetail({
               )}
             </div>
             {p.sources.length > 0 && (
+              <details>
+              <summary className="cursor-pointer py-2 text-sm font-semibold">{t("sourcesTitle")} ({p.sources.length})</summary>
               <ul className="space-y-0.5" aria-label={t("sourcesTitle")}>
-                {p.sources.slice(0, 3).map((s, i) => (
+                {p.sources.map((s, i) => (
                   <li key={i} className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-sm text-slate-500">
                     <a
                       href={s.url}
@@ -1670,6 +1770,7 @@ export function UniversityDetail({
                   </li>
                 ))}
               </ul>
+              </details>
             )}
           </div>
 
@@ -1707,7 +1808,7 @@ export function UniversityDetail({
               rel="noopener noreferrer"
               className="mt-2.5 inline-flex min-h-11 items-center gap-1 text-xs font-bold text-violet-700 hover:underline"
             >
-              <ExternalLink className="h-3 w-3" /> {t("applyForProgram")}
+              <ExternalLink className="h-4 w-4" /> {t("guide.apply")}
             </a>
           )}
         </PanelDialog>

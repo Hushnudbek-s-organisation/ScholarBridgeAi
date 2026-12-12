@@ -5,7 +5,11 @@ import { scholarships } from "@/db/schema";
 import { deadlineStateOf, todayYmd } from "@/lib/catalogueOrder";
 import { PublicStructuredData } from "@/components/PublicStructuredData";
 import { PublicBudgetGap } from "@/components/PublicBudgetGap";
-import { normalizeDegreeLevel } from "@/lib/degreeLevels";
+import { PublicProgrammeBrowser } from "@/components/PublicProgrammeBrowser";
+import { campusPhotoSrc } from "@/lib/wikimediaThumb";
+import style from "@/components/UniversityView.module.css";
+import { CohortRanges } from "@/components/CohortRanges";
+import { firstYearRanges } from "@/lib/universityDetailRequirements";
 import { cache } from "react";
 import {resolveAcademicRequirements} from "@/lib/universityDetailRequirements";
 import {EvidenceNote} from "@/components/EvidenceNote";
@@ -15,6 +19,7 @@ import { cookies } from "next/headers";
 import { notFound } from "next/navigation";
 import {
   ArrowLeft,
+  Award,
   BadgeCheck,
   Banknote,
   BookOpen,
@@ -44,7 +49,6 @@ import {
   localizeCountry,
   localizeDegreeLevel,
   localizeHighlights,
-  localizeProgramName,
   localizeUniversityType,
   universityDescriptionState,
 } from "@/lib/catalogLocalizer";
@@ -204,23 +208,6 @@ export default async function UniversityDetailPage({ params }: DetailPageProps) 
     locale !== "en" && highlights.some((item, index) => item === storedHighlights[index]);
   const programmeEvidence = await loadUniversityCardEvidence([u.id]);
   const publishedProgrammes = programmeEvidence.programmes.get(u.id) ?? [];
-  const programmeCard = (p: (typeof publishedProgrammes)[number]) => (
-    <li key={p.id} className="rounded-surface border border-slate-200 p-3">
-      <a href={p.sourceUrl} target="_blank" rel="noopener noreferrer"
-        className="inline-flex items-center gap-1.5 text-sm font-bold text-indigo-700 hover:underline">
-        {localizeProgramName(p.name, locale)} <ExternalLink className="h-3 w-3 shrink-0" aria-hidden />
-      </a>
-      {p.degreeLevel && <p className="mt-1 text-sm text-slate-500">{localizeDegreeLevel(p.degreeLevel, locale)}</p>}
-      {p.tuition && <div className="mt-2 text-sm text-slate-600">
-        <span className="font-semibold">{formatMoney(p.tuition.amount, p.tuition.currency)} · {
-          p.tuition.period === "year" ? copy.university.exFeeYear
-            : p.tuition.period === "semester" ? copy.university.exFeeSemester : copy.university.exFeeTotal
-        }</span>
-        <a className="mt-1 block text-indigo-700 hover:underline" href={p.tuition.sourceUrl}
-          target="_blank" rel="noopener noreferrer">{p.tuition.sourceTitle || copy.university.exFeeScope}</a>
-      </div>}
-    </li>
-  );
   const source = bundle?.sourceMap.get(u.id) ?? null;
 
   // Costs show the stored currency first and the USD comparison second; when
@@ -288,7 +275,7 @@ export default async function UniversityDetailPage({ params }: DetailPageProps) 
     {
       icon: <BadgeCheck className="h-3.5 w-3.5" aria-hidden />,
       label: t.acceptanceLabel,
-      value: verifiedValue(u.acceptanceRate, 1),
+      value: verified && u.acceptanceRate != null ? formatNumber(u.acceptanceRate, { decimals: 2, suffix: "%" }) : null,
     },
     {
       icon: <Briefcase className="h-3.5 w-3.5" aria-hidden />,
@@ -304,25 +291,34 @@ export default async function UniversityDetailPage({ params }: DetailPageProps) 
     },
   ];
 
-  const programmeGroups = Map.groupBy(publishedProgrammes, (program) =>
-    normalizeDegreeLevel(program.degreeLevel) ?? program.degreeLevel ?? t.fields,
-  );
+  const nav = copy.university.detailNavigation;
+  const guide = copy.university.guide;
   const pennCost = u.id === 11 && Number(u.annualTuition) === 65_670 &&
     u.tuitionCurrency === "USD" && u.verificationStatus === "verified";
   const pennScope = { en: "2026–27 · traditional undergraduate, living on campus", uz: "2026–27 · bakalavriat, kampusda yashash", ru: "2026–27 · бакалавриат, проживание в кампусе" }[locale];
   const planLabel = { en: "Add to my plan", uz: "Rejamga qo‘shish", ru: "Добавить в план" }[locale];
   const awardTitle = { en: "University-linked scholarships", uz: "Universitetga bog‘langan grantlar", ru: "Стипендии, связанные с университетом" }[locale];
   const today = todayYmd();
-  const relatedAwards = awards.filter((award) => deadlineStateOf(award, today) !== "passed").slice(0, 3);
+  const nextDeadline = (programmeEvidence.deadlines.get(u.id) ?? [])
+    .filter(item => item.date >= today)
+    .sort((a, b) => a.date.localeCompare(b.date))[0];
+  const relatedAwards = awards.filter((award) => deadlineStateOf(award, today) !== "passed");
+  const summary = [
+    { id: "fields", label: nav.programmes, value: publishedProgrammes.length || null, icon: GraduationCap },
+    { id: "costs", label: guide.charges, value: tuitionLocal ?? tuitionUsd, icon: Wallet },
+    { id: "admission", label: t.acceptanceLabel, value: verified && u.acceptanceRate != null
+      ? formatNumber(u.acceptanceRate, { decimals: 2, suffix: "%" }) : null, icon: BadgeCheck },
+    { id: "awards", label: guide.awards, value: relatedAwards.length || null, icon: Award },
+  ];
   return (
-    <LocaleProvider initialLocale={locale} initialMessages={publicMessagesFor(locale, "evidence", "degrees", "disclaimers")}>
+    <LocaleProvider initialLocale={locale} initialMessages={publicMessagesFor(locale, "university", "evidence", "degrees", "disclaimers")}>
       <PublicStructuredData entry={{
         "@type": "CollegeOrUniversity",
         name: u.name,
         ...(u.officialWebsiteUrl ? { url: u.officialWebsiteUrl } : {}),
       }} />
       <PublicCatalogHeader />
-      <main className="mx-auto max-w-5xl px-4 py-8 text-slate-900 sm:px-6 lg:px-8">
+      <main className={"mx-auto max-w-6xl px-4 py-5 sm:px-6 " + style.view}>
         <Link
           href="/universities"
           className="inline-flex min-h-11 items-center gap-1.5 text-xs font-semibold text-blue-700 hover:text-blue-900"
@@ -330,71 +326,48 @@ export default async function UniversityDetailPage({ params }: DetailPageProps) 
           <ArrowLeft className="h-3.5 w-3.5" aria-hidden />
           {t.backToCatalog}
         </Link>
-        <Link href={`/?start=1&save=university:${u.id}`} className="ml-3 inline-flex min-h-11 items-center rounded-control border border-slate-300 px-3 text-sm font-semibold">{planLabel}</Link>
-
-        <header className="mt-3 rounded-overlay border border-slate-200 bg-white p-5 shadow-xs sm:p-6">
-          <div className="flex items-start justify-between gap-3">
-            <div className="min-w-0">
-              <p className="flex flex-wrap items-center gap-1.5 text-sm font-medium text-slate-600">
-                <span className="text-base leading-none" aria-hidden>{u.flagEmoji}</span>
-                <MapPin className="h-3.5 w-3.5 shrink-0 text-slate-500" aria-hidden />
-                <span className="break-words">{place || country}</span>
-              </p>
-              <h1 className="mt-1.5 line-clamp-3 break-words text-xl font-extrabold leading-snug text-slate-900 sm:text-2xl">
-                {u.name}
-              </h1>
-              {(type || degree) && (
-                <p className="mt-1 break-words text-sm text-slate-600">
-                  {[type, degree].filter(Boolean).join(" · ")}
-                </p>
-              )}
-            </div>
-            <span
-              className={`inline-flex shrink-0 items-center gap-1 rounded-full px-2.5 py-1 text-xs font-bold ring-1 ring-inset ${
-                verified
-                  ? "bg-emerald-50 text-emerald-800 ring-emerald-200"
-                  : "bg-amber-50 text-amber-800 ring-amber-200"
-              }`}
-            >
-              {verified ? <BadgeCheck className="h-3 w-3" aria-hidden /> : <ShieldQuestion className="h-3 w-3" aria-hidden />}
-              {verified ? t.verified : t.unverified}
-            </span>
-          </div>
-
-          {/* The three numbers a student decides with, as badges — three, not
-              the eight the card used to stack. */}
-          <div className="mt-4 flex flex-wrap items-center gap-2">
-            {qsPosition && (
-              <a href={qsPosition.sourceUrl} target="_blank" rel="noopener noreferrer"
-                className="inline-flex items-center gap-1 rounded-full bg-blue-50 px-2.5 py-1 text-xs font-semibold text-blue-800 ring-1 ring-inset ring-blue-200 hover:underline">
-                <Trophy className="h-3 w-3" aria-hidden />
-                QS {qsPosition.year} {qsPosition.label}
-              </a>
-            )}
-            {(tuitionLocal ?? tuitionUsd) && (
-              <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-800 ring-1 ring-inset ring-slate-200">
-                <Wallet className="h-3 w-3" aria-hidden />
-                {tuitionLocal ?? tuitionUsd}
-              </span>
-            )}
-            {academic.summary.ielts && (
-              <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-800 ring-1 ring-inset ring-slate-200">
-                <Languages className="h-3 w-3" aria-hidden />
-                IELTS {academic.summary.ielts?.single}+
-              </span>
-            )}
-          </div>
-
-          {!verified && (
-            <p className="mt-3 rounded-surface border border-amber-200 bg-amber-50 px-3 py-2 text-sm leading-relaxed text-amber-900">
-              {t.unverifiedNote}
-            </p>
+        <header className={style.hero}>
+          {u.imageUrl && (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img className={style.photo} src={campusPhotoSrc(u.imageUrl, 1440)} alt="" decoding="async" />
           )}
+          <div className={style.headline}>
+            {qsPosition && <a className={style.rank} href={qsPosition.sourceUrl} target="_blank" rel="noopener noreferrer">
+              <Trophy size={15} aria-hidden /> {qsPosition.label} · QS {qsPosition.year}
+            </a>}
+            <h1>{u.name}</h1>
+            <div className={style.place}>
+              <span><MapPin size={16} aria-hidden /> {place || country} <span aria-hidden>{u.flagEmoji}</span></span>
+              {(type || degree) && <span>{[type, degree].filter(Boolean).join(" · ")}</span>}
+              <span>{verified ? <BadgeCheck size={16} aria-hidden /> : <ShieldQuestion size={16} aria-hidden />}
+                {verified ? t.verified : t.unverified}</span>
+            </div>
+            <div className={style.actions}>
+              <Link href={`/?start=1&save=university:${u.id}`} className={style.primary}>{planLabel}</Link>
+              {u.officialWebsiteUrl && <a href={u.officialWebsiteUrl} className={style.outline} target="_blank" rel="noopener noreferrer">
+                <ExternalLink size={15} aria-hidden /> {t.website}
+              </a>}
+            </div>
+            {!verified && <p>{t.unverifiedNote}</p>}
+          </div>
         </header>
-
-        <div className="mt-5 grid gap-4 lg:grid-cols-[minmax(0,1fr)_300px]">
+        {summary.some(item => item.value != null) && <div className={style.strip}>
+          {summary.map(({ id, label, value, icon: Icon }) => value != null && <a href={"#" + id} key={id}>
+            <span className={style.symbol}><Icon size={19} aria-hidden /></span>
+            <span><small>{label}</small><strong>{value}</strong></span>
+          </a>)}
+        </div>}
+        <nav aria-label={guide.menu} className={style.jumps}>
+          <a href="#overview">{nav.overview}</a>
+          <a href="#fields">{nav.programmes}</a>
+          <a href="#admission">{nav.admissions}</a>
+          <a href="#costs">{guide.fees}</a>
+          {relatedAwards.length > 0 && <a href="#awards">{guide.awards}</a>}
+          <a href="#official">{t.officialPages}</a>
+        </nav>
+        <div className={style.layout}>
           {/* ------------------------------------------------------- main */} 
-          <div className="space-y-4">
+          <div className={style.panel}>
             <Section id="overview" title={t.overview} icon={<Globe2 className="h-4 w-4" aria-hidden />}>
               {description && description.text ? (
                 <SourceLanguageProse
@@ -409,7 +382,7 @@ export default async function UniversityDetailPage({ params }: DetailPageProps) 
                 <>
                   <h3 className="mt-4 text-xs font-semibold uppercase tracking-wide text-slate-500">{t.highlights}</h3>
                   <ul className="mt-2 flex flex-wrap gap-1.5">
-                    {highlights.slice(0, 8).map((highlight) => (
+                    {highlights.map((highlight) => (
                       <li
                         key={highlight}
                         className="rounded-control bg-slate-100 px-2 py-1 text-sm font-medium text-slate-700"
@@ -417,11 +390,6 @@ export default async function UniversityDetailPage({ params }: DetailPageProps) 
                         {highlight}
                       </li>
                     ))}
-                    {highlights.length > 8 && (
-                      <li className="rounded-control bg-slate-100 px-2 py-1 text-sm font-bold text-slate-600">
-                        +{highlights.length - 8}
-                      </li>
-                    )}
                   </ul>
                   {highlightsInSource && (
                     <p className="mt-1.5 inline-flex items-center gap-1 rounded-control bg-slate-100 px-1.5 py-0.5 text-sm font-semibold text-slate-600 ring-1 ring-slate-200 ring-inset">
@@ -431,6 +399,23 @@ export default async function UniversityDetailPage({ params }: DetailPageProps) 
                   )}
                 </>
               )}
+            </Section>
+
+            <Section id="fields" title={nav.programmes} icon={<BookOpen className="h-4 w-4" aria-hidden />}>
+              {publishedProgrammes.length ? <PublicProgrammeBrowser programmes={publishedProgrammes} />
+                : <p className="text-sm text-ink-body">{t.fieldsNotPublished}</p>}
+            </Section>
+
+            <Section id="admission" title={t.admission} icon={<GraduationCap className="h-4 w-4" aria-hidden />}>
+              <dl className="grid grid-cols-1 gap-x-6 gap-y-2 text-xs sm:grid-cols-2">
+                {admissionFacts.filter((fact) => fact.value != null).map((fact) => (
+                  <Fact key={fact.label} icon={fact.icon} label={fact.label} value={fact.value ?? ""} />
+                ))}
+              </dl>
+              {verified && <CohortRanges ranges={firstYearRanges(bundle?.facts.get(u.id) ?? [])} title={guide.cohort} note={guide.middleHalf} />}
+              <p className="mt-3 text-sm text-slate-500">{copy.university.requirementScopeHint}</p>
+              <div className="mt-2 space-y-1">{(["gpa","ielts","sat"] as const).map(key=><EvidenceNote key={key} compact label={key.toUpperCase()} fact={academic.evidence[key]}/>)}</div>
+              {(u.minGpa!=null||u.minIelts!=null||u.minSat!=null)&&<p className="mt-3 text-sm text-slate-500">{copy.university.recordedCatalogueValue}: {u.minGpa!=null?`GPA ${u.minGpa} (${copy.university.scoreScaleNotRecorded})`:""}{u.minIelts!=null?` · IELTS ${u.minIelts}`:""}{u.minSat!=null?` · SAT ${u.minSat}`:""}</p>}
             </Section>
 
             <Section id="costs" title={t.costs} icon={<Wallet className="h-4 w-4" aria-hidden />}>
@@ -448,7 +433,7 @@ export default async function UniversityDetailPage({ params }: DetailPageProps) 
 
             {pennCost && <PublicBudgetGap locale={locale} total={99_082} scope={pennScope}
               source="https://srfs.upenn.edu/costs-budgeting/undergraduate-cost-attendance" />}
-            {relatedAwards.length > 0 && <section className="rounded-overlay border border-slate-200 bg-white p-5 dark:border-slate-700 dark:bg-slate-900">
+            {relatedAwards.length > 0 && <section id="awards" className="rounded-overlay border border-slate-200 bg-white p-5 dark:border-slate-700 dark:bg-slate-900">
               <h2 className="mb-2 text-lg font-bold">{awardTitle}</h2>
               <ul>
                 {relatedAwards.map((award) => <li key={award.id}>
@@ -458,39 +443,19 @@ export default async function UniversityDetailPage({ params }: DetailPageProps) 
                 </li>)}
               </ul>
             </section>}
-            <Section id="admission" title={t.admission} icon={<GraduationCap className="h-4 w-4" aria-hidden />}>
-              <dl className="grid grid-cols-1 gap-x-6 gap-y-2 text-xs sm:grid-cols-2">
-                {admissionFacts.filter((fact) => fact.value != null).map((fact) => (
-                  <Fact key={fact.label} icon={fact.icon} label={fact.label} value={fact.value ?? ""} />
-                ))}
-              </dl>
-              <p className="mt-3 text-sm text-slate-500">{copy.university.requirementScopeHint}</p>
-              <div className="mt-2 space-y-1">{(["gpa","ielts","sat"] as const).map(key=><EvidenceNote key={key} compact label={key.toUpperCase()} fact={academic.evidence[key]}/>)}</div>
-              {(u.minGpa!=null||u.minIelts!=null||u.minSat!=null)&&<p className="mt-3 text-sm text-slate-500">{copy.university.recordedCatalogueValue}: {u.minGpa!=null?`GPA ${u.minGpa} (${copy.university.scoreScaleNotRecorded})`:""}{u.minIelts!=null?` · IELTS ${u.minIelts}`:""}{u.minSat!=null?` · SAT ${u.minSat}`:""}</p>}
-            </Section>
-
-            <Section id="fields" title={t.fields} icon={<BookOpen className="h-4 w-4" aria-hidden />}>
-              {publishedProgrammes.length > 0 ? (
-                <>
-                  <p className="mb-2 text-sm font-semibold text-emerald-700">{copy.university.exVerifiedProgramme} · {publishedProgrammes.length}</p>
-                  {[...programmeGroups].map(([level, programmes]) => (
-                    <details key={level} className="mt-2 rounded-control border border-slate-200 p-3 dark:border-slate-700">
-                      <summary className="flex min-h-11 cursor-pointer items-center font-semibold">
-                        {localizeDegreeLevel(level, locale)} · {programmes.length}
-                      </summary>
-                      <ul className="grid gap-2 sm:grid-cols-2">{programmes.map(programmeCard)}</ul>
-                    </details>
-                  ))}
-                </>
-              ) : (
-                <p className="text-sm text-slate-600">{t.fieldsNotPublished}</p>
-              )}
-            </Section>
           </div>
 
           {/* ------------------------------------------------------ aside */}
-          <aside className="space-y-4">
-            <section className="rounded-overlay border border-slate-200 bg-white p-4">
+          <aside className={style.aside}>
+            {nextDeadline && <section className={style.dateBox}>
+              <h2><CalendarDays size={18} aria-hidden />{guide.nextDeadline}</h2>
+              <time dateTime={nextDeadline.date}>{nextDeadline.date}</time>
+              <p>{[nextDeadline.programmeName, nextDeadline.category].filter(Boolean).join(" · ")}</p>
+              <a className={style.source} href={nextDeadline.sourceUrl} target="_blank" rel="noopener noreferrer">
+                {guide.apply} <ExternalLink size={14} aria-hidden />
+              </a>
+            </section>}
+            <section id="official" className="scroll-mt-20 rounded-overlay border border-slate-200 bg-white p-4">
               <p className="text-sm font-bold uppercase tracking-wide text-slate-500">{t.officialPages}</p>
               <div className="mt-2 space-y-2">
                 {officialLinks.length > 0 ? (
@@ -590,7 +555,7 @@ function Section({
 }) {
   return (
     <section id={id} className="scroll-mt-20 rounded-overlay border border-slate-200 bg-white p-5 shadow-xs sm:p-6">
-      <h2 className="flex items-center gap-2 text-sm font-bold text-slate-900 dark:text-slate-100 sm:text-base">
+      <h2 className="flex items-center gap-2 text-lg font-bold tracking-tight text-ink-heading sm:text-xl">
         <span className="text-slate-500">{icon}</span>
         {title}
       </h2>
