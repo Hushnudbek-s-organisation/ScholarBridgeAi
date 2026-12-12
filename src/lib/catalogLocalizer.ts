@@ -1806,6 +1806,15 @@ export function localizeProgramName(name: string | null | undefined, locale: Loc
   const full = PROGRAM_NAME_FULL[trimmed];
   if (full) return full[tl];
 
+  // A joint degree has two credentials. Parsing only the first one would
+  // turn the second credential into a field beginning with a stray slash.
+  const joint = trimmed.match(/^((?:JD|MBA|MPP|MD) \/ (?:JD|MA|MS|PhD|MPP|MBA))(?: in (.+))?$/);
+  if (joint) {
+    if (!joint[2]) return joint[1];
+    const field = localizeMajorOrField(joint[2], locale);
+    return field && field !== joint[2] ? joint[1] + " · " + field : trimmed;
+  }
+
   // 1. Markers that are classification, not content.
   let working = trimmed;
   let honours = false;

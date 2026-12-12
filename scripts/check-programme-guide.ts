@@ -3,6 +3,7 @@ import type { CatalogueFact } from "../src/lib/evidencePolicy";
 import { programmeGuide } from "../src/lib/programmeGuide";
 import { firstYearRanges } from "../src/lib/universityDetailRequirements";
 import { orderUniversityProgrammes, programmeAliases } from "../src/lib/universityProgrammeOrder";
+import { localizeProgramName } from "../src/lib/catalogLocalizer";
 
 const base: CatalogueFact = {
   entityType: "program", entityId: 12, fieldKey: "program_minimum_units", valueType: "official_requirement",
@@ -59,5 +60,9 @@ assert.equal(undergrad.rows[0].match, "exact");
 assert.equal(undergrad.rows[1].match, null);
 assert.equal(undergrad.rows[2].match, null);
 assert.match(programmeAliases("BS in Computer Science"), /Kompyuter fanlari/);
+for (const locale of ["uz", "ru"] as const) {
+  assert.equal(localizeProgramName("MD / JD", locale), "MD / JD");
+  assert.match(localizeProgramName("MBA / MS in Computer Science", locale), /^MBA \/ MS · /);
+}
 assert.equal(grad.rows[0].match, "exact");
 console.log("Programme guide and first-year scope checks passed.");

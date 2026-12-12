@@ -16,6 +16,17 @@ export interface UniversityCampusImage {
   sourceUrl: string;
 }
 
+// Use sizes supplied by Commons. A missing thumbnail must not leave a
+// broken image icon over the header on the server-rendered public page.
+export function UniversityCampusCover({ url, className }: { url: string; className: string }) {
+  const [attempt, setAttempt] = useState(0);
+  const sources = [...new Set([campusPhotoSrc(url, 1280), campusPhotoSrc(url, 960), url])];
+  if (!sources[attempt]) return null;
+  // eslint-disable-next-line @next/next/no-img-element
+  return <img src={sources[attempt]} alt="" decoding="async" className={className}
+    onError={() => setAttempt(step => step + 1)} />;
+}
+
 export function UniversityCampusGallery({ images, headingId, universityName }: {
   images: UniversityCampusImage[];
   headingId: string;

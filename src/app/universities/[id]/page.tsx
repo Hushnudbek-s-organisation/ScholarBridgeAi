@@ -6,7 +6,7 @@ import { deadlineStateOf, todayYmd } from "@/lib/catalogueOrder";
 import { PublicStructuredData } from "@/components/PublicStructuredData";
 import { PublicBudgetGap } from "@/components/PublicBudgetGap";
 import { PublicProgrammeBrowser } from "@/components/PublicProgrammeBrowser";
-import { campusPhotoSrc } from "@/lib/wikimediaThumb";
+import { UniversityCampusCover } from "@/components/UniversityCampusGallery";
 import style from "@/components/UniversityView.module.css";
 import { CohortRanges } from "@/components/CohortRanges";
 import { firstYearRanges } from "@/lib/universityDetailRequirements";
@@ -327,10 +327,7 @@ export default async function UniversityDetailPage({ params }: DetailPageProps) 
           {t.backToCatalog}
         </Link>
         <header className={style.hero}>
-          {u.imageUrl && (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img className={style.photo} src={campusPhotoSrc(u.imageUrl, 1440)} alt="" decoding="async" />
-          )}
+          {u.imageUrl && <UniversityCampusCover key={u.imageUrl} url={u.imageUrl} className={style.photo} />}
           <div className={style.headline}>
             {qsPosition && <a className={style.rank} href={qsPosition.sourceUrl} target="_blank" rel="noopener noreferrer">
               <Trophy size={15} aria-hidden /> {qsPosition.label} · QS {qsPosition.year}
