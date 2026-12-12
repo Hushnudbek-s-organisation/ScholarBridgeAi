@@ -38,6 +38,25 @@ export function startNotificationScheduler() {
     }
   };
 
+  // Reuse the production scheduler and its off switch. Never delay a student request.
+  // Stagger scans away from reminder delivery and skip a tick while still busy.
+  let scanning=false, savedAt=0;
+  const checkCatalog=async()=>{
+    if(scanning)return;
+    scanning=true;
+    try{
+      const {inspectSources,schoolUpdates}=await import("@/lib/studyMonitor");
+      if(Date.now()-savedAt>=hours*3600000){
+        await schoolUpdates();
+        savedAt=Date.now();
+      }
+      await inspectSources();
+    }catch(error){
+      console.warn("[scheduler] catalogue checks unavailable:",(error as Error)?.name);
+    }finally{scanning=false}
+  };
+  setTimeout(checkCatalog,90000).unref?.();
+  setInterval(checkCatalog,5*60000).unref?.();
   const first = setTimeout(tick, 2 * 60_000);
   const every = setInterval(tick, hours * 3_600_000);
   const tickScholly = async () => {

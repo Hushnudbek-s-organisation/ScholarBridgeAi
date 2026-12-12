@@ -231,6 +231,139 @@ const verbal = [
     "The year of travel",
   ],
 ];
+const transitions = [
+  [
+    "The bridge was closed. ___ the buses took a longer route.",
+    "Therefore,",
+    "Similarly,",
+    "In contrast,",
+    "For example,",
+  ],
+  [
+    "The valley receives little rain. ___ it supports dozens of wildflowers.",
+    "Nevertheless,",
+    "Hence,",
+    "For instance,",
+    "Equally,",
+  ],
+  [
+    "Several animals store food. ___ jays hide acorns.",
+    "For example,",
+    "Conversely,",
+    "Despite this,",
+    "Otherwise,",
+  ],
+  ["Lena numbered the samples. ___ she sealed them in envelopes.", "Next,", "By contrast,", "Even so,", "Instead,"],
+  [
+    "The park offers free lectures. ___ it hosts weekend classes.",
+    "Additionally,",
+    "In spite of this,",
+    "Conversely,",
+    "Instead,",
+  ],
+  [
+    "The older engine burns fuel. ___ the newer one uses electricity.",
+    "In contrast,",
+    "As a result,",
+    "In other words,",
+    "Similarly,",
+  ],
+  [
+    "Many insects are nocturnal. ___ they are active at night.",
+    "In other words,",
+    "Nonetheless,",
+    "Meanwhile,",
+    "Instead,",
+  ],
+  [
+    "Reserve a seat today. ___ you may have to stand.",
+    "Otherwise,",
+    "Similarly,",
+    "As an illustration,",
+    "Additionally,",
+  ],
+  [
+    "The first village relies on rainwater. ___ the second collects rain from rooftops.",
+    "Likewise,",
+    "Rather,",
+    "As a consequence,",
+    "In contrast,",
+  ],
+];
+const inference = [
+  [
+    "A lake is shrinking, yet its salt content by mass remains stable. No salt is extracted.",
+    "What happens to the salt concentration?",
+    "It rises.",
+    "It falls.",
+    "It stays constant.",
+    "It must reach zero.",
+  ],
+  [
+    "Tara expected the archive to settle a debate. Instead, two letters bore the same date and told incompatible stories.",
+    "What changes for Tara?",
+    "Uncertainty persists.",
+    "She confirms both accounts.",
+    "The letters resolve the dispute.",
+    "She revises the dates.",
+  ],
+  [
+    "In one valley, nesting began earlier after streetlights were installed. A neighbouring unlit valley experienced the same shift.",
+    "What does the second observation do?",
+    "Weakens the case for lighting as the only cause.",
+    "Proves lights have no effect.",
+    "Proves lights are necessary.",
+    "Invalidates the dates.",
+  ],
+  [
+    "The poet calls the village clock a patient witness to a century of departures.",
+    "What device gives the clock a human role?",
+    "Personification",
+    "Rhyme",
+    "Onomatopoeia",
+    "Alliteration",
+  ],
+  [
+    "Two editions share a rare printing error. A historian suggests that one was copied from the other.",
+    "Which observation would offer a different explanation?",
+    "An earlier manuscript contains the same error.",
+    "The bindings use different colours.",
+    "The later edition has an index.",
+    "Both copies are in a library.",
+  ],
+  [
+    "A smaller engine needs less fuel per hour but takes twice as long. Its hourly fuel use is 60% of the original.",
+    "For the same task it uses",
+    "20% more fuel.",
+    "40% less fuel.",
+    "20% less fuel.",
+    "the same fuel.",
+  ],
+  [
+    "A trial measured memory immediately after practice. The author claims the benefits last for years.",
+    "What evidence is absent?",
+    "Long-term follow-up",
+    "An immediate score",
+    "A description of practice",
+    "A claim about duration",
+  ],
+  [
+    "The essay begins with a single tenant's experience and then examines national housing data.",
+    "How is the discussion organized?",
+    "A case introduces a broader pattern.",
+    "Two opinions are reconciled.",
+    "A theory is abandoned.",
+    "A conclusion precedes a definition.",
+  ],
+  [
+    "An editor cut every reference to a city's name yet preserved its street layout and landmarks.",
+    "What can be inferred?",
+    "Some readers could identify the city.",
+    "The city is necessarily fictional.",
+    "The setting was removed.",
+    "All names were kept.",
+  ],
+];
 function satVerbal(hard: boolean, second: boolean) {
   const topics = [
     "paintings",
@@ -286,22 +419,12 @@ function satVerbal(hard: boolean, second: boolean) {
         n,
       );
     }
-    const count = j + 2;
-    if (second)
-      return question(
-        "A lab catalogued " + count * 3 + " " + topic + " in June and " + count + " in July.",
-        hard ? "Which comparison is accurate?" : "Which month had a larger count?",
-        hard ? "June had three times the July count." : "June",
-        hard ? ["July exceeded June.", "June doubled July.", "Both were equal."] : ["July", "Neither", "Unknown"],
-        n,
-      );
-    return question(
-      "The team needed to inspect the " + topic + ". ___ it postponed the opening.",
-      "Which transition indicates a consequence?",
-      "Consequently,",
-      ["Conversely,", "Nevertheless,", "For instance,"],
-      n,
-    );
+    if (second) {
+      const [passage, ask, right, ...wrong] = inference[j];
+      return question(passage, ask, right, wrong, n);
+    }
+    const [passage, right, ...wrong] = transitions[j];
+    return question(passage, "Which transition best fits the passage?", right, wrong, n);
   });
 }
 function math(second: boolean, hard: boolean) {

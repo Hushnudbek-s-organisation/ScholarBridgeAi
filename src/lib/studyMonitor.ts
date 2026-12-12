@@ -47,10 +47,15 @@ export async function inspectSources() {
     url: string;
   }>(sql`with sources as (${urls}) select url from sources left join public.study_watch on key=url
  where url like 'https://%' and length(url)<1800 and (checked is null or checked<now()-interval '7 days') and state is distinct from 'changed'
- order by checked nulls first,url limit 5`);
+ order by checked nulls first,md5(url) limit 5`);
   await Promise.all(
     rows.map(async ({ url }) => {
-      const page = await fetchOfficialPage(url, { ...DEFAULT_FETCH_POLICY, timeoutMs: 4000 });
+      // Failed and rejected URLs must rotate out of the batch as well.
+      const page = await fetchOfficialPage(url, { ...DEFAULT_FETCH_POLICY, timeoutMs: 4000 }).catch(() => ({
+        status: 0,
+        reason: "unavailable",
+        html: "",
+      }));
       const body = page.reason ? "" : htmlToText(page.html).replace(/\s+/g, " ").trim();
       const digest = body.length > 50 ? createHash("sha256").update(body).digest("hex") : null;
       const state =

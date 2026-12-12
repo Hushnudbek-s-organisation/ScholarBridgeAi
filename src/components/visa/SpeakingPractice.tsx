@@ -29,6 +29,7 @@ export default function SpeakingPractice() {
   const [busy,setBusy] = useState(false);
   const [speaking,setSpeaking] = useState(false);
   const [listening,setListening] = useState(false);
+  const [reference,modelText]=useState("");
   const [stats,showStats]=useState<{words:string[];wpm:number;gaps:number;repeats:string[];lang:string}>();
   const [micError,setMicError] = useState(false);
   const mic=useRef<Recognition|null>(null);
@@ -49,7 +50,7 @@ export default function SpeakingPractice() {
   function exit() {
     request.current?.abort(); request.current=null;
     const active=mic.current; mic.current=null; active?.abort(); window.speechSynthesis?.cancel();
-    setSpeaking(false); setFeedback(null); setTurns([]); setBusy(false); setListening(false); setMicError(false); setDraft(""); setSource("script");
+    showStats(undefined);modelText("");setSpeaking(false); setFeedback(null); setTurns([]); setBusy(false); setListening(false); setMicError(false); setDraft(""); setSource("script");
   }
   function speak(text:string) {
     if (!window.speechSynthesis) return;
@@ -149,6 +150,11 @@ export default function SpeakingPractice() {
         </section> : <>
           <textarea rows={3} maxLength={2000} aria-label={t("Javob","Answer","Ответ")} value={draft} onChange={e=>setDraft(e.target.value)} className={field} disabled={busy}
             placeholder={t("Gapiring yoki yozing…","Speak or type…","Говорите или напишите…")}/>
+          <details className="my-2 text-sm"><summary className="cursor-pointer">{t("Talaffuzni mashq qilish","Pronunciation practice","Тренировка произношения")}</summary>
+            <input className={field} placeholder={t("Iborani yozing va mikrofonga o‘qing","Type a phrase and read it into the mic","Введите фразу и прочитайте в микрофон")} value={reference} onChange={e=>modelText(e.target.value)} maxLength={200}/>
+            {reference.trim()&&<Button size="sm" variant="outline" type="button" onClick={()=>{if(window.speechSynthesis){window.speechSynthesis.cancel();const audio=new SpeechSynthesisUtterance(reference);audio.lang=language.locale;audio.rate=.85;window.speechSynthesis.speak(audio)}}}>{t("Tinglash","Listen","Послушать")}</Button>}
+            {stats&&reference.trim()&&<p>{t("Ovozdan aniqlanmagan so‘zlar. Mikrofon ham xato qilishi mumkin.","Words not recognized. Microphone errors are possible.","Нераспознанные слова. Возможны ошибки микрофона.")} · {reference.toLowerCase().match(/[\p{L}\p{N}’']+/gu)?.filter(word=>!stats.words.includes(word)).join(", ")||"—"}</p>}
+          </details>
           {stats&&stats.lang===language.locale&&<details className="my-2 text-sm"><summary className="cursor-pointer">{t("Oxirgi ovozli javob","Last voice answer","Последний голосовой ответ")} · ≈ {stats.wpm} WPM</summary>
           <p>{t("Aniqlangan pauzalar","Detected pauses","Замеченные паузы")} ≥ 0.65s · {stats.gaps} · {t("Ketma-ket takror","Repeated words","Повтор подряд")} · {stats.repeats.join(", ")||"—"}</p>
           <p>{t("Talaffuz mashqi uchun so‘zni bosing. Bu baho emas.","Tap a word to hear it for pronunciation practice. No pronunciation score.","Нажмите слово для образца произношения. Без оценки.")}</p>

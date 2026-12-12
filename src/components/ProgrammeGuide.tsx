@@ -121,6 +121,10 @@ function GuideContent({ section, rows }: { section: GuideSection; rows: GuideRec
 
 export function ProgrammeGuide({ universityId, programId,options=[] }: { options?:{id:number;name:string}[]; universityId: number; programId: number }) {
   const t = useTranslations("university");
+  const [pin,pinProgram]=useState<{universityId:number;programId:number;name:string}|null>(()=>{try{
+    const p=JSON.parse(sessionStorage.getItem("sb:compare-program")||"null");
+    return p&&Number.isSafeInteger(p.universityId)&&Number.isSafeInteger(p.programId)&&typeof p.name==="string"?p:null;
+  }catch{return null}});
   const [simple,explain]=useState<{key:string;answer:string}>();
   const tr=useText(),[other,compare]=useState(0);
   const [records, setRecords] = useState<GuideRecord[] | null>(null);
@@ -145,7 +149,13 @@ export function ProgrammeGuide({ universityId, programId,options=[] }: { options
   if (!records) return <p role="status" className={style.quiet}>{t("loading")}</p>;
   if (!records.length) return <p className={style.quiet}>{t("guide.availability")}</p>;
   return <div className={style.guide}>
-    {options.length>1&&<label>{tr("Fan va kreditlarni taqqoslash","Compare courses and credits","Сравнить курсы и кредиты")}<select className={field} value={other} onChange={e=>compare(+e.target.value)}><option value={0}>—</option>{options.filter(o=>o.id!==programId).map(o=><option key={o.id} value={o.id}>{o.name}</option>)}</select></label>}
+    {options.length>0&&<Button size="sm" variant="outline" onClick={()=>{
+    const next=pin?.programId===programId&&pin.universityId===universityId?null:{universityId,programId,name:options.find(o=>o.id===programId)?.name??""};
+    try{sessionStorage.setItem("sb:compare-program",JSON.stringify(next))}catch{}
+    compare(0);pinProgram(next)
+   }}>{pin?.programId===programId&&pin.universityId===universityId?tr("Taqqoslashdan olish","Unpin program","Открепить"):tr("Boshqa universitet bilan taqqoslash uchun belgilash","Pin to compare across universities","Закрепить для сравнения с другим вузом")}</Button>}
+   {(options.length>1||pin&&pin.universityId!==universityId)&&<label>{tr("Fan va kreditlarni taqqoslash","Compare courses and credits","Сравнить курсы и кредиты")}<select className={field} value={other} onChange={e=>compare(+e.target.value)}><option value={0}>—</option>{pin&&pin.universityId!==universityId&&<option value={-1}>★ {pin.name}</option>}{options.filter(o=>o.id!==programId).map(o=><option key={o.id} value={o.id}>{o.name}</option>)}</select></label>}
+    {other===-1&&pin&&<Compare key={pin.programId} url={"/api/universities/"+pin.universityId+"/programs/"+pin.programId} names={[options.find(o=>o.id===programId)?.name,pin.name]} records={records}/>}
     {other>0&&<Compare key={other} url={"/api/universities/"+universityId+"/programs/"+other} names={[programId,other].map(id=>options.find(o=>o.id===id)?.name)} records={records}/>}
     {sections.map(([section, Icon]) => {
       const rows = records.filter(item => item.section === section);
