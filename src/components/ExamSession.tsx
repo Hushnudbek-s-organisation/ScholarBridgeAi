@@ -87,7 +87,7 @@ export function ExamSession({session,close,save,busy,error}:{session:Session;clo
         {i+1<questions.length&&<Button size="sm" onClick={()=>jump(i+1)}>{t("Keyingi","Next","Далее")}<ChevronRight size={14}/></Button>}
       </div>
       <details open={i+1===questions.length || undefined}><summary className="cursor-pointer py-2">{t("Savollar","Questions","Вопросы")} · ⚑ {d.flags.length}</summary>
-        {sections.map(s=><div key={s} className="mb-2"><b>{s}</b><div className="mt-1 flex flex-wrap gap-1">{questions.map((x,j)=>(x.section||paper.exam)===s&&<button key={j} type="button" aria-current={j===i?"step":undefined} onClick={()=>jump(j)} className={"min-h-10 min-w-10 rounded-control border px-1 "+(j===i?"border-indigo-500 ring-1 ring-indigo-500":"border-slate-300 dark:border-slate-600")}>{j+1}{d.flags.includes(j)?" ⚑":d.answers[j]>=0?" ✓":""}</button>)}</div></div>)}
+        {sections.map(s=><div key={s} className="mb-2"><b>{s}</b><div className="mt-1 flex flex-wrap gap-1">{questions.map((x,j)=>(x.section||paper.exam)===s&&<Button variant="unstyled" key={j} type="button" aria-current={j===i?"step":undefined} onClick={()=>jump(j)} className={"min-h-10 min-w-10 rounded-control border px-1 "+(j===i?"border-indigo-500 ring-1 ring-indigo-500":"border-slate-300 dark:border-slate-600")}>{j+1}{d.flags.includes(j)?" ⚑":d.answers[j]>=0?" ✓":""}</Button>)}</div></div>)}
       </details>
     </fieldset>
     {expired&&<p role="status">{t("Vaqt tugadi","Time is up","Время истекло")}</p>}

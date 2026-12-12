@@ -41,7 +41,7 @@ export function MockReview({history}:{history:MockResult[]}){
  const review=t("Javoblar tahlili","Answer review","Разбор ответов");
  return <div className="mt-4 space-y-3">
  <div className="grid gap-3 sm:grid-cols-2">{ranked.map(s=><div key={s.name}><div className="flex justify-between gap-2"><span>{s.name} · {s.right/s.count>=.8?t("Kuchli","Strong","Сильно"):t("Mashq qiling","Practise","Повторить")}</span><b>{s.right}/{s.count}</b></div>
- <progress className="block h-2 w-full" aria-label={s.name} max={s.count} value={s.right} style={{accentColor:s.right/s.count>=.8?"#059669":"#d97706"}}/></div>)}</div>
+ <progress className={"block h-2 w-full "+(s.right/s.count>=.8?"accent-emerald-600":"accent-amber-600")} aria-label={s.name} max={s.count} value={s.right}/></div>)}</div>
  <details><summary className="cursor-pointer py-2 font-semibold">{t("Scholly tavsiya qilgan reja","Scholly’s study plan","План от Scholly")}</summary>
  {weak.length?weak.map((s,i)=><p key={s.name}>{i+1}. {s.name} · {Math.ceil(3*(1-s.right/s.count))*10} {t("daqiqa","min","мин")} · {t("Xatolarni ko‘rib chiqib, qayta ishlang","Review mistakes and retry","Разберите ошибки и повторите")}</p>):<p>{t("Keyingi murakkablik darajasini sinang.","Try a harder set.","Попробуйте уровень выше.")}</p>}</details>
  <div className="flex flex-wrap gap-2">

@@ -178,7 +178,7 @@ export function EssayHighlightField({
         />
       </div>
       {annotation&&<div className="max-h-48 space-y-1 overflow-y-auto">
-        {annotation.sentences.filter(s=>s.tone==="weak"||s.tone==="cliche").map(s=><button type="button" className="block w-full rounded-control bg-amber-50 px-3 py-2 text-left text-sm text-amber-950 dark:bg-amber-950 dark:text-amber-100" key={s.index} onClick={()=>{
+        {annotation.sentences.filter(s=>s.tone==="weak"||s.tone==="cliche").map(s=><Button variant="unstyled" type="button" className="block w-full rounded-control bg-amber-50 px-3 py-2 text-left text-sm text-amber-950 dark:bg-amber-950 dark:text-amber-100" key={s.index} onClick={()=>{
           const field=fieldRef.current;if(!field)return;
           field.focus();field.setSelectionRange(s.start,s.end);
           const marker=mirrorRef.current?.querySelectorAll("p > span")[s.index];
@@ -187,7 +187,7 @@ export function EssayHighlightField({
         <b>“{s.cliches[0]||s.weak[0]||s.text.slice(0,48)}”</b> · {s.tone==="weak"?
         (locale==="uz"?"Qilgan ishingiz va natijani aniq yozing.":locale==="ru"?"Уточните действие и результат.":"Name the action and its result."):
         (locale==="uz"?"Umumiy iborani shaxsiy misol bilan almashtiring.":locale==="ru"?"Замените клише личным примером.":"Replace this cliché with a personal example.")}
-        </button>)}
+        </Button>)}
       </div>}
     </div>
   );

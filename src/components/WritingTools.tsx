@@ -78,7 +78,7 @@ export function WritingTools({ draft, change, cacheKey, sample, review=false }: 
     <summary className="cursor-pointer font-semibold">{t("Shu varaqdagi versiyalar","Versions in this tab","Версии во вкладке")} · {versions.length}/12</summary>
     <Button type="button" variant="outline" size="sm" className="my-2" disabled={!words||versions[0]?.text===text} onClick={()=>snapshot()}>{t("Nusxa saqlash","Save a copy","Сохранить копию")}</Button>
     {historyError&&<p role="alert">{t("Saqlashga joy yetmadi","Storage unavailable","Недостаточно места")}</p>}
-    {versions.map(row=><button key={row.time} className="block w-full truncate py-2 text-left underline" type="button" onClick={()=>select(row)}>{new Date(row.time).toLocaleString(locale)} · {row.text.slice(0,42)}</button>)}
+    {versions.map(row=><Button variant="unstyled" key={row.time} className="block w-full truncate py-2 text-left underline" type="button" onClick={()=>select(row)}>{new Date(row.time).toLocaleString(locale)} · {row.text.slice(0,42)}</Button>)}
     {preview&&versions.includes(preview)&&<div><p className="max-h-44 overflow-auto whitespace-pre-wrap break-words">{preview.text}</p>
     <Button type="button" size="sm" disabled={preview.text===text} onClick={()=>{if(snapshot()){change(preview.text);select(undefined)}}}>{t("Matnni tiklash","Restore text","Восстановить текст")}</Button></div>}
   </details>;

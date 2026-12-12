@@ -1,4 +1,5 @@
 "use client";
+import {Button} from "./ui/Button";
 import {useEffect,useId,useState} from "react";
 import {useLocale} from "next-intl";
 type Hit={id:number;name:string;site?:string;country:string;correction?:boolean};
@@ -36,7 +37,7 @@ export function UniversitySuggest({value,change,open,label,style,initial=""}:{va
  if(e.key==="Enter"){if(rows[index]){e.preventDefault();choose(rows[index])}else{show(false);change?.(query,true)}}
  }}/>
  <div id={id} role="listbox" aria-label={label} hidden={!rows.length} className="absolute left-0 top-full z-40 mt-1 max-h-80 w-full min-w-[min(20rem,78vw)] overflow-auto rounded-surface border border-slate-200 bg-white p-1 shadow-xl dark:border-slate-700 dark:bg-surface">
- {rows.map((r,i)=><button type="button" key={r.id} id={id+"-"+i} role="option" aria-selected={index===i} onMouseDown={e=>e.preventDefault()} onClick={()=>choose(r)} className="flex min-h-12 w-full items-center gap-3 rounded-control p-2 text-left text-sm hover:bg-indigo-50 aria-selected:bg-indigo-50 dark:hover:bg-indigo-950 dark:aria-selected:bg-indigo-950">
- <SchoolMark name={r.name} site={r.site}/><span className="min-w-0 break-words">{r.correction&&<small className="block">{name}</small>}<b>{r.name}</b><small className="block">{r.country}</small></span></button>)}
+ {rows.map((r,i)=><Button variant="unstyled" type="button" key={r.id} id={id+"-"+i} role="option" aria-selected={index===i} onMouseDown={e=>e.preventDefault()} onClick={()=>choose(r)} className="flex min-h-12 w-full items-center gap-3 rounded-control p-2 text-left text-sm hover:bg-indigo-50 aria-selected:bg-indigo-50 dark:hover:bg-indigo-950 dark:aria-selected:bg-indigo-950">
+ <SchoolMark name={r.name} site={r.site}/><span className="min-w-0 break-words">{r.correction&&<small className="block">{name}</small>}<b>{r.name}</b><small className="block">{r.country}</small></span></Button>)}
  </div></div>
 }
