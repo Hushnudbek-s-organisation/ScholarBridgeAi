@@ -21,7 +21,7 @@ import { normalizeDegreeLevel } from "@/lib/degreeLevels";
 import { orderUniversityProgrammes, programmeAliases, type ProgrammeGroup } from "@/lib/universityProgrammeOrder";
 import { normalizeStudySearchText, selectionsFromProfile, studyInterestDisplayTerms, studyInterestRecommendationTerms } from "@/lib/studyInterests";
 import { PanelDialog } from "@/components/ui/PanelDialog";
-import { UniversityCampusGallery, type UniversityCampusImage } from "./UniversityCampusGallery";
+import { UniversityCampusCover, UniversityCampusGallery, type UniversityCampusImage } from "./UniversityCampusGallery";
 import type { SourcedQsRanking } from "@/lib/universityRank";
 import {
   ArrowLeft,
@@ -56,7 +56,6 @@ import { MatchEvidenceBadge } from "@/components/MatchEvidenceBadge";
 import { DecisionPillStrip } from "./DecisionPillStrip";
 import type { DecisionProfileInput } from "@/lib/decisionPills";
 import type { MatchBreakdown } from "@/lib/matching";
-import { onWikimediaThumbError, campusPhotoSrc } from "@/lib/wikimediaThumb";
 import { getCatalogSwr, setCatalogSwr, invalidateCatalogSwr } from "@/lib/clientCatalogSwr";
 import { localizeCity, localizeCountry, localizeCoverageType, localizeDegreeLevel, localizeMajorOrField, localizeUniversityType } from "@/lib/catalogLocalizer";
 import { programmeTypeKey } from "@/lib/programmeTypeKey";
@@ -800,16 +799,7 @@ export function UniversityDetail({
       </Button>
 
       <section className={style.hero}>
-        {uni.imageUrl && (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img
-            src={campusPhotoSrc(uni.imageUrl, 1440)}
-            onError={onWikimediaThumbError(uni.imageUrl)}
-            alt=""
-            decoding="async"
-            className={style.photo}
-          />
-        )}
+        {uni.imageUrl && <UniversityCampusCover key={uni.imageUrl} url={uni.imageUrl} className={style.photo} />}
         <div className={style.headline}>
           {uni.qsRanking && (
             <a href={uni.qsRanking.sourceUrl} target="_blank" rel="noopener noreferrer"
