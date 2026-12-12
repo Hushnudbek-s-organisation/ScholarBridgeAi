@@ -15,7 +15,7 @@ export const destinations = [
 export const speakerProfiles = {
   calm: { rate: 0.88, pitch: 1, prompt: "Speak calmly at a steady pace. Be patient and easy to follow." },
   fast: { rate: 1.28, pitch: 1.06, prompt: "Speak as a quick, energetic local. Use short phrases and natural contractions." },
-  irritated: { rate: 1.04, pitch: 0.86, prompt: "Sound irritated and impatient but keep it playful and civil. Be direct and brisk, never insulting or threatening." },
+  irritated: { rate: 1.04, pitch: 0.86, prompt: "Act irritated and impatient. Use occasional mild situational swearing such as ‘damn’ or ‘what the hell’ in the conversation language. Do not insult the learner, use slurs or threats. Drop the attitude on request." },
 };
 
 export type SpeakerStyle = keyof typeof speakerProfiles;

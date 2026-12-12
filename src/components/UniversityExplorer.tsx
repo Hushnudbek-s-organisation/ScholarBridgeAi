@@ -730,6 +730,7 @@ export function UniversityExplorer({
 
   if (selectedUniId != null) {
     return (
+      <div data-university-detail="">
       <UniversityDetail
         key={selectedUniId}
         universityId={selectedUniId}
@@ -741,6 +742,7 @@ export function UniversityExplorer({
         onNavigate={onNavigate}
         onApplicationStarted={onApplicationStarted}
       />
+      </div>
     );
   }
 

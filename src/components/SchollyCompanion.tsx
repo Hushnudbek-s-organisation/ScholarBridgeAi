@@ -15,10 +15,11 @@ import { createSchollyShakeDetector } from "@/lib/scholly-shake";
 import { isSchollyTopic, type SchollyLearning } from "@/lib/scholly-learning";
 import { schollyMessageText, type SchollyReminderMode } from "@/lib/scholly-messages";
 import { indexGuide, rankGuide, type GuideTopic as Topic } from "@/lib/schollyGuide";
+import { SchollyChoices, type SchollySave } from "./SchollyChoices";
 
 type Position = { x: number; y: number };
 type Placement = "corner" | "dock" | Position;
-type Message = { role: "user" | "assistant"; text: string; target?: Topic; ai?: boolean };
+type Message = { role: "user" | "assistant"; text: string; target?: Topic; ai?: boolean; choices?: 'university' | 'scholarship' };
 type SchollyOnboardingProfile = {
   userId?: number;
   namePref: string | null;
@@ -55,7 +56,7 @@ const strings = {
     quietToday: "Bugun jim bo‘l",
     wave: "Scholly bilan salomlashish", turn: "Scholly’ni qiyshaytirish",
     learning: "Yordamni moslashtirish", saveLearning: "Mavzularimni eslab qol",
-    learningHint: "Scholly mavzular va baholarni eslab qoladi. Umumiy natijalar yordamni yaxshilashga xizmat qiladi. Suhbat matni saqlanmaydi. O‘chirganingizda tarix tozalanadi.",
+    learningHint: "Scholly mavzular va baholarni eslab qoladi. Umumiy natijalar yordamni yaxshilashga xizmat qiladi. Bu sozlama suhbat matnini saqlamaydi. O‘chirganingizda tarix tozalanadi.",
     shortcuts: "Ko‘p so‘ralgan yordam", helpful: "Foydali", needsWork: "Yetarli emas", feedbackSaved: "Fikringiz saqlandi",
     inspect: "Joyni belgilash", pick: "Tushuntirish uchun sahifadagi joyni bosing yoki Tab va Enter’dan foydalaning.", cancel: "Bekor qilish", selected: "Belgilangan joy", clear: "Belgini olib tashlash", explain: (label: string) => label ? `«${label}» nima?` : "Bu joy nima?",
   },
@@ -69,7 +70,7 @@ const strings = {
     quietToday: "Quiet today",
     wave: "Wave to Scholly", turn: "Tilt Scholly",
     learning: "Personalise help", saveLearning: "Remember my help topics",
-    learningHint: "Scholly remembers topics and ratings. Totals help improve the site. Chat text is never stored. Turning this off clears this history.",
+    learningHint: "Scholly remembers topics and ratings. Totals help improve the site. This setting excludes chat text. Turning this off clears this history.",
     shortcuts: "Your frequent help topics", helpful: "Helpful", needsWork: "Needs work", feedbackSaved: "Feedback saved",
     inspect: "Select an element", pick: "Click a part of the page for help, or use Tab and Enter.", cancel: "Cancel", selected: "Selected element", clear: "Clear selection", explain: (label: string) => label ? `What is “${label}”?` : "What is this?",
   },
@@ -83,7 +84,7 @@ const strings = {
     quietToday: "Без подсказок сегодня",
     wave: "Помахать Scholly", turn: "Наклонить Scholly",
     learning: "Настроить подсказки", saveLearning: "Запоминать мои темы",
-    learningHint: "Scholly запоминает темы и оценки. Общие результаты помогают улучшать сайт. Текст чата не сохраняется. При отключении история удаляется.",
+    learningHint: "Scholly запоминает темы и оценки. Общие результаты помогают улучшать сайт. Эта настройка не сохраняет текст чата. При отключении история удаляется.",
     shortcuts: "Ваши частые темы", helpful: "Полезно", needsWork: "Нужно улучшить", feedbackSaved: "Оценка сохранена",
     inspect: "Выбрать элемент", pick: "Нажмите на элемент страницы или воспользуйтесь Tab и Enter.", cancel: "Отмена", selected: "Выбранный элемент", clear: "Снять выделение", explain: (label: string) => label ? `Что такое «${label}»?` : "Что это?",
   },
@@ -114,8 +115,9 @@ function savedPlacement(hasDock: boolean): Placement {
   return hasDock && window.matchMedia("(max-width: 767px)").matches ? "dock" : "corner";
 }
 
-export function SchollyCompanion({ activeTab, activePane, topics = [], navigate, locale = "uz", hasDock = true, profileId = null, profileName = "", profileFacts = [], loadModel = true }: {
+export function SchollyCompanion({ onSaveChoice, activeTab, activePane, topics = [], navigate, locale = "uz", hasDock = true, profileId = null, profileName = "", profileFacts = [], loadModel = true }: {
   activeTab: string;
+  onSaveChoice?: SchollySave;
   activePane?: string | null;
   topics?: Topic[];
   navigate?: (id: string) => void;
@@ -161,7 +163,28 @@ export function SchollyCompanion({ activeTab, activePane, topics = [], navigate,
     setSelection(null);
   }
   const [draft, setDraft] = useState("");
-  const [messages, setMessages] = useState<Message[]>([]);
+  const say = (uz: string, en: string, ru: string) => language === "uz" ? uz : language === "ru" ? ru : en;
+  const memoryKey = "scholly:chat:" + profileId;
+  const [remember, setRemember] = useState(() => {
+    try { return !!profileId && localStorage.getItem(memoryKey) === "yes"; } catch { return false; }
+  });
+  const [messages, setMessages] = useState<Message[]>(() => {
+    if (!remember) return [];
+    try {
+      const history = JSON.parse(sessionStorage.getItem(memoryKey) ?? "[]");
+      return Array.isArray(history) ? history.filter(m => m && typeof m.text === "string" && ["user","assistant"].includes(m.role))
+        .slice(-12).map(({ role, text }) => ({ role, text })) : [];
+    } catch { return []; }
+  });
+  useEffect(() => {
+    if (!profileId) return;
+    try {
+      if (remember) sessionStorage.setItem(memoryKey, JSON.stringify(messages.slice(-12).map(({ role, text }) => ({ role, text }))));
+      else sessionStorage.removeItem(memoryKey);
+    } catch { /* No persistent copy when browser storage is unavailable. */ }
+  }, [messages, remember, memoryKey, profileId]);
+  const [hintPage, setHintPage] = useState("");
+  const pageId = activePane ? activeTab + "/" + activePane : activeTab;
   const [pending, setPending] = useState(false);
   const [aiReady, setAiReady] = useState(false);
   const [keyboardOpen, setKeyboardOpen] = useState(false);
@@ -171,10 +194,30 @@ export function SchollyCompanion({ activeTab, activePane, topics = [], navigate,
     || (activeTab === "materials" && activePane === "documents");
   const live: SchollyMotion = drag ? "drag" : dizzy ? "shake" : selecting ? "point" : pending ? "think" : "idle";
   const { state: motion, setState: playMotion, hidden } = useSchollyMotion(live, quiet, hasDock && placement === "dock");
-  const { cue: activityCue, audience, muteToday } = useSchollyActivityCues(
+  const { cue: activityCue, audience, muteToday, quietForDay, editing } = useSchollyActivityCues(
     profileId, quiet || hidden || keyboardOpen || open || !schollyProfileLoaded, motion, playMotion,
     schollyProfile?.mode ?? "full", activeTab === "dashboard", schollyProfile?.tz ?? "Asia/Tashkent",
   );
+  const canSuggest = profileId && schollyProfileLoaded && schollyProfile?.mode === "full" &&
+    !quietForDay && !quiet && !open && !hidden && !keyboardOpen && !editing && !activityCue &&
+    activeTab !== "dashboard" && activeTab !== "admin" && activeTab !== "materials";
+  useEffect(() => {
+    if (!canSuggest) return;
+    const key = "scholly:page-help:" + profileId;
+    try { if (sessionStorage.getItem(key)) return; } catch { return; }
+    const timer = window.setTimeout(() => {
+      if (document.hidden || document.querySelector("dialog[open], [aria-modal=true], :is(input,textarea,select,[contenteditable]):focus")) return;
+      try { sessionStorage.setItem(key, "shown"); } catch { return; }
+      setHintPage(pageId);
+      playMotion("point");
+    }, 45000);
+    return () => window.clearTimeout(timer);
+  }, [canSuggest, pageId, playMotion, profileId]);
+  useEffect(() => {
+    if (!hintPage) return;
+    const hide = window.setTimeout(() => setHintPage(""), 7500);
+    return () => window.clearTimeout(hide);
+  }, [hintPage]);
   useEffect(() => {
     const celebrateMission = () => { playMotion("happy"); };
     window.addEventListener("scholly:mission-done", celebrateMission);
@@ -468,15 +511,21 @@ export function SchollyCompanion({ activeTab, activePane, topics = [], navigate,
     const followUp = /(?:^|[^\p{L}\p{N}])(?:here|this|shu|bu|buni|здесь|эт[оа]м?)(?=$|[^\p{L}\p{N}])/iu.test(question);
     const selectedHelp = selection?.element.isConnected && (followUp || !ranked[0]?.score) ? selection : null;
     const target = selectedHelp ? undefined : ranked[0]?.score ? ranked[0].topic : followUp ? current : undefined;
-    const fallback = selectedHelp?.answer ?? (target ? [target.hint, t.navigate].filter(Boolean).join(" ") : t.noMatch);
+    const choices = !profileId || !target || !/tavsiya|tavsi[yj]|mos kel|recommend|suggest|порекоменд|подбери|подходя/iu.test(question) ? undefined
+      : target.id.startsWith("universities") ? "university" : target.id.startsWith("scholarships") ? "scholarship" : undefined;
+    const struggling = /tushunma|qiynal|adash|chalkash|confused|stuck|не понимаю|запута/iu.test(question);
+    const context = struggling ? say("Keling, bitta qadamdan boshlaymiz.","Let’s take one step at a time.","Начнём с одного шага.") : "";
+    const hint = target?.hint && (language==="en" || !target.id.includes("/")) ? target.hint : target?.title;
+    const fallback = selectedHelp?.answer ?? (choices ? say("Profilingizga mos tavsiyalar","Matches for your profile","По вашему профилю") :
+      [context, target ? [hint, t.navigate].filter(Boolean).join(" ") : t.noMatch].filter(Boolean).join(" "));
     // Navigation is usable immediately, even while the optional on-device
     // model starts. Replace this single answer in place when it finishes.
-    const preview: Message = { role: "assistant", text: fallback, target };
+    const preview: Message = { role: "assistant", text: fallback, target, choices };
     setMessages(previous => [...previous.slice(-18), { role: "user", text: question }, preview]);
     setDraft("");
     if (target) void saveLearning({ action: "visits", topic: target.id });
 
-    const model = engine.current;
+    const model = choices ? null : engine.current;
     if (model) {
       const controller = new AbortController();
       const timeout = window.setTimeout(() => controller.abort(), 4500);
@@ -487,14 +536,15 @@ export function SchollyCompanion({ activeTab, activePane, topics = [], navigate,
         const start = async () => {
           session = await model.create({
             signal: controller.signal,
-            initialPrompts: [{ role: "system", content: `You are Scholly, the ScholarBridgeAI site navigator. Answer briefly in ${t.locale}. Use only the site guide below. If the guide does not answer the question, say so. Avoid making up facts, application outcomes, visa requirements, or deadlines. Current section: ${current?.title ?? activeTab}. Guide: ${Array.from(new Set([target, ...ranked.slice(0, 6).map(({ topic }) => topic)])).filter(Boolean).map(topic => topic!.title + ": " + (topic!.hint ?? "")).join("\n")}` }],
+            initialPrompts: [{ role: "system", content: `You are Scholly, the ScholarBridgeAI site navigator. Answer briefly in ${t.locale}. Use a calm practical tone when confused, celebrate progress briefly and keep deadlines serious. Never claim you completed an action. Use only the site guide below. If the guide does not answer the question, say so. Avoid making up facts, application outcomes, visa requirements, or deadlines. Current section: ${current?.title ?? activeTab}. Guide: ${Array.from(new Set([target, ...ranked.slice(0, 6).map(({ topic }) => topic)])).filter(Boolean).map(topic => topic!.title + ": " + (topic!.hint ?? "")).join("\n")}` }],
           });
           if (controller.signal.aborted) {
             session.destroy();
             session = undefined;
             return "";
           }
-          const prompt = selectedHelp ? JSON.stringify({ question, selectedElement: selectedHelp.label, pageGuide: selectedHelp.answer }) : question;
+          const prompt = JSON.stringify({ question, selectedElement: selectedHelp?.label, pageGuide: selectedHelp?.answer,
+            studyGoals: profileFacts, previousTurns: remember ? messages.slice(-6).map(({ role, text }) => ({ role, text })) : [] });
           return session.prompt(prompt, { signal: controller.signal });
         };
         // Some browser implementations don't settle promptly on abort.
@@ -552,7 +602,9 @@ export function SchollyCompanion({ activeTab, activePane, topics = [], navigate,
     const count = isSchollyTopic(topic.id) ? learning.topics[topic.id]?.visits ?? 0 : 0;
     return count ? [{ topic, count }] : [];
   }).sort((a, b) => b.count - a.count).slice(0, 3) : [];
-  const messageCue = !activityCue || activityCue.kind === "submission" ? null
+  const suggest = canSuggest && hintPage === pageId;
+  const messageCue = suggest ? say("Bu yerda yordam kerakmi?", "Need help here?", "Помочь на этой странице?") :
+    !activityCue || activityCue.kind === "submission" ? null
     : activityCue.kind === "deadline" ? st("deadlineNear", { days: activityCue.daysRemaining })
       : schollyMessageText(activityCue, language, schollyProfile?.tone, audience);
   const submissionCue = animation === "proud" && activityCue?.kind === "submission";
@@ -607,8 +659,9 @@ export function SchollyCompanion({ activeTab, activePane, topics = [], navigate,
         <div className="sb-scholly-dizzy-text sb-scholly-queue-text"
           data-inline-start={typeof placement === "object" && placement.x < 0.5 || undefined}
           data-below={typeof placement === "object" && placement.y < 0.16 || undefined}>
-          <span aria-hidden="true">{messageCue}</span>
-          <Button variant="unstyled" type="button" onClick={() => { muteToday(); launcher.current?.focus({ preventScroll: true }); }}>{t.quietToday}</Button>
+          {suggest ? <Button type="button" variant="unstyled" onClick={() => { setHintPage(""); setOpen(true); setDraft(say("Bu yerda nima qilaman?", "What do I do here?", "Что здесь делать?")); }}>{messageCue}</Button>
+            : <span aria-hidden="true">{messageCue}</span>}
+          <Button variant="unstyled" type="button" onClick={() => { setHintPage(""); muteToday(); launcher.current?.focus({ preventScroll: true }); }}>{t.quietToday}</Button>
         </div>
       </div>}
       {submissionCue && <div className="sb-scholly-submission" aria-hidden="true">
@@ -654,6 +707,20 @@ export function SchollyCompanion({ activeTab, activePane, topics = [], navigate,
               {t.saveLearning}
             </label>
             <p>{t.learningHint}</p>
+            <label><input type="checkbox" checked={remember} onChange={event => {
+              const enabled = event.target.checked;
+              try {
+                if (enabled) localStorage.setItem(memoryKey, "yes");
+                else { localStorage.removeItem(memoryKey); sessionStorage.removeItem(memoryKey); }
+                setRemember(enabled);
+              } catch { setLearningError(true); }
+            }} />{say("Shu varaqda oxirgi 12 xabarni eslab qolish","Remember the last 12 messages in this tab","Помнить 12 последних сообщений в этой вкладке")}</label>
+            <Button type="button" variant="ghost" disabled={quietForDay} onClick={() => { muteToday(); setHintPage(""); }}>
+              {quietForDay ? say("Bugun takliflar o‘chiq","Paused for today","Сегодня без подсказок") : t.quietToday}
+            </Button>
+            {messages.length > 0 && <Button type="button" variant="ghost" disabled={pending} onClick={()=>{setMessages([]); setSelection(null);}}>
+              {say("Suhbatni tozalash","Clear chat","Очистить чат")}
+            </Button>}
           </details>}
           {learningError && <p role="alert">{st("saveFailed")}</p>}
           {messages.length === 0 && navigate && frequentTopics.length > 0 && <section className="sb-scholly-shortcuts" aria-label={t.shortcuts}>
@@ -719,7 +786,14 @@ export function SchollyCompanion({ activeTab, activePane, topics = [], navigate,
             <div key={index} data-role={message.role}>
               <p>{message.text}</p>
               {message.role === "assistant" && !message.ai && <small>{t.guide}</small>}
+              {message.choices && profileId && message === recentAnswer && <SchollyChoices kind={message.choices} profileId={profileId} close={close} save={onSaveChoice} />}
               {message.target && navigate && <Button variant="unstyled" type="button" onClick={() => { close(); navigate(message.target!.id); }}>{message.target.title} →</Button>}
+              {message === recentAnswer && selection?.element.isConnected && <Button type="button" variant="ghost" onClick={()=>{
+                const element = selection.element;
+                close();
+                element.scrollIntoView({ block:"center", behavior:"instant" });
+                element.animate([{ outline:"3px solid currentColor" }, { outline:"3px solid transparent" }], { duration:1800 });
+              }}>{say("Sahifada ko‘rsat","Show on page","Показать на странице")}</Button>}
               {!pending && learning?.enabled && message === recentAnswer && (
                 ratedMessage === message ? <small role="status">{t.feedbackSaved}</small> :
                   <div className="sb-scholly-feedback">

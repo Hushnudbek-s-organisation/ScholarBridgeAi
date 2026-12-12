@@ -79,6 +79,7 @@ const ActivityPortfolioPanel = dynamic(() => import("@/components/journey/Prepar
 const DocumentVaultPanel = dynamic(() => import("@/components/journey/PreparePanels").then((m) => m.DocumentVaultPanel), { loading: panelLoading });
 const StudyPlanPanel = dynamic(() => import("@/components/journey/PreparePanels").then((m) => m.StudyPlanPanel), { loading: panelLoading });
 const TestPlannerPanel = dynamic(() => import("@/components/journey/PreparePanels").then((m) => m.TestPlannerPanel), { loading: panelLoading });
+const PracticeExams = dynamic(() => import("@/components/PracticeExams"));
 const RequirementsBrowser = dynamic(() => import("@/components/journey/RequirementsBrowser").then((m) => m.RequirementsBrowser), { loading: panelLoading });
 const DocumentTemplatesCard = dynamic(() => import("@/components/samples/DocumentTemplatesCard").then((m) => m.DocumentTemplatesCard), { loading: panelLoading });
 const FeeWaiverStudio = dynamic(() => import("@/components/FeeWaiverStudio").then((m) => m.FeeWaiverStudio), { loading: panelLoading });
@@ -90,6 +91,7 @@ const PlanningStudio = dynamic(() => import("@/components/PlanningStudio").then(
 const AiSopStudio = dynamic(() => import("@/components/AiSopStudio").then((m) => m.AiSopStudio), { loading: panelLoading });
 const EssayRubricStudio = dynamic(() => import("@/components/EssayRubricStudio").then((m) => m.EssayRubricStudio), { loading: panelLoading });
 const ProfessorOutreachStudio = dynamic(() => import("@/components/ProfessorOutreachStudio").then((m) => m.ProfessorOutreachStudio), { loading: panelLoading });
+const SpeakingPractice = dynamic(() => import("@/components/visa/SpeakingPractice"), { loading: panelLoading });
 const VisaSpeakingAssistant = dynamic(() => import("@/components/VisaSpeakingAssistant").then((m) => m.VisaSpeakingAssistant), { loading: panelLoading });
 const AiChatMentor = dynamic(() => import("@/components/AiChatMentor").then((m) => m.AiChatMentor), { loading: panelLoading });
 const AdmissionsAdvisor = dynamic(() => import("@/components/AdmissionsAdvisor").then((m) => m.AdmissionsAdvisor), { loading: panelLoading });
@@ -381,7 +383,10 @@ export function StudyPlanHub({ profile, pane, setPane, navigate, hidden }: HubPr
       {active === "plan" && (
         <StudyPlanPanel key={profile.id} profileId={profile.id} onNavigateTab={navigate} profile={profile} />
       )}
-      {active === "tests" && <TestPlannerPanel key={profile.id} profileId={profile.id} />}
+      {active === "tests" && <>
+        <PracticeExams key={"exams-" + profile.id} />
+        <TestPlannerPanel key={profile.id} profileId={profile.id} />
+      </>}
       {active === "tools" && <PlanningStudio activeProfile={profile} />}
     </HubPage>
   );
@@ -959,6 +964,8 @@ export function VisaHub({ profile, pane, setPane, navigate, hidden }: HubProps) 
   const { panes, visible, label } = usePanes("visa");
   const active = useActivePane(pane, visible, hidden);
   // The departure pane's two planners switch instead of stacking.
+  const locale = useLocale();
+  const [practice, setPractice] = useState(false);
   const [departureView, setDepartureView] = useState<"pre" | "arrival">("pre");
   if (!profile) return <MissingProfile />;
 
@@ -978,7 +985,17 @@ export function VisaHub({ profile, pane, setPane, navigate, hidden }: HubProps) 
       {/* The simulator used to render 1,500 px BELOW the requirements wall in
           one shared "visa" tab. Now every tool owns its pane and the
           simulator IS the default landing pane of this hub. */}
-      {active === "speaking" && <VisaSpeakingAssistant activeProfile={profile} />}
+      {active === "speaking" && <>
+        <div className="flex flex-wrap gap-2">
+          <Button variant={!practice ? "primary" : "outline"} type="button" aria-pressed={!practice} onClick={()=>setPractice(false)}>
+            {locale==="uz"?"Viza suhbati":locale==="ru"?"Визовое интервью":"Visa interview"}
+          </Button>
+          <Button variant={practice ? "primary" : "outline"} type="button" aria-pressed={practice} onClick={()=>setPractice(true)}>
+            {locale==="uz"?"Speaking mashqlari":locale==="ru"?"Разговорная практика":"Speaking practice"}
+          </Button>
+        </div>
+        {practice ? <SpeakingPractice /> : <VisaSpeakingAssistant activeProfile={profile} />}
+      </>}
       {active === "visa" && (
         <VisaCenterPanel profileId={profile.id} onNavigateTab={navigate} hideApostille />
       )}

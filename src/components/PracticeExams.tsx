@@ -1,0 +1,179 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { useLocale } from "next-intl";
+import { BookOpenCheck, ChevronRight, CircleCheck, ChartNoAxesColumn, Plus, Trash2 } from "lucide-react";
+import { Button } from "@/components/ui/Button";
+import type { MockQuestion, MockResult, MockSummary } from "@/lib/practiceExams";
+
+const field = "sb-field min-w-0 w-full rounded-control border px-3 py-2";
+const surface = "space-y-4 rounded-overlay border border-slate-200 bg-white p-4 text-sm dark:border-slate-700 dark:bg-surface";
+type Question = Omit<MockQuestion, "correct">;
+const empty = (): MockQuestion => ({ prompt: "", topic: "", choices: ["", "", "", ""], correct: 0 });
+function useCopy() {
+  const locale = useLocale();
+  return (uz: string, en: string, ru: string) => locale === "uz" ? uz : locale === "ru" ? ru : en;
+}
+async function api(query = "", body?: unknown, signal?: AbortSignal) {
+  const result = await fetch("/api/practice-exams" + query, {
+    method: body ? "POST" : "GET", cache: "no-store", signal,
+    ...(body ? { headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) } : {}),
+  });
+  if (!result.ok) throw new Error("Practice unavailable");
+  return result.json();
+}
+
+function Results({ rows }: { rows: MockResult[] }) {
+  const t = useCopy();
+  const [exam, setExam] = useState("");
+  const selected = rows.some(row => row.exam === exam) ? exam : rows[0]?.exam;
+  const history = rows.filter(row => row.exam === selected).slice(0, 10);
+  if (!history.length) return null;
+  const latest = history[0];
+  const score = (row: MockResult) => Math.round(row.correct / row.total * 100);
+  return <section className="rounded-surface bg-indigo-50 p-4 dark:bg-indigo-950">
+    <div className="flex flex-wrap items-center justify-between gap-2">
+      <strong className="flex items-center gap-2"><ChartNoAxesColumn size={18} />{t("Mashq natijalari","Practice results","Результаты тренировок")}</strong>
+      <select className="sb-field max-w-full rounded-control border p-2" aria-label={t("Imtihon","Exam","Экзамен")} value={selected} onChange={e => setExam(e.target.value)}>
+        {[...new Set(rows.map(row => row.exam))].map(kind => <option key={kind}>{kind}</option>)}
+      </select>
+    </div>
+    <p className="mt-2 break-words font-semibold">{latest.title} · {latest.correct}/{latest.total} · {score(latest)}%</p>
+    <ol className="mt-3 flex gap-2 overflow-x-auto pb-1">
+      {[...history].reverse().map(row => <li key={row.id} className="min-w-14 flex-1 text-center text-sm" title={row.title}>
+        <strong>{score(row)}%</strong>
+        <svg className="mx-auto h-14 w-8 text-indigo-600 dark:text-indigo-300" viewBox="0 0 32 100" aria-hidden>
+          <rect width="32" height="100" rx="7" fill="currentColor" opacity=".12" />
+          <rect width="32" y={100-score(row)} height={score(row)} rx="6" fill="currentColor" />
+        </svg>
+        <time dateTime={row.date}>{new Date(row.date).toLocaleDateString(undefined,{ month:"numeric",day:"numeric" })}</time>
+      </li>)}
+    </ol>
+    <p className="mt-2">{latest.missed.length ? t("Takrorlang","Review","Повторите") + " · " + latest.missed.join(", ") : t("Hammasi to‘g‘ri","All correct","Всё верно")}</p>
+    <p className="mt-1 text-sm text-slate-600 dark:text-slate-300">{t("Mashq foizi rasmiy ballni almashtirmaydi.","Practice accuracy is separate from official scores.","Процент верных ответов не заменяет официальный балл.")}</p>
+  </section>;
+}
+
+function Composer({ save, busy }: { save: (body: unknown) => Promise<boolean>; busy: boolean }) {
+  const t = useCopy();
+  const [exam, setExam] = useState("SAT");
+  const [title, setTitle] = useState("");
+  const [questions, setQuestions] = useState([empty()]);
+  const update = (index: number, patch: Partial<MockQuestion>) => setQuestions(rows => rows.map((q,i) => i === index ? { ...q, ...patch } : q));
+  return <form className="space-y-3" onSubmit={async e => {
+    e.preventDefault();
+    if (await save({ action: "create", exam: exam.trim(), title, questions })) {
+      setTitle(""); setQuestions([empty()]);
+    }
+  }}>
+    <fieldset className="min-w-0 space-y-3" disabled={busy}>
+      <div className="grid gap-3 sm:grid-cols-3">
+        <label>{t("Imtihon turi","Exam type","Вид экзамена")}<input className={field} list="practice-kinds" value={exam} onChange={e=>setExam(e.target.value)} required maxLength={48} /></label>
+        <datalist id="practice-kinds">{["SAT","IELTS","TOEFL","ACT","GRE","Duolingo"].map(x=><option key={x}>{x}</option>)}</datalist>
+        <label className="sm:col-span-2">{t("Test nomi","Test title","Название теста")}<input className={field} required value={title} maxLength={130} onChange={e=>setTitle(e.target.value)} /></label>
+      </div>
+      {questions.map((q, i) => <fieldset key={i} className="min-w-0 space-y-2 rounded-surface border p-3">
+        <legend className="font-bold">{t("Savol","Question","Вопрос")} {i+1}</legend>
+        <label className="block">{t("Mavzu","Topic","Тема")}<input className={field} value={q.topic} required maxLength={80} onChange={e => update(i, { topic:e.target.value })} /></label>
+        <label className="block">{t("Matn va savol","Passage and question","Текст и вопрос")}<textarea className={field} rows={3} value={q.prompt} required maxLength={4000} onChange={e=>update(i,{prompt:e.target.value})} /></label>
+        <p>{t("To‘g‘ri javobni belgilang","Choose the correct answer","Отметьте правильный ответ")}</p>
+        {q.choices.map((choice, j) => <div key={j} className="flex items-center gap-2">
+          <label className="flex items-center gap-2">
+          <input type="radio" name={"correct-"+i} checked={q.correct === j} onChange={()=>update(i,{correct:j})} />
+          {String.fromCharCode(65+j)}</label>
+          <input aria-label={t("Variant","Option","Вариант")+" "+String.fromCharCode(65+j)} required maxLength={700} className={field} value={choice} onChange={e=>update(i,{choices:q.choices.map((v,k)=>j===k?e.target.value:v)})} />
+        </div>)}
+        <div className="flex flex-wrap gap-2">
+          <Button type="button" variant="outline" size="sm" disabled={q.choices.length>=6} onClick={()=>update(i,{choices:[...q.choices,""]})}>+ {t("Variant","Option","Вариант")}</Button>
+          <Button type="button" variant="ghost" size="sm" disabled={q.choices.length<=2} onClick={()=>update(i,{choices:q.choices.slice(0,-1),correct:Math.min(q.correct,q.choices.length-2)})}>− {t("Variant","Option","Вариант")}</Button>
+          {questions.length>1 && <Button type="button" variant="ghost" size="sm" onClick={()=>setQuestions(questions.filter((_,k)=>i!==k))}><Trash2 size={15}/>{t("Savolni o‘chirish","Remove question","Удалить вопрос")}</Button>}
+        </div>
+      </fieldset>)}
+      <div className="flex flex-wrap gap-2">
+        <Button variant="outline" type="button" disabled={questions.length>=150} onClick={()=>setQuestions([...questions,empty()])}><Plus size={16}/>{t("Savol qo‘shish","Add question","Добавить вопрос")}</Button>
+        <Button type="submit">{t("Qoralama saqlash","Save draft","Сохранить черновик")}</Button>
+      </div>
+    </fieldset>
+  </form>;
+}
+
+export default function PracticeExams({ mode = "student" }: { mode?: "admin"|"student"|"profile" }) {
+  const t = useCopy();
+  const [data, setData] = useState<{ papers: MockSummary[]; results: MockResult[] }>();
+  const [reload, setReload] = useState(0);
+  const [error, setError] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [round, setRound] = useState<{ paper: MockSummary; questions: Question[]; answers: number[]; attempt: string }>();
+  const [index, setIndex] = useState(0);
+  const [filter, setFilter] = useState("");
+  const admin = mode === "admin";
+  useEffect(()=>{
+    const controller = new AbortController();
+    void api(admin ? "?admin=1" : mode === "profile" ? "?history=1" : "", undefined,controller.signal)
+      .then(value=>{ if(!controller.signal.aborted) setData(value); })
+      .catch(()=>{ if(!controller.signal.aborted) setError(true); });
+    const refresh = () => setReload(value=>value+1);
+    window.addEventListener("scholarbridge:practice-result",refresh);
+    return ()=>{ controller.abort(); window.removeEventListener("scholarbridge:practice-result",refresh); };
+  },[reload,admin,mode]);
+  const reset = () => { setError(false); setReload(r=>r+1); };
+  async function save(body: unknown) {
+    if(busy) return false;
+    setBusy(true); setError(false);
+    try {
+      await api("",body);
+      setRound(undefined); setFilter("");
+      if(admin) reset();
+      else window.dispatchEvent(new Event("scholarbridge:practice-result"));
+      return true;
+    } catch { setError(true); return false; } finally { setBusy(false); }
+  }
+  async function start(paper: MockSummary) {
+    setBusy(true); setError(false);
+    try {
+      const { questions } = await api("?id="+paper.id);
+      setRound({paper,questions,answers:questions.map(()=>-1),attempt:crypto.randomUUID()});
+      setIndex(0);
+    } catch { setError(true); } finally { setBusy(false); }
+  }
+  const warning = error && <div role="alert" className="flex flex-wrap items-center gap-2">{t("Testni tekshiring yoki qayta urining.","Check the test or try again.","Проверьте тест или повторите попытку.")}<Button type="button" size="sm" variant="outline" onClick={reset}>{t("Yangilash","Refresh","Обновить")}</Button></div>;
+  if(mode==="profile") return warning || (data?.results.length ? <Results rows={data.results}/> : null);
+  if (round) {
+    const q = round.questions[index];
+    const answered = round.answers.filter(x=>x>=0).length;
+    return <section className={surface}>
+      <div className="flex flex-wrap items-center justify-between gap-2"><h3 className="text-lg font-bold">{round.paper.title}</h3><Button type="button" variant="ghost" disabled={busy} onClick={()=>setRound(undefined)}>{t("Chiqish","Exit test","Выйти")}</Button></div>
+      <progress aria-label={t("Javoblar","Answers","Ответы")} className="block w-full accent-indigo-600" value={answered} max={round.questions.length}/>
+      <p>{index+1} / {round.questions.length} · {q.topic}</p>
+      <fieldset disabled={busy} className="min-w-0 space-y-2">
+        <legend className="mb-3 whitespace-pre-wrap break-words text-base font-semibold">{q.prompt}</legend>
+        {q.choices.map((text,i)=><label key={i} className="flex cursor-pointer items-center gap-3 rounded-surface border p-3 has-checked:border-indigo-500 has-checked:bg-indigo-50 dark:has-checked:bg-indigo-950">
+          <input type="radio" name="practice-choice" checked={round.answers[index]===i} onChange={()=>setRound({...round,answers:round.answers.map((v,j)=>index===j?i:v)})}/><span className="break-words">{text}</span>
+        </label>)}
+      </fieldset>
+      <div className="flex justify-between gap-2">
+        <Button type="button" variant="outline" disabled={!index || busy} onClick={()=>setIndex(index-1)}>{t("Ortga","Back","Назад")}</Button>
+        {index+1<round.questions.length ?
+          <Button type="button" disabled={busy || round.answers[index]<0} onClick={()=>setIndex(index+1)}>{t("Keyingi","Next","Далее")}<ChevronRight size={16}/></Button> :
+          <Button type="button" disabled={busy || answered!==round.questions.length} onClick={()=>void save({action:"submit",id:round.paper.id,answers:round.answers,attempt:round.attempt})}><CircleCheck size={16}/>{t("Yakunlash","Finish","Завершить")}</Button>}
+      </div>{warning}
+    </section>;
+  }
+  return <section className={surface}>
+    <h2 className="flex items-center gap-2 text-lg font-bold"><BookOpenCheck size={20}/>{t("Sinov imtihonlari","Mock exams","Пробные экзамены")}</h2>
+    {warning}
+    {admin && <Composer save={save} busy={busy}/>}
+    {data && <>
+      <Results key={data.results[0]?.id} rows={data.results}/>
+      {data.papers.length>0 && <div className="flex flex-wrap gap-2">
+        {["",...new Set(data.papers.map(p=>p.exam))].map(kind=><Button variant={filter===kind?"primary":"outline"} type="button" key={kind} size="sm" aria-pressed={filter===kind} onClick={()=>setFilter(kind)}>{kind || t("Barchasi","All","Все")}</Button>)}
+      </div>}
+      {!data.papers.length && <p>{t("Hozircha sinov testi yo‘q.","No practice tests yet.","Пробных тестов пока нет.")}</p>}
+      {data.papers.filter(p=>!filter||p.exam===filter).map(p=><div className="flex flex-wrap items-center justify-between gap-2 rounded-surface border p-3" key={p.id}>
+        <div className="min-w-0 break-words"><strong>{p.title}</strong><p>{p.exam} · {p.count} {t("savol","questions","вопросов")}</p></div>
+        {admin ? <Button type="button" disabled={busy} variant={p.published?"outline":"primary"} onClick={()=>void save({action:"publish",id:p.id,published:!p.published})}>{p.published?t("Yashirish","Unpublish","Скрыть"):t("E’lon qilish","Publish","Опубликовать")}</Button> :
+          <Button type="button" disabled={busy} onClick={()=>void start(p)}>{t("Boshlash","Start","Начать")}<ChevronRight size={16}/></Button>}
+      </div>)}
+    </>}
+  </section>;
+}

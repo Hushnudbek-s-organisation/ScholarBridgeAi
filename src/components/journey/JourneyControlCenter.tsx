@@ -105,6 +105,7 @@ export interface JourneyDashboard {
     missing: string[];
     universities: {
       id: number;
+      images?: { url: string; logo: boolean }[];
       name: string;
       country: string;
       city: string | null;

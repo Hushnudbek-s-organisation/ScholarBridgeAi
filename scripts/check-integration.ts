@@ -292,6 +292,43 @@ async function main() {
     return { status: res.status, body, headers: res.headers };
   }
 
+  {
+    section("Private practice exams");
+    await pool.query("create role anon;create role authenticated;");
+    await pool.query(readFileSync("supabase/practice_exams_2026-12-12.sql","utf8"));
+    const {GET,POST} = await import("../src/app/api/practice-exams/route");
+    const [examAdmin] = await db.insert(schema.studentProfiles).values({
+      name: "Exam admin", email: "exam.admin@example.com", isAdmin: true,
+    }).returning();
+    const admin = 'sb_session=' + signSessionToken({id:examAdmin.id,passwordHash:examAdmin.passwordHash});
+    const path = '/api/practice-exams';
+    const post = (body:unknown, c=cookie) => call(POST,path,{method:"POST",headers:{cookie:c,'Content-Type':'application/json'},body:JSON.stringify(body)});
+    const paper = {action:"create",exam:"SAT",title:"Math",questions:[
+      {topic:"Algebra",prompt:"5+3",choices:["5","8"],correct:1},
+      {topic:"Geometry",prompt:"Sides of a dodecagon?",choices:["12","13"],correct:0}
+    ]};
+    check("anonymous denied",(await call(GET,path,{headers:{cookie:""}})).status===401);
+    check("student cannot write exam",(await post(paper)).status===403);
+    const created=await post(paper,admin);
+    check("admin creates test",created.status===201,JSON.stringify(created.body));
+    const id=created.body.id;
+    check("draft not visible",(await call(GET,path+"?id="+id)).status===404);
+    const publish={action:"publish",id,published:true};
+    check("student cannot publish",(await post(publish)).status===403);
+    check("admin can publish",(await post(publish,admin)).status===200);
+    const open=await call(GET,path+"?id="+id);
+    check("no answer key",open.body.questions?.length===2 && !JSON.stringify(open.body).includes("correct"));
+    const submit = {action:"submit",id,answers:[1,1],attempt:crypto.randomUUID(),profileId:examAdmin.id,correct:2};
+    check("invalid answers rejected",(await post({...submit,answers:[0,false]})).status===400);
+    const repeated = await Promise.all([post(submit),post(submit)]);
+    check("duplicate request handled",repeated.every(x=>x.status===200));
+    const results=(await call(GET,path+"?history=1")).body.results;
+    check("server scores once for current student",results?.length===1 && results[0].correct===1 && results[0].total===2 && results[0].missed.join()==="Geometry");
+    check("other user has no access",(await call(GET,path+"?history=1&profileId="+profile.id,{headers:{cookie:admin}})).body.results?.length===0);
+    check("withdrawn paper closed",(await post({...publish,published:false},admin)).status===200 && (await post({...submit,attempt:crypto.randomUUID()})).status===404);
+    await db.delete(schema.studentProfiles).where(eq(schema.studentProfiles.id,examAdmin.id));
+  }
+
   /** Notification lookup by (profileId, type) and optional link. */
   const andEq = (profileId: number, type: string, link?: string) =>
     link

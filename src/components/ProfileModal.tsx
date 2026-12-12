@@ -5,6 +5,7 @@ import { ApplicantContextFields } from "@/components/ApplicantContextFields";
 import type {ApplicantContext} from "@/lib/applicantContext";
 import React, { useState, useEffect, useRef } from "react";
 import { useTranslations } from "next-intl";
+import dynamic from "next/dynamic";
 import { countriesMatch, countryTranslationKey, resolveCountryCode, withQsTop200Countries } from "@/lib/countries";
 import { collapsePicks, countrySearchMatch, rankCountryPicks } from "@/lib/countryPicker";
 import { CountryFlag } from "@/components/CountryFlag";
@@ -101,6 +102,8 @@ const toList = (raw?: string | null): string => {
   }
   return String(raw);
 };
+
+const PracticeExams = dynamic(() => import("@/components/PracticeExams"));
 
 export function ProfileModal({ isOpen, isNew, onClose, profile, onSave }: ProfileModalProps) {
   // The modal is wrapped in NextIntlClientProvider by its host; the explicit
@@ -818,6 +821,7 @@ export function ProfileModal({ isOpen, isNew, onClose, profile, onSave }: Profil
             </div>
 
             <div className="mt-4"><ApplicantContextFields value={formData.applicantContext} onChange={value=>setFormData({...formData,applicantContext:value})} legacyGpa={formData.gpa} legacyScale={formData.gpaScale} legacyToefl={formData.toeflScore}/></div>
+            {profile && !isNew && <div className="mt-4"><PracticeExams key={profile.id} mode="profile" /></div>}
             {/* Test Scores */}
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mt-4">
               <div>

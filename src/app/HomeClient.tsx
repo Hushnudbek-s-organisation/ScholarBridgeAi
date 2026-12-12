@@ -860,6 +860,14 @@ export function Home({
    * Sign in, from this device or any other).
    */
   const handleLogout = () => {
+    try {
+      if (activeProfile) {
+        sessionStorage.removeItem("scholly:chat:" + activeProfile.id);
+        for (const key of Object.keys(sessionStorage)) {
+          if (key.startsWith("sb:draft:" + activeProfile.id + ":")) sessionStorage.removeItem(key);
+        }
+      }
+    } catch { /* Session storage may be disabled. */ }
     pickerRequest.current++;
     // Clear the server-side session cookie too — otherwise the browser would
     // still be authenticated after "logging out".
@@ -941,7 +949,7 @@ export function Home({
   };
 
   // University Handlers
-  const handleSaveUniversity = async (universityId: number) => {
+  const handleSaveUniversity = async (universityId: number, strict = false) => {
     if (!activeProfile) return;
     try {
       const res = await fetch("/api/saved-universities", {
@@ -951,8 +959,10 @@ export function Home({
       });
       const data = await res.json();
       if (res.ok) announceSchollyPointsChanged(activeProfile.id, data.schollyPointsAwarded);
+      if (!res.ok && strict) throw new Error("University could not be saved");
       fetchSavedUniversities(activeProfile.id);
     } catch (err) {
+      if (strict) throw err;
       console.error(err);
     }
   };
@@ -1187,6 +1197,12 @@ export function Home({
         activeProfile={activeProfile}
         activeProfileId={activeProfile?.id ?? null}
         loadSchollyModel={activeTab !== "dashboard" || !activeProfile?.onboardingCompleted || resolvedDashboardProfile === activeProfile.id}
+        onSchollySave={async (kind, id) => {
+          if (!activeProfile) return false;
+          if (kind === "university" && !savedUniIds.has(id)) await handleSaveUniversity(id, true);
+          if (kind === "scholarship" && !savedScholarshipIds.has(id)) await handleSaveScholarship(id);
+          return true;
+        }}
         onOpenProfileModal={openProfileModal}
         onSwitchProfile={openProfilePicker}
         onStartOnboarding={startOnboarding}
