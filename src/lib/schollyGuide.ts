@@ -8,13 +8,13 @@ const related: Record<string, string> = {
   tasks: "deadline task calendar muddat vazifa taqvim дедлайн срок задач календар",
   materials: "documents essay sop materials hujjat insho xat документ эссе",
   "materials/documents": "upload document yukla fayl hujjat загрузи файл документ",
-  "visa/speaking": "speaking mock interview john rica suhbat gapirish интервью собеседован",
+  "visa/speaking": "speaking conversation kundalik suhbat interview john rica suhbat gapirish интервью собеседован",
   "visa/daily-speaking": "daily speaking daily conversation kundalik suhbat har kuni разговор ежедневный",
   visa: "visa departure viza виза виз",
   "universities/search": "universitet universitetlar universitetni oliygoh university college program университет вуз",
   "scholarships/browse": "scholarship scholarships grant stipendiya стипенд грант",
   "materials/essays": "essay essays personal statement sop insho esse tavsiyanoma recommendation эссе мотивацион",
-  "study-plan/tests": "ielts toefl sat gre imtihon exam экзамен",
+  "study-plan/tests": "ielts toefl sat gre imtihon exam mock sinov test экзамен пробный",
   profile: "profile profil профиль",
 };
 

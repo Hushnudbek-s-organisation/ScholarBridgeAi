@@ -4,9 +4,10 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import {
   ArrowRight, Bookmark, CalendarDays, CheckCircle2, ChevronLeft, ChevronRight,
-  Circle, Compass, FileCheck2, ListChecks, Sparkles, Target,
+  Circle, FileCheck2, ListChecks, Sparkles, Target,
 } from "lucide-react";
 import Image from "next/image";
+import { campusPhotoSrc } from "@/lib/wikimediaThumb";
 import Link from "next/link";
 import { Button } from "@/components/ui/Button";
 import { ProgressRing, SourceTag } from "@/components/ui/journey";
@@ -25,6 +26,22 @@ import { SchollySprint, schollySprintStartLabel, type SchollySprintTiming } from
 import { SchollyFriends } from "./SchollyFriends";
 import { SchollyRanking } from "./SchollyRanking";
 import "./scholly-points.css";
+
+function CampusPreview({ images, name }: { images: { url: string; logo: boolean }[]; name: string }) {
+  const [index, setIndex] = useState(0);
+  const options = images.flatMap(({ url, logo }) =>
+    [...new Set([campusPhotoSrc(url, 500), campusPhotoSrc(url, 960)])].map(src => ({ src, logo })));
+  const current = options[index];
+  const initials = name.split(/\s+/).filter(Boolean).slice(0, 3).map(part => part[0]).join("").toUpperCase();
+  return <span className="sbOverviewRecommendationFallback sb-campus-preview" aria-hidden>
+    {current ? (
+      // eslint-disable-next-line @next/next/no-img-element
+      <img key={current.src} src={current.src} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer"
+        className={current.logo ? "object-contain p-3" : "object-cover"}
+        onError={() => setIndex(value => value + 1)} />
+    ) : <span>{initials}</span>}
+  </span>;
+}
 
 function dateKey(date: Date) {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
@@ -265,8 +282,8 @@ export function DashboardOverview({ data, primaryTitle, primaryDetail, primaryLa
       detail: { profileId, audience: signals.audience, messages },
     }));
   }, [data.recommended, data.schollySignals, mission, missionError, profileId]);
-  const recommendations = recommendationTab === "universities"
-    ? data.recommended.universities.slice(0, 3).map((item) => ({ title: item.name, detail: [item.city, item.country].filter(Boolean).join(", "), tab: "universities" }))
+  const recommendations: { title: string; detail: string; tab: string; university?: JourneyDashboard["recommended"]["universities"][number] }[] = recommendationTab === "universities"
+    ? data.recommended.universities.slice(0, 3).map((item) => ({ university: item, title: item.name, detail: [item.city, item.country].filter(Boolean).join(", "), tab: "universities" }))
     : recommendationTab === "scholarships"
       ? data.recommended.scholarships.slice(0, 3).map((item) => ({ title: item.title, detail: item.provider, tab: "scholarships" }))
       : data.recommended.opportunities.slice(0, 3).map((item) => ({ title: item.title, detail: [item.provider, item.country].filter(Boolean).join(" · "), tab: "opportunities" }));
@@ -370,8 +387,12 @@ export function DashboardOverview({ data, primaryTitle, primaryDetail, primaryLa
       <div className="sbOverviewTabs" role="tablist" aria-label={t("overviewRecommended")}>
         {(["universities", "scholarships", "opportunities"] as const).map((tab) => <Button variant="unstyled" key={tab} type="button" role="tab" aria-selected={recommendationTab === tab} onClick={() => setRecommendationTab(tab)}>{t(`overviewTab.${tab}` as never)}</Button>)}
       </div>
-      {recommendations.length ? <div className="sbOverviewRecommendationGrid">{recommendations.map((item, i) => <Button variant="unstyled" type="button" key={`${item.title}-${i}`} onClick={() => onNavigate(item.tab)}>
-        <span className="sbOverviewRecommendationFallback">{recommendationTab === "universities" ? <Compass aria-hidden /> : recommendationTab === "scholarships" ? <Bookmark aria-hidden /> : <Sparkles aria-hidden />}</span>
+      {recommendations.length ? <div className="sbOverviewRecommendationGrid">{recommendations.map((item, i) => <Button variant="unstyled" type="button" key={`${item.title}-${i}`} onClick={() => {
+        if (item.university) window.dispatchEvent(new CustomEvent("scholarbridge:focus-record", { detail: { kind: "university", id: item.university.id } }));
+        else onNavigate(item.tab);
+      }}>
+        {item.university ? <CampusPreview key={item.university.id} name={item.title} images={item.university.images ?? []} />
+          : <span className="sbOverviewRecommendationFallback">{recommendationTab === "scholarships" ? <Bookmark aria-hidden /> : <Sparkles aria-hidden />}</span>}
         <strong>{item.title}</strong><small>{item.detail}</small>
       </Button>)}</div> : <p className="sbOverviewEmpty">{t("overviewNoRecommendations")}</p>}
     </section>

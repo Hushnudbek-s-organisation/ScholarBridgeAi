@@ -110,6 +110,10 @@ export function SchollySettings({ profileId }: { profileId: number }) {
       {settings && (
         <form className="mt-4 space-y-4" onSubmit={(event) => { event.preventDefault(); void save(); }}>
           <fieldset disabled={state === "saving"} className="grid gap-4 sm:grid-cols-2">
+            <label className="flex items-center gap-2 sm:col-span-2">
+              <input type="checkbox" checked={settings.mode !== "muted"} onChange={e=>change({mode:e.target.checked?"full":"muted"})}/>
+              {locale==="uz" ? "Scholly o‘zi yordam taklif qilsin" : locale==="ru" ? "Scholly может предлагать помощь" : "Let Scholly offer help"}
+            </label>
             <label>
               {t.mode}
               <select className={control} value={settings.mode} onChange={(event) => change({ mode: event.target.value as SchollyReminderPreferences["mode"] })}>

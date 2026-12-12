@@ -175,5 +175,8 @@ export function useSchollyActivityCues(
     setShown(null);
   }
 
-  return { cue: visible ? shown : null, audience: dashboardData?.audience ?? [], muteToday };
+  const quietForDay = !!profileId && (quietDays[profileId] ?? (() => {
+    try { return localStorage.getItem("scholly:quiet-day:" + profileId); } catch { return null; }
+  })()) === schollyDayKey(new Date(), timeZone);
+  return { cue: visible && !quietForDay ? shown : null, audience: dashboardData?.audience ?? [], muteToday, quietForDay, editing };
 }

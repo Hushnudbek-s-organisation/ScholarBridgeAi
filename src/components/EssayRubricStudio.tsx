@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useCallback, useEffect, useState } from "react";
+import { WritingTools, readDraft } from "./WritingTools";
 import { useTranslations } from "next-intl";
 import {
   AlertTriangle,
@@ -166,11 +167,13 @@ export function EssayRubricStudio({
   const t = useTranslations("ai");
   const ts = useTranslations("samples");
   const activeProfileId = activeProfile?.id;
-  const [text, setText] = useState("");
-  const [essayType, setEssayType] = useState("sop");
-  const [targetName, setTargetName] = useState(universityName || programName || "");
-  const [wordLimit, setWordLimit] = useState("");
-  const [prompt, setPrompt] = useState("");
+  const cacheKey = "sb:draft:" + activeProfileId + ":essay:" + (applicationId ?? "-") + ":" + (universityId ?? "-");
+  const [restored] = useState(() => readDraft(cacheKey));
+  const [text, setText] = useState(restored?.text ?? "");
+  const [essayType, setEssayType] = useState(restored?.type ?? "sop");
+  const [targetName, setTargetName] = useState(restored?.target ?? universityName ?? programName ?? "");
+  const [wordLimit, setWordLimit] = useState(restored?.limit ?? "");
+  const [prompt, setPrompt] = useState(restored?.prompt ?? "");
   const [feedback, setFeedback] = useState<Feedback | null>(null);
   const [behaviorSignals, setBehaviorSignals] = useState<AdvisoryBehaviorSignals | null>(null);
   const [comparison, setComparison] = useState<Comparison | null>(null);
@@ -247,12 +250,12 @@ export function EssayRubricStudio({
       if (res.ok) {
         const loaded: Version[] = data.versions ?? [];
         setVersions(loaded);
-        if (loaded[0]?.content) setText((current) => current.trim() ? current : loaded[0].content);
+        if (!restored && loaded[0]?.content) setText((current) => current.trim() ? current : loaded[0].content);
       }
     } catch {
       // Version history is a convenience — never block the editor.
     }
-  }, [activeProfileId, essayType, applicationId, universityId]);
+  }, [activeProfileId, essayType, applicationId, universityId, restored]);
 
   useEffect(() => {
     void Promise.resolve().then(loadVersions);
@@ -395,7 +398,7 @@ export function EssayRubricStudio({
           </p>
         )}
 
-        <div className="mt-3 grid gap-2 sm:grid-cols-4">
+        <div className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
           <select
             className="rounded-control border border-slate-200 px-3 py-2 text-sm"
             value={essayType}
@@ -426,16 +429,20 @@ export function EssayRubricStudio({
           </div>
         </div>
 
-        <label className="mt-3 block text-sm font-semibold text-slate-700">
+        <WritingTools cacheKey={cacheKey} draft={{ text, prompt, type:essayType, limit:wordLimit, target:targetName }} change={setText} sample={textHoldsSample} review />
+        <div className="grid min-w-0 gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
+        <label className="block text-sm font-semibold text-slate-700">
           {t("essayPromptLabel")}
           <textarea
             maxLength={2000}
-            className="mt-1 min-h-[72px] w-full rounded-surface border border-slate-200 p-3 text-sm leading-relaxed text-slate-700 focus:border-indigo-400 focus:outline-none"
+            className="mt-1 min-h-[76px] lg:min-h-64 w-full rounded-surface border border-slate-200 p-3 text-sm leading-relaxed text-slate-700 focus:border-indigo-400 focus:outline-none"
             placeholder={t("essayPromptPlaceholder")}
             value={prompt}
             onChange={(e) => setPrompt(e.target.value)}
           />
         </label>
+
+        <div className="min-w-0">
 
         {!text.trim() && versions.length > 0 && <Button variant="unstyled" type="button" onClick={() => setText(versions[0].content)} className="mb-2 inline-flex min-h-11 items-center gap-2 rounded-full border border-indigo-300 bg-indigo-50 px-4 py-2 text-xs font-bold text-indigo-700 hover:bg-indigo-100 dark:border-indigo-700 dark:bg-indigo-950/40 dark:text-indigo-200">{t("essayLoadLatestSaved")}</Button>}
 
@@ -448,7 +455,8 @@ export function EssayRubricStudio({
           ariaLabel={t("essayTextPlaceholder")}
           placeholder={t("essayTextPlaceholder")}
         />
-
+        </div>
+        </div>
         <div className="mt-3 flex flex-wrap gap-2">
           <Button variant="unstyled"
             onClick={() => void scoreDraft()}

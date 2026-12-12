@@ -149,6 +149,7 @@ interface UniversityExplorerProps {
    * prop through the page, so the palette and the explorer stay decoupled.
    */
   autoOpenUniversityId?: number | null;
+  detailRef?: (element: HTMLDivElement | null) => void;
   /**
    * Priority 4.1 — "Start Application" posts to /api/applications and then
    * opens the workspace. The hub owns navigation, so the explorer stays usable
@@ -170,6 +171,7 @@ export function UniversityExplorer({
   onSaveUniversity,
   onUnsaveUniversity,
   autoOpenUniversityId,
+  detailRef,
   onNavigate,
   onApplicationStarted,
   onOpenProfileModal,
@@ -730,6 +732,7 @@ export function UniversityExplorer({
 
   if (selectedUniId != null) {
     return (
+      <div ref={detailRef} data-university-detail="">
       <UniversityDetail
         key={selectedUniId}
         universityId={selectedUniId}
@@ -741,6 +744,7 @@ export function UniversityExplorer({
         onNavigate={onNavigate}
         onApplicationStarted={onApplicationStarted}
       />
+      </div>
     );
   }
 

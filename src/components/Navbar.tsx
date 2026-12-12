@@ -148,6 +148,7 @@ interface NavbarProps {
   activeProfile: StudentProfile | null;
   activeProfileId?: number | null;
   loadSchollyModel?: boolean;
+  onSchollySave?: import("./SchollyChoices").SchollySave;
   onOpenProfileModal: (isNew?: boolean) => void;
   onSwitchProfile?: () => void;
   onStartOnboarding?: () => void;
@@ -368,6 +369,7 @@ export function Navbar({
   activeProfile,
   activeProfileId,
   loadSchollyModel,
+  onSchollySave,
   onOpenProfileModal,
   onSwitchProfile,
   onStartOnboarding,
@@ -892,6 +894,7 @@ export function Navbar({
       <SchollyCompanion
         key={activeProfileId ?? activeProfile?.id ?? "guest"}
         loadModel={loadSchollyModel}
+        onSaveChoice={onSchollySave}
         activeTab={activeTab}
         activePane={activePane}
         locale={locale}

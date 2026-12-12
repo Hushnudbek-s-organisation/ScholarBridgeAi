@@ -159,10 +159,8 @@ export async function POST(req: Request) {
         openRouterReview: await openRouterReviewPromise,
       });
     }
-    const uiLanguage =
-      typeof body?.uiLanguage === "string" && body.uiLanguage.trim()
-        ? body.uiLanguage.trim().slice(0, 40)
-        : "English";
+    const uiLanguage = /^(uz|uzbek)$/i.test(body?.uiLanguage) ? "Uzbek" :
+      /^(ru|russian)$/i.test(body?.uiLanguage) ? "Russian" : "English";
 
     // The analysis prompt asks for "JSON ONLY" (json_object mode requires the
     // word "JSON" in the messages; providers without JSON mode still get the

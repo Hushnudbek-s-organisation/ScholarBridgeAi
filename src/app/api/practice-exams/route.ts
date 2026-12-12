@@ -1,0 +1,91 @@
+import { sql } from "drizzle-orm";
+import { db } from "@/db";
+import { authenticate, requireAdmin } from "@/lib/auth";
+import { privateNoStoreJson as json } from "@/lib/apiResponse";
+import { readJsonBody, positiveInt } from "@/lib/request";
+import { checkRateLimit, LIMITS, rateLimitedResponse } from "@/lib/rate-limit";
+import { markPaper, parsePaper, publicQuestions, type MockPaper, type MockSummary } from "@/lib/practiceExams";
+
+export const dynamic = "force-dynamic";
+const invalid = () => json({ error: "Invalid practice test" }, { status: 400 });
+const unavailable = () => json({ error: "Practice tests unavailable" }, { status: 503 });
+const missing = () => json({ error: "Test unavailable" }, { status: 404 });
+
+async function published(id: number) {
+  const { rows } = await db.execute<MockPaper>(sql`
+    select title, exam, questions from public.practice_exams where id = ${id} and published`);
+  return rows[0];
+}
+
+export async function GET(req: Request) {
+  try {
+    const params = new URL(req.url).searchParams;
+    const admin = params.get("admin") === "1";
+    const auth = admin ? await requireAdmin(req) : await authenticate(req);
+    if (!auth.ok) return json({ error: auth.error, code: auth.code }, { status: auth.status });
+    const profileId = auth.session.profile.id;
+    if (params.has("id")) {
+      const id = positiveInt(params.get("id"));
+      if (!id) return invalid();
+      const paper = await published(id);
+      if (!paper) return missing();
+      return json({ questions: publicQuestions(paper.questions) });
+    }
+    const papers = params.has("history") ? [] : (await db.execute<MockSummary>(sql`
+      select id, title, exam, published, jsonb_array_length(questions) as count
+      from public.practice_exams where published or ${admin} order by id desc`)).rows;
+    const results = admin ? [] : (await db.execute(sql`
+      select r.id, r.exam_id as "examId", e.exam, e.title, r.correct, r.total, r.missed,
+        r.completed_at as date from public.practice_exam_results r join public.practice_exams e on e.id=r.exam_id
+      where r.profile_id=${profileId} order by r.id desc limit 100`)).rows;
+    return json({ papers, results });
+  } catch { return unavailable(); }
+}
+
+export async function POST(req: Request) {
+  try {
+    const parsed = await readJsonBody<Partial<MockPaper> & { action?: string; id?: number; attempt?: string; answers?: unknown; published?: boolean }>(req, 512 * 1024);
+    if (!parsed.ok) return json({ error: parsed.error }, { status: parsed.status });
+    const body = parsed.body;
+    if (!body || typeof body !== "object") return invalid();
+    const admin = body.action === "publish" || body.action === "create";
+    const auth = admin ? await requireAdmin(req) : await authenticate(req);
+    if (!auth.ok) return json({ error: auth.error, code: auth.code }, { status: auth.status });
+    const profileId = auth.session.profile.id;
+    const limit = checkRateLimit(`practice:${profileId}`, LIMITS.userWrite);
+    if (!limit.ok) return rateLimitedResponse(limit.retryAfterSec);
+    if (body.action === "create") {
+      const paper = parsePaper(body);
+      if (!paper) return invalid();
+      const { rows } = await db.execute(sql`insert into public.practice_exams(exam,title,questions)
+        values(${paper.exam}, ${paper.title}, ${JSON.stringify(paper.questions)}::jsonb) returning id`);
+      return json(rows[0], { status: 201 });
+    }
+    const id = positiveInt(body.id);
+    if (!id) return invalid();
+    if (body.action === "publish") {
+      if (typeof body.published !== "boolean") return invalid();
+      const { rows } = await db.execute(sql`update public.practice_exams set published=${body.published}
+        where id=${id} returning id, published`);
+      return rows.length ? json(rows[0]) : missing();
+    }
+    if (body.action !== "submit" || typeof body.attempt !== "string" ||
+        !/^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(body.attempt)) return invalid();
+    const paper = await published(id);
+    if (!paper) return missing();
+    const score = markPaper(paper.questions, body.answers);
+    if (!score) return invalid();
+    // Never accept client scores, profile ids or official test fields.
+    const result = await db.execute(sql`
+      insert into public.practice_exam_results(exam_id,profile_id,attempt,correct,total,missed)
+      select id,${profileId},${body.attempt}::uuid,${score.correct},${score.total},${JSON.stringify(score.missed)}::jsonb
+      from public.practice_exams where id=${id} and published
+      on conflict(profile_id,attempt) do nothing returning id`);
+    if (!result.rows.length) {
+      const prior = await db.execute(sql`select id from public.practice_exam_results
+        where profile_id=${profileId} and exam_id=${id} and attempt=${body.attempt}::uuid`);
+      if (!prior.rows.length) return missing();
+    }
+    return json({ saved: true });
+  } catch { return unavailable(); }
+}

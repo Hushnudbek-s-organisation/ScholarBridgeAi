@@ -718,10 +718,28 @@ async function recommendedFor(
       .slice(0, uniLimit);
   }
 
+  // One bounded set of verified alternatives for the visible cards. Keep
+  // secondary photos behind the logo, even when a primary thumbnail fails.
+  const cardIds = scored.slice(0, 3).map(item => item.uni.id);
+  const media = cardIds.length ? await db.execute<{ universityId: number; url: string; logo: boolean; main: boolean }>(sql`
+    SELECT university_id AS "universityId", image_url AS url,
+      image_type = 'logo' AS logo, is_primary IS TRUE AS main
+    FROM public.university_images
+    WHERE university_id IN (${sql.join(cardIds.map(id => sql`${id}`), sql`,`)})
+      AND verification_status = 'verified' AND image_url LIKE 'https://%' AND source_url LIKE 'https://%'
+    ORDER BY university_id, is_primary DESC NULLS LAST, display_order ASC NULLS LAST, id
+  `).then(result => result.rows).catch(() => []) : [];
   const universitiesOut = scored.map(({ uni: u, match, combinedScore }) => {
+    const photos = media.filter(image => image.universityId === u.id);
+    const primary = photos.find(image => image.main && !image.logo)?.url ?? u.imageUrl;
+    const logo = photos.find(image => image.logo)?.url;
+    const urls = [primary, logo, ...photos.filter(image => !image.logo).map(image => image.url), u.imageUrl];
+    const images = [...new Set(urls)].filter((url): url is string => !!url && /^https:\/\//i.test(url))
+      .slice(0, 5).map(url => ({ url, logo: url === logo }));
     const usdCosts = resolvedUsdUniversityCosts(u);
     return {
       id: u.id,
+      images,
       name: u.name,
       country: u.country,
       city: u.city,

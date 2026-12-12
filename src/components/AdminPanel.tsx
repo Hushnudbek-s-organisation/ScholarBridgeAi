@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useMemo, useState } from "react";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import dynamic from "next/dynamic";
 import { ShieldCheck, Building2, Video, Award, Gift, History, Settings2, RefreshCw, BadgeCheck, Headset, Bot, BarChart3, Flag, KeyRound, Compass, Menu, LayoutDashboard, MessageSquareQuote, Map as MapIcon, Target, Archive, Plane, Search, Send, Crown, Megaphone, Users, ClipboardList } from "lucide-react";
 import { StudentProfile } from "./Navbar";
@@ -67,7 +67,10 @@ interface AdminPanelProps {
   onOpenProfileEditor?: () => void;
 }
 
+const PracticeExams = dynamic(() => import("@/components/PracticeExams"));
+
 type AdminTab =
+  | "practice"
   | "overview"
   | "analytics"
   | "universities"
@@ -103,6 +106,7 @@ const SECTIONS: { id: AdminTab; group: AdminGroup; icon: React.ComponentType<{ c
   { id: "universities", group: "content", icon: Building2 },
   { id: "scholarships", group: "content", icon: Award },
   { id: "opportunities", group: "content", icon: Compass },
+  { id: "practice", group: "content", icon: ClipboardList, isNew: true },
   { id: "courses", group: "content", icon: Video },
   { id: "verify", group: "content", icon: BadgeCheck },
   { id: "research", group: "content", icon: Bot },
@@ -205,10 +209,16 @@ export function AdminPanel({ activeProfile, onOpenProfileEditor }: AdminPanelPro
     [tg, tn]
   );
 
+  const locale = useLocale();
+  function sectionText(kind: "tab" | "desc", id: AdminTab) {
+    if (id !== "practice") return t(`${kind}.${id}` as never);
+    if (kind === "tab") return locale === "uz" ? "Sinov imtihonlari" : locale === "ru" ? "Пробные экзамены" : "Mock exams";
+    return locale === "uz" ? "Savollarni tuzing va testni e’lon qiling." : locale === "ru" ? "Добавляйте вопросы и публикуйте тесты." : "Write questions and publish practice tests.";
+  }
   const visibleSections = SECTIONS.filter((s) => {
     const needle = q.trim().toLowerCase();
     if (!needle) return true;
-    return `${t(`tab.${s.id}`)} ${t(`desc.${s.id}`)} ${s.id}`.toLowerCase().includes(needle);
+    return `${sectionText("tab", s.id)} ${sectionText("desc", s.id)} ${s.id}`.toLowerCase().includes(needle);
   });
 
   if (!activeProfile) {
@@ -227,6 +237,8 @@ export function AdminPanel({ activeProfile, onOpenProfileEditor }: AdminPanelPro
         return <AnalyticsDashboard adminProfileId={id} />;
       case "universities":
         return <UniversitiesManager adminProfileId={id} />;
+      case "practice":
+        return <PracticeExams mode="admin" />;
       case "courses":
         return <CoursesManager adminProfileId={id} />;
       case "scholarships":
@@ -365,7 +377,7 @@ export function AdminPanel({ activeProfile, onOpenProfileEditor }: AdminPanelPro
                               }`}
                             >
                               <Icon className="h-3.5 w-3.5 shrink-0" />
-                              <span className="min-w-0 flex-1 truncate">{t(`tab.${s.id}`)}</span>
+                              <span className="min-w-0 flex-1 truncate">{sectionText("tab", s.id)}</span>
                             </Button>
                           </li>
                         );
@@ -392,7 +404,7 @@ export function AdminPanel({ activeProfile, onOpenProfileEditor }: AdminPanelPro
                 <optgroup key={g} label={t(`group.${g}`)}>
                   {SECTIONS.filter((s) => s.group === g).map((s) => (
                     <option key={s.id} value={s.id}>
-                      {t(`tab.${s.id}`)}
+                      {sectionText("tab", s.id)}
                     </option>
                   ))}
                 </optgroup>
@@ -405,8 +417,8 @@ export function AdminPanel({ activeProfile, onOpenProfileEditor }: AdminPanelPro
               <CurrentIcon className="h-4 w-4" />
             </span>
             <div className="min-w-0">
-              <h2 className="text-base font-extrabold text-slate-900 sm:text-lg">{t(`tab.${current.id}`)}</h2>
-              <p className="text-sm text-slate-500">{t(`desc.${current.id}`)}</p>
+              <h2 className="text-base font-extrabold text-slate-900 sm:text-lg">{sectionText("tab", current.id)}</h2>
+              <p className="text-sm text-slate-500">{sectionText("desc", current.id)}</p>
             </div>
           </div>
 

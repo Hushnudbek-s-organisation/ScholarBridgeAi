@@ -15,12 +15,23 @@ export const destinations = [
 export const speakerProfiles = {
   calm: { rate: 0.88, pitch: 1, prompt: "Speak calmly at a steady pace. Be patient and easy to follow." },
   fast: { rate: 1.28, pitch: 1.06, prompt: "Speak as a quick, energetic local. Use short phrases and natural contractions." },
-  irritated: { rate: 1.04, pitch: 0.86, prompt: "Sound irritated and impatient but keep it playful and civil. Be direct and brisk, never insulting or threatening." },
+  irritated: { rate: 1.04, pitch: 0.86, prompt: "Act irritated and impatient. Use occasional mild situational swearing such as ‘damn’ or ‘what the hell’ in the conversation language. Do not insult the learner, use slurs or threats. Drop the attitude on request." },
 };
 
 export type SpeakerStyle = keyof typeof speakerProfiles;
 
 const prompts: Record<string, [opening: string, followUps: [string, string, string], question: string]> = {
+  nl: ["Hoi! Waar wil je over praten?", ["Vertel eens wat meer.", "Hoe voelt dat?", "Wat gebeurde er toen?"], "Hoe zie jij dat?"],
+  sv: ["Hej! Vad vill du prata om?", ["Berätta mer.", "Hur känns det?", "Vad hände sedan?"], "Vad tror du själv?"],
+  es: ["¡Hola! ¿De qué te gustaría hablar?", ["Cuéntame un poco más.", "¿Cómo te sientes al respecto?", "¿Qué pasó después?"], "¿Y tú qué piensas?"],
+  pt: ["Oi! Sobre o que você quer conversar?", ["Conte um pouco mais.", "Como você se sente?", "O que aconteceu depois?"], "Qual é a sua opinião?"],
+  zh: ["你好！今天想聊什么？", ["能多说一点吗？", "你感觉怎么样？", "后来发生了什么？"], "你怎么看？"],
+  da: ["Hej! Hvad har du lyst til at tale om?", ["Fortæl lidt mere.", "Hvordan føles det?", "Hvad skete der så?"], "Hvad tænker du selv?"],
+  fi: ["Hei! Mistä haluaisit puhua?", ["Kerro lisää.", "Miltä se tuntuu?", "Mitä sitten tapahtui?"], "Mitä itse ajattelet?"],
+  id: ["Hai! Mau mengobrol tentang apa?", ["Ceritakan lebih lanjut.", "Bagaimana perasaanmu?", "Lalu apa yang terjadi?"], "Bagaimana menurutmu?"],
+  it: ["Ciao! Di cosa vuoi parlare?", ["Raccontami qualcosa in più.", "Come ti senti?", "E poi cosa è successo?"], "Tu che ne pensi?"],
+  ru: ["Привет! О чём поговорим?", ["Расскажи об этом подробнее.", "Что ты чувствуешь?", "И что было дальше?"], "А ты как думаешь?"],
+  nb: ["Hei! Hva vil du snakke om?", ["Fortell litt mer.", "Hvordan føles det?", "Hva skjedde så?"], "Hva tenker du selv?"],
   en: ["Hey! What’s on your mind today?", ["Tell me a bit more about that.", "How do you feel about it?", "What happened next?"], "Good question. What do you think?"],
   "en-GB": ["Hiya! What d’you fancy chatting about?", ["Go on, tell me a bit more.", "How do you feel about it?", "What happened after that, then?"], "Good question. What do you reckon?"],
   de: ["Hi! Worüber möchtest du heute quatschen?", ["Erzähl mal ein bisschen mehr.", "Wie findest du das?", "Und was ist dann passiert?"], "Gute Frage. Was meinst du?"],

@@ -204,6 +204,7 @@ export function HubPage({
   title,
   intro,
   compactHeader = false,
+  hideBanner = false,
   primaryLabel,
   onPrimary,
   panes,
@@ -218,6 +219,7 @@ export function HubPage({
   title: string;
   intro: string;
   compactHeader?: boolean;
+  hideBanner?: boolean;
   primaryLabel?: string;
   onPrimary?: () => void;
   panes?: HubPaneDef[];
@@ -256,7 +258,7 @@ export function HubPage({
     </ChunkErrorBoundary>
   );
   return (
-    <div className="space-y-4">
+    <div className="sb-hub-shell space-y-4">
       <nav aria-label={t("breadcrumbLabel")} className="print:hidden px-1">
         <ol className="flex min-w-0 flex-wrap items-center gap-1 text-sm">
           <li>
@@ -268,11 +270,12 @@ export function HubPage({
           <li aria-current="page" className="min-w-0 break-words font-bold text-slate-900 dark:text-white">{title}</li>
         </ol>
       </nav>
+      {!hideBanner && <div className={hasTabPanels ? "sb-hub-banner sb-hub-tabbed" : "sb-hub-banner"}>
       <JourneyCard tone={compactHeader ? "plain" : "hero"}>
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="min-w-0 flex-1">
             <h1 className="sb-type-h1 text-slate-900 dark:text-white">{title}</h1>
-            <p className="mt-1.5 max-w-3xl text-sm leading-relaxed text-slate-600 dark:text-slate-300">{intro}</p>
+            <p className="sb-hub-intro mt-1.5 max-w-3xl text-sm leading-relaxed text-slate-600 dark:text-slate-300">{intro}</p>
           </div>
           {primaryLabel && onPrimary && (
             <Button variant="unstyled"
@@ -289,11 +292,12 @@ export function HubPage({
         {headerContent && <div className="mt-4">{headerContent}</div>}
 
         {panes && panes.length > 1 && activePane && onPaneChange && (
-          <div className="mt-4 border-t border-slate-200/70 pt-3 dark:border-slate-700/60">
+          <div className="mt-2 border-t border-slate-200/70 pt-2 dark:border-slate-700/60">
             <HubTabs panes={panes} active={activePane} onChange={onPaneChange} hidden={hiddenPanes} ariaLabel={tabListLabel ?? t("tabListLabel")} />
           </div>
         )}
       </JourneyCard>
+      </div>}
 
       {hasTabPanels ? (
         <div className="space-y-4">

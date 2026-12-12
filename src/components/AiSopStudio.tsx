@@ -23,6 +23,7 @@ import { AiFormattedText } from "./AiFormattedText";
 import { AppNote } from "@/components/AppNote";
 import { SopStructureBar } from "./SopStructureBar";
 import { SampleExemplarBar } from "@/components/samples/SampleExemplarBar";
+import { WritingTools, readDraft } from "./WritingTools";
 import type { SopSample } from "@/lib/samples/exemplars";
 import { isUnmodifiedSample } from "@/lib/samples/text";
 import { Button } from "@/components/ui/Button";
@@ -41,7 +42,9 @@ interface AiSopStudioProps {
 export function AiSopStudio({ activeProfile, applicationId, universityId, universityName, programName, reviewDraft, onReviewDraftChange }: AiSopStudioProps) {
   const t = useTranslations("ai");
   const ts = useTranslations("samples");
-  const [activeTab, setActiveTab] = useState<"drafter" | "reviewer">(reviewDraft ? "reviewer" : "drafter");
+  const cacheKey = "sb:draft:" + activeProfile?.id + ":sop:" + (applicationId ?? "-") + ":" + (universityId ?? "-");
+  const [restored] = useState(() => readDraft(cacheKey));
+  const [activeTab, setActiveTab] = useState<"drafter" | "reviewer">(reviewDraft || restored?.text ? "reviewer" : "drafter");
 
   // Drafter State. The selected application supplies context, not an inferred
   // programme fact; the student can still edit both fields before generating.
@@ -60,10 +63,10 @@ export function AiSopStudio({ activeProfile, applicationId, universityId, univer
   const [draftError, setDraftError] = useState("");
 
   // Reviewer State
-  const [localReviewDraft, setLocalReviewDraft] = useState("");
+  const [localReviewDraft, setLocalReviewDraft] = useState(restored?.text ?? "");
   const existingDraft = reviewDraft ?? localReviewDraft;
   const setExistingDraft = onReviewDraftChange ?? setLocalReviewDraft;
-  const [reviewUni, setReviewUni] = useState(universityName || "");
+  const [reviewUni, setReviewUni] = useState(restored?.target ?? universityName ?? "");
   const [sopReview, setSopReview] = useState<string | null>(null);
   const [reviewUsedAi, setReviewUsedAi] = useState(false);
   const [behaviorSignals, setBehaviorSignals] = useState<{ available: boolean; signals: Record<string, number | null> } | null>(null);
@@ -502,6 +505,9 @@ export function AiSopStudio({ activeProfile, applicationId, universityId, univer
               </div>
 
               <div>
+                <WritingTools cacheKey={cacheKey}
+                  draft={{text:existingDraft, target:reviewUni, type:"sop", limit:"", prompt:programName ?? ""}}
+                  change={setExistingDraft} sample={!!loadedSop && isUnmodifiedSample(existingDraft,loadedSop.text)}/>
                 <label className="block font-semibold text-slate-700 mb-1">{t("sopStudio.fullDraftLabel")}</label>
                 <textarea
                   rows={12}
@@ -519,7 +525,7 @@ export function AiSopStudio({ activeProfile, applicationId, universityId, univer
                     setExistingDraft(next);
                     requestAnimationFrame(() => target.setSelectionRange(start + pasted.length, start + pasted.length));
                   }}
-                  className="w-full p-3 border border-slate-300 rounded-surface font-mono text-sm focus:ring-2 focus:ring-indigo-500 focus:outline-none leading-relaxed"
+                  className="w-full p-3 border border-slate-300 rounded-surface text-base leading-relaxed focus:ring-2 focus:ring-indigo-500 focus:outline-none leading-relaxed"
                 />
                 <p className="mt-1 text-sm text-slate-500">
                   {t("sopStudio.wordCount", {
