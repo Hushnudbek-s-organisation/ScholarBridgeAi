@@ -515,7 +515,15 @@ export function SchollyCompanion({ onSaveChoice, activeTab, activePane, topics =
       : target.id.startsWith("universities") ? "university" : target.id.startsWith("scholarships") ? "scholarship" : undefined;
     const struggling = /tushunma|qiynal|adash|chalkash|confused|stuck|не понимаю|запута/iu.test(question);
     const context = struggling ? say("Keling, bitta qadamdan boshlaymiz.","Let’s take one step at a time.","Начнём с одного шага.") : "";
-    const hint = target?.hint && (language==="en" || !target.id.includes("/")) ? target.hint : target?.title;
+    const instructions: Record<string, string> = {
+      "universities/search": say("Universitet yoki yo‘nalish nomini kiriting. Talablar va kontraktni kartadan oching.", "Search by university or subject. Open a card for requirements and fees.", "Введите вуз или направление. В карточке есть требования и стоимость."),
+      "scholarships/browse": say("Davlat va ta’lim bosqichini tanlang. Grant kartasida muddat va shartlarni tekshiring.", "Filter by country and degree. Check the deadline and terms on the grant card.", "Выберите страну и уровень. Проверьте сроки и условия в карточке гранта."),
+      "materials/documents": say("Hujjat turini tanlang va tegishli faylni yuklang.", "Choose a document type and upload your file.", "Выберите тип документа и загрузите файл."),
+      "materials/essays": say("Arizani tanlang, topshiriqni kiriting va qoralamangizni yozing.", "Choose an application, add the prompt and start your draft.", "Выберите заявку, добавьте задание и начните черновик."),
+      "study-plan/tests": say("Imtihonni tanlang. Sinov natijasi profilingizda ko‘rinadi.", "Choose your exam. Practice results appear in your profile.", "Выберите экзамен. Результат тренировки появится в профиле."),
+      "visa/speaking": say("Viza suhbatini yoki Speaking mashqini tanlab, mos davlat va tilni belgilang.", "Pick a visa interview or speaking activity and check the conversation language.", "Выберите интервью или тренировку и проверьте язык разговора."),
+    };
+    const hint = target && (instructions[target.id] ?? ((language==="en" || !target.id.includes("/")) && target.hint !== target.title ? target.hint : undefined));
     const fallback = selectedHelp?.answer ?? (choices ? say("Profilingizga mos tavsiyalar","Matches for your profile","По вашему профилю") :
       [context, target ? [hint, t.navigate].filter(Boolean).join(" ") : t.noMatch].filter(Boolean).join(" "));
     // Navigation is usable immediately, even while the optional on-device
