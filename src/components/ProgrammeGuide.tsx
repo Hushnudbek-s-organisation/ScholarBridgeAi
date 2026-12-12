@@ -1,4 +1,6 @@
 "use client";
+import {explainPageElement} from "@/lib/scholly-page-guide";
+import {useData,useText,field,grid,Status} from "./tools/common";
 import { textFilter } from "@/lib/searchText";
 
 import { useEffect, useState } from "react";
@@ -117,8 +119,10 @@ function GuideContent({ section, rows }: { section: GuideSection; rows: GuideRec
   </div>;
 }
 
-export function ProgrammeGuide({ universityId, programId }: { universityId: number; programId: number }) {
+export function ProgrammeGuide({ universityId, programId,options=[] }: { options?:{id:number;name:string}[]; universityId: number; programId: number }) {
   const t = useTranslations("university");
+  const [simple,explain]=useState<{key:string;answer:string}>();
+  const tr=useText(),[other,compare]=useState(0);
   const [records, setRecords] = useState<GuideRecord[] | null>(null);
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
@@ -141,14 +145,27 @@ export function ProgrammeGuide({ universityId, programId }: { universityId: numb
   if (!records) return <p role="status" className={style.quiet}>{t("loading")}</p>;
   if (!records.length) return <p className={style.quiet}>{t("guide.availability")}</p>;
   return <div className={style.guide}>
+    {options.length>1&&<label>{tr("Fan va kreditlarni taqqoslash","Compare courses and credits","Сравнить курсы и кредиты")}<select className={field} value={other} onChange={e=>compare(+e.target.value)}><option value={0}>—</option>{options.filter(o=>o.id!==programId).map(o=><option key={o.id} value={o.id}>{o.name}</option>)}</select></label>}
+    {other>0&&<Compare key={other} url={"/api/universities/"+universityId+"/programs/"+other} names={[programId,other].map(id=>options.find(o=>o.id===id)?.name)} records={records}/>}
     {sections.map(([section, Icon]) => {
       const rows = records.filter(item => item.section === section);
       if (!rows.length) return null;
-      return <details key={section}>
+      return <details key={section} data-scholly-help={section}>
         <summary><Icon size={18} aria-hidden /> {t("guide." + section)} <ChevronDown size={18} aria-hidden /></summary>
+        {(section==="entry"||section==="fees")&&<><Button size="sm" variant="outline" data-scholly-help={section} onClick={e=>explain(simple?.key===section?undefined:{key:section,answer:explainPageElement(e.currentTarget,tr("uz","en","ru") as "uz"|"en"|"ru").answer})}>Scholly · {tr("Sodda tushuntir","Explain simply","Объясни проще")}</Button>
+        {simple?.key===section&&<p>{simple.answer}</p>}</>}
         <GuideContent section={section} rows={rows} />
       </details>;
     })}
     <p className={style.quiet}>{t("guide.officialNote")}</p>
   </div>;
+}
+
+function Compare({url,names,records}:{url:string;names:(string|undefined)[];records:GuideRecord[]}){
+ const t=useTranslations("university"),data=useData<{entries:GuideRecord[]}>(url);
+ if(!data)return <Status failed={data===null}/>;
+ return <div className={grid}>{[records,data.entries].map((list,i)=>{
+ const rows=list.filter(x=>x.section==="curriculum");
+ return <section key={i} className="min-w-0 space-y-2 break-words"><strong>{names[i]}</strong>{!rows.length&&<p>{t("guide.availability")}</p>}{rows.length>0&&<GuideContent section="curriculum" key={i} rows={rows}/>}</section>
+ })}</div>
 }

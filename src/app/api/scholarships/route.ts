@@ -1,3 +1,4 @@
+import {observeSearch} from "@/lib/searchMetrics";
 import { toUniversityData } from "@/lib/profileMapping";
 import { scholarshipAssessment } from "@/lib/scholarshipAssessment";
 import { todayYmd } from "@/lib/catalogueOrder";
@@ -424,6 +425,7 @@ export async function GET(req: Request) {
     // for every row; the translation then runs on the PAGE only (translating
     // the whole catalogue to return 24 rows was wasted work).
     const visible = results.map(({ covTier: _covTier, ...row }) => row);
+    if(search)observeSearch("scholarship",search,visible.length);
     const paginated = paginatedPayload("scholarships", visible, searchParams);
     const pageRows = paginated.scholarships as typeof visible;
     // §4: funding facts carry the same field-level evidence envelope. An

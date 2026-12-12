@@ -1,5 +1,6 @@
 "use client";
 
+import {Quality} from "./Quality";
 import React, { useCallback, useEffect, useState } from "react";
 import { useTranslations } from "next-intl";
 import { RefreshCw, Loader2, History, ShieldCheck, CalendarClock, CheckCircle2, XCircle } from "lucide-react";
@@ -124,7 +125,7 @@ export function RefreshCenter({ adminProfileId }: RefreshCenterProps) {
     value === "official_source_reverification" ? t("modeOfficial") : t("modeStatus");
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-4"><Quality/>
       <div className="rounded-overlay border border-slate-200 bg-white p-4 shadow-xs">
         <div className="flex items-center gap-3">
           <div className="h-9 w-9 rounded-surface bg-slate-900 flex items-center justify-center">

@@ -1,3 +1,4 @@
+import {observeSearch} from "@/lib/searchMetrics";
 import { CATALOGUE_FIT_VERSION, hasUniversityMatchEvidence } from "@/lib/matching";
 import { evaluateResolvedAcademicCriteria, originalAcademicRequirementInput } from "@/lib/academicDecision";
 import { catalogueTuition } from "@/lib/catalogueTuition";
@@ -364,6 +365,8 @@ export async function GET(req: Request) {
       }
     }
 
+    if(searchParams.get("view")==="atlas")return privateNoStoreJson({schools:ordered.map(({id,name,country,city})=>({id,name,country,city}))});
+    if(search)observeSearch("school",search,ordered.length);
     // Paginate after filtering and sorting.
     // Rows are localized LAST — every filter/match above ran on canonical
     // English data, so canonical dropdown values never break (spec §3 STEP 3.1).

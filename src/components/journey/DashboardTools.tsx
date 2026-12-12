@@ -1,4 +1,5 @@
 "use client";
+import {QuickStart} from "../tools/Guidance";
 import {useLocale} from "next-intl";
 import {useEffect,useState} from "react";
 import {lastPlace,recentVisits,type Visit,type Resume} from "@/lib/returnPath";
@@ -28,6 +29,7 @@ export function DashboardTools({owner,go,sections,hidden,change,order,reorder}:{
    change(list);try{localStorage.setItem(key,JSON.stringify(list))}catch{}
  }
  return <div className="flex flex-wrap items-start gap-3 text-sm">
+ <QuickStart owner={owner}/>
  {last&&<Button size="sm" variant="outline" onClick={()=>go(last.tab)}>
  <History size={16}/>{t("Davom etish","Continue","Продолжить")} · {last.tab.startsWith("study-plan")?t("Reja va testlar","Plan & tests","План и тесты"):last.tab.startsWith("materials")?t("Materiallar","Materials","Материалы"):t("Arizalar","Applications","Заявки")}</Button>}
  {recent.length>0&&<details className="min-w-0"><summary className="cursor-pointer py-2 font-semibold">{t("Yaqinda ko‘rilgan","Recently viewed","Недавно просмотренные")}</summary>

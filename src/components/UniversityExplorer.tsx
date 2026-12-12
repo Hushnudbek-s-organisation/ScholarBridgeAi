@@ -234,6 +234,7 @@ export function UniversityExplorer({
   // a prop" pattern) rather than in an effect, which would cost an extra
   // render pass for every keystroke of the command palette.
   const [lastAutoOpenId, setLastAutoOpenId] = useState<number | null>(null);
+  useEffect(()=>{const show=(event:Event)=>{const id=(event as CustomEvent<number>).detail;if(Number.isSafeInteger(id)&&id>0)setSelectedUniId(id)};window.addEventListener("sb-atlas-school",show);return()=>window.removeEventListener("sb-atlas-school",show)},[]);
   if (autoOpenUniversityId != null && autoOpenUniversityId !== lastAutoOpenId) {
     setLastAutoOpenId(autoOpenUniversityId);
     setSelectedUniId(autoOpenUniversityId);

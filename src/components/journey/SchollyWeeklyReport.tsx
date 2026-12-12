@@ -156,6 +156,7 @@ export function SchollyWeeklyReport({ profileId, onNavigate }: { profileId: numb
           {(["missions", "points", "sopWords"] as const).map((key) => <div key={key} className="rounded-surface bg-[var(--sb-well)] p-3">
             <dt className="text-sm">{labels[key]}</dt>
             <dd className="mt-1 text-xl font-semibold tabular-nums text-[var(--sb-ink-heading)]">{number.format(report.current[key])}</dd>
+            <dd><progress className="sb-practice-meter h-2 w-full" value={report.current[key]} max={Math.max(1,report.current[key],report.previous[key])} aria-label={labels[key]}/><progress className="sb-practice-meter h-2 w-full opacity-60" value={report.previous[key]} max={Math.max(1,report.current[key],report.previous[key])} aria-label={labels.previous+" "+labels[key]}/></dd>
             <dd className="mt-1 text-xs text-[var(--sb-ink-muted)]">{labels.previous} · {number.format(report.previous[key])}</dd>
           </div>)}
         </dl>

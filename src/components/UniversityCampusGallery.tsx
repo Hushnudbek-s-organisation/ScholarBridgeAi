@@ -1,5 +1,6 @@
 "use client";
 
+import {useText} from "./tools/common";
 import { useState } from "react";
 import Image from "next/image";
 import { ArrowLeft, ArrowRight, ExternalLink, Maximize2 } from "lucide-react";
@@ -27,13 +28,16 @@ export function UniversityCampusCover({ url, className }: { url: string; classNa
     onError={() => setAttempt(step => step + 1)} />;
 }
 
-export function UniversityCampusGallery({ images, headingId, universityName }: {
+export function UniversityCampusGallery({ images:all, headingId, universityName }: {
   images: UniversityCampusImage[];
   headingId: string;
   universityName: string;
 }) {
   const t = useTranslations("university");
   const [selected, setSelected] = useState<number | null>(null);
+  const tr=useText(), [category,filter]=useState(0);
+  const groups=[all,all.filter(p=>/residen|dormitor|housing|yotoq|общежит/i.test([p.caption,p.altText,p.imageUrl].join(" "))),all.filter(p=>/librar|kutubxona|библиот/i.test([p.caption,p.altText,p.imageUrl].join(" ")))];
+  const images=groups[category].length?groups[category]:all;
   if (!images.length) return null;
 
   const image = selected === null ? null : images[selected];
@@ -46,6 +50,7 @@ export function UniversityCampusGallery({ images, headingId, universityName }: {
       <h3 id={headingId} tabIndex={-1} className="scroll-mt-24 text-lg font-extrabold tracking-tight text-ink-heading">
         {t("detailNavigation.photos")}
       </h3>
+      {groups.slice(1).some(list=>list.length>0)&&<div className="mt-3 flex flex-wrap gap-2">{[tr("Barchasi","All","Все"),tr("Yotoqxona","Housing","Общежития"),tr("Kutubxona","Libraries","Библиотеки")].map((label,i)=>groups[i].length>0&&<Button size="sm" key={i} variant={i===category?"primary":"outline"} onClick={()=>{filter(i);setSelected(null)}}>{label} · {groups[i].length}</Button>)}</div>}
       <div className={`mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2 ${images.length > 4 ? "xl:grid-cols-3" : ""}`}>
         {images.map((photo, index) => (
           <figure key={photo.id} className="min-w-0 overflow-hidden rounded-surface border border-slate-200 bg-slate-50 dark:border-slate-700 dark:bg-slate-800">
@@ -58,7 +63,8 @@ export function UniversityCampusGallery({ images, headingId, universityName }: {
               onClick={() => setSelected(index)}
             >
               <Image
-                src={campusPhotoSrc(photo.imageUrl, 960)}
+                src={campusPhotoSrc(photo.imageUrl, 640)}
+                loading="lazy" decoding="async"
                 unoptimized
                 alt=""
                 width={640}

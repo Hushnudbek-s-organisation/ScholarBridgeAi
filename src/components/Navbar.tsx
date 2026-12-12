@@ -1,5 +1,7 @@
 "use client";
 
+import {Guidance} from "./tools/Guidance";
+import {tools, local, toolDestination} from "@/lib/toolIndex";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { AnimatePresence, m as Motion } from "framer-motion";
@@ -580,10 +582,11 @@ export function Navbar({
           icon: ICONS[pane.id] ?? Sparkles,
           premium: !!pane.premium,
         });
+        for(const [key,route,uz,en,ru,terms] of tools) if(route===section.id+"/"+pane.id)out.push({id:"tool:"+key,label:local(locale,uz,en,ru),searchTerms:[terms,uz,en,ru].join(" "),group:labelFor(section.id),icon:Sparkles});
       }
     }
     return out;
-  }, [hiddenItems, labelFor, tp, t]);
+  }, [hiddenItems, labelFor, tp, t,locale]);
 
   const paletteItems: PaletteItem[] = useMemo(
     () => [
@@ -612,7 +615,7 @@ export function Navbar({
   const go = useCallback(
     (id: string) => {
       setDrawerOpen(false);
-      setActiveTab(id);
+      setActiveTab(toolDestination(id));
       // New destination → start at the top (especially on phones).
       try {
         window.scrollTo({ top: 0, behavior: "instant" as ScrollBehavior });
@@ -891,6 +894,7 @@ export function Navbar({
         {id:"account",label:t("dockAccount"),shortLabel:t("dockShort.account"),icon:<Users aria-hidden className="h-5 w-5"/>,active:utilityItems.some(i=>i.id !== "study-map" && isDestinationActive(i.id)),count:utilityItems.filter(i => i.id !== "study-map").length,content:<div className="space-y-3">{utilityItems.filter(i => i.id !== "study-map").map(i=>renderItem(i,"dock-account"))}{renderProfileCard()}{SettingsRow}</div>}
       ]}/>
 
+      {activeProfile?.id&&<Guidance key={activeProfile.id} routes={paneItems.map(p=>p.id)} owner={activeProfile.id} go={go}/>}
       <SchollyCompanion
         key={activeProfileId ?? activeProfile?.id ?? "guest"}
         loadModel={loadSchollyModel}

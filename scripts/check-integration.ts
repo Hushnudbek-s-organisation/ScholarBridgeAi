@@ -4281,6 +4281,7 @@ async function main() {
     await pool.query("create role anon;create role authenticated;");
     await pool.query(readFileSync("supabase/practice_exams_2026-12-12.sql","utf8"));
     await pool.query(readFileSync("supabase/practice_review_2026-12-13.sql","utf8"));
+    await pool.query(readFileSync("supabase/study_tools_2026-12-13.sql","utf8"));
     const {GET,POST} = await import("../src/app/api/practice-exams/route");
     const [examAdmin] = await db.insert(schema.studentProfiles).values({
       name: "Exam admin", email: "exam.admin@example.com", isAdmin: true,
@@ -4312,6 +4313,24 @@ async function main() {
     check("other user has no access",(await call(GET,path+"?history=1&profileId="+profile.id,{headers:{cookie:admin}})).body.results?.length===0);
     check("retries return the stored score and attempt id", repeated.every(r => r.body?.result?.correct === 1 &&
       r.body?.result?.id === results[0]?.id && r.body?.result?.exam === "SAT"));
+    check("bank never returns keys to non-admins",(await call(GET,path+"?admin=1&bank=1&exam=SAT")).status===403);
+    const bank=await call(GET,path+"?admin=1&bank=1&exam=SAT",{headers:{cookie:admin}});
+    check("admin may reuse question bank",bank.body.questions?.length===2);
+    const invitation=await post({action:"invite",id:results[0].id});
+    const join={action:"accept",id:results[0].id,token:invitation.body.token};
+    check("challenge hides identifiers", invitation.status===200 && Object.keys(invitation.body).length===1);
+    check("no self challenge",(await post(join)).status===404);
+    const peer=await post({...submit,attempt:crypto.randomUUID(),answers:[1,0]},admin);
+    const accept={...join,id:peer.body.result.id};
+    check("same paper challenge works",(await post(accept,admin)).status===200);
+    check("one time challenge",(await post(accept,admin)).status===404);
+    const duel=await call(GET,path+"?duels=1");
+    check("participants see aggregate scores only",duel.body.duels[0].peer===2&&!JSON.stringify(duel.body).includes("answers"));
+    const {stages,items}=await import("../src/lib/simulation");
+    for(const kind of ["IELTS","SAT"] as const)for(const level of [true,false]){
+      const questions=stages[kind].flatMap((_,i)=>items(kind,i,level));
+      check("valid "+kind+" simulation "+level,questions.length===(kind==="SAT"?98:80)&&questions.every(q=>q.options[q.correct]&&new Set(q.options).size===q.options.length));
+    }
     const reviewUrl=path+"?review="+results[0].id;
     check("only the owner sees review after grading",(await call(GET,reviewUrl,{headers:{cookie:admin}})).status===404);
     const review=await call(GET,reviewUrl);

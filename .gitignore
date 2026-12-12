@@ -60,3 +60,5 @@ __pycache__/
 
 # Disposable audit tooling and local test caches (never runtime dependencies)
 /.cache/
+
+/public/study-ocr/

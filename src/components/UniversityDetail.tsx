@@ -1,4 +1,5 @@
 "use client";
+import {StudyNotes} from "./tools/StudyNotes";
 import {visit,setSchool} from "@/lib/returnPath";
 import {Gaps,AnnualCost} from "./StudyDecision";
 import {originalAcademicRequirementInput,type ResolvedAcademicDecisionInput} from "@/lib/academicDecision";
@@ -932,6 +933,7 @@ export function UniversityDetail({
         </aside>
 
         <div id={panelId} role="tabpanel" aria-labelledby={activeTabId} tabIndex={0} className={style.panel}>
+          {activeProfile?.id&&<StudyNotes key={activeProfile.id+":"+uni.id} owner={activeProfile.id} id={uni.id} name={uni.name} city={[uni.city,uni.country].filter(Boolean).join(", ")}/>}
           {section === "overview" && <>
             {/* ===== ABOUT (spec §3) ===== */}
             <div className="rounded-overlay border border-slate-200 bg-white p-5 shadow-xs dark:border-slate-700 dark:bg-slate-900">
@@ -1713,7 +1715,7 @@ export function UniversityDetail({
             {p.applicationDeadline && <span><b>{t("deadlineLabel")}</b> {shortDate(p.applicationDeadline)}</span>}
           </div>
 
-          <ProgrammeGuide key={p.id} programId={p.id} universityId={universityId} />
+          <ProgrammeGuide options={programs} key={p.id} programId={p.id} universityId={universityId} />
           {/* Provenance (spec §19): verification state + sources.
               Rendered only from DB data — unknown stays unknown,
               and an unverified program is never shown as verified. */}
