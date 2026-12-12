@@ -1,4 +1,6 @@
 "use client";
+import {visit,setSchool} from "@/lib/returnPath";
+import {Gaps,AnnualCost} from "./StudyDecision";
 import {originalAcademicRequirementInput,type ResolvedAcademicDecisionInput} from "@/lib/academicDecision";
 import { ProgrammeGuide } from "./ProgrammeGuide";
 import { CohortRanges } from "./CohortRanges";
@@ -663,6 +665,17 @@ export function UniversityDetail({
     };
   }, [universityId, activeProfile?.id, applyDetailPayload, locale, profileFingerprint, experimentalChancing, scope, retryVersion]);
 
+  useEffect(()=>{
+    if(!uni||uni.id!==universityId||loading||error)return;
+    visit(activeProfile?.id,{kind:"university",id:uni.id,title:uni.name});
+    const req=uni.academicRequirements;
+    setSchool({id:uni.id,name:uni.name,site:uni.officialWebsiteUrl||uni.websiteUrl,tuition:uni.annualTuitionUsd,
+      criteria:Object.entries(req?.summary??{}).flatMap(([field,info])=>{
+        const evidence=req?.evidence[field];
+        return info&&evidence?.isOfficialMinimum&&evidence.sourceUrl?.startsWith("https://")?[{field,value:info.single,source:evidence.sourceUrl,cycle:evidence.admissionCycle}]:[];
+      })});
+    return ()=>setSchool(null)
+  },[uni,universityId,loading,error,activeProfile?.id]);
   const { degreeLevel, studyInterests, targetMajor } = activeProfile ?? {};
   const interests = React.useMemo(() => selectionsFromProfile(studyInterests, targetMajor), [studyInterests, targetMajor]);
   const interestLabels = React.useMemo(() => studyInterestDisplayTerms(interests), [interests]);
@@ -1164,6 +1177,7 @@ export function UniversityDetail({
                   <ExternalLink size={15} aria-hidden /> {t("applyNow")}
                 </a>
               )}
+              {!loading&&!error&&activeProfile&&<Gaps profile={activeProfile} requirements={uni.academicRequirements}/>}
               <DecisionPillStrip university={loading||error?{...uni,academicRequirements:null}:uni} profile={activeProfile ?? null} className="mt-3" />
 
               <div className={`mt-3 grid grid-cols-2 gap-2.5 ${uni.postStudyWorkVisaYears == null ? "sm:grid-cols-3" : "sm:grid-cols-4"}`}>
@@ -1456,6 +1470,7 @@ export function UniversityDetail({
               <h2 className="text-base font-extrabold text-slate-900 flex items-center gap-2">
                 <DollarSign className="h-4 w-4 text-emerald-600" /> {t("tuitionCosts")}
               </h2>
+              {!loading&&!error&&<AnnualCost key={uni.id} tuition={uni.annualTuitionUsd} living={uni.annualLivingEstUsd}/>}
               <div className="mt-3 grid grid-cols-2 sm:grid-cols-4 gap-3">
                 <Field
                   label={t("annualTuition")}

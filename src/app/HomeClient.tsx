@@ -1,5 +1,6 @@
 "use client";
 
+import {rememberPlace,lastPlace} from "@/lib/returnPath";
 import React, { useState, useEffect, useCallback, useRef } from "react";
 import dynamic from "next/dynamic";
 import { useTranslations } from "next-intl";
@@ -498,6 +499,9 @@ export function Home({
 
   // Which application the Application Workspace is showing (null = the list).
   const [workspaceId, setWorkspaceId] = useState<number | null>(null);
+  useEffect(()=>{
+    if(activeProfile?.id&&view==="app")rememberPlace(activeProfile.id,activePane?activeTab+"/"+activePane:activeTab,workspaceId);
+  },[activeProfile?.id,view,activeTab,activePane,workspaceId]);
   // Which university the Explorer should open (set by the global search, §34).
   const [focusUniversityId, setFocusUniversityId] = useState<number | null>(null);
   // A scholarship result opens the existing catalogue search and highlights its exact record.
@@ -1288,6 +1292,11 @@ export function Home({
                 profileVersion={activeProfile ? profileMatchFingerprint(activeProfile) : null}
                 onResolved={setResolvedDashboardProfile}
                 onNavigateTab={handleNavigateTab}
+                onResume={(tab)=>{
+                  const last=activeProfile&&lastPlace(activeProfile.id);
+                  if(last?.tab===tab&&typeof last.app==="number"&&Number.isSafeInteger(last.app))setWorkspaceId(last.app);
+                  handleNavigateTab(tab);
+                }}
                 onOpenWorkspace={(applicationId) => {
                   setWorkspaceId(applicationId);
                   handleNavigateTab("workspace");

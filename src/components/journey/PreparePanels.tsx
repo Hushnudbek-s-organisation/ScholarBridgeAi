@@ -367,7 +367,10 @@ export function TestPlannerPanel({ profileId }: { profileId: number }) {
   const practice = usePracticeLibrary();
   const [browseAll, setBrowseAll] = useState(false);
   const practiceSection = React.useRef<HTMLDivElement>(null);
-  const [selected, setSelected] = useState<number | null>(null);
+  const [selected, setSelected] = useState<number | null>(()=>{
+    try{return Number(localStorage.getItem("sb:test-plan:"+profileId))||null}catch{return null}
+  });
+  React.useEffect(()=>{if(selected)try{localStorage.setItem("sb:test-plan:"+profileId,String(selected))}catch{}},[selected,profileId]);
   const [editor, setEditor] = useState<TestEditor | null>(null);
   const [form, setForm] = useState<TestForm>(emptyTestForm);
   const [busy, setBusy] = useState(false);
@@ -529,6 +532,11 @@ export function TestPlannerPanel({ profileId }: { profileId: number }) {
                   </div>
                 ))}
               </dl>
+              {plan.currentScore!=null && plan.targetScore!=null && plan.targetScore>0 && <div className="mt-4 space-y-1 text-sm">
+                <div className="flex flex-wrap justify-between gap-2"><strong>{copy("Maqsadgacha","Gap to target","До цели")} · {Number(Math.max(0,plan.targetScore-plan.currentScore).toFixed(2))}</strong>
+                <span>{Number((Math.min(1,plan.currentScore/plan.targetScore)*100).toFixed(1))}%</span></div>
+                <progress aria-label={t("tpTargetScore")} className="sb-practice-meter block h-2 w-full" max={plan.targetScore} value={Math.min(plan.currentScore,plan.targetScore)}/>
+              </div>}
             </JourneyCard>
             {practicePanel}
             <div className="grid items-start gap-4 xl:grid-cols-2">

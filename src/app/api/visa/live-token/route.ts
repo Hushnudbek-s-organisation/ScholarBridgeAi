@@ -1,3 +1,4 @@
+import {officerPressure} from "@/lib/speakingOptions";
 import { NextResponse } from "next/server";
 import {
   ActivityHandling,
@@ -235,7 +236,7 @@ export async function POST(req: Request) {
       systemInstruction: {
         parts: [
           {
-            text: buildOfficerSystemPrompt(country, gender, profile),
+            text: buildOfficerSystemPrompt(country, gender, profile)+officerPressure(body?.pressure),
           },
         ],
       },

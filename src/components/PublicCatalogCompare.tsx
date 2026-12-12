@@ -22,13 +22,13 @@ export function PublicCatalogCompare({ locale, fields, children }: { locale: Loc
   const heading = useId();
   const toggle = (item: Item) => setItems((current) => current.some((entry) => entry.id === item.id)
     ? current.filter((entry) => entry.id !== item.id)
-    : current.length < 3 ? [...current, item] : current);
+    : current.length < 4 ? [...current, item] : current);
   return (
     <CompareContext.Provider value={{ items, toggle, compare: copy.compare }}>
       {children}
       {items.length > 0 && (
         <div className="sticky bottom-2 z-10 mt-4 flex flex-wrap items-center gap-2 rounded-surface border border-slate-300 bg-white p-3 shadow-lg dark:border-slate-600 dark:bg-slate-900">
-          <span className="px-2 text-sm font-semibold" aria-live="polite">{items.length} / 3</span>
+          <span className="px-2 text-sm font-semibold" aria-live="polite">{items.length} / 4</span>
           <Button variant="native" type="button" className={control} disabled={items.length < 2} onClick={() => dialog.current?.showModal()}>{copy.open}</Button>
           <Button variant="native" type="button" className={control} onClick={() => setItems([])}>{copy.clear}</Button>
         </div>
@@ -43,7 +43,7 @@ export function PublicCatalogCompare({ locale, fields, children }: { locale: Loc
             <thead><tr><th scope="col">{copy.field}</th>{items.map((item) => <th scope="col" key={item.id}>{item.title}</th>)}</tr></thead>
             <tbody>
               {fields.map((field, index) => (
-                <tr key={field}><th scope="row">{field}</th>{items.map((item) => <td key={item.id}>{item.values[index] || "—"}</td>)}</tr>
+                <tr key={field} className={new Set(items.map(item=>item.values[index])).size>1?"bg-indigo-50 dark:bg-indigo-950":""}><th scope="row">{field}</th>{items.map((item) => <td key={item.id}>{item.values[index] || "—"}</td>)}</tr>
               ))}
               <tr><th scope="row">{copy.website}</th>
                 {items.map((item) => <td key={item.id}>{item.href ? <a className="inline-flex min-h-11 items-center underline" href={item.href} target="_blank" rel="noopener noreferrer">{copy.website}</a> : "—"}</td>)}
@@ -63,7 +63,7 @@ export function PublicCompareButton({ item }: { item: Item }) {
   const selected = context.items.some((entry) => entry.id === item.id);
   return (
     <Button variant="native" type="button" className={control + " aria-pressed:border-blue-500 aria-pressed:text-blue-700 dark:aria-pressed:text-blue-300"}
-      aria-pressed={selected} disabled={!hydrated || (!selected && context.items.length >= 3)} onClick={() => context.toggle(item)}>
+      aria-pressed={selected} disabled={!hydrated || (!selected && context.items.length >= 4)} onClick={() => context.toggle(item)}>
       {context.compare}
     </Button>
   );

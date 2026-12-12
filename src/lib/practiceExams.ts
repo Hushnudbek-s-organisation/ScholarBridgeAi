@@ -1,8 +1,10 @@
-export type MockQuestion = { topic: string; prompt: string; choices: string[]; correct: number };
+export type MockQuestion = { topic: string; prompt: string; choices: string[]; correct: number; section?:string; level?:number; seconds?:number; explanation?:string };
+export type ReviewItem = MockQuestion & { answer:number };
+export type Skill = { name:string; right:number; count:number };
 export type MockPaper = { exam: string; title: string; questions: MockQuestion[] };
 export type MockSummary = { id: number; exam: string; title: string; count: number; published: boolean };
 export type MockResult = Pick<MockSummary, "exam" | "title"> & {
-  id: number; examId: number; correct: number; total: number; missed: string[]; date: string;
+  id: number; examId: number; correct: number; total: number; missed: string[]; skills?:Skill[]; date: string;
 };
 
 function field(value: unknown, max: number) {
@@ -34,19 +36,31 @@ export function parsePaper(body: Partial<MockPaper>): MockPaper | null {
     const choices = q.choices.map(value => field(value, 700));
     if (choices.includes("") || new Set(choices).size !== choices.length ||
         !Number.isInteger(q.correct) || q.correct < 0 || q.correct >= choices.length) return null;
-    questions.push({ topic, prompt, choices, correct: q.correct });
+    const section = field(q.section, 70), explanation = field(q.explanation, 1500);
+    const level = q.level ?? 2, seconds = q.seconds ?? 90;
+    if ((q.section && !section) || (q.explanation && !explanation) ||
+        !Number.isInteger(level) || level<1 || level>3 || !Number.isInteger(seconds) || seconds<5 || seconds>3600) return null;
+    questions.push({ topic, prompt, choices, correct: q.correct, section, explanation, level, seconds });
   }
   return { exam, title, questions };
 }
 
 export function publicQuestions(questions: MockQuestion[]) {
-  return questions.map(({ topic, prompt, choices }) => ({ topic, prompt, choices }));
+  return questions.map(({ topic, prompt, choices, section, seconds }) => ({ topic, prompt, choices, section, seconds }));
 }
 
-export function markPaper(questions: MockQuestion[], answers: unknown) {
+export function markPaper(questions: MockQuestion[], answers: unknown, timed = false) {
   if (!Array.isArray(answers) || answers.length !== questions.length || answers.some((v,i) =>
-    !Number.isInteger(v) || v < 0 || v >= questions[i].choices.length)) return null;
+    !Number.isInteger(v) || v < (timed ? -1 : 0) || v >= questions[i].choices.length)) return null;
   const wrong = questions.filter((q, i) => answers[i] !== q.correct);
-  return { correct: questions.length - wrong.length, total: questions.length,
+  const skills = new Map<string, Skill>();
+  questions.forEach((q,i)=>{
+    const name = q.section || q.topic;
+    const skill = skills.get(name) ?? { name, right:0, count:0 };
+    skill.count++;
+    if (q.correct===answers[i]) skill.right++;
+    skills.set(name,skill);
+  });
+  return { review:{ answers, skills:[...skills.values()] }, correct: questions.length - wrong.length, total: questions.length,
     missed: [...new Set(wrong.map(q => q.topic))] };
 }

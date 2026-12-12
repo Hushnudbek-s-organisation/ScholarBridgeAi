@@ -24,6 +24,34 @@ export async function GET(req: Request) {
     const auth = admin ? await requireAdmin(req) : await authenticate(req);
     if (!auth.ok) return json({ error: auth.error, code: auth.code }, { status: auth.status });
     const profileId = auth.session.profile.id;
+    if (params.has("review")) {
+      const id = positiveInt(params.get("review"));
+      if (!id || admin) return invalid();
+      const {rows} = await db.execute<{ questions:MockPaper["questions"]; answers:number[] }>(sql`
+        select e.questions, r.review->'answers' as answers from public.practice_exam_results r
+        join public.practice_exams e on e.id=r.exam_id
+        where r.profile_id=${profileId} and r.id=${id} and r.review is not null`);
+      const review=rows[0];
+      if(!review) return missing();
+      const items=review.questions.map((q,i)=>({...q,answer:review.answers[i]}));
+      if(params.get("drill")==="1"){
+        // A personal drill can reuse questions from the student's own graded papers only.
+        const topics=new Set(items.filter(q=>q.answer!==q.correct).map(q=>q.topic));
+        const signatures=new Set(items.map(q=>q.prompt));
+        const other=await db.execute<{questions:MockPaper["questions"];answers:number[]}>(sql`
+          select e.questions, r.review->'answers' as answers
+          from public.practice_exam_results r join public.practice_exams e on e.id=r.exam_id
+          where r.profile_id=${profileId} and r.review is not null
+          and e.exam=(select exam from public.practice_exams where id=(select exam_id from public.practice_exam_results where id=${id} and profile_id=${profileId}))
+          and r.id<>${id} order by r.id desc limit 8`);
+        for(const row of other.rows)row.questions.forEach((q,i)=>{
+          if((!topics.size||topics.has(q.topic))&&!signatures.has(q.prompt)&&items.length<180){
+            items.push({...q,answer:row.answers[i]});signatures.add(q.prompt)
+          }
+        });
+      }
+      return json({items});
+    }
     if (params.has("id")) {
       const id = positiveInt(params.get("id"));
       if (!id) return invalid();
@@ -38,18 +66,18 @@ export async function GET(req: Request) {
             from public.practice_exams where published or ${admin}) p)`;
     const results = admin ? sql`'[]'::json` : sql`(
       select coalesce(json_agg(h order by h.id desc), '[]'::json)
-      from (select r.id, r.exam_id as "examId", e.exam, e.title, r.correct, r.total, r.missed,
+      from (select r.id, r.exam_id as "examId", e.exam, e.title, r.correct, r.total, r.missed, r.review->'skills' as skills,
                    r.completed_at as date from public.practice_exam_results r
             join public.practice_exams e on e.id=r.exam_id
             where r.profile_id=${profileId} order by r.id desc limit 100) h)`;
     const {rows} = await db.execute(sql`select ${papers} as papers, ${results} as results`);
-    return json(rows[0]);
+    return json({ ...rows[0], profileId });
   } catch { return unavailable(); }
 }
 
 export async function POST(req: Request) {
   try {
-    const parsed = await readJsonBody<Partial<MockPaper> & { action?: string; id?: number; attempt?: string; answers?: unknown; published?: boolean }>(req, 512 * 1024);
+    const parsed = await readJsonBody<Partial<MockPaper> & { action?: string; id?: number; attempt?: string; answers?: unknown; timed?:boolean; published?: boolean }>(req, 512 * 1024);
     if (!parsed.ok) return json({ error: parsed.error }, { status: parsed.status });
     const body = parsed.body;
     if (!body || typeof body !== "object") return invalid();
@@ -78,13 +106,13 @@ export async function POST(req: Request) {
         !/^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(body.attempt)) return invalid();
     const paper = await published(id);
     if (!paper) return missing();
-    const score = markPaper(paper.questions, body.answers);
+    const score = markPaper(paper.questions, body.answers, body.timed === true);
     if (!score) return invalid();
     // Never accept client scores, profile ids or official test fields.
-    const summary = sql`id, exam_id as "examId", correct, total, missed, completed_at as date`;
+    const summary = sql`id, exam_id as "examId", correct, total, missed, review->'skills' as skills, completed_at as date`;
     const result = await db.execute(sql`
-      insert into public.practice_exam_results(exam_id,profile_id,attempt,correct,total,missed)
-      select id,${profileId},${body.attempt}::uuid,${score.correct},${score.total},${JSON.stringify(score.missed)}::jsonb
+      insert into public.practice_exam_results(exam_id,profile_id,attempt,correct,total,missed,review)
+      select id,${profileId},${body.attempt}::uuid,${score.correct},${score.total},${JSON.stringify(score.missed)}::jsonb,${JSON.stringify(score.review)}::jsonb
       from public.practice_exams where id=${id} and published
       on conflict(profile_id,attempt) do nothing returning ${summary}`);
     const persisted = result.rows[0] ?? (await db.execute(sql`select ${summary} from public.practice_exam_results

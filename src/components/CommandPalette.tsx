@@ -1,5 +1,6 @@
 "use client";
 
+import {SchoolMark} from "./UniversitySuggest";
 import { hasTerm, searchText as fold } from "@/lib/searchText";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, m as Motion } from "framer-motion";
@@ -39,7 +40,7 @@ export interface PaletteItem {
    * for it, and the requirements — not just a sidebar label.
    */
   entity?: {
-    kind: string;
+    kind: string; site?:string;
     /** The tab to open, e.g. "universities". */
     tab: string;
     /** A row inside that tab to focus, when there is one. */
@@ -138,7 +139,7 @@ export function CommandPalette({
         if (!Array.isArray(json.results)) throw new Error("Invalid search response");
         const list: PaletteItem[] = json.results
           .filter((r: { kind: string }) => r.kind !== "feature")
-          .map((r: { kind: string; id: string | number; title: string; subtitle: string; group: string; tab: string }) => ({
+          .map((r: { site?:string; kind: string; id: string | number; title: string; subtitle: string; group: string; tab: string }) => ({
             id: `${r.kind}-${r.id}`,
             label: r.title,
             hint: r.subtitle,
@@ -146,7 +147,7 @@ export function CommandPalette({
               ? t(NAV_GROUP_I18N[r.group as NavGroupId] as never)
               : undefined,
             icon: ENTITY_ICONS[r.kind] ?? Search,
-            entity: { kind: r.kind, tab: r.tab, id: r.id },
+            entity: { site:r.site, kind: r.kind, tab: r.tab, id: r.id },
           }));
         if (!controller.signal.aborted) setRemote({ key: requestKey, items: list });
       } catch {
@@ -285,7 +286,7 @@ export function CommandPalette({
                           active ? "bg-indigo-600 text-white" : "bg-slate-100 text-slate-500"
                         }`}
                       >
-                        <Icon className="h-4 w-4" />
+                        {it.entity?.kind==="university"?<SchoolMark name={it.label} site={it.entity.site}/>:<Icon className="h-4 w-4" />}
                       </span>
                       <span className="min-w-0 flex-1">
                         <span className="flex items-center gap-1.5 text-sm font-semibold text-slate-900">

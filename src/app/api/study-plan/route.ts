@@ -72,36 +72,44 @@ export async function POST(req: Request) {
   if (!title) return jsonError(400, "title is required", "bad_request");
   try {
     const goalYear = Number(b.value.goalYear);
-    await db
-      .update(studyPlans)
-      .set({ isActive: false, updatedAt: new Date() })
-      .where(and(eq(studyPlans.profileId, profileId), eq(studyPlans.isActive, true)));
+    const created=await db.transaction(async tx=>{
+      await tx.execute(sql`select id from student_profiles where id=${profileId} for update`);
+      if(b.value.onlyIfMissing===true){
+        const [existing]=await tx.select({id:studyPlans.id}).from(studyPlans).where(and(eq(studyPlans.profileId,profileId),eq(studyPlans.isActive,true))).limit(1);
+        if(existing)return null;
+      }
+      await tx
+        .update(studyPlans)
+        .set({ isActive: false, updatedAt: new Date() })
+        .where(and(eq(studyPlans.profileId, profileId), eq(studyPlans.isActive, true)));
 
-    const [plan] = await db
-      .insert(studyPlans)
-      .values({
-        profileId,
-        title,
-        targetMajor: text(b.value.targetMajor, 120),
-        targetCountry: text(b.value.targetCountry, 120),
-        degreeLevel: text(b.value.degreeLevel, 60),
-        intakeTerm: text(b.value.intakeTerm, 60),
-        goalYear: Number.isInteger(goalYear) && goalYear > 1990 ? goalYear : null,
-        fundingGoal: text(b.value.fundingGoal, 120),
-      })
-      .returning();
+      const [plan] = await tx
+        .insert(studyPlans)
+        .values({
+          profileId,
+          title,
+          targetMajor: text(b.value.targetMajor, 120),
+          targetCountry: text(b.value.targetCountry, 120),
+          degreeLevel: text(b.value.degreeLevel, 60),
+          intakeTerm: text(b.value.intakeTerm, 60),
+          goalYear: Number.isInteger(goalYear) && goalYear > 1990 ? goalYear : null,
+          fundingGoal: text(b.value.fundingGoal, 120),
+        })
+        .returning();
 
-    await db.insert(studyPlanPhases).values(
-      PLAN_PHASES.map((p, i) => ({
-        planId: plan.id,
-        phaseKey: p.key,
-        title: p.title,
-        description: p.description,
-        sortOrder: i,
-      }))
-    );
-
-    return NextResponse.json({ ok: true, plan, phases: await phaseProgress(profileId) });
+      await tx.insert(studyPlanPhases).values(
+        PLAN_PHASES.map((p, i) => ({
+          planId: plan.id,
+          phaseKey: p.key,
+          title: p.title,
+          description: p.description,
+          sortOrder: i,
+        }))
+      );
+      return plan;
+    });
+    if(!created)return jsonError(409,"An active plan already exists","already_exists");
+    return NextResponse.json({ok:true,plan:created,phases:await phaseProgress(profileId)});
   } catch (err) {
     return serverError("study-plan POST", err);
   }

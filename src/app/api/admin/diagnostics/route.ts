@@ -1,3 +1,4 @@
+import {performanceReport} from "@/db/performance";
 import { NextResponse } from "next/server";
 import { requireAdmin } from "@/lib/auth";
 import { readJsonBody } from "@/lib/request";
@@ -81,6 +82,7 @@ export async function GET(req: Request) {
   if (!auth.ok) {
     return NextResponse.json({ error: auth.error, code: auth.code }, { status: auth.status, headers: { "Cache-Control": "no-store" } });
   }
+  if(new URL(req.url).searchParams.get("view")==="performance")return NextResponse.json(performanceReport(),{headers:{"Cache-Control":"private, no-store"}});
   return NextResponse.json(await snapshot(), { headers: { "Cache-Control": "no-store" } });
 }
 

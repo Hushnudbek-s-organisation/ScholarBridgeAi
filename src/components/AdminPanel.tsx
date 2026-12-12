@@ -1,4 +1,5 @@
 "use client";
+import {QueryPerformance} from "./admin/QueryPerformance";
 import { textFilter } from "@/lib/searchText";
 
 import React, { useMemo, useState } from "react";
@@ -235,7 +236,7 @@ export function AdminPanel({ activeProfile, onOpenProfileEditor }: AdminPanelPro
       case "overview":
         return <AdminOverview onOpen={(s) => setTab(SECTIONS.some((x) => x.id === s) ? (s as AdminTab) : "overview")} />;
       case "analytics":
-        return <AnalyticsDashboard adminProfileId={id} />;
+        return <><QueryPerformance/><AnalyticsDashboard adminProfileId={id}/></>;
       case "universities":
         return <UniversitiesManager adminProfileId={id} />;
       case "practice":

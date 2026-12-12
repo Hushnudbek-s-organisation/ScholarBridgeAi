@@ -1,4 +1,9 @@
 "use client";
+function compareTone(values:(number|null|undefined)[],cost?:number|null){
+ const known=values.filter((x):x is number=>x!=null);
+ return cost==null||new Set(known).size<2?"text-slate-900 dark:text-slate-100":cost===Math.min(...known)?"bg-emerald-50 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-200":"bg-amber-50 text-amber-800 dark:bg-amber-950 dark:text-amber-200";
+}
+import {UniversitySuggest,type SchoolHit} from "./UniversitySuggest";
 import {EvidenceNote} from "./EvidenceNote";
 import type {ResolvedAcademicDecisionInput} from "@/lib/academicDecision";
 
@@ -204,6 +209,7 @@ export function UniversityExplorer({
   // Only the text box is debounced (220 ms). Dropdowns, chips, page clicks and
   // the committed slider value fire immediately — the old 300 ms setTimeout on
   // EVERY fetch was a constant, needless lag on initial open and pagination.
+  const [suggestions,setSuggestions]=useState<{key:string;rows:SchoolHit[]}>();
   const [debouncedSearch, setDebouncedSearch] = useState("");
   const [selectedCountry, setSelectedCountry] = useState("All");
   const [selectedType, setSelectedType] = useState("All");
@@ -337,7 +343,10 @@ export function UniversityExplorer({
     const effectiveLevel = activeProfile?.degreeLevel || selectedLevel;
     if (effectiveLevel !== "All") params.set("degreeLevel", effectiveLevel);
     if (committedMaxTuition < MAX_ANNUAL_TUITION_USD) params.set("maxTuition", committedMaxTuition.toString());
-    if (debouncedSearch.trim()) params.set("search", debouncedSearch.trim());
+    if (debouncedSearch.trim()){
+      params.set("search",debouncedSearch.trim());
+      params.set("includeSuggestions","1");
+    }
     // ALWAYS send the selected order. Omitting the default let the API apply
     // "personal match" whenever a profile existed, which silently overrode QS.
     params.set("sort", activeProfile ? sortBy : "rank_asc");
@@ -378,7 +387,7 @@ export function UniversityExplorer({
     const queryKey = params.toString();
 
     const cached = getCatalogSwr<{
-      universities: University[];
+      universities: University[]; suggestions?:SchoolHit[];
       total: number;
       totalPages: number;
       page?: number;
@@ -388,6 +397,7 @@ export function UniversityExplorer({
     if (cached) {
       hasLoadedRef.current = true;
       setUniversities(cached.data.universities);
+      setSuggestions({key:debouncedSearch.trim(),rows:cached.data.suggestions??[]});
       setAdmissionDataUnavailable(cached.data.admissionDataUnavailable === true);
       setTotalCount(cached.data.total);
       setTotalPages(cached.data.totalPages);
@@ -416,6 +426,7 @@ export function UniversityExplorer({
           setFetchError(data?.error || t("exLoadError"));
         }
         setUniversities([]);
+        setSuggestions(undefined);
         return;
       }
       if (data.universities) {
@@ -425,11 +436,12 @@ export function UniversityExplorer({
           typeof data.totalPages === "number" ? Math.max(1, data.totalPages) : 1;
         const missingAdmissionData = data.admissionDataUnavailable === true;
         setUniversities(data.universities);
+        setSuggestions({key:debouncedSearch.trim(),rows:data.suggestions??[]});
         setAdmissionDataUnavailable(missingAdmissionData);
         setTotalCount(nextTotal);
         setTotalPages(nextTotalPages);
         setCatalogSwr("universities", queryKey, {
-          universities: data.universities,
+          universities: data.universities, suggestions:data.suggestions,
           total: nextTotal,
           totalPages: nextTotalPages,
           page: data.page,
@@ -545,7 +557,7 @@ export function UniversityExplorer({
       if (prev.includes(id)) {
         return prev.filter((item) => item !== id);
       } else {
-        if (prev.length >= 3) {
+        if (prev.length >= 4) {
           // No native alert(): an inline, dismissible banner tells the student
           // the same thing without freezing the page.
           setNotice(t("exCompareLimit"));
@@ -621,7 +633,7 @@ export function UniversityExplorer({
     // Compare the selected records directly, including selections from prior pages.
     setCompareLoading(true);
     try {
-      const params = new URLSearchParams({ ids: compareIds.join(","), perPage: "3", view: "expanded" });
+      const params = new URLSearchParams({ ids: compareIds.join(","), perPage: "4", view: "expanded" });
       if (activeProfile?.id) params.set("profileId", String(activeProfile.id));
       const res = await fetch(`/api/universities?${params}`);
       const data = await res.json();
@@ -788,20 +800,8 @@ export function UniversityExplorer({
         <div className="grid grid-cols-1 items-start gap-3 pt-2 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-6">
           {/* Text Search — always visible, on every screen size. */}
           <div className="relative">
-            <Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-500" />
-            <input
-              type="text"
-              placeholder={t("exSearchPlaceholder")}
-              aria-label={t("exSearchPlaceholder")}
-              data-scholly-help="searchUniversity"
-              value={search}
-              onChange={(e) => onSearchInput(e.target.value)}
-              enterKeyHint="search"
-              onKeyDown={(e) => {
-                if (e.key === "Enter" && !e.nativeEvent.isComposing) onSearchInput(e.currentTarget.value, true);
-              }}
-              className="min-h-11 w-full rounded-surface border border-slate-200 py-2 pl-9 pr-3 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 sm:text-sm"
-            />
+            <Search className="pointer-events-none absolute left-3 top-3 z-10 h-4 w-4 text-slate-500" />
+            <UniversitySuggest matches={suggestions} value={search} label={t("exSearchPlaceholder")} open={setSelectedUniId} change={onSearchInput} style="min-h-11 w-full rounded-surface border border-slate-200 py-2 pl-9 pr-3 text-sm focus:ring-2 focus:ring-indigo-500"/>
           </div>
 
           <select
@@ -1625,13 +1625,13 @@ export function UniversityExplorer({
                   <tr>
                     <td className="sticky left-0 z-10 bg-white py-2.5 px-4 font-semibold text-slate-500 shadow-[2px_0_5px_-2px_rgba(0,0,0,0.08)]">{t("exMAnnualTuition")}</td>
                     {comparedUniversities.map((u) => (
-                      <td key={u.id} className="py-2.5 px-4 text-slate-900 font-bold">{formatMoney(u.annualTuitionUsd, "USD")}</td>
+                      <td key={u.id} className={"py-2.5 px-4 font-bold "+compareTone(comparedUniversities.map(c=>c.annualTuitionUsd),u.annualTuitionUsd)}>{formatMoney(u.annualTuitionUsd, "USD")}</td>
                     ))}
                   </tr>
                   <tr>
                     <td className="sticky left-0 z-10 bg-white py-2.5 px-4 font-semibold text-slate-500 shadow-[2px_0_5px_-2px_rgba(0,0,0,0.08)]">{t("exMLivingExpenses")}</td>
                     {comparedUniversities.map((u) => (
-                      <td key={u.id} className="py-2.5 px-4 text-slate-900">{formatMoney(u.annualLivingEstUsd, "USD", { suffix: "/yr" })}</td>
+                      <td key={u.id} className={"py-2.5 px-4 font-bold "+compareTone(comparedUniversities.map(c=>c.annualLivingEstUsd),u.annualLivingEstUsd)}>{formatMoney(u.annualLivingEstUsd, "USD", { suffix: "/yr" })}</td>
                     ))}
                   </tr>
                   <tr>
