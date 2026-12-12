@@ -1,5 +1,6 @@
 "use client";
 
+import { hasTerm, searchText as fold } from "@/lib/searchText";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, m as Motion } from "framer-motion";
 import { useLocale, useTranslations } from "next-intl";
@@ -53,14 +54,6 @@ interface CommandPaletteProps {
   onSelect: (id: string) => void;
 }
 
-/** Lower-case + strip apostrophes/diacritics so "o'qish" ≈ "oqish". */
-function fold(s: string) {
-  return s
-    .toLowerCase()
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .replace(/['’‘`ʻʼ]/g, "");
-}
 
 const ENTITY_ICONS: Record<string, React.ComponentType<{ className?: string }>> = {
   feature: Sparkles,
@@ -115,10 +108,10 @@ export function CommandPalette({
 
   const results = useMemo(() => {
     const term = fold(q);
-    if (!term) return items;
+    if (!term) return q ? (response?.items ?? []) : items;
     const words = term.split(/\s+/);
     const local = index
-      .filter(({ hay }) => words.every(word => hay.includes(word)))
+      .filter(({ hay }) => words.every(word => hasTerm(" " + hay + " ", word)))
       .map(({ it, label }) => ({ it, score: label.startsWith(term) ? 0 : label.includes(term) ? 1 : 2 }))
       .sort((a, b) => a.score - b.score)
       .map(({ it }) => it);

@@ -15,7 +15,8 @@ export function countrySearchMatch(query: string, parts: Array<string | null | u
   return parts.some((part) => {
     const value = (part ?? "").trim().toLowerCase();
     if (!value) return false;
-    return value.includes(q) || (qn.length > 0 && normalizeCountryAlias(value).includes(qn));
+    return countriesMatch(value, q) || value.split(/[\s,()/-]+/).some(word => word.startsWith(q)) ||
+      (qn.length > 0 && normalizeCountryAlias(value).startsWith(qn));
   });
 }
 

@@ -4,6 +4,8 @@ import { useEffect, useState } from "react";
 import { useLocale } from "next-intl";
 import { BookOpenCheck, ChevronRight, CircleCheck, ChartNoAxesColumn, Plus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/Button";
+import { PanelDialog } from "@/components/ui/PanelDialog";
+import { practiceKind, practicePercent } from "@/lib/practiceExams";
 import type { MockQuestion, MockResult, MockSummary } from "@/lib/practiceExams";
 
 const field = "sb-field min-w-0 w-full rounded-control border px-3 py-2";
@@ -23,23 +25,24 @@ async function api(query = "", body?: unknown, signal?: AbortSignal) {
   return result.json();
 }
 
-function Results({ rows }: { rows: MockResult[] }) {
+function Results({ rows, scoped = false }: { rows: MockResult[]; scoped?: boolean }) {
   const t = useCopy();
   const [exam, setExam] = useState("");
   const selected = rows.some(row => row.exam === exam) ? exam : rows[0]?.exam;
   const history = rows.filter(row => row.exam === selected).slice(0, 10);
   if (!history.length) return null;
   const latest = history[0];
-  const score = (row: MockResult) => Math.round(row.correct / row.total * 100);
+  const score = practicePercent;
+  const kinds = [...new Set(rows.map(row => row.exam))];
   return <section className="rounded-surface bg-indigo-50 p-4 dark:bg-indigo-950">
     <div className="flex flex-wrap items-center justify-between gap-2">
       <strong className="flex items-center gap-2"><ChartNoAxesColumn size={18} />{t("Mashq natijalari","Practice results","Результаты тренировок")}</strong>
-      <select className="sb-field max-w-full rounded-control border p-2" aria-label={t("Imtihon","Exam","Экзамен")} value={selected} onChange={e => setExam(e.target.value)}>
-        {[...new Set(rows.map(row => row.exam))].map(kind => <option key={kind}>{kind}</option>)}
-      </select>
+      {kinds.length > 1 ? <select className="sb-field max-w-full rounded-control border p-2" aria-label={t("Imtihon","Exam","Экзамен")} value={selected} onChange={e => setExam(e.target.value)}>
+        {kinds.map(kind => <option key={kind}>{kind}</option>)}
+      </select> : !scoped && <span className="text-sm">{selected}</span>}
     </div>
     <p className="mt-2 break-words font-semibold">{latest.title} · {latest.correct}/{latest.total} · {score(latest)}%</p>
-    <ol className="mt-3 flex gap-2 overflow-x-auto pb-1">
+    {history.length === 1 ? <progress max={100} value={score(latest)} aria-label={t("Aniqlik","Accuracy","Точность")} className="sb-practice-meter mt-2 block h-2 w-full text-indigo-600 dark:text-indigo-400"/> : <ol className="mt-3 flex gap-2 overflow-x-auto pb-1">
       {[...history].reverse().map(row => <li key={row.id} className="min-w-14 flex-1 text-center text-sm" title={row.title}>
         <strong>{score(row)}%</strong>
         <svg className="mx-auto h-14 w-8 text-indigo-600 dark:text-indigo-300" viewBox="0 0 32 100" aria-hidden>
@@ -48,7 +51,7 @@ function Results({ rows }: { rows: MockResult[] }) {
         </svg>
         <time dateTime={row.date}>{new Date(row.date).toLocaleDateString(undefined,{ month:"numeric",day:"numeric" })}</time>
       </li>)}
-    </ol>
+    </ol>}
     <p className="mt-2">{latest.missed.length ? t("Takrorlang","Review","Повторите") + " · " + latest.missed.join(", ") : t("Hammasi to‘g‘ri","All correct","Всё верно")}</p>
     <p className="mt-1 text-sm text-slate-600 dark:text-slate-300">{t("Mashq foizi rasmiy ballni almashtirmaydi.","Practice accuracy is separate from official scores.","Процент верных ответов не заменяет официальный балл.")}</p>
   </section>;
@@ -69,7 +72,7 @@ function Composer({ save, busy }: { save: (body: unknown) => Promise<boolean>; b
     <fieldset className="min-w-0 space-y-3" disabled={busy}>
       <div className="grid gap-3 sm:grid-cols-3">
         <label>{t("Imtihon turi","Exam type","Вид экзамена")}<input className={field} list="practice-kinds" value={exam} onChange={e=>setExam(e.target.value)} required maxLength={48} /></label>
-        <datalist id="practice-kinds">{["SAT","IELTS","TOEFL","ACT","GRE","Duolingo"].map(x=><option key={x}>{x}</option>)}</datalist>
+        <datalist id="practice-kinds">{["SAT","IELTS","TOEFL","ACT","GRE","Duolingo","TOPIK","AP"].map(x=><option key={x}>{x}</option>)}</datalist>
         <label className="sm:col-span-2">{t("Test nomi","Test title","Название теста")}<input className={field} required value={title} maxLength={130} onChange={e=>setTitle(e.target.value)} /></label>
       </div>
       {questions.map((q, i) => <fieldset key={i} className="min-w-0 space-y-2 rounded-surface border border-slate-200 p-3 dark:border-slate-700">
@@ -97,34 +100,58 @@ function Composer({ save, busy }: { save: (body: unknown) => Promise<boolean>; b
   </form>;
 }
 
-export default function PracticeExams({ mode = "student" }: { mode?: "admin"|"student"|"profile" }) {
-  const t = useCopy();
+type Mode = "admin" | "student" | "profile";
+
+export function usePracticeLibrary(mode: Mode = "student") {
   const [data, setData] = useState<{ papers: MockSummary[]; results: MockResult[] }>();
   const [reload, setReload] = useState(0);
   const [error, setError] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [round, setRound] = useState<{ paper: MockSummary; questions: Question[]; answers: number[]; attempt: string }>();
-  const [index, setIndex] = useState(0);
-  const [filter, setFilter] = useState("");
   const admin = mode === "admin";
   useEffect(()=>{
     const controller = new AbortController();
     void api(admin ? "?admin=1" : mode === "profile" ? "?history=1" : "", undefined,controller.signal)
-      .then(value=>{ if(!controller.signal.aborted) setData(value); })
+      .then(value=>{ if(!controller.signal.aborted) { setData(value); setError(false); } })
       .catch(()=>{ if(!controller.signal.aborted) setError(true); });
     const refresh = () => setReload(value=>value+1);
-    window.addEventListener("scholarbridge:practice-result",refresh);
+    if (mode === "profile") window.addEventListener("scholarbridge:practice-result",refresh);
     return ()=>{ controller.abort(); window.removeEventListener("scholarbridge:practice-result",refresh); };
   },[reload,admin,mode]);
   const reset = () => { setError(false); setReload(r=>r+1); };
+
+  function record(result: MockResult) {
+    setData(current => current && {
+      ...current,
+      results: [result, ...current.results.filter(item=>item.id!==result.id)].sort((a,b)=>b.id-a.id).slice(0,100),
+    });
+  }
+  return { mode, admin, data, error, setError, reset, record };
+}
+
+export default function PracticeExams({ mode = "student" }: { mode?: Mode }) {
+  const library = usePracticeLibrary(mode);
+  return <PracticeLibrary library={library}/>;
+}
+
+export function PracticeLibrary({ library, planType, planLabel, action }: {
+  library: ReturnType<typeof usePracticeLibrary>; planType?: string; planLabel?: string; action?: React.ReactNode;
+}) {
+  const t = useCopy();
+  const { mode, admin, data, error, setError, reset } = library;
+  const [busy, setBusy] = useState(false);
+  const [round, setRound] = useState<{ paper: MockSummary; questions: Question[]; answers: number[]; attempt: string }>();
+  const [index, setIndex] = useState(0);
+  const [filter, setFilter] = useState("");
   async function save(body: unknown) {
     if(busy) return false;
     setBusy(true); setError(false);
     try {
-      await api("",body);
+      const response = await api("",body);
       setRound(undefined); setFilter("");
-      if(admin) reset();
-      else window.dispatchEvent(new Event("scholarbridge:practice-result"));
+      if (admin || !response.result) reset();
+      else {
+        library.record(response.result);
+        window.dispatchEvent(new Event("scholarbridge:practice-result"));
+      }
       return true;
     } catch { setError(true); return false; } finally { setBusy(false); }
   }
@@ -141,8 +168,8 @@ export default function PracticeExams({ mode = "student" }: { mode?: "admin"|"st
   if (round) {
     const q = round.questions[index];
     const answered = round.answers.filter(x=>x>=0).length;
-    return <section className={surface}>
-      <div className="flex flex-wrap items-center justify-between gap-2"><h3 className="text-lg font-bold">{round.paper.title}</h3><Button type="button" variant="ghost" disabled={busy} onClick={()=>setRound(undefined)}>{t("Chiqish","Exit test","Выйти")}</Button></div>
+    return <PanelDialog title={round.paper.exam+" · "+round.paper.title} busy={busy} onClose={()=>setRound(undefined)} className="max-w-2xl">
+      <div className="min-w-0 space-y-4">
       <progress aria-label={t("Javoblar","Answers","Ответы")} className="sb-practice-meter block h-2 w-full text-indigo-600 dark:text-indigo-400" value={answered} max={round.questions.length}/>
       <p>{index+1} / {round.questions.length} · {q.topic}</p>
       <fieldset disabled={busy} className="min-w-0 space-y-2">
@@ -157,19 +184,29 @@ export default function PracticeExams({ mode = "student" }: { mode?: "admin"|"st
           <Button type="button" disabled={busy || round.answers[index]<0} onClick={()=>setIndex(index+1)}>{t("Keyingi","Next","Далее")}<ChevronRight size={16}/></Button> :
           <Button type="button" disabled={busy || answered!==round.questions.length} onClick={()=>void save({action:"submit",id:round.paper.id,answers:round.answers,attempt:round.attempt})}><CircleCheck size={16}/>{t("Yakunlash","Finish","Завершить")}</Button>}
       </div>{warning}
-    </section>;
+      </div>
+    </PanelDialog>;
   }
+  const relevant = (exam:string) => !planType || practiceKind(exam) === planType;
+  const papers = data?.papers.filter(p=>relevant(p.exam)) ?? [];
+  const history = data?.results.filter(row=>relevant(row.exam)) ?? [];
+  const kinds = [...new Set(papers.map(p=>p.exam))];
+  const visible = filter && kinds.includes(filter) ? papers.filter(p=>p.exam===filter) : papers;
   return <section className={surface}>
-    <h2 className="flex items-center gap-2 text-lg font-bold"><BookOpenCheck size={20}/>{t("Sinov imtihonlari","Mock exams","Пробные экзамены")}</h2>
+    <div className="flex flex-wrap items-center justify-between gap-2">
+      <h2 className="flex flex-wrap items-center gap-2 text-lg font-bold"><BookOpenCheck size={20}/>{t("Sinov imtihonlari","Mock exams","Пробные экзамены")}{planLabel && <span className="rounded-control bg-indigo-50 px-2 py-1 text-sm text-indigo-700 dark:bg-indigo-950 dark:text-indigo-200">{planLabel}</span>}</h2>
+      {action}
+    </div>
+    {!data && !error && <p role="status">{t("Yuklanmoqda…","Loading…","Загрузка…")}</p>}
     {warning}
     {admin && <Composer save={save} busy={busy}/>}
     {data && <>
-      <Results key={data.results[0]?.id} rows={data.results}/>
-      {data.papers.length>0 && <div className="flex flex-wrap gap-2">
-        {["",...new Set(data.papers.map(p=>p.exam))].map(kind=><Button variant={filter===kind?"primary":"outline"} type="button" key={kind} size="sm" aria-pressed={filter===kind} onClick={()=>setFilter(kind)}>{kind || t("Barchasi","All","Все")}</Button>)}
+      <Results key={history[0]?.id} rows={history} scoped={!!planType}/>
+      {kinds.length>1 && <div className="flex flex-wrap gap-2">
+        {["",...kinds].map(kind=><Button variant={filter===kind?"primary":"outline"} type="button" key={kind} size="sm" aria-pressed={filter===kind} onClick={()=>setFilter(kind)}>{kind || t("Barchasi","All","Все")}</Button>)}
       </div>}
-      {!data.papers.length && <p>{t("Hozircha sinov testi yo‘q.","No practice tests yet.","Пробных тестов пока нет.")}</p>}
-      {data.papers.filter(p=>!filter||p.exam===filter).map(p=><div className="flex flex-wrap items-center justify-between gap-2 rounded-surface border border-slate-200 p-3 dark:border-slate-700" key={p.id}>
+      {!papers.length && <p>{t("Hozircha sinov testi e’lon qilinmagan.","No practice tests yet.","Пробных тестов пока нет.")}</p>}
+      {visible.map(p=><div className="flex flex-wrap items-center justify-between gap-2 rounded-surface border border-slate-200 p-3 dark:border-slate-700" key={p.id}>
         <div className="min-w-0 break-words"><strong>{p.title}</strong><p>{p.exam} · {p.count} {t("savol",p.count===1?"question":"questions",p.count===1?"вопрос":"вопросов")}</p></div>
         {admin ? <Button type="button" disabled={busy} variant={p.published?"outline":"primary"} onClick={()=>void save({action:"publish",id:p.id,published:!p.published})}>{p.published?t("Yashirish","Unpublish","Скрыть"):t("E’lon qilish","Publish","Опубликовать")}</Button> :
           <Button type="button" disabled={busy} onClick={()=>void start(p)}>{t("Boshlash","Start","Начать")}<ChevronRight size={16}/></Button>}

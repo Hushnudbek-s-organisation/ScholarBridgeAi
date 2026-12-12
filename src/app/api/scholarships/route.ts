@@ -3,7 +3,7 @@ import { scholarshipAssessment } from "@/lib/scholarshipAssessment";
 import { todayYmd } from "@/lib/catalogueOrder";
 import { compareScholarshipDeadlines, compareScholarshipStatus, publishedYearlyScholarshipUsd, scholarshipWindow } from "@/lib/scholarshipBrowsing";
 import { safeAcademicLink } from "@/lib/universityCardSummary";
-import { findCatalogueMatches } from "@/lib/catalogueSearch";
+import { searchAwards } from "@/lib/catalogueQuery";
 import {prepareAwardCoverage} from "@/lib/awardCoverageContext.server";
 import { presentedCatalogueFacts } from "@/lib/catalogueFacts.server";
 import { privateNoStoreJson } from "@/lib/apiResponse";
@@ -33,7 +33,7 @@ import {
   evaluateScholarshipForSavedUnis,
   type SavedUniRef,
 } from "@/lib/savedUniCoverage";
-import { expandMultilingualSearchTerms, localizeScholarshipRow } from "@/lib/catalogLocalizer";
+import { localizeScholarshipRow } from "@/lib/catalogLocalizer";
 import { rankSemanticTexts } from "@/lib/ai/semanticSearch";
 import {
   EMPTY_SCHOLARSHIP_FILTERS,
@@ -221,23 +221,7 @@ export async function GET(req: Request) {
       }));
     }
 
-    // Search runs on canonical English rows: uz/ru/English queries expand to
-    // canonical keywords ("to'liq"→"full", "stipendiya"→"scholarship", …).
-    const searchTerms = search ? expandMultilingualSearchTerms(search) : [];
-    if (searchTerms.length > 0) {
-      allScholarships = findCatalogueMatches(allScholarships, search ?? "", s =>
-        searchTerms.some(term =>
-          s.title.toLowerCase().includes(term) ||
-          s.provider.toLowerCase().includes(term) ||
-          s.country.toLowerCase().includes(term) ||
-          s.description.toLowerCase().includes(term) ||
-          s.coverageType.toLowerCase().includes(term) ||
-          (s.degreeLevels ?? "").toLowerCase().includes(term) ||
-          (s.eligibleMajors ?? "").toLowerCase().includes(term) ||
-          countriesMatch(s.country, term)
-        ), s => [s.title, s.provider, s.country, s.eligibleMajors],
-      );
-    }
+    if (search) allScholarships = searchAwards(allScholarships, search);
 
     // Country facet — snapshotted BEFORE the country selection is applied, so
     // the dropdown keeps listing every destination the SEARCH matches with the

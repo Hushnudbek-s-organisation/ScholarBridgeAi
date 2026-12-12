@@ -1,7 +1,8 @@
 import { CATALOGUE_FIT_VERSION, hasUniversityMatchEvidence } from "@/lib/matching";
 import { evaluateResolvedAcademicCriteria, originalAcademicRequirementInput } from "@/lib/academicDecision";
 import { catalogueTuition } from "@/lib/catalogueTuition";
-import { findCatalogueMatches, prioritizeInstitutionName } from "@/lib/catalogueSearch";
+import { prioritizeInstitutionName } from "@/lib/catalogueSearch";
+import { searchUniversities } from "@/lib/catalogueQuery";
 import {reportReadFailure} from "@/lib/readFailure.server";
 import {resolveAcademicRequirements,academicDecisionEnvelope,defaultDetailApplicantScope} from "@/lib/universityDetailRequirements";
 import { presentedCatalogueFacts } from "@/lib/catalogueFacts.server";
@@ -14,7 +15,7 @@ import { getCachedUniversitiesBundleForAssessment, getCachedProfileForMatching }
 import { paginatedPayload } from "@/lib/pagination";
 import { supportsDegreeLevel } from "@/lib/degreeLevels";
 import { countriesMatch } from "@/lib/countries";
-import { expandMultilingualSearchTerms, localizeUniversityRow } from "@/lib/catalogLocalizer";
+import { localizeUniversityRow } from "@/lib/catalogLocalizer";
 import { memoizeMatch } from "@/lib/matchMemo";
 import { profileMatchFingerprint } from "@/lib/profileMatchFingerprint";
 import { toUniversityData } from "@/lib/profileMapping";
@@ -67,7 +68,9 @@ export async function GET(req: Request) {
     // remains unknown unless its own evidence says otherwise.
     const idsParam = searchParams.get("ids");
     const ids = new Set((idsParam ?? "").slice(0, 120).split(",").slice(0, 3).map(Number).filter((id) => Number.isSafeInteger(id) && id > 0));
-    let allUnis = bundle.unis.filter((uni) => uni.isActive !== false && (idsParam == null || ids.has(uni.id))).map((uni) => {
+    // Resolve names against the full snapshot before pricing, scoring or pagination.
+    const candidates = search ? searchUniversities(bundle.unis, search, bundle) : bundle.unis;
+    let allUnis = candidates.filter((uni) => uni.isActive !== false && (idsParam == null || ids.has(uni.id))).map((uni) => {
       const qsRanking = bundle.qsRankings.get(uni.id) ?? null;
       const ranking = {
         qsRanking,
@@ -130,23 +133,6 @@ export async function GET(req: Request) {
     const programFieldsByUni = bundle.programFieldsByUni;
 
     // ---------- Filtering (NULL values excluded from numeric filters) ----------
-    // Search runs on canonical English rows: uz/ru/English queries expand to
-    // canonical keywords ("germaniya"→"germany", "kompyuter"→"computer science").
-    const searchTerms = search ? expandMultilingualSearchTerms(search) : [];
-    if (searchTerms.length > 0) {
-      allUnis = findCatalogueMatches(allUnis, search ?? "", u =>
-        searchTerms.some(term =>
-          u.name.toLowerCase().includes(term) ||
-          (u.shortName ?? "").toLowerCase() === term ||
-          (u.programMajor ?? "").toLowerCase().includes(term) ||
-          (u.city ?? "").toLowerCase().includes(term) ||
-          u.country.toLowerCase().includes(term) ||
-          countriesMatch(u.country, term) ||
-          (programFieldsByUni.get(u.id)?.some((f) => f.toLowerCase().includes(term)) ?? false)
-        ), u => [u.name, u.city, u.country, u.programMajor, ...(programFieldsByUni.get(u.id) ?? [])],
-      );
-    }
-
     if (country && country !== "All") {
       allUnis = allUnis.filter((u) => countriesMatch(u.country, country));
     }

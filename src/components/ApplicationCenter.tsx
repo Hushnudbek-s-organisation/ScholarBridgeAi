@@ -1,4 +1,5 @@
 "use client";
+import { textFilter } from "@/lib/searchText";
 
 import { useCallback, useState } from "react";
 import { useFormatter, useLocale, useTranslations } from "next-intl";
@@ -101,10 +102,10 @@ export function ApplicationCenter({ activeProfile, onOpenWorkspace }: {
     if (group === "preparing" && row.deadline && (applicationDaysTo(row.deadline) ?? -1) >= 0 &&
       (!nearest?.deadline || row.deadline < nearest.deadline)) nearest = row;
   }
-  const search = query.trim().toLocaleLowerCase(locale);
+  const matches = textFilter(query);
   const matching = applications.filter((row) =>
     (filter === "all" || phase(row) === filter) &&
-    `${row.universityName} ${row.programName ?? ""}`.toLocaleLowerCase(locale).includes(search)
+    matches(`${row.universityName} ${row.programName ?? ""}`)
   ).sort((a, b) => {
     if (sort === "newest") return b.id - a.id;
     if (sort === "name") return a.universityName.localeCompare(b.universityName, locale) || b.id - a.id;

@@ -19,7 +19,8 @@ import { fitTier } from "@/lib/fitBadge";
 import { DegreeLevelLabel } from "./DegreeLevelLabel";
 import { normalizeDegreeLevel } from "@/lib/degreeLevels";
 import { orderUniversityProgrammes, programmeAliases, type ProgrammeGroup } from "@/lib/universityProgrammeOrder";
-import { normalizeStudySearchText, selectionsFromProfile, studyInterestDisplayTerms, studyInterestRecommendationTerms } from "@/lib/studyInterests";
+import { textFilter } from "@/lib/searchText";
+import { selectionsFromProfile, studyInterestDisplayTerms, studyInterestRecommendationTerms } from "@/lib/studyInterests";
 import { PanelDialog } from "@/components/ui/PanelDialog";
 import { UniversityCampusCover, UniversityCampusGallery, type UniversityCampusImage } from "./UniversityCampusGallery";
 import type { SourcedQsRanking } from "@/lib/universityRank";
@@ -736,14 +737,13 @@ export function UniversityDetail({
   const website = uni.officialWebsiteUrl || uni.websiteUrl;
   const applyUrl = uni.applicationUrl || uni.internationalAdmissionsUrl || uni.admissionsUrl;
   const activeTabId = `${detailId}-${section}`;
-  const searchWords = normalizeStudySearchText(programSearch).split(/\s+/).filter(Boolean);
+  const matchProgram = textFilter(programSearch);
   const filteredGroups = programmeGroups.map(group => ({
     ...group,
     rows: group.rows.filter(({ program }) => {
-      if (!searchWords.length) return true;
-      const value = normalizeStudySearchText([program.name, program.field, program.officialName,
+      if (!programSearch.trim()) return true;
+      return matchProgram([program.name, program.field, program.officialName,
         program.officialField, program.degree, programmeAliases(program.officialName || program.name)].filter(Boolean).join(" "));
-      return searchWords.every(word => value.includes(word));
     }),
   }));
   const otherTypes = new Set(programmeGroups.find(group => group.level === "other")?.rows

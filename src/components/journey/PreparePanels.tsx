@@ -1,4 +1,7 @@
 "use client";
+import { PracticeLibrary, usePracticeLibrary } from "@/components/PracticeExams";
+import { practiceKind, practicePercent } from "@/lib/practiceExams";
+import { textFilter } from "@/lib/searchText";
 
 /**
  * PREPARE phase panels: Document Vault (spec §7), Test Planner (spec §8),
@@ -60,12 +63,12 @@ export function DocumentVaultPanel({ profileId, applicationId, onOpenRequirement
   const tm = useTranslations("materials");
   const [query, setQuery] = useState("");
   const [linkFilter, setLinkFilter] = useState("all");
-  const searchTerm = query.trim().toLocaleLowerCase(locale);
+  const matchesDocument = textFilter(query);
   const matches = data.documents.filter((doc) => {
     const linked = doc.usedBy.some((link) => link.applicationId === applicationId);
     if (applicationId != null && linkFilter !== "all" && linked !== (linkFilter === "linked")) return false;
     const type = t(`doc${doc.docType[0].toUpperCase()}${doc.docType.slice(1)}`);
-    return [doc.title, type, doc.fileUrl].some((value) => value?.toLocaleLowerCase(locale).includes(searchTerm));
+    return matchesDocument([doc.title, type, doc.fileUrl].join(" "));
   });
 
   const add = async () => {
@@ -315,7 +318,7 @@ interface TestPlanRow {
   targetScore: number | null;
   targetDate: string | null;
   nextTestDate: string | null;
-  tasks: { id: number; title: string; isCompleted: boolean }[];
+  tasks: { id: number; title: string; skill: string; isCompleted: boolean }[];
   attempts: { id: number; testDate: string; score: number | null; resultLabel: string | null }[];
   catalogueFigures: { university: string; catalogueFigure: number }[];
   gap: { state: string; catalogueFigure: number | null; current: number | null; messageKey: string };
@@ -360,6 +363,10 @@ export function TestPlannerPanel({ profileId }: { profileId: number }) {
     [profileId],
     { initial: { testTypes: [], roadmaps: [], plans: [], catalogueSignals: [] }, errorFallback: t("tpLoadError") }
   );
+  // The paper list and the test plan load independently, including on a cold visit.
+  const practice = usePracticeLibrary();
+  const [browseAll, setBrowseAll] = useState(false);
+  const practiceSection = React.useRef<HTMLDivElement>(null);
   const [selected, setSelected] = useState<number | null>(null);
   const [editor, setEditor] = useState<TestEditor | null>(null);
   const [form, setForm] = useState<TestForm>(emptyTestForm);
@@ -368,6 +375,12 @@ export function TestPlannerPanel({ profileId }: { profileId: number }) {
   const [notice, setNotice] = useState("");
 
   const plan = data.plans.find((record) => record.id === selected) ?? data.plans[0];
+  const copy = (uz:string, en:string, ru:string) => locale === "uz" ? uz : locale === "ru" ? ru : en;
+  const papers = practice.data?.papers ?? [];
+  const results = practice.data?.results ?? [];
+  const mockHistory = results.filter(row => practiceKind(row.exam) === plan?.testType);
+  const hasOthers = [...papers, ...results].some(item => practiceKind(item.exam) !== plan?.testType);
+  const hasMocks = papers.some(item => practiceKind(item.exam) === plan?.testType);
   const unusedTypes = data.testTypes.filter((test) => !data.plans.some((record) => record.testType === test.key));
   const untrackedSignals = data.catalogueSignals.filter((signal) => !data.plans.some((record) => record.testType === signal.testType));
   const roadmaps = data.roadmaps.filter((item) => unusedTypes.some((test) => test.key === item.testType));
@@ -405,7 +418,7 @@ export function TestPlannerPanel({ profileId }: { profileId: number }) {
       const result = await sendJson<{ plan?: { id: number } }>("/api/test-planner", {
         method, body: JSON.stringify({ profileId, ...payload }),
       }, t("tpSaveError"));
-      if (result.plan?.id) setSelected(result.plan.id);
+      if (result.plan?.id) { setSelected(result.plan.id); setBrowseAll(false); }
       await reload();
       if (closeEditor) setEditor(null);
       setNotice(t("mpSaved"));
@@ -446,6 +459,25 @@ export function TestPlannerPanel({ profileId }: { profileId: number }) {
       <input type="number" min={0} max={maxScore} step={key === "score" ? step : "any"} className={inputClass} value={form[key]} required={key === "score"} onChange={(event) => setForm({ ...form, [key]: event.target.value })} />
     </Field>
   );
+  const skillNames: Record<string,string> = {
+    reading: copy("O‘qish", "Reading", "Чтение"),
+    listening: copy("Tinglab tushunish", "Listening", "Аудирование"),
+    writing: copy("Yozish", "Writing", "Письмо"),
+    speaking: copy("Gapirish", "Speaking", "Говорение"),
+    math: copy("Matematika", "Math", "Математика"),
+    english: copy("Ingliz tili", "English", "Английский"),
+    science: copy("Tabiiy fanlar", "Science", "Естественные науки"),
+  };
+  const practicePanel = (
+    <div className="min-w-0 scroll-mt-24 space-y-2" ref={practiceSection} tabIndex={-1}>
+      <PracticeLibrary key={browseAll ? "all" : plan?.id ?? "start"} library={practice}
+        action={plan && hasOthers && <Button type="button" size="sm" variant="outline" onClick={()=>setBrowseAll(value=>!value)}>
+          {browseAll ? "← " + testLabel(plan.testType) : copy("Barcha sinovlar","All mock exams","Все пробные экзамены")}
+        </Button>}
+        planType={browseAll ? undefined : plan?.testType}
+        planLabel={plan && !browseAll ? testLabel(plan.testType) : undefined}/>
+    </div>
+  );
   const completed = plan?.tasks.filter((task) => task.isCompleted).length ?? 0;
 
   return (
@@ -458,7 +490,7 @@ export function TestPlannerPanel({ profileId }: { profileId: number }) {
           {!!data.plans.length && (
             <div className="mb-3 grid grid-cols-2 gap-2 lg:grid-cols-1" aria-label={t("mpMyTests")}>
               {data.plans.map((item) => (
-                <Button key={item.id} type="button" aria-pressed={item.id === plan?.id} variant={item.id === plan?.id ? "primary" : "outline"} className="min-h-11 min-w-0 justify-between gap-2 whitespace-normal" onClick={() => { setSelected(item.id); setNotice(""); }}>
+                <Button key={item.id} type="button" aria-pressed={item.id === plan?.id} variant={item.id === plan?.id ? "primary" : "outline"} className="min-h-11 min-w-0 justify-between gap-2 whitespace-normal" onClick={() => { setSelected(item.id); setNotice(""); setBrowseAll(false); }}>
                   <span className="min-w-0 text-left break-words">{testLabel(item.testType)}</span>
                   <span className="hidden text-right text-xs sm:inline">{planDate(item.nextTestDate, locale) ?? ""}</span>
                 </Button>
@@ -498,16 +530,25 @@ export function TestPlannerPanel({ profileId }: { profileId: number }) {
                 ))}
               </dl>
             </JourneyCard>
+            {practicePanel}
             <div className="grid items-start gap-4 xl:grid-cols-2">
               <JourneyCard title={t("tpPracticeTasks")} action={<Pill tone="slate">{t("mpTasksProgress", { count: completed, total: plan.tasks.length })}</Pill>}>
                 {plan.tasks.length > 0 ? (
                   <ul className="divide-y divide-slate-100 dark:divide-slate-800">
                     {plan.tasks.map((task) => (
-                      <li key={task.id}>
-                        <label className="flex min-h-11 cursor-pointer items-center gap-2 py-2 text-sm">
+                      <li key={task.id} className="flex flex-wrap items-center justify-between gap-2">
+                        <label className="flex min-h-11 min-w-0 flex-1 cursor-pointer items-center gap-2 py-2 text-sm">
                           <input type="checkbox" className="h-4 w-4 shrink-0 accent-indigo-600" checked={task.isCompleted} disabled={busy} onChange={() => void write("PATCH", { taskId: task.id, isCompleted: !task.isCompleted })} />
-                          <span className="min-w-0 break-words">{task.title}</span>
+                          <span className="min-w-0 break-words">{task.skill === "mock" && task.title === "Full mock test"
+                            ? copy("To‘liq sinov imtihoni", "Full mock test", "Полный пробный экзамен") : skillNames[task.skill] && task.title.toLowerCase() === task.skill + " practice"
+                              ? skillNames[task.skill] : task.title}</span>
                         </label>
+                        {hasMocks && (task.skill === "mock" || /\bmocks?\b/i.test(task.title)) &&
+                          <Button type="button" size="sm" variant="outline" onClick={()=>{
+                            setBrowseAll(false);
+                            practiceSection.current?.focus({preventScroll:true});
+                            practiceSection.current?.scrollIntoView({block:"start"});
+                          }}>{copy("Sinovni tanlash","Choose mock","Выбрать тест")}</Button>}
                       </li>
                     ))}
                   </ul>
@@ -524,11 +565,22 @@ export function TestPlannerPanel({ profileId }: { profileId: number }) {
                       </ul>
                     </details>
                   </>
-                ) : <p className="text-sm text-slate-600 dark:text-slate-300">{t("tpNoAttempts")}</p>}
+                ) : !mockHistory.length && <p className="text-sm text-slate-600 dark:text-slate-300">{t("tpNoAttempts")}</p>}
+                {!!mockHistory.length && <div className="mt-2 space-y-2" aria-live="polite">
+                  <p className="text-sm font-semibold">{copy("Sinov natijalari","Mock attempts","Пробные попытки")}</p>
+                  <ul className="divide-y divide-slate-100 dark:divide-slate-700">
+                    {mockHistory.slice(0, 5).map(row => <li key={row.id} className="flex items-center justify-between gap-2 py-2 text-sm">
+                      <div className="min-w-0 break-words">{row.title}
+                        <time className="block text-xs text-slate-600 dark:text-slate-300" dateTime={row.date}>{new Date(row.date).toLocaleDateString(locale)}</time>
+                      </div>
+                      <strong className="shrink-0 text-indigo-700 dark:text-indigo-300">{row.correct}/{row.total} · {practicePercent(row)}%</strong>
+                    </li>)}
+                  </ul>
+                </div>}
               </JourneyCard>
             </div>
           </div>
-        ) : <Empty title={t("tpEmptyTitle")} hint={t("tpEmptyHint")} />}
+        ) : <div className="min-w-0 space-y-3">{practicePanel}<Empty title={t("tpEmptyTitle")} hint={t("tpEmptyHint")} /></div>}
       </div>
       {!!(currentRoadmap?.booking.length || plan?.catalogueFigures.length || untrackedSignals.length) && (
         <details className="rounded-overlay border border-slate-200 bg-white px-4 dark:border-slate-700 dark:bg-surface">

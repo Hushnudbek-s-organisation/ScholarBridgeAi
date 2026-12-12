@@ -4,7 +4,7 @@ import { authenticate, requireAdmin } from "@/lib/auth";
 import { privateNoStoreJson as json } from "@/lib/apiResponse";
 import { readJsonBody, positiveInt } from "@/lib/request";
 import { checkRateLimit, LIMITS, rateLimitedResponse } from "@/lib/rate-limit";
-import { markPaper, parsePaper, publicQuestions, type MockPaper, type MockSummary } from "@/lib/practiceExams";
+import { markPaper, parsePaper, publicQuestions, type MockPaper } from "@/lib/practiceExams";
 
 export const dynamic = "force-dynamic";
 const invalid = () => json({ error: "Invalid practice test" }, { status: 400 });
@@ -31,14 +31,19 @@ export async function GET(req: Request) {
       if (!paper) return missing();
       return json({ questions: publicQuestions(paper.questions) });
     }
-    const papers = params.has("history") ? [] : (await db.execute<MockSummary>(sql`
-      select id, title, exam, published, jsonb_array_length(questions) as count
-      from public.practice_exams where published or ${admin} order by id desc`)).rows;
-    const results = admin ? [] : (await db.execute(sql`
-      select r.id, r.exam_id as "examId", e.exam, e.title, r.correct, r.total, r.missed,
-        r.completed_at as date from public.practice_exam_results r join public.practice_exams e on e.id=r.exam_id
-      where r.profile_id=${profileId} order by r.id desc limit 100`)).rows;
-    return json({ papers, results });
+    // One bounded, consistent read. Admin lists never include student results.
+    const papers = params.has("history") ? sql`'[]'::json` : sql`(
+      select coalesce(json_agg(p order by p.id desc), '[]'::json)
+      from (select id, title, exam, published, jsonb_array_length(questions) as count
+            from public.practice_exams where published or ${admin}) p)`;
+    const results = admin ? sql`'[]'::json` : sql`(
+      select coalesce(json_agg(h order by h.id desc), '[]'::json)
+      from (select r.id, r.exam_id as "examId", e.exam, e.title, r.correct, r.total, r.missed,
+                   r.completed_at as date from public.practice_exam_results r
+            join public.practice_exams e on e.id=r.exam_id
+            where r.profile_id=${profileId} order by r.id desc limit 100) h)`;
+    const {rows} = await db.execute(sql`select ${papers} as papers, ${results} as results`);
+    return json(rows[0]);
   } catch { return unavailable(); }
 }
 
@@ -76,16 +81,15 @@ export async function POST(req: Request) {
     const score = markPaper(paper.questions, body.answers);
     if (!score) return invalid();
     // Never accept client scores, profile ids or official test fields.
+    const summary = sql`id, exam_id as "examId", correct, total, missed, completed_at as date`;
     const result = await db.execute(sql`
       insert into public.practice_exam_results(exam_id,profile_id,attempt,correct,total,missed)
       select id,${profileId},${body.attempt}::uuid,${score.correct},${score.total},${JSON.stringify(score.missed)}::jsonb
       from public.practice_exams where id=${id} and published
-      on conflict(profile_id,attempt) do nothing returning id`);
-    if (!result.rows.length) {
-      const prior = await db.execute(sql`select id from public.practice_exam_results
-        where profile_id=${profileId} and exam_id=${id} and attempt=${body.attempt}::uuid`);
-      if (!prior.rows.length) return missing();
-    }
-    return json({ saved: true });
+      on conflict(profile_id,attempt) do nothing returning ${summary}`);
+    const persisted = result.rows[0] ?? (await db.execute(sql`select ${summary} from public.practice_exam_results
+      where profile_id=${profileId} and exam_id=${id} and attempt=${body.attempt}::uuid`)).rows[0];
+    if (!persisted) return missing();
+    return json({ saved: true, result: { ...persisted, title: paper.title, exam: paper.exam } });
   } catch { return unavailable(); }
 }

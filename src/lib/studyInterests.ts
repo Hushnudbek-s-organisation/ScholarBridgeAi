@@ -1,3 +1,4 @@
+import { textFilter } from "./searchText";
 export interface StudySpecialization {
   /** Stable, locale-independent identity (derived from the canonical English term). */
   id: string;
@@ -380,14 +381,8 @@ export function normalizeStudySearchText(value: string): string {
 export function studyInterestSearchMatches(query: string, candidates: string[]): boolean {
   const normalizedQuery = normalizeStudySearchText(query);
   if (!normalizedQuery) return true;
-  return candidates.some((candidate) => {
-    const normalizedCandidate = normalizeStudySearchText(candidate);
-    if (!normalizedCandidate) return false;
-    if (normalizedCandidate.includes(normalizedQuery)) return true;
-    const queryWords = normalizedQuery.split(" ");
-    const candidateWords = new Set(normalizedCandidate.split(" "));
-    return queryWords.length > 1 && queryWords.every((word) => candidateWords.has(word));
-  });
+  const matches = textFilter(normalizedQuery);
+  return candidates.some(candidate => matches(normalizeStudySearchText(candidate)));
 }
 
 export type StudyInterestValidationCode = "required" | "limit" | "invalid" | "otherRequired" | "otherInvalid";

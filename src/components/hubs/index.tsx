@@ -79,7 +79,6 @@ const ActivityPortfolioPanel = dynamic(() => import("@/components/journey/Prepar
 const DocumentVaultPanel = dynamic(() => import("@/components/journey/PreparePanels").then((m) => m.DocumentVaultPanel), { loading: panelLoading });
 const StudyPlanPanel = dynamic(() => import("@/components/journey/PreparePanels").then((m) => m.StudyPlanPanel), { loading: panelLoading });
 const TestPlannerPanel = dynamic(() => import("@/components/journey/PreparePanels").then((m) => m.TestPlannerPanel), { loading: panelLoading });
-const PracticeExams = dynamic(() => import("@/components/PracticeExams"));
 const RequirementsBrowser = dynamic(() => import("@/components/journey/RequirementsBrowser").then((m) => m.RequirementsBrowser), { loading: panelLoading });
 const DocumentTemplatesCard = dynamic(() => import("@/components/samples/DocumentTemplatesCard").then((m) => m.DocumentTemplatesCard), { loading: panelLoading });
 const FeeWaiverStudio = dynamic(() => import("@/components/FeeWaiverStudio").then((m) => m.FeeWaiverStudio), { loading: panelLoading });
@@ -387,10 +386,7 @@ export function StudyPlanHub({ profile, pane, setPane, navigate, hidden }: HubPr
       {active === "plan" && (
         <StudyPlanPanel key={profile.id} profileId={profile.id} onNavigateTab={navigate} profile={profile} />
       )}
-      {active === "tests" && <>
-        <PracticeExams key={"exams-" + profile.id} />
-        <TestPlannerPanel key={profile.id} profileId={profile.id} />
-      </>}
+      {active === "tests" && <TestPlannerPanel key={profile.id} profileId={profile.id} />}
       {active === "tools" && <PlanningStudio activeProfile={profile} />}
     </HubPage>
   );

@@ -2417,13 +2417,26 @@ const SEARCH_TERM_EXPANSIONS: Record<string, string[]> = {
  * ...expanded]` — always at least the normalized original — so the caller can
  * OR-match against canonical English rows.
  */
+/** Keep translations together. A country synonym must never satisfy a subject as well. */
+export function searchTermGroups(term: string): string[][] {
+  const tokens = term.toLowerCase().replace(/[‘’ʼʻ`]/g, "'").trim().split(/\s+/u);
+  const groups: string[][] = [];
+  for (let i = 0; i < tokens.length; i++) {
+    const pair = tokens[i] + " " + tokens[i + 1];
+    const key = Object.hasOwn(SEARCH_TERM_EXPANSIONS, pair) ? (i++, pair) : tokens[i];
+    const synonyms = Object.hasOwn(SEARCH_TERM_EXPANSIONS, key) ? SEARCH_TERM_EXPANSIONS[key] : [];
+    groups.push([key, ...synonyms]);
+  }
+  return groups;
+}
+
 export function expandMultilingualSearchTerms(term: string): string[] {
   const original = term.trim();
   if (!original) return [];
   const lower = original.toLowerCase().replace(/[‘’ʼ`]/g, "'");
   const out: string[] = [lower];
   const push = (words: string[] | undefined): void => {
-    if (!words) return;
+    if (!Array.isArray(words)) return;
     for (const w of words) {
       const n = w.toLowerCase();
       if (!out.includes(n)) out.push(n);

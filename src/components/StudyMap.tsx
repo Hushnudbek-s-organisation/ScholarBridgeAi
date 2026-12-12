@@ -1,4 +1,5 @@
 "use client";
+import { textFilter } from "@/lib/searchText";
 
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent, type PointerEvent } from "react";
 import { useLocale } from "next-intl";
@@ -232,12 +233,12 @@ export function StudyMap({ onNavigate, onLock }: { onNavigate: (route: string) =
   const tags = useMemo(() => [...new Set([...tagsById.values()].flat())].sort(), [tagsById]);
   const groupName = (group: StudyGroup) => t.groups[STUDY_GROUPS.indexOf(group)];
   const filtered = useMemo(() => {
-    const q = query.trim().toLocaleLowerCase(locale);
+    const matches = textFilter(query.toLocaleLowerCase(locale));
     return nodes.filter(node => {
       const note = notes.get(node.id);
       return (topic === "all" || node.group === topic) && (!folder || note?.folder === folder || note?.folder.startsWith(folder + "/"))
         && (!tag || tagsById.get(node.id)?.includes(tag)) && (!bookmarks || note?.pinned)
-        && `${node.title} ${node.detail ?? ""} ${t.groups[STUDY_GROUPS.indexOf(node.group)]} ${note?.folder ?? ""}`.toLocaleLowerCase(locale).includes(q);
+        && matches(`${node.title} ${node.detail ?? ""} ${t.groups[STUDY_GROUPS.indexOf(node.group)]} ${note?.folder ?? ""}`);
     });
   }, [bookmarks, folder, locale, nodes, notes, query, tag, tagsById, topic, t.groups]);
   const visibleIds = useMemo(() => new Set(filtered.map(node => node.id)), [filtered]);

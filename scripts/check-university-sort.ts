@@ -21,6 +21,9 @@ import {
 import { profileMatchFingerprint } from "../src/lib/profileMatchFingerprint";
 import { evaluateApplicantRequirementGroup, evaluateRequirementGroup } from "../src/lib/requirementGroups";
 import { paginateArray } from "../src/lib/pagination";
+import { practiceKind, practicePercent } from "../src/lib/practiceExams";
+import { textFilter } from "../src/lib/searchText";
+import { searchUniversities, catalogueFilter } from "../src/lib/catalogueQuery";
 import { prioritizeInstitutionName } from "../src/lib/catalogueSearch";
 import { withScopedDetailRequirements } from "../src/lib/universityDetailRequirements";
 import type { CatalogueFact } from "../src/lib/evidencePolicy";
@@ -86,6 +89,43 @@ check("name sort compares names, with a stable id tie-breaker", () => {
 check("match sort is available explicitly and never becomes the QS default", () => {
   assert.equal(ids(order("match_desc", true).rows), "3,2,5,1,4");
   assert.notEqual(ids(order("rank_asc", true).rows), ids(order("match_desc", true).rows));
+});
+
+check("institution codes exclude incidental text, including cached programme names", () => {
+  const schools = [
+    { id: 1, name: "Massachusetts Institute of Technology (MIT)", shortName: "MIT", country: "United States", city: "Cambridge" },
+    { id: 6, name: "University of Cambridge", shortName: "Cambridge", country: "United Kingdom" },
+    { id: 12, name: "University of Chicago", country: "United States" },
+    { id: 109, name: "RMIT University", country: "Australia" },
+    { id: 273, name: "University of Maryland", country: "United States" },
+  ];
+  const bundle = { programFieldsByUni: new Map([
+    [1, ["Computer Science"]], [6, ["Hebrew and Semitic Studies"]], [12, ["Semitic Languages"]],
+    [273, ["Mitigation", "Computer Science"]],
+  ]) };
+  const idsFor = (query: string) => searchUniversities(schools, query, bundle).map(s => s.id);
+  for (const term of ["MIT", "mit", " M.I.T. ", "M I T", "Massachusetts Institute of Technology",
+    "MIT computer science", "kompyuter mit"]) assert.deepEqual(idsFor(term), [1]);
+  assert.deepEqual(idsFor("MIT veterinary"), []);
+  assert.deepEqual(idsFor("Cambridge"), [6]);
+  assert.deepEqual(idsFor("RMIT"), [109]);
+  assert.deepEqual(idsFor("Semitic"), [6,12]);
+  assert.deepEqual(idsFor("aqsh computer science"), [1,273]);
+  assert.deepEqual(idsFor("Chciago"), [12]);
+  assert.deepEqual(idsFor("%"), []);
+  assert.equal(textFilter("MIT")("submit in the portal"), false);
+  assert.equal(textFilter("o‘qish")("O'qish"), true);
+  assert.equal(textFilter("MIT")("MIT-Sloan"), true);
+  assert.equal(catalogueFilter("MIT grant")(["RMIT scholarship"]), false);
+  assert.equal(catalogueFilter("MIT grant")(["MIT scholarship"]), true);
+});
+
+check("test plans group practice labels without treating unrelated tests as SAT", () => {
+  for (const label of ["SAT","Digital SAT", "S.A.T.", "sat math"]) assert.equal(practiceKind(label),"sat");
+  assert.equal(practiceKind("IELTS Academic"),"ielts");
+  assert.equal(practiceKind("Duolingo English Test"),"duolingo");
+  assert.equal(practiceKind("LSAT"),"other");
+  assert.equal(practicePercent({ correct: 7, total: 8 }),88);
 });
 
 check("an exact institution name comes before incidental matches in search only", () => {

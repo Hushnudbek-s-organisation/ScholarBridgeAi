@@ -1,3 +1,4 @@
+import { searchText, textFilter } from "@/lib/searchText";
 import {resolveDocumentStatuses} from "@/lib/documentReviews.server";
 import {privateNoStoreJson} from "@/lib/apiResponse";
 import { and, desc, eq, ilike, or, sql, type Column, type GetColumnData, type SQL, type SQLWrapper } from "drizzle-orm";
@@ -91,8 +92,16 @@ export async function GET(req: Request) {
       return privateNoStoreJson({ query: q, results: features.slice(0, 12), counts: { features: features.length } });
     }
 
-    const literal = q.replace(/[\\%_]/g, "\\$&");
+    // Limit only after applying token boundaries in each SQL subquery.
+    // Regex syntax comes from this fixed expression, never from the user's input.
+    const normalized = searchText(q);
+    const code = /^[a-z]{2,3}$/.test(normalized) && /^[a-z.\s]+$/i.test(q) ? normalized : null;
+    const literal = (code ?? q).replace(/[\\%_]/g, "\\$&");
     const like = `%${literal}%`;
+    const matches = (column: Column) => code
+      ? sql`${column} ~* ${"(^|[^[:alnum:]])" + code + "($|[^[:alnum:]])"}`
+      : ilike(column, like);
+    const matchFeature = textFilter(q);
     const found: {
       kind: string;
       id: string | number;
@@ -103,26 +112,26 @@ export async function GET(req: Request) {
     }[] = [];
 
     const featureHits = features.filter(
-      (f) => `${f.title} ${f.subtitle}`.toLowerCase().includes(q.toLowerCase())
+      (f) => matchFeature(`${f.title} ${f.subtitle}`)
     );
     found.push(...featureHits);
 
-    const { unis, schs, apps, docs, stories, courseRows, tasks, activities, essays } = await searchGroups({
-      unis: hits({ id: universities.id, name: universities.name, country: universities.country, city: universities.city })
+    const { unis: matchedUnis, schs, apps, docs, stories, courseRows, tasks, activities, essays } = await searchGroups({
+      unis: hits({ id: universities.id, name: universities.name, shortName: universities.shortName, country: universities.country, city: universities.city })
         .from(universities)
-        .where(and(eq(universities.isActive, true), or(ilike(universities.name, like), ilike(universities.shortName, like), ilike(universities.city, like))))
+        .where(and(eq(universities.isActive, true), or(matches(universities.name), matches(universities.shortName), matches(universities.city))))
         .orderBy(sql`case when ${ilike(universities.shortName, literal)} then 0 when ${ilike(universities.name, literal + "%")} then 1 else 2 end`, universities.worldRanking, universities.id)
         .limit(6),
       schs: hits({ id: scholarships.id, title: scholarships.title, provider: scholarships.provider, country: scholarships.country })
         .from(scholarships)
-        .where(and(eq(scholarships.isActive, true), or(ilike(scholarships.title, like), ilike(scholarships.provider, like))))
+        .where(and(eq(scholarships.isActive, true), or(matches(scholarships.title), matches(scholarships.provider))))
         .limit(6),
       apps: hits({ id: applications.id, universityName: applications.universityName, programName: applications.programName })
         .from(applications)
         .where(
           and(
             eq(applications.profileId, profileId),
-            or(ilike(applications.universityName, like), ilike(applications.programName, like))
+            or(matches(applications.universityName), matches(applications.programName))
           )
         )
         .orderBy(desc(applications.updatedAt))
@@ -136,35 +145,38 @@ export async function GET(req: Request) {
         expiresAt: userDocuments.expiresAt, issuedAt: userDocuments.issuedAt,
       })
         .from(userDocuments)
-        .where(and(eq(userDocuments.profileId, profileId), ilike(userDocuments.title, like)))
+        .where(and(eq(userDocuments.profileId, profileId), matches(userDocuments.title)))
         .limit(6),
       stories: hits({ id: successStories.id, admittedUniversity: successStories.admittedUniversity, major: successStories.major })
         .from(successStories)
         .where(
           and(
             eq(successStories.status, "published"),
-            or(ilike(successStories.admittedUniversity, like), ilike(successStories.major, like))
+            or(matches(successStories.admittedUniversity), matches(successStories.major))
           )
         )
         .limit(6),
       courseRows: hits({ id: courses.id, title: courses.title, description: courses.description })
         .from(courses)
-        .where(and(eq(courses.isPublished, true), ilike(courses.title, like)))
+        .where(and(eq(courses.isPublished, true), matches(courses.title)))
         .limit(4),
       tasks: hits({ id: journeyDeadlines.id, title: journeyDeadlines.title, kind: journeyDeadlines.kind })
         .from(journeyDeadlines)
-        .where(and(eq(journeyDeadlines.profileId, profileId), ilike(journeyDeadlines.title, like)))
+        .where(and(eq(journeyDeadlines.profileId, profileId), matches(journeyDeadlines.title)))
         .limit(5),
       activities: hits({ id: studentActivities.id, title: studentActivities.title, category: studentActivities.category })
         .from(studentActivities)
-        .where(and(eq(studentActivities.profileId, profileId), ilike(studentActivities.title, like)))
+        .where(and(eq(studentActivities.profileId, profileId), matches(studentActivities.title)))
         .limit(5),
       essays: hits({ id: essayVersions.id, title: essayVersions.title, essayType: essayVersions.essayType })
         .from(essayVersions)
-        .where(and(eq(essayVersions.profileId, profileId), ilike(essayVersions.title, like)))
+        .where(and(eq(essayVersions.profileId, profileId), matches(essayVersions.title)))
         .limit(5),
     });
 
+    const exact = matchedUnis.filter(u => [u.shortName, u.name, u.name.replace(/\s*\([^()]+\)\s*$/, "")]
+      .some(value => value && searchText(value) === normalized));
+    const unis = exact.length ? exact : matchedUnis;
     for (const u of unis)
       // The row id travels on the `scholarbridge:focus-record` event, so the
       // tab stays a real section id the sidebar already understands.

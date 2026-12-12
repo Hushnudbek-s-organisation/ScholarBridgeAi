@@ -1,4 +1,5 @@
 "use client";
+import { textFilter } from "@/lib/searchText";
 
 import React, { useMemo, useState } from "react";
 import { useTranslations } from "next-intl";
@@ -50,15 +51,10 @@ export function CourseCatalog({ courses, onOpen }: CourseCatalogProps) {
   const [query, setQuery] = useState("");
 
   const visible = useMemo(() => {
-    const q = query.trim().toLowerCase();
+    const matches = textFilter(query);
     return courses.filter((course) => {
       if (!courseMatchesTrack(course, track)) return false;
-      if (!q) return true;
-      return (
-        course.title.toLowerCase().includes(q) ||
-        course.description.toLowerCase().includes(q) ||
-        course.instructorName.toLowerCase().includes(q)
-      );
+      return matches([course.title, course.description, course.instructorName].join(" "));
     });
   }, [courses, track, query]);
 

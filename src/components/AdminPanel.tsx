@@ -1,4 +1,5 @@
 "use client";
+import { textFilter } from "@/lib/searchText";
 
 import React, { useMemo, useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
@@ -215,11 +216,11 @@ export function AdminPanel({ activeProfile, onOpenProfileEditor }: AdminPanelPro
     if (kind === "tab") return locale === "uz" ? "Sinov imtihonlari" : locale === "ru" ? "Пробные экзамены" : "Mock exams";
     return locale === "uz" ? "Savollarni tuzing va testni e’lon qiling." : locale === "ru" ? "Добавляйте вопросы и публикуйте тесты." : "Write questions and publish practice tests.";
   }
-  const visibleSections = SECTIONS.filter((s) => {
-    const needle = q.trim().toLowerCase();
-    if (!needle) return true;
-    return `${sectionText("tab", s.id)} ${sectionText("desc", s.id)} ${s.id}`.toLowerCase().includes(needle);
-  });
+  const matchesSection = textFilter(q);
+  const visibleSections = SECTIONS.filter(s => matchesSection(
+    [sectionText("tab", s.id), sectionText("desc", s.id), s.id,
+      s.id === "practice" ? "exams mock IELTS SAT test imtihonlar экзамены" : ""].join(" "),
+  ));
 
   if (!activeProfile) {
     return <p className="text-sm text-slate-500 p-6">{t("selectProfile")}</p>;

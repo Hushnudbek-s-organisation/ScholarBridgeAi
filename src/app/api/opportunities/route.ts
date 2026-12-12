@@ -1,12 +1,10 @@
+import { catalogueFilter } from "@/lib/catalogueQuery";
 import { NextResponse } from "next/server";
-import { eq } from "drizzle-orm";
-import { db } from "@/db";
-import { studentProfiles } from "@/db/schema";
 import { authenticate } from "@/lib/auth";
 import { countByType, mergeOpportunitySearchOrder, rankOpportunities } from "@/lib/opportunities";
 import { hasOpportunityNote } from "@/lib/opportunityNotes";
 import { localeFromRequest } from "@/lib/engineText";
-import { expandMultilingualSearchTerms, localizeOpportunityRow } from "@/lib/catalogLocalizer";
+import { localizeOpportunityRow } from "@/lib/catalogLocalizer";
 import { rankSemanticTexts } from "@/lib/ai/semanticSearch";
 import { isUsefulSemanticQuery } from "@/lib/ai/semanticQuery";
 import { runMercuryDecision } from "@/lib/ai/decide";
@@ -40,23 +38,15 @@ export async function GET(req: Request) {
     // Reuse the existing per-process catalogue cache: only the first cold read
     // (or the 60-second refresh) queries the full curated feed. Filter the
     // ordered snapshot locally so SQL sort order and the response contract stay stable.
-    const { entries } = await getCachedOpportunitiesBundle();
+    const [{ entries }, auth] = await Promise.all([getCachedOpportunitiesBundle(), authenticate(req)]);
     const rows = type ? entries.filter((row) => row.type === type) : [...entries];
 
     // Optional profile scoring — the session decides, never a claimed id.
     // Anonymous callers get the plain catalog (match: null).
     let profile: { major: string | null; country: string | null; degreeLevel: string | null } | null = null;
-    const auth = await authenticate(req);
     if (auth.ok) {
-      const pRows = await db
-        .select({ targetMajor: studentProfiles.targetMajor, country: studentProfiles.country, degreeLevel: studentProfiles.degreeLevel })
-        .from(studentProfiles)
-        .where(eq(studentProfiles.id, auth.session.profile.id))
-        .limit(1);
-      if (pRows[0]) {
-        // The matcher speaks "major" — the schema column is targetMajor.
-        profile = { major: pRows[0].targetMajor, country: pRows[0].country, degreeLevel: pRows[0].degreeLevel };
-      }
+      const { targetMajor, country, degreeLevel } = auth.session.profile;
+      profile = { major: targetMajor, country, degreeLevel };
     }
 
     const now = new Date();
@@ -106,12 +96,10 @@ export async function GET(req: Request) {
     // type filter and owner-authorized profile selection above are applied
     // before a bounded semantic candidate set is formed.
     if (search) {
-      const terms = expandMultilingualSearchTerms(search).map((term) => term.toLocaleLowerCase());
-      const lexicalIds = new Set(items.filter((item) => {
-        const haystack = [item.title, item.provider, item.country, item.fields, item.level, item.type, item.description]
-          .filter(Boolean).join(" ").normalize("NFKC").toLocaleLowerCase();
-        return terms.some((term) => term && haystack.includes(term));
-      }).map((item) => item.id));
+      const matches = catalogueFilter(search);
+      const lexicalIds = new Set(items.filter(item => matches(
+        [item.title, item.provider, item.country, item.fields, item.level, item.type, item.description], item.country,
+      )).map(item => item.id));
       const searchUniverse = items;
       const lexicalItems = searchUniverse.filter((item) => lexicalIds.has(item.id));
       items = lexicalItems;
@@ -131,7 +119,8 @@ export async function GET(req: Request) {
             return item ? [{ id: item.id, similarity: entry.similarity }] : [];
           });
           const merged = mergeOpportunitySearchOrder(searchUniverse, lexicalIds, semanticRows, 10);
-          if (merged.length) items = merged;
+          // Semantic scores may order existing hits. Never pad a precise query with unrelated records.
+          if (merged.length) items = lexicalIds.size ? merged.filter(item => lexicalIds.has(item.id)) : merged;
         } catch {
           // Keep only lexical matches in their deterministic profile order.
         }
