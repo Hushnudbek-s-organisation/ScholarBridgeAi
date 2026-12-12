@@ -670,12 +670,22 @@ const TIMED_VIDEO: InterviewTrack = {
   ],
 };
 
+const jobCopy=(uz:string,en:string,ru:string):L=>({uz,en,ru});
+const role=jobCopy("Ish yoki amaliyot","Job or internship","Работа или стажировка");
+const evidence=jobCopy("Vazifangizni va tekshiriladigan natijani ayting.","Name your contribution and an observable result.","Назовите свой вклад и проверяемый результат.");
+const example=jobCopy("Bitta aniq vaziyatni qisqa tasvirlang.","Describe one concrete situation briefly.","Кратко опишите одну конкретную ситуацию.");
+const JOB:InterviewTrack={id:"job",title:role,emoji:"💼",audience:jobCopy("Nomzodlar","Applicants","Кандидаты"),institutions:[],format:jobCopy("Vaziyat, harakat, natija","Situation, action, result","Ситуация, действие, результат"),timed:true,rubric:[example,evidence],
+ questions:[
+ [jobCopy("Bu rolga qaysi loyihangiz tayyorladi?","Which project prepared you for this role?","Какой проект подготовил вас к этой роли?"),jobCopy("Tajriba va rol bog‘liqligi","Connect experience to the role","Связь опыта с ролью")],
+ [jobCopy("Jamoada kelishmovchilikni qanday hal qildingiz?","How did you handle a disagreement?","Как вы решили разногласие?"),jobCopy("Tinglash va hamkorlik","Listening and collaboration","Умение слушать и сотрудничать")],
+ [jobCopy("Xatodan so‘ng nimani o‘zgartirdingiz?","What did you change after a mistake?","Что вы изменили после ошибки?"),jobCopy("Mas’uliyat va o‘rganish","Accountability and learning","Ответственность и обучение")]
+ ].map(([question,why],i)=>({id:"job-"+i,question,why,modelAnswer:[example,evidence,why],prepSeconds:30,responseSeconds:90}))};
 export const INTERVIEW_TRACKS: InterviewTrack[] = [
   STEM,
   UK_TUTORIAL,
   EL_YURT_UMIDI,
   EMBASSY_PANEL,
-  TIMED_VIDEO,
+  TIMED_VIDEO, JOB,
 ];
 
 /** Resolve a localized phrase, always falling back to English. */

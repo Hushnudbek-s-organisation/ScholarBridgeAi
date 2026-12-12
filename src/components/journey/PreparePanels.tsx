@@ -1,4 +1,5 @@
 "use client";
+import {download} from "../tools/common";
 import { PracticeLibrary, usePracticeLibrary } from "@/components/PracticeExams";
 import { practiceKind, practicePercent } from "@/lib/practiceExams";
 import { textFilter } from "@/lib/searchText";
@@ -1024,6 +1025,7 @@ export function ActivityPortfolioPanel({ profileId }: { profileId: number }) {
       <div className="grid gap-3 lg:grid-cols-2">
         <JourneyCard title={t("actTitle")} tone="accent" action={<Button type="button" className="min-h-11" onClick={() => openEditor("new")}><Plus className="size-4" aria-hidden />{t("actAdd")}</Button>}>
           <p className="text-sm text-slate-600 dark:text-slate-300">{t("actOverviewHint")}</p>
+          {visible.length>0&&<Button variant="outline" size="sm" onClick={()=>download("Portfolio.txt",new Blob([visible.map(a=>[a.title,a.category,a.role,a.organization,a.description,a.achievements].filter(Boolean).join("\n")).join("\n\n")],{type:"text/plain;charset=utf-8"}))}>Portfolio ↓ · {visible.length}</Button>}
         </JourneyCard>
         <JourneyCard title={t("actSummary")}>
           <dl className="grid grid-cols-3 gap-1.5">

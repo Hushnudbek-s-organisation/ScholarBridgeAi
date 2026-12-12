@@ -305,6 +305,9 @@ export function SchollyCompanion({ onSaveChoice, activeTab, activePane, topics =
             const updated = await response.json() as { profile?: SchollyOnboardingProfile };
             // A settings change or onboarding step may have completed during this PUT.
             const preferences = updated.profile;
+            if(active&&preferences&&preferences.tz!==data.profile.tz){
+              window.dispatchEvent(new CustomEvent("scholly:timezone",{detail:{profileId}}));
+            }
             if (active && preferences) setSchollyProfile(current => current?.userId === profileId
               ? { ...current, tz: preferences.tz, lang: preferences.lang } : current);
           }

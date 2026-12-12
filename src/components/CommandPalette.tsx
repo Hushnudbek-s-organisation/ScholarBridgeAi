@@ -109,7 +109,7 @@ export function CommandPalette({
 
   const results = useMemo(() => {
     const term = fold(q);
-    if (!term) return q ? (response?.items ?? []) : items;
+    if (!term) return q ? (response?.items ?? []) : items.filter(it=>!it.id.startsWith("tool:"));
     const words = term.split(/\s+/);
     const local = index
       .filter(({ hay }) => words.every(word => hasTerm(" " + hay + " ", word)))

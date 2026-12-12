@@ -29,7 +29,9 @@ export async function GET(req: Request) {
 
     const scope = (await getConfig("refresh_default_scope")) as "all" | "scholarships" | "universities";
     const result = await runRefresh(scope || "all");
-    return NextResponse.json({ ok: true, ...result });
+    const {schoolUpdates,inspectSources}=await import("@/lib/studyMonitor");
+    const [savedSchools,checkedLinks]=await Promise.all([schoolUpdates().catch(()=>null),inspectSources().catch(()=>null)]);
+    return NextResponse.json({ ok: true, ...result,savedSchools,checkedLinks });
   } catch (error) {
     console.error("GET /api/cron/refresh error:", error);
     return NextResponse.json({ error: "Refresh failed" }, { status: 500 });

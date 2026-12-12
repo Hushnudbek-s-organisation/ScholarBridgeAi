@@ -1,5 +1,7 @@
 "use client";
 
+import {Guidance} from "./tools/Guidance";
+import {tools, local, toolDestination} from "@/lib/toolIndex";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { AnimatePresence, m as Motion } from "framer-motion";
@@ -284,6 +286,8 @@ const NAV_HINT_KEYS: Record<string, string> = {
 
 /** Legacy names a student may still type ("Answer Vault", "My Chances"…). */
 const PANE_KEYWORDS: Record<string, string> = {
+  "universities/search":"courses credits compare curriculum campus dormitories libraries programme notes fanlar kreditlar taqqoslash kampus yotoqxona kutubxona qaydlar сравнение курсы кампус общежитие заметки",
+  "visa/speaking":"Speaking analysis pronunciation interview IELTS roleplay persona talaffuz suhbat ovoz произношение разговор",
   "universities/careers": "Career & Major Explorer careers majors jobs",
   "universities/matches": "Program Recommender program match recommendations",
   "universities/outlook": "My Assessments programme assessment chancing admission outlook fit probability",
@@ -292,21 +296,21 @@ const PANE_KEYWORDS: Record<string, string> = {
   "scholarships/recommended": "Scholarship Autopilot autopilot matched queue",
   "scholarships/opportunities": "Opportunities feed competitions summer schools",
   "study-plan/plan": "My Study Plan phases plan",
-  "study-plan/tests": "Test Planner IELTS TOEFL SAT ACT GRE TOPIK Duolingo mock exam exams test prep sinov imtihonlari testlar пробные экзамены",
+  "study-plan/tests": "Test Planner IELTS TOEFL SAT ACT GRE TOPIK Duolingo mock exam exams test prep sinov imtihonlari testlar пробные экзамены Scholly Tutor progress analysis mistakes readiness xatolar tahlil ballar ошибки анализ",
   "study-plan/tools": "Cost calculator planning scholarship portfolio CV comparison",
   "tasks/tasks": "Tasks & Roadmap task roadmap todo",
   "tasks/deadlines": "Deadlines deadline center calendar",
   "profile/readiness": "Profile Strength readiness audit improve",
   "profile/goals": "Goal Planner goals",
-  "profile/activities": "My Activities extracurricular activities portfolio",
+  "profile/activities": "My Activities extracurricular activities portfolio projects certificates olympiad volunteer loyihalar sertifikat olimpiada volontyor портфолио",
   "profile/stories": "Admission Stories stories admitted students",
   "profile/similar": "Students Like Me similar profiles",
-  "applications/tracker": "Applications tracker status",
+  "applications/tracker": "Applications tracker status Kanban arizalar doskasi board доска",
   "applications/workspace": "Application Workspace workspace per university",
   "materials/requirements": "Application Requirements requirements checklist",
-  "materials/documents": "Documents Answer Vault document vault reusable answers",
-  "materials/essays": "AI SOP & Essays Recommendation Manager essays SOP recommendation letters",
-  "materials/interviews": "Interview Center interview practice",
+  "materials/documents": "Documents Answer Vault document vault reusable answers hujjatlar ответ",
+  "materials/essays": "AI SOP & Essays Recommendation Manager essays SOP recommendation letters versions focus drafts originality esse insho misollar qoralama черновики",
+  "materials/interviews": "Interview Center interview practice job internship grant scholarship suhbat intervyu ish amaliyot собеседование",
   "visa/visa": "Visa Center visa speaking case appointment",
   "visa/departure": "Departure Planner checklist flight housing packing",
   "guidance/mentor": "AI Mentor AI Advisor chat admissions advisor",
@@ -580,10 +584,11 @@ export function Navbar({
           icon: ICONS[pane.id] ?? Sparkles,
           premium: !!pane.premium,
         });
+        for(const [key,route,uz,en,ru,terms] of tools) if(route===section.id+"/"+pane.id)out.push({id:"tool:"+key,label:local(locale,uz,en,ru),searchTerms:[terms,uz,en,ru].join(" "),group:labelFor(section.id),icon:Sparkles});
       }
     }
     return out;
-  }, [hiddenItems, labelFor, tp, t]);
+  }, [hiddenItems, labelFor, tp, t,locale]);
 
   const paletteItems: PaletteItem[] = useMemo(
     () => [
@@ -612,7 +617,7 @@ export function Navbar({
   const go = useCallback(
     (id: string) => {
       setDrawerOpen(false);
-      setActiveTab(id);
+      setActiveTab(toolDestination(id));
       // New destination → start at the top (especially on phones).
       try {
         window.scrollTo({ top: 0, behavior: "instant" as ScrollBehavior });
@@ -891,6 +896,7 @@ export function Navbar({
         {id:"account",label:t("dockAccount"),shortLabel:t("dockShort.account"),icon:<Users aria-hidden className="h-5 w-5"/>,active:utilityItems.some(i=>i.id !== "study-map" && isDestinationActive(i.id)),count:utilityItems.filter(i => i.id !== "study-map").length,content:<div className="space-y-3">{utilityItems.filter(i => i.id !== "study-map").map(i=>renderItem(i,"dock-account"))}{renderProfileCard()}{SettingsRow}</div>}
       ]}/>
 
+      {activeProfile?.id&&<Guidance key={activeProfile.id} routes={paneItems.map(p=>p.id)} owner={activeProfile.id} go={go}/>}
       <SchollyCompanion
         key={activeProfileId ?? activeProfile?.id ?? "guest"}
         loadModel={loadSchollyModel}

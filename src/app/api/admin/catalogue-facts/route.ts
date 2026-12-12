@@ -22,7 +22,9 @@ async function save(req:Request,editing:boolean){
   if(editing&&(!/^[1-9]\d{0,18}$/.test(version)||BigInt(version)>BigInt("9223372036854775807")))return json({error:"Expected version is required"},{status:400});
   try{
     const columns=Object.keys(values);
+    let previous:Record<string,unknown>|null=null;
     const result=await db.transaction(async tx=>{
+      if(editing)previous=(await tx.execute(sql`select * from public.catalogue_facts where id=${id}::uuid and version=${version}::bigint for update`)).rows[0]??null;
       const written=editing?await tx.execute(sql`UPDATE public.catalogue_facts SET ${sql.join(columns.map(key=>sql`${sql.identifier(key)}=${values[key]}`),sql`, `)} WHERE id=${id}::uuid AND version=${version}::bigint RETURNING *`)
         :await tx.execute(sql`INSERT INTO public.catalogue_facts(id,${sql.join(columns.map(key=>sql.identifier(key)),sql`, `)}) VALUES(${id}::uuid,${sql.join(columns.map(key=>sql`${values[key]}`),sql`, `)}) ON CONFLICT(id) DO NOTHING RETURNING *`);
       if(written.rows.length)await tx.execute(sql`INSERT INTO public.cache_revisions(scope,revision,reason,updated_at) VALUES('catalogue',2,'admin fact edit',now()) ON CONFLICT(scope) DO UPDATE SET revision=cache_revisions.revision+1,reason=EXCLUDED.reason,updated_at=now()`);
@@ -30,7 +32,7 @@ async function save(req:Request,editing:boolean){
     });
     if(!result.rows.length)return json({error:"Draft already exists or was changed elsewhere. Refresh before applying this edit.",code:"fact_conflict"},{status:409});
     await invalidateCatalogCache();
-    return json({fact:result.rows[0],verification:"review_needed"},{status:editing?200:201});
+    return json({fact:result.rows[0],previous,verification:"review_needed"},{status:editing?200:201});
   }catch(error){return failure(error);}
 }
 export const POST=(req:Request)=>save(req,false);

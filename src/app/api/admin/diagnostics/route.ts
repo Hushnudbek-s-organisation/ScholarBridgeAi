@@ -1,3 +1,4 @@
+import {searchSummary} from "@/lib/searchMetrics";
 import {performanceReport} from "@/db/performance";
 import { NextResponse } from "next/server";
 import { requireAdmin } from "@/lib/auth";
@@ -82,6 +83,10 @@ export async function GET(req: Request) {
   if (!auth.ok) {
     return NextResponse.json({ error: auth.error, code: auth.code }, { status: auth.status, headers: { "Cache-Control": "no-store" } });
   }
+  if(new URL(req.url).searchParams.get("view")==="quality"){
+    const {catalogHealth}=await import("@/lib/studyMonitor");
+    return NextResponse.json({...await catalogHealth(),searches:searchSummary()},{headers:{"Cache-Control":"private, no-store"}});
+  }
   if(new URL(req.url).searchParams.get("view")==="performance")return NextResponse.json(performanceReport(),{headers:{"Cache-Control":"private, no-store"}});
   return NextResponse.json(await snapshot(), { headers: { "Cache-Control": "no-store" } });
 }
@@ -92,8 +97,17 @@ export async function POST(req: Request) {
   if (!auth.ok) {
     return NextResponse.json({ error: auth.error, code: auth.code }, { status: auth.status, headers: { "Cache-Control": "no-store" } });
   }
-  const parsed = await readJsonBody<{ action?: unknown }>(req, 4 * 1024);
+  const parsed = await readJsonBody<{ action?: unknown;url?:string;checked?:string }>(req, 4 * 1024);
   if (!parsed.ok) return NextResponse.json({ error: parsed.error, code: parsed.code }, { status: parsed.status });
+  if(parsed.body.action==="inspect"){
+    const {inspectSources,schoolUpdates}=await import("@/lib/studyMonitor");
+    return NextResponse.json({count:await inspectSources(),schools:await schoolUpdates()});
+  }
+  if(parsed.body.action==="ack"&&typeof parsed.body.url==="string"&&parsed.body.url.startsWith("https://")&&typeof parsed.body.checked==="string"&&Number.isFinite(Date.parse(parsed.body.checked))){
+    const {db}=await import("@/db");const {sql}=await import("drizzle-orm");
+    const {rows}=await db.execute(sql`update public.study_watch set state='ok' where key=${parsed.body.url} and date_trunc('milliseconds',checked)=${parsed.body.checked}::timestamptz and state='changed' returning key`);
+    return NextResponse.json({ok:!!rows.length},{status:rows.length?200:409});
+  }
   if (parsed.body.action !== "retry") {
     return NextResponse.json({ error: "Unknown action.", code: "bad_action" }, { status: 400 });
   }

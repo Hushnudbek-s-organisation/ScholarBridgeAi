@@ -24,6 +24,23 @@ export async function GET(req: Request) {
     const auth = admin ? await requireAdmin(req) : await authenticate(req);
     if (!auth.ok) return json({ error: auth.error, code: auth.code }, { status: auth.status });
     const profileId = auth.session.profile.id;
+    if(admin&&params.has("preview")){
+      const id=positiveInt(params.get("preview"));if(!id)return invalid();
+      const row=(await db.execute<{questions:MockPaper["questions"]}>(sql`select questions from public.practice_exams where id=${id}`)).rows[0];
+      return row?json({questions:publicQuestions(row.questions)}):missing();
+    }
+    if(admin&&params.get("bank")==="1"){
+      const {rows}=await db.execute<{exam:string;questions:MockPaper["questions"]}>(sql`select exam, questions from public.practice_exams where lower(exam)=lower(${(params.get("exam")||"").slice(0,48)}) order by id desc limit 25`);
+      const bank=new Map<string,MockPaper["questions"][number]>();
+      for(const row of rows)for(const q of row.questions)if(!bank.has(q.prompt))bank.set(q.prompt,q);
+      return json({questions:[...bank.values()].slice(0,600)});
+    }
+    if(params.has("duels")){
+      const {rows}=await db.execute(sql`select d.token,e.title,a.correct,a.total,b.correct as peer from public.study_challenges d
+      join public.practice_exam_results a on a.id=d.host_result join public.practice_exams e on e.id=a.exam_id left join public.practice_exam_results b on b.id=d.guest_result
+      where (a.profile_id=${profileId} or b.profile_id=${profileId}) and d.expires>now() order by d.expires desc limit 20`);
+      return json({duels:rows});
+    }
     if (params.has("review")) {
       const id = positiveInt(params.get("review"));
       if (!id || admin) return invalid();
@@ -34,7 +51,7 @@ export async function GET(req: Request) {
       const review=rows[0];
       if(!review) return missing();
       const items=review.questions.map((q,i)=>({...q,answer:review.answers[i]}));
-      if(params.get("drill")==="1"){
+      if(params.get("drill")==="1"&&params.get("memory")==="1"){
         // A personal drill can reuse questions from the student's own graded papers only.
         const topics=new Set(items.filter(q=>q.answer!==q.correct).map(q=>q.topic));
         const signatures=new Set(items.map(q=>q.prompt));
@@ -77,7 +94,7 @@ export async function GET(req: Request) {
 
 export async function POST(req: Request) {
   try {
-    const parsed = await readJsonBody<Partial<MockPaper> & { action?: string; id?: number; attempt?: string; answers?: unknown; timed?:boolean; published?: boolean }>(req, 512 * 1024);
+    const parsed = await readJsonBody<Partial<MockPaper> & { action?: string; id?: number; attempt?: string; answers?: unknown; timed?:boolean;token?:string; published?: boolean }>(req, 512 * 1024);
     if (!parsed.ok) return json({ error: parsed.error }, { status: parsed.status });
     const body = parsed.body;
     if (!body || typeof body !== "object") return invalid();
@@ -87,6 +104,21 @@ export async function POST(req: Request) {
     const profileId = auth.session.profile.id;
     const limit = checkRateLimit(`practice:${profileId}`, LIMITS.userWrite);
     if (!limit.ok) return rateLimitedResponse(limit.retryAfterSec);
+    if(body.action==="invite"||body.action==="accept"){
+      const own=positiveInt(body.id);if(!own)return invalid();
+      if(body.action==="invite"){
+        const {rows}=await db.execute(sql`insert into public.study_challenges(host_result)
+          select r.id from public.practice_exam_results r join public.practice_exams e on e.id=r.exam_id
+          where r.profile_id=${profileId} and r.id=${own} and e.published returning token`);
+        return rows[0]?json(rows[0]):missing();
+      }
+      if(typeof body.token!=="string"||!/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(body.token))return invalid();
+      const {rows}=await db.execute(sql`update public.study_challenges d set guest_result=b.id
+        from public.practice_exam_results a,public.practice_exam_results b
+        where a.id=d.host_result and b.id=${own} and a.profile_id<>${profileId} and b.profile_id=${profileId} and a.exam_id=b.exam_id
+        and d.token=${body.token}::uuid and d.guest_result is null and d.expires>now() returning d.token`);
+      return rows[0]?json(rows[0]):missing();
+    }
     if (body.action === "create") {
       const paper = parsePaper(body);
       if (!paper) return invalid();

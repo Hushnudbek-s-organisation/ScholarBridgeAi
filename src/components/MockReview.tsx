@@ -1,4 +1,5 @@
 "use client";
+import {useSaved} from "./tools/common";
 import {useState} from "react";
 import {useLocale} from "next-intl";
 import {Button} from "./ui/Button";
@@ -25,7 +26,8 @@ function Drill({items}:{items:ReviewItem[]}){
  }}>{t("Davom etish","Continue","Далее")}</Button></>}
  </div>
 }
-export function MockReview({history}:{history:MockResult[]}){
+export function MockReview({history,owner}:{owner:number;history:MockResult[]}){
+ const [memory,M]=useSaved("sb:mistake-consent:"+owner,false);
  const t=useTri(),latest=history[0];
  const [rows,setRows]=useState<ReviewItem[]>(),[mode,setMode]=useState(""),[failed,setFailed]=useState(false),[busy,setBusy]=useState(false);
  const ranked=[...(latest.skills??[])].sort((a,b)=>a.right/a.count-b.right/b.count);
@@ -34,12 +36,13 @@ export function MockReview({history}:{history:MockResult[]}){
  const attempt=history.find(h=>h.id===selected)??latest;
  async function open(view:string){
  setFailed(false);setBusy(true);
- try{const r=await fetch("/api/practice-exams?review="+attempt.id+(view==="drill"?"&drill=1":""),{cache:"no-store"});if(!r.ok)throw Error();setRows((await r.json()).items);setMode(view)}catch{setFailed(true)}finally{setBusy(false)}
+ try{const r=await fetch("/api/practice-exams?review="+attempt.id+(view==="drill"?"&drill=1"+(memory?"&memory=1":""):""),{cache:"no-store"});if(!r.ok)throw Error();setRows((await r.json()).items);setMode(view)}catch{setFailed(true)}finally{setBusy(false)}
  }
  if(!ranked.length)return null;
  const mistakes=t("Xatolar daftari","Mistake notebook","Тетрадь ошибок");
  const review=t("Javoblar tahlili","Answer review","Разбор ответов");
  return <div className="mt-4 space-y-3">
+ <label className="flex gap-2 text-sm"><input type="checkbox" checked={memory} onChange={e=>M(e.target.checked)}/>{t("Scholly eski sinovlarimdagi xatolarni ham mashqda ishlatsin","Include mistakes from my past attempts in Scholly Tutor","Использовать мои прежние ошибки в Scholly Tutor")}</label>
  <div className="grid gap-3 sm:grid-cols-2">{ranked.map(s=><div key={s.name}><div className="flex justify-between gap-2"><span>{s.name} · {s.right/s.count>=.8?t("Kuchli","Strong","Сильно"):t("Mashq qiling","Practise","Повторить")}</span><b>{s.right}/{s.count}</b></div>
  <progress className={"block h-2 w-full "+(s.right/s.count>=.8?"accent-emerald-600":"accent-amber-600")} aria-label={s.name} max={s.count} value={s.right}/></div>)}</div>
  <details><summary className="cursor-pointer py-2 font-semibold">{t("Scholly tavsiya qilgan reja","Scholly’s study plan","План от Scholly")}</summary>

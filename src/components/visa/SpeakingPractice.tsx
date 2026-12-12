@@ -10,7 +10,7 @@ import { activities, allowsPersona, languageFor, scriptedPractice, styleFor, typ
 import { speakerProfiles, type SpeakerStyle } from "@/lib/daily-speaking";
 import { VISA_COUNTRIES, type VisaMessage } from "@/lib/visa-interview";
 
-type Recognition = { lang: string; start(): void; stop(): void; abort(): void; onend():void; onerror():void;
+type Recognition = {onspeechstart?:()=>void;onspeechend?:()=>void; lang: string; start(): void; stop(): void; abort(): void; onend():void; onerror():void;
   onresult(event: { results:{0:{0:{transcript:string}}} }):void };
 const field = "sb-field mt-1 min-h-11 w-full rounded-control border px-3 py-2";
 
@@ -29,6 +29,8 @@ export default function SpeakingPractice() {
   const [busy,setBusy] = useState(false);
   const [speaking,setSpeaking] = useState(false);
   const [listening,setListening] = useState(false);
+  const [reference,modelText]=useState("");
+  const [stats,showStats]=useState<{words:string[];wpm:number;gaps:number;repeats:string[];lang:string}>();
   const [micError,setMicError] = useState(false);
   const mic=useRef<Recognition|null>(null);
   const request=useRef<AbortController|null>(null);
@@ -48,7 +50,7 @@ export default function SpeakingPractice() {
   function exit() {
     request.current?.abort(); request.current=null;
     const active=mic.current; mic.current=null; active?.abort(); window.speechSynthesis?.cancel();
-    setSpeaking(false); setFeedback(null); setTurns([]); setBusy(false); setListening(false); setMicError(false); setDraft(""); setSource("script");
+    showStats(undefined);modelText("");setSpeaking(false); setFeedback(null); setTurns([]); setBusy(false); setListening(false); setMicError(false); setDraft(""); setSource("script");
   }
   function speak(text:string) {
     if (!window.speechSynthesis) return;
@@ -66,7 +68,17 @@ export default function SpeakingPractice() {
     const Recognizer=host.SpeechRecognition ?? host.webkitSpeechRecognition;
     if (!Recognizer) { setMicError(true); return; }
     const engine=new Recognizer(); mic.current=engine; engine.lang=language.locale;
-    engine.onresult=e=>{ if(mic.current===engine) setDraft(old=>(old+" "+e.results[0][0].transcript).trim().slice(0,2000)); };
+    let start=performance.now(),end=0,gaps=0,started=false;
+    engine.onspeechstart=()=>{const now=performance.now();if(!started){start=now;started=true}else if(end&&now-end>=650)gaps++;end=0};
+    engine.onspeechend=()=>{end=performance.now()};
+    engine.onresult=e=>{if(mic.current!==engine)return;
+     const text=e.results[0][0].transcript;
+     const words=text.toLowerCase().match(/[\p{L}\p{N}’']+/gu)??[];
+     const elapsed=(end||performance.now())-start;
+     const repeats=[...new Set(words.filter((word,i)=>i&&words[i-1]===word))];
+     if(words.length&&elapsed>0)showStats({words,wpm:Math.round(words.length*60000/elapsed),gaps,repeats,lang:engine.lang});
+     setDraft(old=>(old+" "+text).trim().slice(0,2000));
+    };
     engine.onend=()=>{if(mic.current===engine){mic.current=null;setListening(false);}};
     engine.onerror=()=>{if(mic.current===engine){setMicError(true);engine.onend();}};
     try { setMicError(false); setListening(true); engine.start(); } catch {engine.onerror();}
@@ -138,6 +150,15 @@ export default function SpeakingPractice() {
         </section> : <>
           <textarea rows={3} maxLength={2000} aria-label={t("Javob","Answer","Ответ")} value={draft} onChange={e=>setDraft(e.target.value)} className={field} disabled={busy}
             placeholder={t("Gapiring yoki yozing…","Speak or type…","Говорите или напишите…")}/>
+          <details className="my-2 text-sm"><summary className="cursor-pointer">{t("Talaffuzni mashq qilish","Pronunciation practice","Тренировка произношения")}</summary>
+            <input className={field} placeholder={t("Iborani yozing va mikrofonga o‘qing","Type a phrase and read it into the mic","Введите фразу и прочитайте в микрофон")} value={reference} onChange={e=>modelText(e.target.value)} maxLength={200}/>
+            {reference.trim()&&<Button size="sm" variant="outline" type="button" onClick={()=>{if(window.speechSynthesis){window.speechSynthesis.cancel();const audio=new SpeechSynthesisUtterance(reference);audio.lang=language.locale;audio.rate=.85;window.speechSynthesis.speak(audio)}}}>{t("Tinglash","Listen","Послушать")}</Button>}
+            {stats&&reference.trim()&&<p>{t("Ovozdan aniqlanmagan so‘zlar. Mikrofon ham xato qilishi mumkin.","Words not recognized. Microphone errors are possible.","Нераспознанные слова. Возможны ошибки микрофона.")} · {reference.toLowerCase().match(/[\p{L}\p{N}’']+/gu)?.filter(word=>!stats.words.includes(word)).join(", ")||"—"}</p>}
+          </details>
+          {stats&&stats.lang===language.locale&&<details className="my-2 text-sm"><summary className="cursor-pointer">{t("Oxirgi ovozli javob","Last voice answer","Последний голосовой ответ")} · ≈ {stats.wpm} WPM</summary>
+          <p>{t("Aniqlangan pauzalar","Detected pauses","Замеченные паузы")} ≥ 0.65s · {stats.gaps} · {t("Ketma-ket takror","Repeated words","Повтор подряд")} · {stats.repeats.join(", ")||"—"}</p>
+          <p>{t("Talaffuz mashqi uchun so‘zni bosing. Bu baho emas.","Tap a word to hear it for pronunciation practice. No pronunciation score.","Нажмите слово для образца произношения. Без оценки.")}</p>
+          <div className="flex flex-wrap gap-1">{[...new Set(stats.words)].slice(0,40).map(word=><Button variant="outline" size="sm" type="button" key={word} onClick={()=>{if(window.speechSynthesis){const voice=new SpeechSynthesisUtterance(word);voice.lang=stats.lang;voice.rate=.8;window.speechSynthesis.cancel();window.speechSynthesis.speak(voice)}}}>{word}</Button>)}</div></details>}
           {micError&&<p role="alert">{t("Mikrofonni tekshiring yoki javobni yozing.","Check your microphone or type instead.","Проверьте микрофон или напишите ответ.")}</p>}
           <div className="flex flex-wrap gap-2">
             <Button type="button" disabled={busy} variant="outline" onClick={record}>{listening?<Square size={16}/>:<Mic size={16}/>}{listening?t("To‘xtatish","Stop","Стоп"):t("Gapirish","Speak","Говорить")}</Button>

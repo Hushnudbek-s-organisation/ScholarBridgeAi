@@ -10,6 +10,7 @@
  * and Premium gates, and each one still brings its own loading / empty /
  * error / success states.
  */
+import {Shelf} from "../tools/Shelf";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import dynamic from "next/dynamic";
 import { useLocale, useTranslations } from "next-intl";
@@ -285,6 +286,7 @@ export function UniversitiesHub({
       onPaneChange={setPane}
       hiddenPanes={hidden}
     >
+      {profile && active === "search" && <Shelf route="universities/search" profileId={profile.id} quiet={detailOpen}/>}
       {active === "search" && (
         <UniversityExplorer
           detailRef={detailRef}
@@ -346,6 +348,7 @@ export function ScholarshipsHub({
       onPaneChange={setPane}
       hiddenPanes={hidden}
     >
+      {profile && active === "browse" && <Shelf route="scholarships/browse" profileId={profile.id} />}
       {active === "browse" && (
         <ScholarshipHub
           activeProfile={profile}
@@ -386,6 +389,7 @@ export function StudyPlanHub({ profile, pane, setPane, navigate, hidden }: HubPr
       {active === "plan" && (
         <StudyPlanPanel key={profile.id} profileId={profile.id} onNavigateTab={navigate} profile={profile} />
       )}
+      {active === "tests" && <Shelf route="study-plan/tests" profileId={profile.id} />}
       {active === "tests" && <TestPlannerPanel key={profile.id} profileId={profile.id} />}
       {active === "tools" && <PlanningStudio activeProfile={profile} />}
     </HubPage>
@@ -523,6 +527,7 @@ export function ApplicationsHub({ profile, pane, setPane, navigate, hidden, work
       hiddenPanes={hidden}
       note={{ tone: "info", text: td("planning") }}
     >
+      {active === "tracker" && <Shelf profile={profile} route="applications/tracker" profileId={profile.id} />}
       {active === "tracker" && (
         <div className="space-y-4">
           <ApplicationCenter key={profile.id} activeProfile={profile} onOpenWorkspace={openWorkspace} />
@@ -806,6 +811,7 @@ export function MaterialsHub({ profile, pane, setPane, navigate, hidden, workspa
           canOpenMaterial={(tool) => canOpenPane(tool === "vault" ? "documents" : "essays")}
         />
       )}
+      {active === "documents" && <Shelf route="materials/documents" profileId={profile.id} />}
       {active === "documents" && scopeReady && (
         <div className="space-y-4">
           <MaterialToolPicker

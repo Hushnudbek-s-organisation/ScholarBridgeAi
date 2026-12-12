@@ -143,6 +143,15 @@ export function DashboardOverview({ onResume,data, primaryTitle, primaryDetail, 
   const profileId = data.profile.id;
   const [hidden,change]=useState<number[]>([]);
   const [order,reorder]=useState([0,1,2]);
+  useEffect(()=>{
+    const refreshDay=(event:Event)=>{
+      if((event as CustomEvent<{profileId:number}>).detail?.profileId!==profileId)return;
+      setIeltsScore(null);
+      setPracticeRevision(revision=>revision+1);
+    };
+    window.addEventListener("scholly:timezone",refreshDay);
+    return()=>window.removeEventListener("scholly:timezone",refreshDay);
+  },[profileId]);
   const points = useSchollyPoints(profileId);
   const missionLocale = locale.startsWith("ru") ? "ru" : locale.startsWith("en") ? "en" : "uz";
   const copy = missionCopy[missionLocale];
@@ -334,9 +343,9 @@ export function DashboardOverview({ onResume,data, primaryTitle, primaryDetail, 
 
     <div className="sbOverviewMiddleGrid">
       <section className="sb-overview-panel sbOverviewTasks">
-        <h2><ListChecks aria-hidden />{t("overviewTasks")}</h2>
-        {tasks.length ? <ul>{tasks.map((task) => <li key={task.id}>
-          <span className="sbOverviewTaskDot"><CheckCircle2 aria-hidden /></span>
+        <h2><ListChecks aria-hidden />{locale==="uz"?"Bugungi qadamlar":locale==="ru"?"План на сегодня":"Today’s steps"} · {tasks.length}</h2>
+        {tasks.length ? <ul>{tasks.map((task,i) => <li key={task.id}>
+          <span className="sbOverviewTaskDot">{i+1}</span>
           <Button variant="unstyled" type="button" onClick={() => onNavigate(task.tab)}><strong>{getStepTitle(task)}</strong><small>{getStepDetail(task)}</small></Button>
           <ArrowRight aria-hidden className="sbOverviewChevron" />
         </li>)}</ul> : <p className="sbOverviewEmpty">{t("overviewNoTasks")}</p>}
@@ -371,6 +380,7 @@ export function DashboardOverview({ onResume,data, primaryTitle, primaryDetail, 
       </section>
     </div>
 
+    <div className="sb-optional-dashboard contents">
     {order.map(index=>hidden.includes(index)?null:[
     <section key={0} className="sb-overview-panel sbOverviewApplications">
       <h2><FileCheck2 aria-hidden />{t("ccApplications")}</h2>
@@ -469,6 +479,7 @@ export function DashboardOverview({ onResume,data, primaryTitle, primaryDetail, 
     <SchollyFriends key={profileId} profileId={profileId} locale={missionLocale} />
     <SchollyRanking key={profileId} locale={missionLocale} />
     <div ref={quizPanel}><SchollyDailyQuiz profileId={profileId} /></div>
+    </div>
     <div ref={weeklyPanel}><SchollyWeeklyReport profileId={profileId} onNavigate={onNavigate} /></div>
   </>;
 }

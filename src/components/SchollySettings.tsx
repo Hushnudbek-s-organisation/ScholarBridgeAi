@@ -1,5 +1,6 @@
 "use client";
 
+import {Display} from "./tools/Guidance";
 import { SchollyPushControls } from "./SchollyPushControls";
 
 import { useEffect, useState } from "react";
@@ -99,7 +100,7 @@ export function SchollySettings({ profileId }: { profileId: number }) {
 
   return (
     <section id="scholly-settings" className="rounded-overlay border border-slate-200 bg-white p-4 sm:p-5" aria-labelledby="scholly-settings-title">
-      <h2 id="scholly-settings-title" className="text-lg font-semibold">{t.title}</h2>
+      <h2 id="scholly-settings-title" className="text-lg font-semibold">{t.title}</h2><Display owner={profileId}/>
       {state === "loading" && <p role="status">{t.loading}</p>}
       {state === "load-failed" && (
         <div className="mt-3 space-y-3">

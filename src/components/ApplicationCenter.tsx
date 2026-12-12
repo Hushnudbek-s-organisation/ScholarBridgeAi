@@ -65,6 +65,7 @@ export function ApplicationCenter({ activeProfile, onOpenWorkspace }: {
   const format = useFormatter();
   const locale = useLocale();
   const profileId = activeProfile?.id;
+  const [board,showBoard]=useState(false);
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState("all");
   const [sort, setSort] = useState("deadline");
@@ -233,7 +234,14 @@ export function ApplicationCenter({ activeProfile, onOpenWorkspace }: {
               <Field label={t("trackerSort")}><select value={sort} className={`${inputClass} min-h-11`} onChange={(e) => setSort(e.target.value)}><option value="deadline">{t("trackerSortDeadline")}</option><option value="newest">{t("trackerSortNewest")}</option><option value="name">{t("trackerSortName")}</option></select></Field>
             </div>
             <p role="status" className="text-sm text-slate-600 dark:text-slate-300">{t("trackerCount", { count: matching.length })}</p>
-            {matching.length ? (
+            <Button size="sm" variant="outline" aria-pressed={board} onClick={()=>showBoard(!board)}>{board?t("listTitle"):"Kanban"}</Button>
+            {board ? <div className="flex snap-x gap-3 overflow-x-auto pb-4">{STATUSES.map(status=><section key={status} className="w-60 shrink-0 snap-start space-y-3 rounded-surface border border-slate-200 p-3 dark:border-slate-700"
+             onDragOver={event=>{if(!busy)event.preventDefault()}} onDrop={event=>{event.preventDefault();const row=matching.find(x=>x.id===Number(event.dataTransfer.getData("application/x-sb-id")));if(row&&!busy&&row.status!==status){if(status==="submitted"&&onOpenWorkspace)onOpenWorkspace(row.id);else void setStatus(row,status)}}}>
+              <h3 className="font-bold">{statusLabel(status)} · {matching.filter(r=>r.status===status).length}</h3>
+              {matching.filter(r=>r.status===status).map(row=><article draggable={!busy} onDragStart={e=>e.dataTransfer.setData("application/x-sb-id",String(row.id))} className="space-y-2 rounded-control bg-well p-3" key={row.id}>
+              <b>{row.universityName}</b><p>{row.programName}</p><p>{row.deadline}</p>
+              <select className={inputClass+" w-full"} aria-label={row.universityName} disabled={busy} value={row.status} onChange={e=>{if(e.target.value==="submitted"&&onOpenWorkspace)onOpenWorkspace(row.id);else void setStatus(row,e.target.value)}}>{STATUSES.map(s=><option key={s} value={s}>{statusLabel(s)}</option>)}</select>
+              {onOpenWorkspace&&<Button size="sm" onClick={()=>onOpenWorkspace(row.id)}>{t("openWorkspace")}</Button>}</article>)}</section>)}</div> : matching.length ? (
               <ul className="space-y-2">
                 {matching.map((row) => {
                   const workspace = byId.get(row.id);

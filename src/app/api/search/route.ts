@@ -1,3 +1,4 @@
+import {observeSearch} from "@/lib/searchMetrics";
 import { searchText, textFilter } from "@/lib/searchText";
 import {resolveDocumentStatuses} from "@/lib/documentReviews.server";
 import {privateNoStoreJson} from "@/lib/apiResponse";
@@ -198,6 +199,7 @@ export async function GET(req: Request) {
     for (const e of essays)
       found.push({ kind: "essay", id: e.id, title: e.title || e.essayType, subtitle: "Essay", group: "applications", tab: "materials/essays" });
 
+    observeSearch("global",q,found.length);
     return privateNoStoreJson({
       query: q,
       results: found.slice(0, 30),
