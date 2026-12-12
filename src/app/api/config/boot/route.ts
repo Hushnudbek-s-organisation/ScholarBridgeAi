@@ -1,4 +1,4 @@
-import { getBranding } from "@/lib/branding";
+import { resolveBranding } from "@/lib/branding";
 import { publicCacheJson } from "@/lib/apiResponse";
 import { DEFAULT_HIDDEN_NAV_ITEMS, parseHiddenNav } from "@/lib/navSections";
 import { parseSectionHelp } from "@/lib/growth/defaults";
@@ -19,18 +19,14 @@ export const dynamic = "force-dynamic";
  * No user data is involved: branding assets, hidden sidebar ids and intro copy.
  */
 export async function GET() {
-  const [branding, navRaw, guideRaw] = await Promise.all([
-    getBranding().catch(() => ({ logo: null, favicon: null })),
-    import("@/lib/config")
-      .then(({ getConfig }) => getConfig("nav_hidden_items"))
-      .catch(() => null),
-    import("@/lib/config")
-      .then(({ getConfig }) => getConfig("section_help"))
-      .catch(() => null),
-  ]);
+  const [logo, favicon, navRaw, guideRaw] = await import("@/lib/config")
+    .then(({ getConfigValues }) => getConfigValues([
+      "branding_logo_url", "branding_favicon_url", "nav_hidden_items", "section_help",
+    ]))
+    .catch(() => [undefined, undefined, null, null] as const);
 
   return publicCacheJson({
-    branding,
+    branding: resolveBranding(logo, favicon),
     nav: { hidden: navRaw === null ? DEFAULT_HIDDEN_NAV_ITEMS : parseHiddenNav(navRaw) },
     guide: { help: parseSectionHelp(guideRaw) },
   });

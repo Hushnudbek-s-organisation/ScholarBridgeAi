@@ -296,6 +296,10 @@ export interface PostAdmissionFunding {
   explanation: string[];
 }
 
+// These fallback sentences are English on both server and client. Use the
+// same separators even when their operating systems have different locales.
+const formatFundingAmount = new Intl.NumberFormat("en-US").format;
+
 export function postAdmissionFunding(input: {
   tuition: number | null;
   tuitionBasis?: OfferTuitionBasis;
@@ -320,35 +324,35 @@ export function postAdmissionFunding(input: {
   const notAllocated = Math.max(0, secured - plan.securedAllocatedTotal);
 
   const confirmedBreakdown = [
-    scholarship > 0 ? `scholarship $${scholarship.toLocaleString()}` : "",
-    aid > 0 ? `aid $${aid.toLocaleString()}` : "",
-    otherConfirmed > 0 ? `other confirmed funds $${otherConfirmed.toLocaleString()}` : "",
+    scholarship > 0 ? `scholarship $${formatFundingAmount(scholarship)}` : "",
+    aid > 0 ? `aid $${formatFundingAmount(aid)}` : "",
+    otherConfirmed > 0 ? `other confirmed funds $${formatFundingAmount(otherConfirmed)}` : "",
   ].filter(Boolean).join(" + ");
   const explanation: string[] = [];
   explanation.push(tuition == null
     ? "Tuition commitment is not recorded; verify the amount in the official offer letter."
-    : `Tuition commitment: $${tuition.toLocaleString()}.`);
+    : `Tuition commitment: $${formatFundingAmount(tuition)}.`);
   explanation.push(
     secured > 0
-      ? `Confirmed funding: $${secured.toLocaleString()}${confirmedBreakdown ? ` (${confirmedBreakdown})` : ""}.`
+      ? `Confirmed funding: $${formatFundingAmount(secured)}${confirmedBreakdown ? ` (${confirmedBreakdown})` : ""}.`
       : tuition == null
         ? "No confirmed funding is recorded."
         : "No confirmed funding yet — the full tuition is still your responsibility."
   );
   if (deposit != null) {
     explanation.push(
-      `Deposit: $${deposit.toLocaleString()}${input.depositDueDate ? ` due ${input.depositDueDate}` : ""}, payable to ${input.universityName}.`
+      `Deposit: $${formatFundingAmount(deposit)}${input.depositDueDate ? ` due ${input.depositDueDate}` : ""}, payable to ${input.universityName}.`
     );
   } else {
     explanation.push("No deposit recorded. Check your offer letter for the deposit amount and due date.");
   }
   explanation.push(remaining == null
     ? "Remaining tuition after confirmed funding cannot be calculated until the tuition amount is verified."
-    : `Remaining after confirmed funding: $${remaining.toLocaleString()}.`);
+    : `Remaining after confirmed funding: $${formatFundingAmount(remaining)}.`);
 
-  if(notAllocated>0)explanation.push(`$${notAllocated.toLocaleString()} of confirmed funding is not allocated to this tuition amount; restrictions and excess do not pay unrelated costs.`);
-  if(plan.conditionalTotal>0)explanation.push(`Conditional funding recorded: $${plan.conditionalTotal.toLocaleString()} (planned, applied or awarded; excluded from confirmed tuition coverage).`);
-  if(plan.repayableTotal>0)explanation.push(`Confirmed loans: $${plan.repayableTotal.toLocaleString()}, repayable rather than grant funding.`);
+  if(notAllocated>0)explanation.push(`$${formatFundingAmount(notAllocated)} of confirmed funding is not allocated to this tuition amount; restrictions and excess do not pay unrelated costs.`);
+  if(plan.conditionalTotal>0)explanation.push(`Conditional funding recorded: $${formatFundingAmount(plan.conditionalTotal)} (planned, applied or awarded; excluded from confirmed tuition coverage).`);
+  if(plan.repayableTotal>0)explanation.push(`Confirmed loans: $${formatFundingAmount(plan.repayableTotal)}, repayable rather than grant funding.`);
   explanation.push("Funding disbursement timing is not recorded; confirmed commitments do not prove upfront availability or reduce the recorded deposit.");
   return {
     scenario:"confirmed",

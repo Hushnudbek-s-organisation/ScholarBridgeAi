@@ -31,6 +31,7 @@ function publicProfile(row: typeof schollyProfiles.$inferSelect, stageKnown: boo
 
 async function ensureProfile(profileId: number) {
   const [student] = await db.select({
+    profile: schollyProfiles,
     preferredLocale: studentProfiles.preferredLocale,
     degreeLevel: studentProfiles.degreeLevel,
     targetMajor: studentProfiles.targetMajor,
@@ -43,13 +44,20 @@ async function ensureProfile(profileId: number) {
     hasApplication: exists(db.select({ id: applications.id })
       .from(applications).where(eq(applications.profileId, profileId))),
   })
-    .from(studentProfiles).where(eq(studentProfiles.id, profileId)).limit(1);
+    .from(studentProfiles)
+    .leftJoin(schollyProfiles, eq(schollyProfiles.userId, studentProfiles.id))
+    .where(eq(studentProfiles.id, profileId)).limit(1);
   if (!student) return null;
-  await db.insert(schollyProfiles).values({
-    userId: profileId,
-    lang: student.preferredLocale === "ru" || student.preferredLocale === "en" ? student.preferredLocale : "uz",
-  }).onConflictDoNothing({ target: schollyProfiles.userId });
-  const [row] = await db.select().from(schollyProfiles).where(eq(schollyProfiles.userId, profileId)).limit(1);
+  let row = student.profile;
+  if (!row) {
+    const [created] = await db.insert(schollyProfiles).values({
+      userId: profileId,
+      lang: student.preferredLocale === "ru" || student.preferredLocale === "en" ? student.preferredLocale : "uz",
+    }).onConflictDoNothing({ target: schollyProfiles.userId }).returning();
+    // A concurrent first visit may have created the profile after our read.
+    row = created ?? (await db.select().from(schollyProfiles)
+      .where(eq(schollyProfiles.userId, profileId)).limit(1))[0];
+  }
   if (!row) return null;
   // The same profile signals used by the dashboard identify the move from
   // Discover to Match. A saved university or tracked application is direct

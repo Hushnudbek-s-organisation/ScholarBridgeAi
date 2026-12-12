@@ -1,6 +1,6 @@
 import {resolveDocumentStatuses} from "@/lib/documentReviews.server";
 import {privateNoStoreJson} from "@/lib/apiResponse";
-import { and, desc, eq, ilike, or } from "drizzle-orm";
+import { and, desc, eq, ilike, or, sql, type Column, type GetColumnData, type SQL, type SQLWrapper } from "drizzle-orm";
 import { db } from "@/db";
 import {
   applications,
@@ -20,6 +20,26 @@ import { localizeCity, localizeCountry, localizeScholarshipProvider } from "@/li
 
 export const dynamic = "force-dynamic";
 
+// JSON aggregation bypasses Drizzle's column-name mapping. Alias every scalar
+// explicitly, including the date strings needed for document verification.
+function hits<T extends Record<string, Column>>(columns: T) {
+  const fields = Object.entries(columns).map(([name, column]) => [name, sql`${column}`.as(name)]);
+  return db.select(Object.fromEntries(fields) as {
+    [K in keyof T]: SQL.Aliased<GetColumnData<T[K]>>;
+  });
+}
+
+// One pool checkout and one consistent snapshot across the nine bounded lists.
+// Keep predicates, per-list limits and types on the individual query builders.
+async function searchGroups<T extends Record<string, SQLWrapper & PromiseLike<unknown[]>>>(queries: T) {
+  type Groups = { [K in keyof T]: Awaited<T[K]> };
+  const lists = Object.entries(queries).map(([name, query]) =>
+    sql`(select coalesce(json_agg(hit), '[]'::json) from (${query.getSQL()}) as hit) as ${sql.identifier(name)}`
+  );
+  const { rows } = await db.execute<Groups>(sql`select ${sql.join(lists, sql`, `)}`);
+  return rows[0];
+}
+
 /**
  * GET /api/search?q=&profileId= — the global command search (spec §34).
  *
@@ -34,7 +54,7 @@ export const dynamic = "force-dynamic";
  */
 export async function GET(req: Request) {
   const { searchParams } = new URL(req.url);
-  const q = (searchParams.get("q") ?? "").trim();
+  const q = (searchParams.get("q") ?? "").trim().slice(0, 200);
   const locale = localeFromRequest(req);
   const g = await guardStudent(req, searchParams.get("profileId"));
   if (!g.ok) return g.response;
@@ -71,7 +91,8 @@ export async function GET(req: Request) {
       return privateNoStoreJson({ query: q, results: features.slice(0, 12), counts: { features: features.length } });
     }
 
-    const like = `%${q}%`;
+    const literal = q.replace(/[\\%_]/g, "\\$&");
+    const like = `%${literal}%`;
     const found: {
       kind: string;
       id: string | number;
@@ -86,20 +107,17 @@ export async function GET(req: Request) {
     );
     found.push(...featureHits);
 
-    const [unis, schs, apps, docs, stories, courseRows, tasks, activities, essays] = await Promise.all([
-      db
-        .select({ id: universities.id, name: universities.name, country: universities.country, city: universities.city })
+    const { unis, schs, apps, docs, stories, courseRows, tasks, activities, essays } = await searchGroups({
+      unis: hits({ id: universities.id, name: universities.name, country: universities.country, city: universities.city })
         .from(universities)
-        .where(and(eq(universities.isActive, true), or(ilike(universities.name, like), ilike(universities.city, like))))
-        .orderBy(universities.worldRanking)
+        .where(and(eq(universities.isActive, true), or(ilike(universities.name, like), ilike(universities.shortName, like), ilike(universities.city, like))))
+        .orderBy(sql`case when ${ilike(universities.shortName, literal)} then 0 when ${ilike(universities.name, literal + "%")} then 1 else 2 end`, universities.worldRanking, universities.id)
         .limit(6),
-      db
-        .select({ id: scholarships.id, title: scholarships.title, provider: scholarships.provider, country: scholarships.country })
+      schs: hits({ id: scholarships.id, title: scholarships.title, provider: scholarships.provider, country: scholarships.country })
         .from(scholarships)
         .where(and(eq(scholarships.isActive, true), or(ilike(scholarships.title, like), ilike(scholarships.provider, like))))
         .limit(6),
-      db
-        .select({ id: applications.id, universityName: applications.universityName, programName: applications.programName, universityId: applications.universityId })
+      apps: hits({ id: applications.id, universityName: applications.universityName, programName: applications.programName })
         .from(applications)
         .where(
           and(
@@ -109,13 +127,18 @@ export async function GET(req: Request) {
         )
         .orderBy(desc(applications.updatedAt))
         .limit(6),
-      db
-        .select()
+      docs: hits({
+        // Include every field bound by documentIdentity, never the file content.
+        id: userDocuments.id, title: userDocuments.title, status: userDocuments.status,
+        docType: userDocuments.docType, verificationNote: userDocuments.verificationNote,
+        fileUrl: userDocuments.fileUrl, fileName: userDocuments.fileName,
+        fileSizeBytes: userDocuments.fileSizeBytes, mimeType: userDocuments.mimeType,
+        expiresAt: userDocuments.expiresAt, issuedAt: userDocuments.issuedAt,
+      })
         .from(userDocuments)
         .where(and(eq(userDocuments.profileId, profileId), ilike(userDocuments.title, like)))
         .limit(6),
-      db
-        .select({ id: successStories.id, admittedUniversity: successStories.admittedUniversity, major: successStories.major })
+      stories: hits({ id: successStories.id, admittedUniversity: successStories.admittedUniversity, major: successStories.major })
         .from(successStories)
         .where(
           and(
@@ -124,27 +147,23 @@ export async function GET(req: Request) {
           )
         )
         .limit(6),
-      db
-        .select({ id: courses.id, title: courses.title, description: courses.description })
+      courseRows: hits({ id: courses.id, title: courses.title, description: courses.description })
         .from(courses)
         .where(and(eq(courses.isPublished, true), ilike(courses.title, like)))
         .limit(4),
-      db
-        .select({ id: journeyDeadlines.id, title: journeyDeadlines.title, kind: journeyDeadlines.kind })
+      tasks: hits({ id: journeyDeadlines.id, title: journeyDeadlines.title, kind: journeyDeadlines.kind })
         .from(journeyDeadlines)
         .where(and(eq(journeyDeadlines.profileId, profileId), ilike(journeyDeadlines.title, like)))
         .limit(5),
-      db
-        .select({ id: studentActivities.id, title: studentActivities.title, category: studentActivities.category })
+      activities: hits({ id: studentActivities.id, title: studentActivities.title, category: studentActivities.category })
         .from(studentActivities)
         .where(and(eq(studentActivities.profileId, profileId), ilike(studentActivities.title, like)))
         .limit(5),
-      db
-        .select({ id: essayVersions.id, title: essayVersions.title, essayType: essayVersions.essayType })
+      essays: hits({ id: essayVersions.id, title: essayVersions.title, essayType: essayVersions.essayType })
         .from(essayVersions)
         .where(and(eq(essayVersions.profileId, profileId), ilike(essayVersions.title, like)))
         .limit(5),
-    ]);
+    });
 
     for (const u of unis)
       // The row id travels on the `scholarbridge:focus-record` event, so the

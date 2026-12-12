@@ -262,9 +262,14 @@ export function UniversityExplorer({
     [],
   );
 
-  const onSearchInput = (value: string) => {
+  const onSearchInput = (value: string, immediate = false) => {
     setSearch(value);
     if (searchDebounceRef.current !== null) window.clearTimeout(searchDebounceRef.current);
+    if (immediate || !value.trim()) {
+      searchDebounceRef.current = null;
+      setDebouncedSearch(value);
+      return;
+    }
     searchDebounceRef.current = window.setTimeout(() => {
       searchDebounceRef.current = null;
       setDebouncedSearch(value);
@@ -787,6 +792,10 @@ export function UniversityExplorer({
               data-scholly-help="searchUniversity"
               value={search}
               onChange={(e) => onSearchInput(e.target.value)}
+              enterKeyHint="search"
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && !e.nativeEvent.isComposing) onSearchInput(e.currentTarget.value, true);
+              }}
               className="min-h-11 w-full rounded-surface border border-slate-200 py-2 pl-9 pr-3 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 sm:text-sm"
             />
           </div>

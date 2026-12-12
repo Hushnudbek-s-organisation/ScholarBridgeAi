@@ -600,6 +600,13 @@ export function Navbar({
     [visibleDestinations, paneItems, utilityItems, hintFor, t]
   );
 
+  const guideTopics = useMemo(() => paletteItems.filter(item => !item.premium).map(item => ({
+    id: item.id,
+    title: item.label,
+    hint: item.hint ?? item.searchTerms?.split("  ")[0],
+    keywords: item.searchTerms ?? "",
+  })), [paletteItems]);
+
   const go = useCallback(
     (id: string) => {
       setDrawerOpen(false);
@@ -892,12 +899,7 @@ export function Navbar({
         profileName={activeProfile?.name ?? ""}
         profileFacts={[activeProfile?.targetMajor ?? "", activeProfile?.degreeLevel ?? ""]}
         navigate={go}
-        topics={paletteItems.filter(item => !item.premium).map(item => ({
-          id: item.id,
-          title: item.label,
-          hint: ("hint" in item ? item.hint : undefined) ?? ("searchTerms" in item ? item.searchTerms?.split("  ")[0] : undefined),
-          keywords: "searchTerms" in item ? item.searchTerms ?? "" : "",
-        }))}
+        topics={guideTopics}
       />
 
       {/* ================= PHONE / TABLET: SLIDE-IN MENU ================= */}

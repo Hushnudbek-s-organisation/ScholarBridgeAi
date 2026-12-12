@@ -23,18 +23,19 @@ function defaultLogoUrl(): string {
   return base ? `${base}/storage/v1/object/public/${brandingBucket()}/logo.png` : BUNDLED_LOGO_URL;
 }
 
+export function resolveBranding(logo?: string, favicon?: string) {
+  return { logo: logo || defaultLogoUrl(), favicon: favicon || defaultLogoUrl() };
+}
+
 export async function getBranding() {
   // Keep the client-safe branding constants importable during builds where a
   // database connection is intentionally not configured.
   try {
     const { getConfigValues } = await import("@/lib/config");
     const [logo, favicon] = await getConfigValues(["branding_logo_url", "branding_favicon_url"]);
-    return {
-      logo: logo || defaultLogoUrl(),
-      favicon: favicon || defaultLogoUrl(),
-    };
+    return resolveBranding(logo, favicon);
   } catch {
-    return { logo: defaultLogoUrl(), favicon: defaultLogoUrl() };
+    return resolveBranding();
   }
 }
 

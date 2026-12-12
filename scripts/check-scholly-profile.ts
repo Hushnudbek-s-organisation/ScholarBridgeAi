@@ -2,6 +2,21 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { isSchollyLocale, isSupportedTimeZone } from "../src/lib/scholly-profile";
+import { indexGuide, rankGuide } from "../src/lib/schollyGuide";
+const guide = indexGuide(["universities", "universities/search", "scholarships", "scholarships/browse",
+  "materials", "materials/essays", "materials/documents", "study-plan", "study-plan/tests",
+].map(id => ({ id, title: id, keywords: "" })));
+for (const [query, target] of [
+  ["Grantlarni qayerdan topaman?", "scholarships/browse"],
+  ["Universitetlarni ko‘rsat", "universities/search"],
+  ["Загрузить документ", "materials/documents"],
+  ["IELTS", "study-plan/tests"],
+  ["Essay recommendations", "materials/essays"],
+]) {
+  assert.equal(rankGuide(guide, query, "profile")[0].topic.id, target);
+}
+assert.equal(rankGuide(guide, "xyzzy", "universities")[0].score, 0);
+
 
 assert.equal(isSupportedTimeZone("Asia/Tashkent"), true);
 assert.equal(isSupportedTimeZone("America/Los_Angeles"), true);

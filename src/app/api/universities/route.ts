@@ -232,31 +232,38 @@ export async function GET(req: Request) {
     const majorFilter = searchParams.get("major")?.trim().slice(0, 120);
     if (majorFilter && majorFilter !== "All" && majorFilter.trim()) {
       const major = majorFilter.trim();
+      // Shared fields are common across programmes. Resolve each label once
+      // per request and keep the sort comparator free of tokenization work.
+      const fits = new Map<string, ReturnType<typeof subjectAffinity>>();
+      const scores = new Map<number, number>();
+      function affinity(field: string) {
+        let fit = fits.get(field);
+        if (!fit) {
+          fit = subjectAffinity([major], field);
+          fits.set(field, fit);
+        }
+        return fit;
+      }
       allUnis = allUnis.filter((u) => {
-        const candidates: string[] = [];
-        if (u.programMajor) candidates.push(u.programMajor);
-        const fields = programFieldsByUni.get(u.id);
-        if (fields) candidates.push(...fields);
-        // Also consider name contains major as very weak fallback via affinity on name
-        if (candidates.length === 0) {
-          // No programme info at all — can't claim it offers this major.
-          // We still check name with affinity, but only exact/synonym counts.
-          const fit = subjectAffinity([major], u.name);
+        const fields = programFieldsByUni.get(u.id) ?? [];
+        if (!fields.length && !u.programMajor) {
+          const fit = affinity(u.name);
           return fit.level === "exact" || fit.level === "synonym";
         }
-        return candidates.some((field) => {
-          const fit = subjectAffinity([major], field);
-          return fit.level === "exact" || fit.level === "synonym" || fit.level === "partial";
-        });
+        const candidates = u.programMajor ? [u.programMajor, ...fields] : fields;
+        let matches = false;
+        let best = 0;
+        for (const field of candidates) {
+          const fit = affinity(field);
+          if (fit.level === "exact" || fit.level === "synonym" || fit.level === "partial") matches = true;
+          best = Math.max(best, fit.score);
+        }
+        if (matches) scores.set(u.id, best);
+        return matches;
       });
-      // Rank by major affinity so the best subject match appears first (exact > synonym > partial),
-      // then by world ranking as a tie-breaker. This ensures the 12 shown for a major are the most relevant.
       allUnis.sort((a, b) => {
-        const fieldsA = [...(a.programMajor ? [a.programMajor] : []), ...(programFieldsByUni.get(a.id) ?? [])];
-        const fieldsB = [...(b.programMajor ? [b.programMajor] : []), ...(programFieldsByUni.get(b.id) ?? [])];
-        const scoreA = fieldsA.length ? Math.max(...fieldsA.map((f) => subjectAffinity([major], f).score)) : 0;
-        const scoreB = fieldsB.length ? Math.max(...fieldsB.map((f) => subjectAffinity([major], f).score)) : 0;
-        if (scoreB !== scoreA) return scoreB - scoreA;
+        const difference = (scores.get(b.id) ?? 0) - (scores.get(a.id) ?? 0);
+        if (difference) return difference;
         if (a.worldRanking == null && b.worldRanking == null) return a.name.localeCompare(b.name);
         if (a.worldRanking == null) return 1;
         if (b.worldRanking == null) return -1;

@@ -2,7 +2,7 @@
 
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, m as Motion } from "framer-motion";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import { useDialogFocusTrap } from "@/hooks/useDialogFocusTrap";
 import { NAV_GROUP_I18N, type NavGroupId } from "@/lib/navSections";
 import {
@@ -59,7 +59,7 @@ function fold(s: string) {
     .toLowerCase()
     .normalize("NFD")
     .replace(/[\u0300-\u036f]/g, "")
-    .replace(/[''`ʻʼ]/g, "");
+    .replace(/['’‘`ʻʼ]/g, "");
 }
 
 const ENTITY_ICONS: Record<string, React.ComponentType<{ className?: string }>> = {
@@ -93,71 +93,81 @@ export function CommandPalette({
 }: CommandPaletteProps & { profileId?: number | null }) {
   const t = useTranslations("nav");
   const [query, setQuery] = useState("");
-  const [cursor, setCursor] = useState(0);
-  const [entities, setEntities] = useState<PaletteItem[]>([]);
-  const [searching, setSearching] = useState(false);
+  const common = useTranslations("common");
+  const locale = useLocale();
+  const [activeId, setActiveId] = useState<string | null>(null);
+  const [remote, setRemote] = useState<{ key: string; items: PaletteItem[]; failed?: boolean } | null>(null);
+  const [attempt, setAttempt] = useState(0);
+  const q = query.trim();
+  const requestKey = open && profileId && q.length >= 2 ? `${profileId}:${locale}:${attempt}:${q}` : null;
+  const response = remote?.key === requestKey ? remote : null;
+  const searching = !!requestKey && !response;
   const dialogRef = useRef<HTMLDivElement | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLUListElement>(null);
   useDialogFocusTrap({ open, dialogRef, onEscape: onClose });
 
-  const results = useMemo(() => {
-    const q = fold(query.trim());
-    const all = entities.length > 0 ? [...entities, ...items] : items;
-    if (!q) return items;
-    const words = q.split(/\s+/);
-    return all
-      .map((it) => {
-        const hay = fold(`${it.label} ${it.hint ?? ""} ${it.searchTerms ?? ""} ${it.id} ${it.group ?? ""}`);
-        if (!words.every((w) => hay.includes(w))) return null;
-        const score = it.entity ? -1 : fold(it.label).startsWith(q) ? 0 : fold(it.label).includes(q) ? 1 : 2;
-        return { it, score };
-      })
-      .filter((x): x is { it: PaletteItem; score: number } => !!x)
-      .sort((a, b) => a.score - b.score)
-      .map((x) => x.it);
-  }, [items, entities, query]);
+  const index = useMemo(() => items.map(it => ({
+    it,
+    label: fold(it.label),
+    hay: fold(`${it.label} ${it.hint ?? ""} ${it.searchTerms ?? ""} ${it.id} ${it.group ?? ""}`),
+  })), [items]);
 
-  // Debounced live search against the student's OWN records.
-  // Every state write happens inside the timer callback — a synchronous
-  // setState in an effect body is exactly what the React compiler rejects.
+  const results = useMemo(() => {
+    const term = fold(q);
+    if (!term) return items;
+    const words = term.split(/\s+/);
+    const local = index
+      .filter(({ hay }) => words.every(word => hay.includes(word)))
+      .map(({ it, label }) => ({ it, score: label.startsWith(term) ? 0 : label.includes(term) ? 1 : 2 }))
+      .sort((a, b) => a.score - b.score)
+      .map(({ it }) => it);
+    // A record may match a short name or an untranslated field absent from its label.
+    return response?.items.length ? [...response.items, ...local] : local;
+  }, [items, index, response, q]);
+  const cursor = Math.max(0, results.findIndex(item => item.id === activeId));
+
   useEffect(() => {
-    const q = query.trim();
-    if (!open || q.length < 2 || !profileId) {
-      const clear = window.setTimeout(() => {
-        setEntities([]);
-        setSearching(false);
-      }, 0);
-      return () => window.clearTimeout(clear);
-    }
+    if (!requestKey) return;
+    const controller = new AbortController();
+    let timeout: number | undefined;
     const timer = window.setTimeout(async () => {
-      setSearching(true);
+      timeout = window.setTimeout(() => {
+        controller.abort();
+        setRemote({ key: requestKey, items: [], failed: true });
+      }, 10000);
       try {
-        const res = await fetch(`/api/search?profileId=${profileId}&q=${encodeURIComponent(q)}`, { cache: "no-store" });
-        const json = await res.json().catch(() => ({}));
-        const list: PaletteItem[] = Array.isArray(json.results)
-          ? json.results
-              .filter((r: { kind: string }) => r.kind !== "feature")
-              .map((r: any) => ({
-                id: `${r.kind}-${r.id}`,
-                label: r.title,
-                hint: r.subtitle,
-                group: r.group && NAV_GROUP_I18N[r.group as NavGroupId]
-                  ? t(NAV_GROUP_I18N[r.group as NavGroupId] as never)
-                  : undefined,
-                icon: ENTITY_ICONS[r.kind] ?? Search,
-                entity: { kind: r.kind, tab: r.tab, id: r.id },
-              }))
-          : [];
-        setEntities(list);
+        const res = await fetch(`/api/search?profileId=${profileId}&q=${encodeURIComponent(q)}`, {
+          cache: "no-store", signal: controller.signal,
+        });
+        if (!res.ok) throw new Error("Search unavailable");
+        const json = await res.json();
+        if (!Array.isArray(json.results)) throw new Error("Invalid search response");
+        const list: PaletteItem[] = json.results
+          .filter((r: { kind: string }) => r.kind !== "feature")
+          .map((r: { kind: string; id: string | number; title: string; subtitle: string; group: string; tab: string }) => ({
+            id: `${r.kind}-${r.id}`,
+            label: r.title,
+            hint: r.subtitle,
+            group: r.group && NAV_GROUP_I18N[r.group as NavGroupId]
+              ? t(NAV_GROUP_I18N[r.group as NavGroupId] as never)
+              : undefined,
+            icon: ENTITY_ICONS[r.kind] ?? Search,
+            entity: { kind: r.kind, tab: r.tab, id: r.id },
+          }));
+        if (!controller.signal.aborted) setRemote({ key: requestKey, items: list });
       } catch {
-        setEntities([]);
+        if (!controller.signal.aborted) setRemote({ key: requestKey, items: [], failed: true });
       } finally {
-        setSearching(false);
+        window.clearTimeout(timeout);
       }
     }, 180);
-    return () => window.clearTimeout(timer);
-  }, [query, open, profileId, t]);
+    return () => {
+      window.clearTimeout(timer);
+      window.clearTimeout(timeout);
+      controller.abort();
+    };
+  }, [requestKey, q, profileId, t]);
 
   // Focus the input when opened. The parent remounts this component on every
   // open (key), so the query/cursor state always starts fresh.
@@ -184,12 +194,13 @@ export function CommandPalette({
   };
 
   const onKey = (e: React.KeyboardEvent) => {
+    if (e.nativeEvent.isComposing || !results.length) return;
     if (e.key === "ArrowDown") {
       e.preventDefault();
-      setCursor((c) => Math.min(results.length - 1, c + 1));
+      setActiveId(results[Math.min(results.length - 1, cursor + 1)].id);
     } else if (e.key === "ArrowUp") {
       e.preventDefault();
-      setCursor((c) => Math.max(0, c - 1));
+      setActiveId(results[Math.max(0, cursor - 1)].id);
     } else if (e.key === "Enter" && results[cursor]) {
       e.preventDefault();
       chooseItem(results[cursor]);
@@ -225,10 +236,17 @@ export function CommandPalette({
               <Search className="h-4 w-4 shrink-0 text-slate-500" />
               <input
                 ref={inputRef}
+                role="combobox"
+                aria-controls="command-results"
+                aria-expanded={open}
+                aria-autocomplete="list"
+                aria-activedescendant={results[cursor] ? `command-option-${cursor}` : undefined}
+                maxLength={200}
                 value={query}
                 onChange={(e) => {
+                  if (q !== e.target.value.trim()) setRemote(null);
                   setQuery(e.target.value);
-                  setCursor(0);
+                  setActiveId(null);
                 }}
                 placeholder={t("searchPlaceholder")}
                 className="h-12 w-full bg-transparent text-sm text-slate-900 placeholder:text-slate-500 focus:outline-none"
@@ -242,9 +260,18 @@ export function CommandPalette({
                 <X className="h-4 w-4" />
               </Button>
             </div>
-            <ul ref={listRef} className="max-h-[55vh] overflow-y-auto p-2" role="listbox">
-              {results.length === 0 && (
-                <li className="px-3 py-8 text-center text-sm text-slate-500">
+            {response?.failed && (
+              <div role="status" className="flex items-center justify-between px-3 py-2 text-sm">
+                {common("error")}
+                <Button variant="unstyled" onClick={() => {
+                  setAttempt(value => value + 1);
+                  inputRef.current?.focus();
+                }}>{common("sectionError.retry")}</Button>
+              </div>
+            )}
+            <ul id="command-results" ref={listRef} aria-busy={searching} aria-label={t("searchTitle")} className="max-h-[55vh] overflow-y-auto p-2" role="listbox">
+              {results.length === 0 && !response?.failed && (
+                <li role="presentation" aria-live="polite" className="px-3 py-8 text-center text-sm text-slate-500">
                   {searching ? t("searchLoading") : t("searchEmpty")}
                 </li>
               )}
@@ -252,10 +279,10 @@ export function CommandPalette({
                 const Icon = it.icon;
                 const active = idx === cursor;
                 return (
-                  <li key={it.id} data-idx={idx} role="option" aria-selected={active}>
+                  <li key={it.id} id={`command-option-${idx}`} data-idx={idx} role="option" aria-selected={active}>
                     <Button variant="unstyled"
                       onClick={() => chooseItem(it)}
-                      onMouseMove={() => setCursor(idx)}
+                      onMouseMove={() => setActiveId(it.id)}
                       className={`flex w-full items-start gap-3 rounded-surface px-3 py-2.5 text-left transition-colors ${
                         active ? "bg-indigo-50" : "hover:bg-slate-50"
                       }`}
