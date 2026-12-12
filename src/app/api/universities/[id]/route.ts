@@ -3,6 +3,7 @@ import { ensureCatalogRevision } from "@/lib/catalogCache";
 import { postgresId } from "@/lib/pagination";
 import { hasVerifiedProgramEvidence } from "@/lib/catalogEvidence";
 import { loadCatalogueFacts } from "@/lib/catalogueFacts.server";
+import { programmeRequirementFields } from "@/lib/universityDetailRequirements";
 import { withScopedDetailRequirements } from "@/lib/universityDetailRequirements";
 import { legacyEvidence } from "@/lib/factPresentation";
 import { privateNoStoreJson } from "@/lib/apiResponse";
@@ -274,7 +275,11 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
     const requirementContext={programId,admissionCycle:contextText("admissionCycle",100),applicantScope:contextText("applicantScope",200),degreeLevel:contextText("degreeLevel",100)};
     const scopedPayload=async(base:Record<string,unknown>)=>{
       const rows=(base.programs??[]) as {id:number}[];
-      const [institution,programmes]=await Promise.all([loadCatalogueFacts("university",[uniId]),loadCatalogueFacts("program",rows.map(row=>row.id))]);
+      // Course lists and fee scenarios are requested when the student opens one programme.
+      const [institution,programmes] = await Promise.all([
+        loadCatalogueFacts("university",[uniId]),
+        loadCatalogueFacts("program", rows.map(row => row.id), db, programmeRequirementFields),
+      ]);
       const allCycles = (base.applicationCycles ?? []) as {
         programId: number | null;
         cycleYear: number | null;
@@ -289,7 +294,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
         if (programId != null && cycle.programId !== programId) return false;
         const year = requirementContext.admissionCycle;
         if (year && cycle.academicYear !== year && String(cycle.cycleYear) !== year) return false;
-        const key = [cycle.deadline, cycle.intake, cycle.applicationType, cycle.isVerified].join("|");
+        const key = [cycle.programId, cycle.deadline, cycle.intake, cycle.applicationType, cycle.isVerified].join("|");
         if (seen.has(key)) return false;
         seen.add(key);
         return true;
@@ -400,6 +405,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
       db.execute<{ id: number; imageUrl: string; altText: string | null; caption: string | null; sourceUrl: string }>(
         sql`SELECT id, image_url as "imageUrl", alt_text as "altText", caption, source_url as "sourceUrl"
             FROM public.university_images WHERE university_id = ${uniId}
+            AND image_type IS DISTINCT FROM 'logo'
             AND verification_status = 'verified' AND image_url LIKE 'https://%' AND source_url LIKE 'https://%'
             ORDER BY is_primary DESC NULLS LAST, display_order ASC NULLS LAST, id LIMIT 12`
       ).catch(() =>({ rows: [] })),

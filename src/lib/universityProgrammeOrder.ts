@@ -1,9 +1,22 @@
 import { normalizeDegreeLevel, type DegreeLevel } from "@/lib/degreeLevels";
-import { normalizeSubject, subjectAffinity } from "@/lib/subjectAffinity";
+import { canonicalSubjectId, normalizeSubject, REVIEWED_SUBJECT_IDENTITIES, subjectAffinity } from "@/lib/subjectAffinity";
 
 export type ProgrammeGroup = Exclude<DegreeLevel, "All"> | "other";
 
 const groupOrder: ProgrammeGroup[] = ["Bachelor", "Master", "PhD", "Diploma", "other"];
+
+// Compare subjects without degree wrappers like "BS in ..." or "... (MS)".
+// Keep the full official title for display and for explicit programme picks.
+function programmeSubject(name: string) {
+  return name.trim()
+    .replace(/^(?:BS|BA|BSc|MS|MA|MSc|PhD)\s+in\s+/i, "")
+    .replace(/\s+(?:Major|\((?:BS|BA|BSc|MS|MA|MSc|PhD|Minor|PhD Minor)\))$/i, "");
+}
+
+export function programmeAliases(name: string) {
+  const id = canonicalSubjectId(programmeSubject(name));
+  return id ? REVIEWED_SUBJECT_IDENTITIES[id].aliases.join(" ") : "";
+}
 
 export function orderUniversityProgrammes<T extends { name: string; field: string | null; degree: string | null; officialName?: string | null; officialField?: string | null }>(
   programs: readonly T[],
@@ -17,12 +30,16 @@ export function orderUniversityProgrammes<T extends { name: string; field: strin
     const level = normalizeDegreeLevel(program.degree);
     const group = level && level !== "All" ? level : "other";
     const name = program.officialName || program.name;
-    const exact = exactTerms.has(normalizeSubject(name));
-    const field = preferences.fieldTerms.length > 0
-      ? subjectAffinity(preferences.fieldTerms, program.officialField || program.field || name)
-      : null;
-    const match = exact ? "exact" : field?.level === "exact" || field?.level === "synonym" ? "field" : field?.level === "partial" ? "related" : null;
-    const row = { program, match, score: exact ? 2 : field?.score ?? 0 } as const;
+    const subject = programmeSubject(name);
+    const exact = exactTerms.has(normalizeSubject(name)) || exactTerms.has(normalizeSubject(subject));
+    const fieldName = programmeSubject(program.officialField || program.field || subject);
+    const field = preferences.fieldTerms.length ? subjectAffinity(preferences.fieldTerms, fieldName) : null;
+    // A word shared by "Earth Systems" and "Computer Systems" is insufficient
+    // evidence for a match badge on a specific programme.
+    const related = field?.level === "partial" && canonicalSubjectId(fieldName)
+      && field.matchedInterests.some(term => canonicalSubjectId(term));
+    const match = exact ? "exact" : field?.score === 1 ? "field" : related ? "related" : null;
+    const row = { program, match, score: exact ? 2 : match ? field?.score ?? 0 : 0 } as const;
     const bucket = groups.get(group);
     if (bucket) bucket.push(row);
     else groups.set(group, [row]);

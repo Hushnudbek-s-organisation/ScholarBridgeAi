@@ -37,6 +37,16 @@ Rules:
 - Password hashes never leave the server: `sanitizeProfile()` strips
   `passwordHash` before any response is built.
 
+### Public programme guides
+
+`GET /api/universities/[id]/programs/[programId]` serves the public university
+catalogue. The handler validates both IDs and requires an active university
+and an active, verified programme linked to that university with a verification
+timestamp. Only selected fields from active, verified facts with an official
+publisher and an HTTPS source are projected into the response. The handler
+does not read student profiles or sessions. It omits internal notes and raw
+fact objects. Unknown, inactive or mismatched pairs return 404.
+
 ## 2. Required environment variables
 
 | Variable | Why |

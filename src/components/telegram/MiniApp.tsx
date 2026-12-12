@@ -2289,7 +2289,7 @@ function ProfileScreen({
               {editField(t.budget, "budgetAnnualUsd", { type: "number", min: 0, max: 10000000, step: 100 })}
               {editField(t.countries, "preferredCountries")}
             </div>
-            <p className={cn("text-xs", "tg-hint")}>{t.countriesHint}</p>
+            <p className={cn("text-sm", "tg-hint")}>{t.countriesHint}</p>
             <div className="flex flex-wrap gap-2">
               <PrimaryButton onClick={() => void saveProfile()} disabled={savingProfile}>
                 {savingProfile && <Loader2 className="h-4 w-4 animate-spin" />}{t.saveChanges}

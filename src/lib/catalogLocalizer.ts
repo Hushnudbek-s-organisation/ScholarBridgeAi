@@ -889,6 +889,8 @@ export function localizeFundingType(type: string | null | undefined, locale: Loc
 
 /** University type display (canonical filter values "Public"/"Private" kept). */
 const UNIVERSITY_TYPE_NAMES: Record<string, Record<TargetLocale, string>> = {
+  "Private research university": { uz: "Xususiy tadqiqot universiteti", ru: "Частный исследовательский университет" },
+  "Public research university": { uz: "Davlat tadqiqot universiteti", ru: "Государственный исследовательский университет" },
   Public: { uz: "Davlat", ru: "Государственный" },
   Private: { uz: "Xususiy", ru: "Частный" },
 };
