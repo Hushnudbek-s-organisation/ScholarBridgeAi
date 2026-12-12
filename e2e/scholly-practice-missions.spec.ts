@@ -4,6 +4,10 @@ import { Pool } from "pg";
 import { schollyDayKey } from "../src/lib/scholly-missions";
 import type { SchollyIeltsExercise } from "../src/lib/scholly-ielts.server";
 
+// The API fixture and its sprint dates use the Tashkent 04:00 boundary.
+ // Keep the browser's first profile sync on the same study day as the initial API request.
+test.use({ timezoneId: "Asia/Tashkent" });
+
 const fixtures = JSON.parse(readFileSync(process.env.E2E_FIXTURE_FILE!, "utf8"));
 const missionUrl = "/api/scholly/mission";
 

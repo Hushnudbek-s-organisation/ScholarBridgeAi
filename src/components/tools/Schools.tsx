@@ -1,4 +1,5 @@
 "use client";
+import { textFilter } from "@/lib/searchText";
 import { useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { field, card, grid, useText, useSaved, useData, Status, download, request, type Props } from "./common";
@@ -20,21 +21,20 @@ function MapView({ openSchool }: Props) {
     [city, pick] = useState(""),
     [zoom, setZoom] = useState(1);
   if (!atlas || !catalog) return <Status failed={atlas === null || catalog === null} />;
+  const matchesText = textFilter(q);
   const matches = catalog.schools.filter((s) =>
-    (
-      s.name +
-      " " +
-      s.city +
-      " " +
-      s.country +
-      " " +
-      s.name
-        .split(/\s+/)
-        .map((w) => w[0])
-        .join("")
-    )
-      .toLowerCase()
-      .includes(q.trim().toLowerCase()),
+    matchesText(
+      [
+        s.name,
+        s.city,
+        s.country,
+        s.name
+          .split(/\s+/)
+          .filter((w) => !/^(of|and|the|for)$/i.test(w))
+          .map((w) => w[0])
+          .join(""),
+      ].join(" "),
+    ),
   );
   const points = [...new Set(matches.map(key))].filter((k) => atlas.cities[k]);
   const [lat, lon, zone] = atlas.cities[city] ?? [0, 0, ""];
@@ -178,10 +178,10 @@ function Scenario({ profileId, openSchool }: Props) {
     [sat, S] = useState(""),
     [ielts, I] = useState(""),
     [busy, B] = useState(false),
-    [results, R] = useState<(Fit & { before: number | null })[] | null>();
+    [results, R] = useState<(Fit & { before: number | null; changes: string[] })[] | null>();
   async function compare() {
     B(true);
-    const url = "/api/chancing?all=1&profileId=" + profileId;
+    const url = "/api/chancing?view=changes&all=1&profileId=" + profileId;
     try {
       const [a, b] = await Promise.all(
         [
@@ -189,11 +189,30 @@ function Scenario({ profileId, openSchool }: Props) {
           url + "&scenario=1" + (sat ? "&scenarioSat=" + sat : "") + (ielts ? "&scenarioIelts=" + ielts : ""),
         ].map((path) => request<{ results: Fit[] }>(path)),
       );
-      const prev = new Map(a.results.map((s) => [s.universityId, s.fitScore]));
+      const prev = new Map(a.results.map((s) => [s.universityId, s]));
+      const status = (v?: string) =>
+        v === "met"
+          ? t("Mos", "Met", "Выполнено")
+          : v === "unmet"
+            ? t("Talab bajarilmadi", "Unmet", "Не выполнено")
+            : v === "not_applicable"
+              ? t("Tegishli emas", "Not applicable", "Неприменимо")
+              : t("Noma’lum", "Unknown", "Неизвестно");
       R(
         b.results
-          .map((s) => ({ ...s, before: prev.get(s.universityId) ?? null }))
-          .sort((a, b) => (b.fitScore ?? 0) - (b.before ?? 0) - ((a.fitScore ?? 0) - (a.before ?? 0))),
+          .map((s) => {
+            const old = prev.get(s.universityId);
+            const byProgram = new Map(old?.programmes.map((p) => [p.id, p.eligibilityStatus]));
+            const changes = s.programmes
+              .filter((p) => byProgram.has(p.id) && byProgram.get(p.id) !== p.eligibilityStatus)
+              .map((p) => p.name + " · " + status(byProgram.get(p.id)) + " → " + status(p.eligibilityStatus));
+            return { ...s, before: old?.fitScore ?? null, changes };
+          })
+          .sort(
+            (a, b) =>
+              Number(!!b.changes.length) - Number(!!a.changes.length) ||
+              (b.fitScore ?? 0) - (b.before ?? 0) - ((a.fitScore ?? 0) - (a.before ?? 0)),
+          ),
       );
     } catch {
       R(null);
@@ -257,6 +276,15 @@ function Scenario({ profileId, openSchool }: Props) {
         results && (
           <div className="max-h-80 overflow-y-auto">
             {!results.length && t("Avval universitet saqlang", "Save a university first", "Сохраните вуз")}
+            {results.length > 0 && !results.some((s) => s.changes.length || s.fitScore !== s.before) && (
+              <p>
+                {t(
+                  "Mavjud talablar bo‘yicha farq topilmadi. Ayrim ballar uchun rasmiy minimum e’lon qilinmagan bo‘lishi mumkin.",
+                  "No change under available rules. Some scores may have no published minimum.",
+                  "Изменений по доступным требованиям нет. Минимум может быть не опубликован.",
+                )}
+              </p>
+            )}
             {results.map((s) => (
               <div className="border-b py-3" key={s.universityId}>
                 <Button
@@ -267,6 +295,11 @@ function Scenario({ profileId, openSchool }: Props) {
                   {s.universityName}
                 </Button>{" "}
                 · {s.before ?? "—"} → {s.fitScore ?? "—"} / 100<p>{s.fitIssues?.[0]}</p>
+                {s.changes.map((text, i) => (
+                  <p key={i} className="my-1 rounded-control bg-well p-2">
+                    {text}
+                  </p>
+                ))}
               </div>
             ))}
           </div>

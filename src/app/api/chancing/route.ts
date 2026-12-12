@@ -70,6 +70,7 @@ export async function GET(req: Request) {
 
     // Optional What-If overrides. They change the CANONICAL assessment inputs
     // only — nothing is written back to the profile row.
+    let overrideIelts: number | null | undefined = undefined;
     let overrideSat: number | null | undefined = undefined;
     let overrideToefl: number | null | undefined = undefined;
     let overrideDegreeLevel: string | null | undefined = undefined;
@@ -97,6 +98,7 @@ export async function GET(req: Request) {
           return NextResponse.json({ error: `Invalid ${key} scenario value` }, { status: 400 });
         }
         (scenario as Record<string, number | null>)[field] = value;
+        if(key==="scenarioIelts")overrideIelts=value;
       }
       if (searchParams.has("scenarioMajor")) {
         const rawMajor = searchParams.get("scenarioMajor") ?? "";
@@ -255,6 +257,7 @@ export async function GET(req: Request) {
         profile: {
           ...profile,
           degreeLevel: overrideDegreeLevel ?? profile.degreeLevel ?? null,
+          ieltsScore: overrideIelts !== undefined ? overrideIelts : profile.ieltsScore,
           satScore: overrideSat !== undefined ? overrideSat : profile.satScore,
           toeflScore: overrideToefl !== undefined ? overrideToefl : profile.toeflScore,
         },
@@ -361,6 +364,12 @@ export async function GET(req: Request) {
       };
     });
 
+    if(searchParams.get("view")==="changes"){
+      return NextResponse.json({results:results.map(({universityId,universityName,fitScore,fitIssues,programmes})=>({
+        universityId,universityName,fitScore,fitIssues,
+        programmes:programmes.map(({id,name,eligibilityStatus})=>({id,name,eligibilityStatus})),
+      }))},{headers:{"Cache-Control":"private, no-store"}});
+    }
     const catalogUniversities = allCatalogUnis
       .map((u) => {
         const b = matchQsUniversityBenchmark(u);

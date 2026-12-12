@@ -143,6 +143,15 @@ export function DashboardOverview({ onResume,data, primaryTitle, primaryDetail, 
   const profileId = data.profile.id;
   const [hidden,change]=useState<number[]>([]);
   const [order,reorder]=useState([0,1,2]);
+  useEffect(()=>{
+    const refreshDay=(event:Event)=>{
+      if((event as CustomEvent<{profileId:number}>).detail?.profileId!==profileId)return;
+      setIeltsScore(null);
+      setPracticeRevision(revision=>revision+1);
+    };
+    window.addEventListener("scholly:timezone",refreshDay);
+    return()=>window.removeEventListener("scholly:timezone",refreshDay);
+  },[profileId]);
   const points = useSchollyPoints(profileId);
   const missionLocale = locale.startsWith("ru") ? "ru" : locale.startsWith("en") ? "en" : "uz";
   const copy = missionCopy[missionLocale];

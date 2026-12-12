@@ -130,6 +130,7 @@ export default function Simulation({ profileId }: Props) {
     if (run && run.due > 0 && run.due <= now) {
       let r = run;
       while (r.due > 0 && r.due <= now) r = advance(r, items(r.kind, r.step, r.hard), r.due);
+      window.speechSynthesis?.cancel();
       S(r);
     }
   }, [run, now, S]);
@@ -234,7 +235,7 @@ export default function Simulation({ profileId }: Props) {
       </>
     );
   const [name] = stage,
-    left = Math.max(0, Math.ceil((r.due - now) / 1000)),
+    left = Math.max(0, Math.ceil((r.due - Math.max(now, r.due - stage[1] * 60000)) / 1000)),
     isWriting = name === "Writing",
     listening = name === "Listening",
     noteId = r.step + "-" + r.i,
@@ -393,7 +394,9 @@ export default function Simulation({ profileId }: Props) {
         <Button
           onClick={() => {
             window.speechSynthesis?.cancel();
-            S(advance(r, qs, Date.now()));
+            const instant = Date.now();
+            T(instant);
+            S(advance(r, qs, instant));
           }}
         >
           {t("Tasdiqlash va o‘tish", "Confirm and continue", "Подтвердить и продолжить")}{" "}
