@@ -204,6 +204,7 @@ export function HubPage({
   title,
   intro,
   compactHeader = false,
+  hideBanner = false,
   primaryLabel,
   onPrimary,
   panes,
@@ -218,6 +219,7 @@ export function HubPage({
   title: string;
   intro: string;
   compactHeader?: boolean;
+  hideBanner?: boolean;
   primaryLabel?: string;
   onPrimary?: () => void;
   panes?: HubPaneDef[];
@@ -268,7 +270,7 @@ export function HubPage({
           <li aria-current="page" className="min-w-0 break-words font-bold text-slate-900 dark:text-white">{title}</li>
         </ol>
       </nav>
-      <div className="sb-hub-banner">
+      {!hideBanner && <div className={hasTabPanels ? "sb-hub-banner sb-hub-tabbed" : "sb-hub-banner"}>
       <JourneyCard tone={compactHeader ? "plain" : "hero"}>
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="min-w-0 flex-1">
@@ -295,7 +297,7 @@ export function HubPage({
           </div>
         )}
       </JourneyCard>
-      </div>
+      </div>}
 
       {hasTabPanels ? (
         <div className="space-y-4">

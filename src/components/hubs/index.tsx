@@ -269,11 +269,14 @@ export function UniversitiesHub({
   const tp = useTranslations("navPanes");
   const { panes, visible, label } = usePanes("universities");
   const active = useActivePane(pane, visible, hidden);
+  const [detailOpen, setDetailOpen] = useState(false);
+  const detailRef = useCallback((node: HTMLDivElement | null) => setDetailOpen(node !== null), []);
 
   return (
     <HubPage
       title={label}
       intro={t("introUniversities")}
+      hideBanner={active === "search" && detailOpen}
       // The CTA only makes sense from another tab: on "search" itself it is a
       // button that does nothing, so it is not rendered there.
       primaryLabel={active !== "search" ? t("primaryUniversities") : undefined}
@@ -285,6 +288,7 @@ export function UniversitiesHub({
     >
       {active === "search" && (
         <UniversityExplorer
+          detailRef={detailRef}
           activeProfile={profile}
           savedUniIds={savedUniIds ?? new Set<number>()}
           onSaveUniversity={onSaveUniversity ?? (async () => undefined)}

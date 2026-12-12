@@ -147,7 +147,7 @@ export default function PracticeExams({ mode = "student" }: { mode?: "admin"|"st
       <p>{index+1} / {round.questions.length} · {q.topic}</p>
       <fieldset disabled={busy} className="min-w-0 space-y-2">
         <legend className="mb-3 whitespace-pre-wrap break-words text-base font-semibold">{q.prompt}</legend>
-        {q.choices.map((text,i)=><label key={i} className="flex cursor-pointer items-center gap-3 rounded-surface border border-slate-200 p-3 dark:border-slate-700 has-checked:border-indigo-500 has-checked:bg-indigo-50 dark:has-checked:bg-indigo-950">
+        {q.choices.map((text,i)=><label key={i} className={"flex cursor-pointer items-center gap-3 rounded-surface border p-3 "+(round.answers[index]===i ? "border-indigo-500 bg-indigo-50 dark:bg-indigo-950" : "border-slate-200 dark:border-slate-700")}>
           <input type="radio" name="practice-choice" checked={round.answers[index]===i} onChange={()=>setRound({...round,answers:round.answers.map((v,j)=>index===j?i:v)})}/><span className="break-words">{text}</span>
         </label>)}
       </fieldset>
