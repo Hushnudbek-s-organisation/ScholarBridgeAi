@@ -1,3 +1,4 @@
+import {monitorPool} from "./performance";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { Pool } from "pg";
 import { databasePoolOptions } from "./poolOptions";
@@ -49,6 +50,7 @@ if (!guardedPool.__arenaErrorListenerAttached) {
   });
 }
 
+monitorPool(pool);
 globalForDb.__arenaNextJsPostgresqlPool = pool;
 
 export const db = drizzle(pool);

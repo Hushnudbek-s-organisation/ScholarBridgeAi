@@ -1,5 +1,6 @@
 "use client";
 
+import {DashboardTools} from "./DashboardTools";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import {
@@ -112,13 +113,14 @@ const missionCopy = {
 } as const;
 
 /** Compact production dashboard. Every task, date, application count and recommendation comes from /api/dashboard. */
-export function DashboardOverview({ data, primaryTitle, primaryDetail, primaryLabel, primaryTab, currentStage, onNavigate, getStepTitle, getStepDetail }: {
+export function DashboardOverview({ onResume,data, primaryTitle, primaryDetail, primaryLabel, primaryTab, currentStage, onNavigate, getStepTitle, getStepDetail }: {
   data: JourneyDashboard;
   primaryTitle: string;
   primaryDetail: string;
   primaryLabel: string;
   primaryTab: string;
   currentStage: string;
+  onResume?: (tab:string)=>void;
   onNavigate: (tab: string) => void;
   getStepTitle: (step: JourneyDashboard["nextSteps"][number]) => string;
   getStepDetail: (step: JourneyDashboard["nextSteps"][number]) => string;
@@ -139,6 +141,8 @@ export function DashboardOverview({ data, primaryTitle, primaryDetail, primaryLa
   const weeklyPanel = useRef<HTMLDivElement>(null);
   const [practiceRevision, setPracticeRevision] = useState(0);
   const profileId = data.profile.id;
+  const [hidden,change]=useState<number[]>([]);
+  const [order,reorder]=useState([0,1,2]);
   const points = useSchollyPoints(profileId);
   const missionLocale = locale.startsWith("ru") ? "ru" : locale.startsWith("en") ? "en" : "uz";
   const copy = missionCopy[missionLocale];
@@ -299,6 +303,7 @@ export function DashboardOverview({ data, primaryTitle, primaryDetail, primaryLa
       <h1>{greetingBefore}<span>{data.profile.name}</span>{greetingAfter}</h1>
       <p>{t("overviewTitle")}</p>
     </header>
+    <DashboardTools owner={profileId} go={onResume??onNavigate} hidden={hidden} change={change} order={order} reorder={reorder} sections={[t("ccApplications"),t("overviewRecommended"),locale==="uz"?"Kunlik vazifa":locale==="ru"?"Задание дня":"Daily mission"]}/>
     <div className="sbOverviewTopGrid">
       <section className="sb-overview-panel sb-overview-hero sbOverviewNextStep" data-testid="dashboard-next-action">
         <div className="sb-overview-hero-copy">
@@ -366,7 +371,8 @@ export function DashboardOverview({ data, primaryTitle, primaryDetail, primaryLa
       </section>
     </div>
 
-    <section className="sb-overview-panel sbOverviewApplications">
+    {order.map(index=>hidden.includes(index)?null:[
+    <section key={0} className="sb-overview-panel sbOverviewApplications">
       <h2><FileCheck2 aria-hidden />{t("ccApplications")}</h2>
       <div className="sbOverviewAppStats">
         <span><strong>{appCounts.total}</strong><small>{t("overviewTotal")}</small></span>
@@ -380,9 +386,8 @@ export function DashboardOverview({ data, primaryTitle, primaryDetail, primaryLa
         <span className="sbOverviewDecision" style={{ width: `${(appCounts.decision / statusTotal) * 100}%` }} />
       </div>
       <Button variant="outline" onClick={() => onNavigate("applications")}>{t("overviewApplicationsWorkspace")}<ArrowRight aria-hidden className="h-4 w-4" /></Button>
-    </section>
-
-    <section className="sb-overview-panel sbOverviewRecommendations">
+    </section>,
+    <section key={1} className="sb-overview-panel sbOverviewRecommendations">
       <div className="sbOverviewRecommendationHeading"><h2><Sparkles aria-hidden />{t("overviewRecommended")}</h2><Button variant="unstyled" type="button" onClick={() => onNavigate(recommendationTab)}>{t("overviewViewAll")} <ArrowRight aria-hidden /></Button></div>
       <div className="sbOverviewTabs" role="tablist" aria-label={t("overviewRecommended")}>
         {(["universities", "scholarships", "opportunities"] as const).map((tab) => <Button variant="unstyled" key={tab} type="button" role="tab" aria-selected={recommendationTab === tab} onClick={() => setRecommendationTab(tab)}>{t(`overviewTab.${tab}` as never)}</Button>)}
@@ -395,9 +400,8 @@ export function DashboardOverview({ data, primaryTitle, primaryDetail, primaryLa
           : <span className="sbOverviewRecommendationFallback">{recommendationTab === "scholarships" ? <Bookmark aria-hidden /> : <Sparkles aria-hidden />}</span>}
         <strong>{item.title}</strong><small>{item.detail}</small>
       </Button>)}</div> : <p className="sbOverviewEmpty">{t("overviewNoRecommendations")}</p>}
-    </section>
-
-    <section className="sb-overview-panel sbOverviewMission" aria-labelledby="sb-daily-mission-title">
+    </section>,
+    <section key={2} className="sb-overview-panel sbOverviewMission" aria-labelledby="sb-daily-mission-title">
       <div className="sbOverviewMissionHeading">
         <h2 id="sb-daily-mission-title" ref={missionHeading} tabIndex={-1}><Target aria-hidden />{copy.title}</h2>
         {mission && <span className="sbOverviewMissionPoints">{mission.sizeMin} {copy.minutes} · {mission.points} {copy.points}</span>}
@@ -449,6 +453,7 @@ export function DashboardOverview({ data, primaryTitle, primaryDetail, primaryLa
         </div>}
       </>}
     </section>
+    ][index])}
 
     {dailyGrant && <section className="sb-overview-panel" aria-labelledby="sb-daily-grant-title">
       <h2 id="sb-daily-grant-title" className="flex items-center gap-2">

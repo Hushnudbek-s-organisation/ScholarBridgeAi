@@ -102,6 +102,7 @@ export function ApplicationWorkspacePanel({
   onNavigateTab: (tab: string) => void;
 }) {
   const t = useTranslations("journey");
+  const [pendingOnly,showPending]=useState(false);
   const [data, setData] = useState<WorkspaceData | null>(null);
   const ta = useTranslations("applications");
   const format = useFormatter();
@@ -491,10 +492,12 @@ export function ApplicationWorkspacePanel({
           }
         >
           <div className="space-y-4">
-            {visibleSections.map((s) => (
+            <label className="flex min-h-11 items-center gap-2 text-sm"><input type="checkbox" checked={pendingOnly} onChange={e=>showPending(e.target.checked)}/>
+            {locale==="uz"?"Faqat yetishmayotgan talablar":locale==="ru"?"Только недостающие требования":"Only outstanding requirements"} · {visibleSections.flatMap(s=>s.items).filter(r=>r.status!=="done"&&r.status!=="not_required").length}</label>
+            {visibleSections.map(s=>({...s,items:pendingOnly?s.items.filter(r=>r.status!=="done"&&r.status!=="not_required"):s.items})).filter(s=>s.items.length).map((s) => (
               <div key={s.key}>
                 <h3 className="mb-1.5 text-xs font-bold uppercase tracking-wide text-slate-500 dark:text-slate-400">
-                  {s.label}
+                  {s.label} · {s.items.filter(r=>r.status==="done").length}/{s.items.filter(r=>r.status!=="not_required").length}
                 </h3>
                 <ul className="space-y-1.5">
                   {s.items.map((r) => (

@@ -633,7 +633,14 @@ export function MaterialsHub({ profile, pane, setPane, navigate, hidden, workspa
   // essays pane (four studios that used to form a ~4,000 px wall) each mount
   // ONE tool at a time. View state only — never a second source of truth.
   const [docsView, setDocsView] = useState<"vault" | "answers">("vault");
-  const [essayTool, setEssayTool] = useState<"sop" | "rubric" | "recommendations" | "outreach">("sop");
+  const [essayTool, setEssayTool] = useState<"sop" | "rubric" | "recommendations" | "outreach">(()=>{
+    try{
+      const v=localStorage.getItem("sb:essay-tool:"+profileId);
+      if(v==="rubric"||v==="recommendations"||v==="outreach")return v;
+    }catch{}
+    return "sop";
+  });
+  useEffect(()=>{if(profileId)try{localStorage.setItem("sb:essay-tool:"+profileId,essayTool)}catch{}},[profileId,essayTool]);
 
   const [sopNotes, setSopNotes] = useState<Record<string, string>>({});
 

@@ -1,4 +1,5 @@
 "use client";
+import {Replay} from "./Replay";
 import { useLocale } from "next-intl";
 import { useEffect, useRef, useState } from "react";
 import { Mic, Send, Square, Volume2, AudioLines } from "lucide-react";
@@ -18,6 +19,8 @@ export default function SpeakingPractice() {
   const t = (uz:string,en:string,ru:string) => locale==="uz" ? uz : locale==="ru" ? ru : en;
   const [mode,setMode] = useState<Activity>("daily");
   const [destination,setDestination] = useState("US");
+  const [pace,setPace]=useState(1);
+  const [challenge,setChallenge]=useState("normal");
   const [persona,setPersona] = useState<SpeakerStyle>("calm");
   const [turns,setTurns] = useState<VisaMessage[]>([]);
   const [draft,setDraft] = useState("");
@@ -51,7 +54,7 @@ export default function SpeakingPractice() {
     if (!window.speechSynthesis) return;
     window.speechSynthesis.cancel();
     const speech=new SpeechSynthesisUtterance(text);
-    speech.lang=language.locale; speech.rate=speakerProfiles[style].rate; speech.pitch=speakerProfiles[style].pitch;
+    speech.lang=language.locale; speech.rate=speakerProfiles[style].rate*pace; speech.pitch=speakerProfiles[style].pitch;
     speech.onstart=()=>setSpeaking(true);
     speech.onend=speech.onerror=()=>setSpeaking(false);
     window.speechSynthesis.speak(speech);
@@ -78,7 +81,7 @@ export default function SpeakingPractice() {
     const timer=setTimeout(()=>controller.abort(),15000);
     try {
       const res=await fetch("/api/visa/chat",{method:"POST",signal:controller.signal,headers:{"Content-Type":"application/json"},
-        body:JSON.stringify({countryCode:country.code,practice:mode,persona:style,review,locale,messages:history.slice(-48)})});
+        body:JSON.stringify({countryCode:country.code,practice:mode,challenge,persona:style,review,locale,messages:history.slice(-48)})});
       if(!res.ok) throw new Error("Unavailable");
       const data=await res.json();reply=data.reply;ai=!!data.aiUsed;
     } catch {failed=true;} finally {clearTimeout(timer);}
@@ -107,6 +110,9 @@ export default function SpeakingPractice() {
           <option value="irritated">{t("Jahldor · qo‘pol iboralar","Irritated · mild swearing","Сердитый · брань")}</option>
         </select>
       </label>}
+      <label>{t("Ovoz tezligi","Voice speed","Темп")} · {pace}×<input className="block w-full" type="range" min="0.7" max="1.3" step="0.1" value={pace} onChange={e=>setPace(+e.target.value)}/></label>
+      <label>{t("AI savoli","AI difficulty","Сложность ИИ")}<select className={field} value={challenge} onChange={e=>setChallenge(e.target.value)}>
+        <option value="basic">A1–A2</option><option value="normal">B1–B2</option><option value="advanced">C1–C2</option></select></label>
       <Button type="button" onClick={()=>{const text=scriptedPractice(mode,country,style,[]);setTurns([{role:"officer",text}]);speak(text);}}><AudioLines size={18}/>{t("Mashqni boshlash","Start practice","Начать практику")}</Button>
     </div>
     <SpeakingRoom open={!!turns.length} title={titles[mode]+" · "+language.language} onExit={exit} exitLabel={t("Mashqlarga qaytish","Back to practice","К упражнениям")}>
@@ -121,6 +127,7 @@ export default function SpeakingPractice() {
           </div>
           <span>{t("Javoblar","Answers","Ответы")} · {own.length}</span>
         </div>
+        {!!turns.length&&<Replay finished={feedback!==null}/>}
         <div className="max-h-[42dvh] space-y-3 overflow-y-auto rounded-overlay bg-slate-100 p-4 dark:bg-slate-900" role="log" ref={feed}>
           {turns.map((m,i)=><p key={i} className={"w-fit max-w-[90%] whitespace-pre-wrap break-words rounded-surface p-3 text-base "+(m.role==="user"?"ml-auto bg-indigo-600 text-white":"bg-white dark:bg-slate-800")}>{m.text}</p>)}
           {busy&&<p role="status">{t("Kuting…","One moment…","Подождите…")}</p>}

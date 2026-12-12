@@ -102,6 +102,7 @@ import { VisaModelAnswers } from "@/components/samples/VisaModelAnswers";
 // lazy chunk (a static value import of it is forbidden by check-samples.ts).
 import { modelAnswerForTurn } from "@/lib/samples/modelAnswers";
 import { visaSampleCountryFor } from "@/lib/samples/visa";
+import {Replay} from "./visa/Replay";
 import { SpeakingRoom } from "@/components/visa/SpeakingRoom";
 import { AiOrbFaceAvatar, SpeakingAvatarPreview } from "@/components/visa/AiOrbFaceAvatar";
 import {
@@ -698,6 +699,7 @@ export function VisaSpeakingAssistant({
   const [officerPreview, setOfficerPreview] = useState<typeof OFFICERS[number] | null>(null);
   const startButtonRef = useRef<HTMLButtonElement>(null);
   const [gender, setGender] = useState<VisaOfficerGender | null>(null);
+  const [pressure,setPressure]=useState(false);
   const [voice, setVoice] = useState<VisaLiveVoice>("Kore");
   const [liveVoiceSelected, setLiveVoiceSelected] = useState(false);
   const [messages, setMessages] = useState<VisaMessage[]>([]);
@@ -1586,7 +1588,7 @@ export function VisaSpeakingAssistant({
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
-            countryCode: c.code,
+            countryCode: c.code, pressure,
             gender: configRef.current?.gender ?? "male",
             messages: history,
             profile: activeProfile
@@ -1893,7 +1895,7 @@ export function VisaSpeakingAssistant({
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          countryCode: c.code,
+          countryCode: c.code, pressure,
           gender: configRef.current?.gender ?? "male",
           voice: configRef.current?.voice ?? voice,
           profile: activeProfile
@@ -2704,6 +2706,10 @@ export function VisaSpeakingAssistant({
               {t("liveVoiceTitle")}
             </h2>
             <p className="mt-0.5 text-sm text-slate-600 dark:text-slate-300">{t("liveVoiceHint")}</p>
+            <label className="mt-4 flex cursor-pointer gap-3 rounded-surface bg-indigo-50 p-3 text-sm dark:bg-indigo-950">
+             <input type="checkbox" checked={pressure} onChange={e=>setPressure(e.target.checked)}/>
+             {locale==="uz"?"Jiddiy suhbat · AI javoblardagi tafovutlarni tekshiradi va qo‘shimcha savol beradi":locale==="ru"?"Строгий режим · ИИ уточняет противоречия":"Pressure mode · AI probes inconsistencies and asks follow-ups"}
+            </label>
             <div className="mt-4 grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-5">
               {VISA_LIVE_VOICES.map((v) => {
                 const selected = liveVoiceSelected && voice === v;
@@ -2794,6 +2800,7 @@ export function VisaSpeakingAssistant({
           engineRef.current?.backToSetup();
           requestAnimationFrame(() => startButtonRef.current?.focus({ preventScroll: true }));
         }}>
+      {screen!=="setup"&&<Replay finished={screen!=="interview"}/>}
       {screen === "interview" && country && (
         <div className="space-y-4">
           <div className="flex flex-wrap items-center gap-3 rounded-overlay border border-slate-200 bg-white p-3 shadow-xs sm:p-4">

@@ -1,3 +1,4 @@
+import {UniversitySuggest} from "./UniversitySuggest";
 import Link from "next/link";
 import { Button } from "@/components/ui/Button";
 import type { Locale } from "@/i18n/config";
@@ -32,7 +33,7 @@ export function PublicCatalogFilters({
   const value = (key: string) => catalogueParam(params, key);
   return (
     <form action={path} method="get" role="search" className="mb-6 grid gap-3 rounded-overlay border border-slate-200 bg-white p-4 sm:grid-cols-2 lg:grid-cols-4 dark:border-slate-700 dark:bg-slate-900">
-      <label className={label}>{search}<input className={field} name="search" type="search" defaultValue={value("search")} maxLength={120} /></label>
+      {kind==="universities"?<div className={label}>{search}<UniversitySuggest key={value("search")} style={field} initial={value("search")} label={search}/></div>:<label className={label}>{search}<input className={field} name="search" type="search" defaultValue={value("search")} maxLength={120} /></label>}
       <label className={label}>{country}<select className={field} name="country" defaultValue={value("country")}>
         <option value="">{any}</option>
         {countries.map((item) => <option key={item} value={item}>{localizeCountry(item, locale)}</option>)}

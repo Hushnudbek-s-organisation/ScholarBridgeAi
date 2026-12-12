@@ -19,7 +19,7 @@
  */
 import React from "react";
 import { sanitizePastedPlainText } from "@/lib/plainTextSanitizer";
-import { useTranslations } from "next-intl";
+import { useLocale,useTranslations } from "next-intl";
 import { Highlighter } from "lucide-react";
 import { annotateEssay, type EssayAnnotation, type SentenceTone } from "@/lib/essayInsights";
 import { Button } from "@/components/ui/Button";
@@ -60,6 +60,7 @@ export function EssayHighlightField({
   defaultHighlighted = false,
 }: EssayHighlightFieldProps) {
   const t = useTranslations("ai");
+  const locale=useLocale();
   const [highlighted, setHighlighted] = React.useState(defaultHighlighted);
   const mirrorRef = React.useRef<HTMLDivElement | null>(null);
   const fieldRef = React.useRef<HTMLTextAreaElement | null>(null);
@@ -176,6 +177,18 @@ export function EssayHighlightField({
           }}
         />
       </div>
+      {annotation&&<div className="max-h-48 space-y-1 overflow-y-auto">
+        {annotation.sentences.filter(s=>s.tone==="weak"||s.tone==="cliche").map(s=><button type="button" className="block w-full rounded-control bg-amber-50 px-3 py-2 text-left text-sm text-amber-950 dark:bg-amber-950 dark:text-amber-100" key={s.index} onClick={()=>{
+          const field=fieldRef.current;if(!field)return;
+          field.focus();field.setSelectionRange(s.start,s.end);
+          const marker=mirrorRef.current?.querySelectorAll("p > span")[s.index];
+          if(marker instanceof HTMLElement){field.scrollTop=Math.max(0,marker.offsetTop-60);syncScroll()}
+        }}>
+        <b>“{s.cliches[0]||s.weak[0]||s.text.slice(0,48)}”</b> · {s.tone==="weak"?
+        (locale==="uz"?"Qilgan ishingiz va natijani aniq yozing.":locale==="ru"?"Уточните действие и результат.":"Name the action and its result."):
+        (locale==="uz"?"Umumiy iborani shaxsiy misol bilan almashtiring.":locale==="ru"?"Замените клише личным примером.":"Replace this cliché with a personal example.")}
+        </button>)}
+      </div>}
     </div>
   );
 }

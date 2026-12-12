@@ -13,7 +13,7 @@
  * and touch can open it, it is not hover-only, and it does not add a big badge
  * next to every number.
  */
-import { useTranslations } from "next-intl";
+import { useLocale,useTranslations } from "next-intl";
 import { ExternalLink, ShieldCheck, ShieldAlert, Info } from "lucide-react";
 import type { PresentedFact } from "@/lib/factPresentation";
 
@@ -55,6 +55,7 @@ export interface EvidenceNoteProps {
 
 export function EvidenceNote({ fact, label, compact = false }: EvidenceNoteProps) {
   const t = useTranslations("evidence");
+  const locale=useLocale();
   // A fact with NO metadata is still an honest, visible state. A caller may
   // know a raw number but have no envelope; we never hide that gap.
   const url = safeHttpUrl(fact?.sourceUrl ?? null);
@@ -107,6 +108,7 @@ export function EvidenceNote({ fact, label, compact = false }: EvidenceNoteProps
           <summary className="inline-flex cursor-pointer list-none items-center gap-1 rounded-control font-semibold text-slate-600 hover:text-slate-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-700 [&::-webkit-details-marker]:hidden">
             <Info className="h-2.5 w-2.5" aria-hidden /> {t("details")}
           </summary>
+          {fact?.verifiedAt&&Number.isFinite(Date.parse(fact.verifiedAt))&&<span className="mt-1 block font-semibold">{locale==="uz"?"Tekshirilgan":locale==="ru"?"Проверено":"Checked"} · <time dateTime={fact.verifiedAt}>{fact.verifiedAt.slice(0,10)}</time></span>}
           <span className="mt-0.5 block max-w-prose break-words">{note}</span>
         </details>
     </span>

@@ -623,6 +623,7 @@ export function DashboardFirstSteps({
 }
 
 export function JourneyControlCenter({
+  onResume,
   profileId,
   profileVersion,
   onResolved,
@@ -636,6 +637,7 @@ export function JourneyControlCenter({
   onResolved?: (profileId: number) => void;
   onNavigateTab: (tab: string) => void;
   onOpenWorkspace: (applicationId: number) => void;
+  onResume?: (tab:string)=>void;
   afterOverview?: React.ReactNode;
 }) {
   const reduceMotion = useReducedMotion();
@@ -776,6 +778,7 @@ export function JourneyControlCenter({
   return (
     <div className="space-y-5" data-testid="journey-dashboard">
       <DashboardOverview
+        onResume={onResume}
         key={data.profile.id}
         data={data}
         primaryTitle={primaryStep ? nextStepTitle(primaryStep) : t("ccNothingOutstanding")}

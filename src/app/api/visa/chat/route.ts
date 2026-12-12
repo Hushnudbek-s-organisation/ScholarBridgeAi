@@ -1,3 +1,4 @@
+import {officerPressure,languageChallenge} from "@/lib/speakingOptions";
 import { NextResponse } from "next/server";
 import { aiChat, isAiConfigured } from "@/lib/ai/index";
 import { activities, practiceInstruction, scriptedPractice, type Activity } from "@/lib/speakingPractice";
@@ -104,7 +105,7 @@ export async function POST(req: Request) {
         messages: [
           {
             role: "system",
-            content: buildOfficerSystemPrompt(country, gender, profile),
+            content: buildOfficerSystemPrompt(country, gender, profile)+officerPressure(body?.pressure),
           },
           {
             role: "user",
@@ -161,7 +162,7 @@ async function practiceReply(mode: Activity, country: VisaCountry, body: Record<
   const answer = await aiChat({
     taskType: "visa", profileId, prompt: "",
     messages: [
-      { role: "system", content: practiceInstruction(mode, country, body.persona, review, body.locale) },
+      { role: "system", content: practiceInstruction(mode, country, body.persona, review, body.locale)+(review?"":languageChallenge(body.challenge)) },
       { role: "user", content: JSON.stringify(turns.map(turn => ({
         speaker: turn.role === "user" ? "learner" : "partner", text: turn.text,
       }))) },

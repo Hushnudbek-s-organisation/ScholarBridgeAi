@@ -34,6 +34,14 @@ export interface HubPaneDef {
   isNew?: boolean;
 }
 
+function warmPane(id:string){
+ const network=(navigator as Navigator&{connection?:{saveData?:boolean;effectiveType?:string}}).connection;
+ if(network?.saveData||network?.effectiveType?.includes("2g")||!navigator.onLine)return;
+ const load=id==="tests"?import("../journey/PreparePanels"):id==="essays"?import("../EssayRubricStudio"):
+ id==="workspace"?import("../journey/ApplicationWorkspacePanel"):id==="search"?import("../UniversityExplorer"):
+ id==="browse"?import("../ScholarshipHub"):undefined;
+ void load?.catch(()=>undefined);
+}
 export function HubTabs({
   panes,
   active,
@@ -90,6 +98,8 @@ export function HubTabs({
             aria-selected={isActive}
             aria-controls={`hub-panel-${pane.id}`}
             tabIndex={isActive ? 0 : -1}
+            onPointerEnter={e=>{if(e.pointerType==="mouse"&&!isActive)warmPane(pane.id)}}
+            onFocus={()=>{if(!isActive)warmPane(pane.id)}}
             onClick={() => onChange(pane.id)}
             onKeyDown={(e) => onKeyDown(e, pane.id)}
             className={`inline-flex min-h-11 min-w-11 items-center gap-1.5 rounded-surface px-3.5 py-2 text-xs font-semibold transition-colors sm:text-sm ${cards ? "min-w-0 items-start gap-2.5 p-3 text-left" : ""} ${

@@ -2,6 +2,7 @@ import { CATALOGUE_FIT_VERSION, hasUniversityMatchEvidence } from "@/lib/matchin
 import { evaluateResolvedAcademicCriteria, originalAcademicRequirementInput } from "@/lib/academicDecision";
 import { catalogueTuition } from "@/lib/catalogueTuition";
 import { prioritizeInstitutionName } from "@/lib/catalogueSearch";
+import { searchText } from "@/lib/searchText";
 import { searchUniversities } from "@/lib/catalogueQuery";
 import {reportReadFailure} from "@/lib/readFailure.server";
 import {resolveAcademicRequirements,academicDecisionEnvelope,defaultDetailApplicantScope} from "@/lib/universityDetailRequirements";
@@ -67,7 +68,17 @@ export async function GET(req: Request) {
     // this response-local copy. Institution type is handled separately and
     // remains unknown unless its own evidence says otherwise.
     const idsParam = searchParams.get("ids");
-    const ids = new Set((idsParam ?? "").slice(0, 120).split(",").slice(0, 3).map(Number).filter((id) => Number.isSafeInteger(id) && id > 0));
+    const ids = new Set((idsParam ?? "").slice(0, 120).split(",").slice(0, 4).map(Number).filter((id) => Number.isSafeInteger(id) && id > 0));
+    if(searchParams.get("view")==="suggest"){
+      const query=searchText(searchParams.get("term")?.slice(0,120)||search||"");
+      const active=bundle.unis.filter(u=>u.isActive!==false);
+      const names=(u:typeof active[number])=>[u.name,u.shortName??""].map(searchText);
+      const exact=active.filter(u=>names(u).includes(query));
+      const prefix=active.filter(u=>names(u).some(v=>v.split(" ").some(w=>w.startsWith(query))||v.startsWith(query)));
+      const rows=query.length<2?[]:exact.length?exact:prefix.length?prefix:searchUniversities(active,query,{programFieldsByUni:new Map()});
+      return privateNoStoreJson({suggestions:rows.slice(0,5).map(u=>({id:u.id,name:u.name,site:u.websiteUrl,country:u.country,
+        correction:!prefix.length&&!exact.length&&!query.includes(" ")&&!searchText(u.country+" "+u.city).includes(query)}))});
+    }
     // Resolve names against the full snapshot before pricing, scoring or pagination.
     const candidates = search ? searchUniversities(bundle.unis, search, bundle) : bundle.unis;
     let allUnis = candidates.filter((uni) => uni.isActive !== false && (idsParam == null || ids.has(uni.id))).map((uni) => {

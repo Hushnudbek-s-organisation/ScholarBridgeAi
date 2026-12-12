@@ -2,15 +2,16 @@
 
 import { useEffect, useState } from "react";
 import { useLocale } from "next-intl";
-import { BookOpenCheck, ChevronRight, CircleCheck, ChartNoAxesColumn, Plus, Trash2 } from "lucide-react";
+import { BookOpenCheck, ChevronRight, ChartNoAxesColumn, Plus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/Button";
-import { PanelDialog } from "@/components/ui/PanelDialog";
+import { ExamSession,examKey,resumable,type Session } from "./ExamSession";
+import {MockReview} from "./MockReview";
 import { practiceKind, practicePercent } from "@/lib/practiceExams";
 import type { MockQuestion, MockResult, MockSummary } from "@/lib/practiceExams";
 
 const field = "sb-field min-w-0 w-full rounded-control border px-3 py-2";
 const surface = "space-y-4 rounded-overlay border border-slate-200 bg-white p-4 text-sm dark:border-slate-700 dark:bg-surface";
-type Question = Omit<MockQuestion, "correct">;
+
 const empty = (): MockQuestion => ({ prompt: "", topic: "", choices: ["", "", "", ""], correct: 0 });
 function useCopy() {
   const locale = useLocale();
@@ -54,6 +55,7 @@ function Results({ rows, scoped = false }: { rows: MockResult[]; scoped?: boolea
     </ol>}
     <p className="mt-2">{latest.missed.length ? t("Takrorlang","Review","Повторите") + " · " + latest.missed.join(", ") : t("Hammasi to‘g‘ri","All correct","Всё верно")}</p>
     <p className="mt-1 text-sm text-slate-600 dark:text-slate-300">{t("Mashq foizi rasmiy ballni almashtirmaydi.","Practice accuracy is separate from official scores.","Процент верных ответов не заменяет официальный балл.")}</p>
+    <MockReview key={latest.id} history={history}/>
   </section>;
 }
 
@@ -77,6 +79,12 @@ function Composer({ save, busy }: { save: (body: unknown) => Promise<boolean>; b
       </div>
       {questions.map((q, i) => <fieldset key={i} className="min-w-0 space-y-2 rounded-surface border border-slate-200 p-3 dark:border-slate-700">
         <legend className="font-bold">{t("Savol","Question","Вопрос")} {i+1}</legend>
+        <div className="grid gap-2 sm:grid-cols-3">
+        <label>{t("Bo‘lim","Section","Раздел")}<input className={field} maxLength={70} value={q.section??""} onChange={e=>update(i,{section:e.target.value})}/></label>
+        <label>{t("Daraja","Difficulty","Уровень")}<select className={field} value={q.level??2} onChange={e=>update(i,{level:+e.target.value})}><option value={1}>1</option><option value={2}>2</option><option value={3}>3</option></select></label>
+        <label>{t("Vaqt (soniya)","Time (seconds)","Время (сек)")}<input type="number" required className={field} min={5} max={3600} value={q.seconds??90} onChange={e=>update(i,{seconds:+e.target.value})}/></label>
+        </div>
+        <label className="block">{t("Izoh (testdan keyin)","Explanation after grading","Пояснение после проверки")}<textarea className={field} maxLength={1500} value={q.explanation??""} onChange={e=>update(i,{explanation:e.target.value})}/></label>
         <label className="block">{t("Mavzu","Topic","Тема")}<input className={field} value={q.topic} required maxLength={80} onChange={e => update(i, { topic:e.target.value })} /></label>
         <label className="block">{t("Matn va savol","Passage and question","Текст и вопрос")}<textarea className={field} rows={3} value={q.prompt} required maxLength={4000} onChange={e=>update(i,{prompt:e.target.value})} /></label>
         <p>{t("To‘g‘ri javobni belgilang","Choose the correct answer","Отметьте правильный ответ")}</p>
@@ -103,7 +111,7 @@ function Composer({ save, busy }: { save: (body: unknown) => Promise<boolean>; b
 type Mode = "admin" | "student" | "profile";
 
 export function usePracticeLibrary(mode: Mode = "student") {
-  const [data, setData] = useState<{ papers: MockSummary[]; results: MockResult[] }>();
+  const [data, setData] = useState<{ profileId:number; papers: MockSummary[]; results: MockResult[] }>();
   const [reload, setReload] = useState(0);
   const [error, setError] = useState(false);
   const admin = mode === "admin";
@@ -138,8 +146,7 @@ export function PracticeLibrary({ library, planType, planLabel, action }: {
   const t = useCopy();
   const { mode, admin, data, error, setError, reset } = library;
   const [busy, setBusy] = useState(false);
-  const [round, setRound] = useState<{ paper: MockSummary; questions: Question[]; answers: number[]; attempt: string }>();
-  const [index, setIndex] = useState(0);
+  const [round, setRound] = useState<Session>();
   const [filter, setFilter] = useState("");
   async function save(body: unknown) {
     if(busy) return false;
@@ -159,34 +166,12 @@ export function PracticeLibrary({ library, planType, planLabel, action }: {
     setBusy(true); setError(false);
     try {
       const { questions } = await api("?id="+paper.id);
-      setRound({paper,questions,answers:questions.map(()=>-1),attempt:crypto.randomUUID()});
-      setIndex(0);
+      if(data)setRound({paper,questions,storage:examKey(data.profileId,paper.id)});
     } catch { setError(true); } finally { setBusy(false); }
   }
   const warning = error && <div role="alert" className="flex flex-wrap items-center gap-2">{t("Testni tekshiring yoki qayta urining.","Check the test or try again.","Проверьте тест или повторите попытку.")}<Button type="button" size="sm" variant="outline" onClick={reset}>{t("Yangilash","Refresh","Обновить")}</Button></div>;
   if(mode==="profile") return warning || (data?.results.length ? <Results rows={data.results}/> : null);
-  if (round) {
-    const q = round.questions[index];
-    const answered = round.answers.filter(x=>x>=0).length;
-    return <PanelDialog title={round.paper.exam+" · "+round.paper.title} busy={busy} onClose={()=>setRound(undefined)} className="max-w-2xl">
-      <div className="min-w-0 space-y-4">
-      <progress aria-label={t("Javoblar","Answers","Ответы")} className="sb-practice-meter block h-2 w-full text-indigo-600 dark:text-indigo-400" value={answered} max={round.questions.length}/>
-      <p>{index+1} / {round.questions.length} · {q.topic}</p>
-      <fieldset disabled={busy} className="min-w-0 space-y-2">
-        <legend className="mb-3 whitespace-pre-wrap break-words text-base font-semibold">{q.prompt}</legend>
-        {q.choices.map((text,i)=><label key={i} className={"flex cursor-pointer items-center gap-3 rounded-surface border p-3 "+(round.answers[index]===i ? "border-indigo-500 bg-indigo-50 dark:bg-indigo-950" : "border-slate-200 dark:border-slate-700")}>
-          <input type="radio" name="practice-choice" checked={round.answers[index]===i} onChange={()=>setRound({...round,answers:round.answers.map((v,j)=>index===j?i:v)})}/><span className="break-words">{text}</span>
-        </label>)}
-      </fieldset>
-      <div className="flex justify-between gap-2">
-        <Button type="button" variant="outline" disabled={!index || busy} onClick={()=>setIndex(index-1)}>{t("Ortga","Back","Назад")}</Button>
-        {index+1<round.questions.length ?
-          <Button type="button" disabled={busy || round.answers[index]<0} onClick={()=>setIndex(index+1)}>{t("Keyingi","Next","Далее")}<ChevronRight size={16}/></Button> :
-          <Button type="button" disabled={busy || answered!==round.questions.length} onClick={()=>void save({action:"submit",id:round.paper.id,answers:round.answers,attempt:round.attempt})}><CircleCheck size={16}/>{t("Yakunlash","Finish","Завершить")}</Button>}
-      </div>{warning}
-      </div>
-    </PanelDialog>;
-  }
+  if (round) return <ExamSession session={round} close={()=>{ setRound(undefined);setError(false) }} busy={busy} error={error} save={save}/>;
   const relevant = (exam:string) => !planType || practiceKind(exam) === planType;
   const papers = data?.papers.filter(p=>relevant(p.exam)) ?? [];
   const history = data?.results.filter(row=>relevant(row.exam)) ?? [];
@@ -209,7 +194,7 @@ export function PracticeLibrary({ library, planType, planLabel, action }: {
       {visible.map(p=><div className="flex flex-wrap items-center justify-between gap-2 rounded-surface border border-slate-200 p-3 dark:border-slate-700" key={p.id}>
         <div className="min-w-0 break-words"><strong>{p.title}</strong><p>{p.exam} · {p.count} {t("savol",p.count===1?"question":"questions",p.count===1?"вопрос":"вопросов")}</p></div>
         {admin ? <Button type="button" disabled={busy} variant={p.published?"outline":"primary"} onClick={()=>void save({action:"publish",id:p.id,published:!p.published})}>{p.published?t("Yashirish","Unpublish","Скрыть"):t("E’lon qilish","Publish","Опубликовать")}</Button> :
-          <Button type="button" disabled={busy} onClick={()=>void start(p)}>{t("Boshlash","Start","Начать")}<ChevronRight size={16}/></Button>}
+          <Button type="button" disabled={busy} onClick={()=>void start(p)}>{resumable(data.profileId,p)?t("Davom etish","Resume","Продолжить"):t("Boshlash","Start","Начать")}<ChevronRight size={16}/></Button>}
       </div>)}
     </>}
   </section>;

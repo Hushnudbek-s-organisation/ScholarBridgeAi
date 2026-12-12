@@ -352,6 +352,14 @@ export function DeadlineCenter({ profileId, onNavigateTab }: { profileId: number
             </select>
           </Field>
         </div>
+        {visibleUpcoming.length>0&&<ol className="my-4 flex snap-x gap-2 overflow-x-auto pb-1" aria-label={locale==="uz"?"Yaqin muddatlar":locale==="ru"?"Ближайшие сроки":"Upcoming dates"}>
+          {visibleUpcoming.slice(0,12).map(item=><li key={item.id} className="w-44 shrink-0 snap-start">
+            <button type="button" onClick={()=>openDetails(item.id)} className="w-full rounded-control bg-slate-50 p-3 text-left text-sm hover:bg-indigo-50 dark:bg-slate-800 dark:hover:bg-indigo-950">
+             <span className={"mb-2 block border-b-2 pb-1 font-bold "+((item.daysRemaining??99)<=7?"border-amber-500":"border-indigo-500")}>{item.date}</span>
+             <span className="block truncate" title={titleFor(item)}>{titleFor(item)}</span>
+            </button>
+          </li>)}
+        </ol>}
         <div ref={controlsRef} role="group" aria-label={t("groupLabel")} className="my-3 grid grid-cols-2 gap-2 md:grid-cols-4">
           {GROUPS.map((value) => (
             <Button

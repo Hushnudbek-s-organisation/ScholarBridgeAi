@@ -115,7 +115,16 @@ export function NotificationBell({ profileId, placement = "down" }: Notification
     }
   };
 
-  const unreadCount = items.filter((n) => !n.isRead).length;
+  const groups=new Map<string,NotificationItem & {count:number}>();
+  for(const n of items){
+   const key=JSON.stringify([n.type,n.title.trim(),n.body.trim(),n.link,n.createdAt.slice(0,10)]);
+   const old=groups.get(key);
+   if(old){old.count++;old.isRead=old.isRead&&n.isRead}
+   else groups.set(key,{...n,count:1});
+  }
+  const priority=(n:NotificationItem)=>Number(!n.isRead)*2+Number(/urgent|deadline|security|payment|due/i.test(n.type));
+  const grouped=[...groups.values()].sort((a,b)=>priority(b)-priority(a)||b.createdAt.localeCompare(a.createdAt));
+  const unreadCount = grouped.filter((n) => !n.isRead).length;
 
   return (
     <div className="relative" ref={ref}>
@@ -185,11 +194,11 @@ export function NotificationBell({ profileId, placement = "down" }: Notification
             </div>
           ) : (
             <div className="divide-y divide-slate-100">
-              {items.map((n) => (
+              {grouped.map((n) => (
                 <div key={n.id} className={`px-4 py-3 ${n.isRead ? "" : "bg-indigo-50"}`}>
                   <div className="flex items-start gap-2">
                     <div className="min-w-0 flex-1">
-                      <p className="text-sm font-bold text-slate-800">{n.title}</p>
+                      <p className="text-sm font-bold text-slate-800">{n.title} {n.count>1&&<span className="ml-1 text-xs">×{n.count}</span>}</p>
                       <p className="text-sm text-slate-500 mt-0.5 leading-relaxed">{n.body}</p>
                       <p className="text-sm text-slate-500 mt-1">
                         {new Date(n.createdAt).toLocaleString()}

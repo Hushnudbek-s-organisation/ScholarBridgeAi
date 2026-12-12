@@ -4280,6 +4280,7 @@ async function main() {
     section("Private practice exams");
     await pool.query("create role anon;create role authenticated;");
     await pool.query(readFileSync("supabase/practice_exams_2026-12-12.sql","utf8"));
+    await pool.query(readFileSync("supabase/practice_review_2026-12-13.sql","utf8"));
     const {GET,POST} = await import("../src/app/api/practice-exams/route");
     const [examAdmin] = await db.insert(schema.studentProfiles).values({
       name: "Exam admin", email: "exam.admin@example.com", isAdmin: true,
@@ -4288,7 +4289,7 @@ async function main() {
     const path = '/api/practice-exams';
     const post = (body:unknown, c=cookie) => call(POST,path,{method:"POST",headers:{cookie:c,'Content-Type':'application/json'},body:JSON.stringify(body)});
     const paper = {action:"create",exam:"SAT",title:"Math",questions:[
-      {topic:"Algebra",prompt:"5+3",choices:["5","8"],correct:1},
+      {section:"Math",seconds:70,level:2,explanation:"Addition",topic:"Algebra",prompt:"5+3",choices:["5","8"],correct:1},
       {topic:"Geometry",prompt:"Sides of a dodecagon?",choices:["12","13"],correct:0}
     ]};
     check("anonymous denied",(await call(GET,path,{headers:{cookie:""}})).status===401);
@@ -4311,6 +4312,13 @@ async function main() {
     check("other user has no access",(await call(GET,path+"?history=1&profileId="+profile.id,{headers:{cookie:admin}})).body.results?.length===0);
     check("retries return the stored score and attempt id", repeated.every(r => r.body?.result?.correct === 1 &&
       r.body?.result?.id === results[0]?.id && r.body?.result?.exam === "SAT"));
+    const reviewUrl=path+"?review="+results[0].id;
+    check("only the owner sees review after grading",(await call(GET,reviewUrl,{headers:{cookie:admin}})).status===404);
+    const review=await call(GET,reviewUrl);
+    check("review contains recorded answers and explanations",review.body.items[1].answer===1 && review.body.items[0].explanation==="Addition" && !JSON.stringify(open.body).includes("Addition"));
+    const drill=await call(GET,reviewUrl+"&drill=1");
+    check("personal drill is scoped to the graded paper",drill.status===200&&drill.body.items.length===2);
+    check("skill summaries",results[0].skills[0].name==="Math" && results[0].skills[0].right===1);
     const list = await call(GET, path);
     check("published summary and practice history arrive together without answer keys",
       list.body?.papers?.[0]?.count === 2 && list.body?.results?.[0]?.correct === 1 && !("questions" in list.body.papers[0]));

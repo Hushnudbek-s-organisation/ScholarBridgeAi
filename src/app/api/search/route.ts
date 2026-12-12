@@ -103,7 +103,7 @@ export async function GET(req: Request) {
       : ilike(column, like);
     const matchFeature = textFilter(q);
     const found: {
-      kind: string;
+      kind: string; site?:string;
       id: string | number;
       title: string;
       subtitle: string;
@@ -117,7 +117,7 @@ export async function GET(req: Request) {
     found.push(...featureHits);
 
     const { unis: matchedUnis, schs, apps, docs, stories, courseRows, tasks, activities, essays } = await searchGroups({
-      unis: hits({ id: universities.id, name: universities.name, shortName: universities.shortName, country: universities.country, city: universities.city })
+      unis: hits({ site:universities.websiteUrl, id: universities.id, name: universities.name, shortName: universities.shortName, country: universities.country, city: universities.city })
         .from(universities)
         .where(and(eq(universities.isActive, true), or(matches(universities.name), matches(universities.shortName), matches(universities.city))))
         .orderBy(sql`case when ${ilike(universities.shortName, literal)} then 0 when ${ilike(universities.name, literal + "%")} then 1 else 2 end`, universities.worldRanking, universities.id)
@@ -180,7 +180,7 @@ export async function GET(req: Request) {
     for (const u of unis)
       // The row id travels on the `scholarbridge:focus-record` event, so the
       // tab stays a real section id the sidebar already understands.
-      found.push({ kind: "university", id: u.id, title: u.name, subtitle: `${localizeCity(u.city, locale)}, ${localizeCountry(u.country, locale)}`, group: "explore", tab: "universities/search" });
+      found.push({ kind: "university", site:u.site, id: u.id, title: u.name, subtitle: `${localizeCity(u.city, locale)}, ${localizeCountry(u.country, locale)}`, group: "explore", tab: "universities/search" });
     for (const s of schs)
       found.push({ kind: "scholarship", id: s.id, title: s.title, subtitle: `${localizeScholarshipProvider(s.provider, locale)} · ${localizeCountry(s.country, locale)}`, group: "explore", tab: "scholarships/browse" });
     for (const a of apps)

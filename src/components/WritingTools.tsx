@@ -21,6 +21,21 @@ export function WritingTools({ draft, change, cacheKey, sample, review=false }: 
   const locale=useLocale();
   const t=(uz:string,en:string,ru:string)=>locale==="uz"?uz:locale==="ru"?ru:en;
   const [focus,setFocus]=useState(false);
+  const [quiet,hide]=useState(false);
+  type Snapshot={time:number; text:string};
+  const historyKey=cacheKey+":revisions";
+  const [list,setList]=useState<{key:string;rows:Snapshot[]}>();
+  const [preview,select]=useState<Snapshot>();
+  const [historyError,fail]=useState(false);
+  const versions=list?.key===historyKey?list.rows:[];
+  useEffect(()=>{
+   const timer=setTimeout(()=>{
+    select(undefined);
+    try{const rows:Snapshot[]=JSON.parse(sessionStorage.getItem(historyKey)??"[]");
+      setList({key:historyKey,rows:rows.filter(v=>typeof v.text==="string").slice(0,12)})
+    }catch{fail(true)}
+   },0);return()=>clearTimeout(timer)
+  },[historyKey]);
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState(false);
   const [cached,setCached]=useState(false);
@@ -54,6 +69,19 @@ export function WritingTools({ draft, change, cacheKey, sample, review=false }: 
       {max>0&&<strong>{Math.abs(max-words)} {words>max?t("so‘z ortiq","words over","слов сверх лимита"):t("so‘z qoldi","words left","слов осталось")}</strong>}
     </div>
   </div>;
+  function snapshot(){
+    if(!text.trim()||versions[0]?.text===text)return true;
+    const rows=[{time:Date.now(),text},...versions].slice(0,12);
+    try{sessionStorage.setItem(historyKey,JSON.stringify(rows));setList({key:historyKey,rows});fail(false);return true}catch{fail(true);return false}
+  }
+  const history=!sample&&<details className="rounded-control border border-slate-200 p-3 text-sm dark:border-slate-700">
+    <summary className="cursor-pointer font-semibold">{t("Shu varaqdagi versiyalar","Versions in this tab","Версии во вкладке")} · {versions.length}/12</summary>
+    <Button type="button" variant="outline" size="sm" className="my-2" disabled={!words||versions[0]?.text===text} onClick={()=>snapshot()}>{t("Nusxa saqlash","Save a copy","Сохранить копию")}</Button>
+    {historyError&&<p role="alert">{t("Saqlashga joy yetmadi","Storage unavailable","Недостаточно места")}</p>}
+    {versions.map(row=><button key={row.time} className="block w-full truncate py-2 text-left underline" type="button" onClick={()=>select(row)}>{new Date(row.time).toLocaleString(locale)} · {row.text.slice(0,42)}</button>)}
+    {preview&&versions.includes(preview)&&<div><p className="max-h-44 overflow-auto whitespace-pre-wrap break-words">{preview.text}</p>
+    <Button type="button" size="sm" disabled={preview.text===text} onClick={()=>{if(snapshot()){change(preview.text);select(undefined)}}}>{t("Matnni tiklash","Restore text","Восстановить текст")}</Button></div>}
+  </details>;
   const actions=<div className="flex flex-wrap items-center gap-2">
     {!focus && <Button type="button" variant="outline" size="sm" onClick={()=>setFocus(true)}><Maximize2 size={15}/>{t("To‘liq ekran","Focus mode","Полный экран")}</Button>}
     <Button type="button" variant="ghost" disabled={!words} size="sm" onClick={()=>saveDocument(text)}><FileText size={15}/>Word</Button>
@@ -70,17 +98,18 @@ export function WritingTools({ draft, change, cacheKey, sample, review=false }: 
       <p className="whitespace-pre-wrap break-words">{result.review}</p>
     </aside>;
   return <>
-    <div className="my-3 space-y-3">{meter}{actions}{!focus && notes}</div>
+    <div className="my-3 space-y-3">{meter}{actions}{!focus&&history}{!focus && notes}</div>
     <SpeakingRoom open={focus} title={target||t("Yozish","Writing","Редактор")} onExit={()=>setFocus(false)} exitLabel={t("Ortga","Back","Назад")}>
-      <div className="grid min-w-0 gap-5 lg:grid-cols-[minmax(0,2fr)_minmax(260px,1fr)]">
+      <Button size="sm" type="button" variant="ghost" aria-pressed={quiet} onClick={()=>hide(!quiet)}>{quiet?t("Vositalarni ko‘rsatish","Show tools","Показать панель"):t("Faqat matn","Text only","Только текст")}</Button>
+      <div className={quiet?"mx-auto max-w-3xl":"grid min-w-0 gap-5 lg:grid-cols-[minmax(0,2fr)_minmax(260px,1fr)]"}>
         <div className="min-w-0 space-y-2">
           <strong>{words} {t("so‘z","words","слов")} · {text.length} {t("belgi","characters","символов")}</strong>
           {meter}
           <EssayHighlightField value={text} onChange={change} className="sb-writing-focus" ariaLabel={t("Matn","Draft","Текст")} placeholder={t("Yozishni boshlang…","Start writing…","Начните писать…")}/>
         </div>
-        <aside className="min-w-0 space-y-4">
+        <aside hidden={quiet} className="min-w-0 space-y-4">
           {prompt && <div className="rounded-surface border border-slate-200 p-4 dark:border-slate-700"><strong>{t("Topshiriq","Prompt","Задание")}</strong><p className="mt-2 whitespace-pre-wrap break-words text-sm">{prompt}</p></div>}
-          {actions}{notes}
+          {actions}{focus&&history}{notes}
         </aside>
       </div>
     </SpeakingRoom>

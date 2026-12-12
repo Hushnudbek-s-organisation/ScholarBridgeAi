@@ -1,5 +1,7 @@
 "use client";
 
+import {SchollyTools} from "./SchollyTools";
+import {currentSchool,type SchoolContext} from "@/lib/returnPath";
 import { Button } from "@/components/ui/Button";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent, type MouseEvent, type PointerEvent } from "react";
 import { useTranslations } from "next-intl";
@@ -19,7 +21,7 @@ import { SchollyChoices, type SchollySave } from "./SchollyChoices";
 
 type Position = { x: number; y: number };
 type Placement = "corner" | "dock" | Position;
-type Message = { role: "user" | "assistant"; text: string; target?: Topic; ai?: boolean; choices?: 'university' | 'scholarship' };
+type Message = { school?:SchoolContext|null; role: "user" | "assistant"; text: string; target?: Topic; ai?: boolean; choices?: 'university' | 'scholarship' };
 type SchollyOnboardingProfile = {
   userId?: number;
   namePref: string | null;
@@ -168,6 +170,9 @@ export function SchollyCompanion({ onSaveChoice, activeTab, activePane, topics =
   const [remember, setRemember] = useState(() => {
     try { return !!profileId && localStorage.getItem(memoryKey) === "yes"; } catch { return false; }
   });
+  const [goal,setGoal]=useState(()=>{
+    try{return remember?localStorage.getItem(memoryKey+":goal")??"":""}catch{return ""}
+  });
   const [messages, setMessages] = useState<Message[]>(() => {
     if (!remember) return [];
     try {
@@ -205,13 +210,17 @@ export function SchollyCompanion({ onSaveChoice, activeTab, activePane, topics =
     if (!canSuggest) return;
     const key = "scholly:page-help:" + profileId;
     try { if (sessionStorage.getItem(key)) return; } catch { return; }
+    let lastInteraction=Date.now();
+    const interacted=()=>{lastInteraction=Date.now()};
+    window.addEventListener("pointerdown",interacted);
+    window.addEventListener("keydown",interacted);
     const timer = window.setTimeout(() => {
-      if (document.hidden || document.querySelector("dialog[open], [aria-modal=true], :is(input,textarea,select,[contenteditable]):focus")) return;
+      if (Date.now()-lastInteraction<12000||document.hidden || document.querySelector("dialog[open], [aria-modal=true], :is(input,textarea,select,[contenteditable]):focus")) return;
       try { sessionStorage.setItem(key, "shown"); } catch { return; }
       setHintPage(pageId);
       playMotion("point");
     }, 45000);
-    return () => window.clearTimeout(timer);
+    return () => {window.clearTimeout(timer);window.removeEventListener("pointerdown",interacted);window.removeEventListener("keydown",interacted)};
   }, [canSuggest, pageId, playMotion, profileId]);
   useEffect(() => {
     if (!hintPage) return;
@@ -528,12 +537,13 @@ export function SchollyCompanion({ onSaveChoice, activeTab, activePane, topics =
       [context, target ? [hint, t.navigate].filter(Boolean).join(" ") : t.noMatch].filter(Boolean).join(" "));
     // Navigation is usable immediately, even while the optional on-device
     // model starts. Replace this single answer in place when it finishes.
-    const preview: Message = { role: "assistant", text: fallback, target, choices };
+    const school=activeTab==="universities"&&/universit|kontrakt|to[‘'’]?lov|grant|tuition|cost|talab|quyi|qabul|imtihon|money|requirements?|admission|стоимость|вуз|требован|университет|sat\b|ielts|toefl|gpa|rasmiy|official|shu yer|this school/i.test(question)?currentSchool():null;
+    const preview: Message = { role: "assistant", school, text: school ? say("Siz ochgan universitet bo‘yicha katalog ma’lumotlari","Catalogue details for the university you opened","Данные вуза на этой странице") : fallback, target, choices };
     setMessages(previous => [...previous.slice(-18), { role: "user", text: question }, preview]);
     setDraft("");
     if (target) void saveLearning({ action: "visits", topic: target.id });
 
-    const model = choices ? null : engine.current;
+    const model = choices||school ? null : engine.current;
     if (model) {
       const controller = new AbortController();
       const timeout = window.setTimeout(() => controller.abort(), 4500);
@@ -552,7 +562,7 @@ export function SchollyCompanion({ onSaveChoice, activeTab, activePane, topics =
             return "";
           }
           const prompt = JSON.stringify({ question, selectedElement: selectedHelp?.label, pageGuide: selectedHelp?.answer,
-            studyGoals: profileFacts, previousTurns: remember ? messages.slice(-6).map(({ role, text }) => ({ role, text })) : [] });
+            studyGoals: remember && goal ? [...profileFacts,goal] : profileFacts, previousTurns: remember ? messages.slice(-6).map(({ role, text }) => ({ role, text })) : [] });
           return session.prompt(prompt, { signal: controller.signal });
         };
         // Some browser implementations don't settle promptly on abort.
@@ -719,10 +729,13 @@ export function SchollyCompanion({ onSaveChoice, activeTab, activePane, topics =
               const enabled = event.target.checked;
               try {
                 if (enabled) localStorage.setItem(memoryKey, "yes");
-                else { localStorage.removeItem(memoryKey); sessionStorage.removeItem(memoryKey); }
+                else { setGoal("");localStorage.removeItem(memoryKey+":goal"); localStorage.removeItem(memoryKey); sessionStorage.removeItem(memoryKey); }
                 setRemember(enabled);
               } catch { setLearningError(true); }
             }} />{say("Shu varaqda oxirgi 12 xabarni eslab qolish","Remember the last 12 messages in this tab","Помнить 12 последних сообщений в этой вкладке")}</label>
+            {remember&&<label>{say("Qurilmada saqlanadigan maqsad","Goal saved on this device","Цель на устройстве")}
+              <input className="sb-field w-full rounded-control border p-2" value={goal} maxLength={160} onChange={e=>{setGoal(e.target.value);try{localStorage.setItem(memoryKey+":goal",e.target.value)}catch{setLearningError(true)}}}/>
+            </label>}
             <Button type="button" variant="ghost" disabled={quietForDay} onClick={() => { muteToday(); setHintPage(""); }}>
               {quietForDay ? say("Bugun takliflar o‘chiq","Paused for today","Сегодня без подсказок") : t.quietToday}
             </Button>
@@ -794,6 +807,7 @@ export function SchollyCompanion({ onSaveChoice, activeTab, activePane, topics =
             <div key={index} data-role={message.role}>
               <p>{message.text}</p>
               {message.role === "assistant" && !message.ai && <small>{t.guide}</small>}
+              {message===recentAnswer&&profileId&&<SchollyTools key={turn} school={message.school} owner={profileId} locale={language} goal={remember?goal:""} question={messages[index-1]?.text??""} save={onSaveChoice}/>}
               {message.choices && profileId && message === recentAnswer && <SchollyChoices kind={message.choices} profileId={profileId} close={close} save={onSaveChoice} />}
               {message.target && navigate && <Button variant="unstyled" type="button" onClick={() => { close(); navigate(message.target!.id); }}>{message.target.title} →</Button>}
               {message === recentAnswer && selection?.element.isConnected && <Button type="button" variant="ghost" onClick={()=>{
