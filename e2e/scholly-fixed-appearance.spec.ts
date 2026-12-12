@@ -36,8 +36,14 @@ test("Scholly keeps its reference appearance even with a saved legacy outfit", a
     await expect(chat).toBeVisible();
     await expect(chat.getByRole("button",{name:"Customize",exact:true})).toHaveCount(0);
     await chat.getByRole("button", { name: "Tilt Scholly" }).click();
+    // A simultaneous reward must neither swallow nor replace a manual wave.
+    const reward = () => page.evaluate(() =>
+      (window as Window & { scholly?: { setState(name: string): boolean } }).scholly?.setState("levelup")
+    );
+    expect(await reward()).toBe(true);
     await chat.getByRole("button", { name: "Wave to Scholly" }).click();
     await expect(launcher).toHaveAttribute("data-motion", "wave");
+    expect(await reward()).toBe(false);
     await chat.getByRole("button",{name:"Close chat"}).click();
     await page.setViewportSize({width:390,height:820});
     await expect(launcher).toHaveCSS("width","112px");

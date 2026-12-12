@@ -632,7 +632,12 @@ export function SchollyCompanion({ activeTab, activePane, topics = [], navigate,
       {chatOpen && <section className="sb-scholly-chat" id="scholly-chat" aria-label="Scholly">
         <header className="sb-scholly-chat-header">
           <div><strong>Scholly</strong><small>{aiReady ? t.ai : t.guide}</small></div>
-          <Button variant="unstyled" type="button" onClick={() => { setTurn(0); playMotion("wave", { priority: SCHOLLY_MOTION_PRIORITY.notice + 1 }); }} aria-label={t.wave} title={t.wave} disabled={quiet}><Hand size={17} /></Button>
+          <Button variant="unstyled" type="button" onClick={() => {
+            setTurn(0);
+            // A deliberate wave wins over background rewards in either order,
+            // while shake and drag still take precedence.
+            playMotion("wave", { priority: (SCHOLLY_MOTION_PRIORITY.levelup + SCHOLLY_MOTION_PRIORITY.shake) / 2 });
+          }} aria-label={t.wave} title={t.wave} disabled={quiet}><Hand size={17} /></Button>
           <Button variant="unstyled" type="button" onClick={() => setTurn(value => value + Math.PI / 2)} aria-label={t.turn} title={t.turn}><RotateCw size={17} /></Button>
           {hasDock && <Button variant="unstyled" type="button" onClick={() => place(placement === "dock" ? "corner" : "dock")} title={placement === "dock" ? t.reset : t.dock} aria-label={placement === "dock" ? t.reset : t.dock}>
             {placement === "dock" ? <RotateCcw size={17} /> : <PanelBottom size={17} />}
