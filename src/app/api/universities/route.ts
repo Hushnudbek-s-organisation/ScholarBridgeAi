@@ -69,15 +69,18 @@ export async function GET(req: Request) {
     // remains unknown unless its own evidence says otherwise.
     const idsParam = searchParams.get("ids");
     const ids = new Set((idsParam ?? "").slice(0, 120).split(",").slice(0, 4).map(Number).filter((id) => Number.isSafeInteger(id) && id > 0));
-    if(searchParams.get("view")==="suggest"){
-      const query=searchText(searchParams.get("term")?.slice(0,120)||search||"");
-      const active=bundle.unis.filter(u=>u.isActive!==false);
+    const suggestions=(raw:string, eligible?:Set<number>)=>{
+      const query=searchText(raw);
+      const active=bundle.unis.filter(u=>u.isActive!==false&&(!eligible||eligible.has(u.id)));
       const names=(u:typeof active[number])=>[u.name,u.shortName??""].map(searchText);
       const exact=active.filter(u=>names(u).includes(query));
       const prefix=active.filter(u=>names(u).some(v=>v.split(" ").some(w=>w.startsWith(query))||v.startsWith(query)));
       const rows=query.length<2?[]:exact.length?exact:prefix.length?prefix:searchUniversities(active,query,{programFieldsByUni:new Map()});
-      return privateNoStoreJson({suggestions:rows.slice(0,5).map(u=>({id:u.id,name:u.name,site:u.websiteUrl,country:u.country,
-        correction:!prefix.length&&!exact.length&&!query.includes(" ")&&!searchText(u.country+" "+u.city).includes(query)}))});
+      return rows.slice(0,5).map(u=>({id:u.id,name:u.name,site:u.officialWebsiteUrl||u.websiteUrl,country:u.country,
+        correction:!prefix.length&&!exact.length&&!query.includes(" ")&&!searchText(u.country+" "+u.city).includes(query)}));
+    };
+    if(searchParams.get("view")==="suggest"){
+      return privateNoStoreJson({suggestions:suggestions(searchParams.get("term")?.slice(0,120)||search||"")});
     }
     // Resolve names against the full snapshot before pricing, scoring or pagination.
     const candidates = search ? searchUniversities(bundle.unis, search, bundle) : bundle.unis;
@@ -370,6 +373,8 @@ export async function GET(req: Request) {
     const payload = paginatedPayload("universities", search ? prioritizeInstitutionName(ordered, search) : ordered, searchParams);
     // Echo the order actually applied. The UI can show it and tests can prove
     // that a profile did not silently replace an explicit choice.
+    // The signed-in explorer can use a single response for cards and the suggestion list.
+    if(search&&searchParams.get("includeSuggestions")==="1")payload.suggestions=suggestions(search,new Set(ordered.map(u=>u.id)));
     payload.sortApplied = ordering.applied;
     payload.sortFellBackToRank = ordering.fellBackToRank;
     payload.admissionDataUnavailable = ordering.admissionDataUnavailable;

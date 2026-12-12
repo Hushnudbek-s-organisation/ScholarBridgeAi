@@ -2,7 +2,7 @@
 import {Button} from "./ui/Button";
 import {useEffect,useId,useState} from "react";
 import {useLocale} from "next-intl";
-type Hit={id:number;name:string;site?:string;country:string;correction?:boolean};
+export type SchoolHit={id:number;name:string;site?:string;country:string;correction?:boolean};
 export function SchoolMark({name,site}:{name:string;site?:string}){
  const [bad,setBad]=useState("");
  let icon="";
@@ -12,21 +12,22 @@ export function SchoolMark({name,site}:{name:string;site?:string}){
  // eslint-disable-next-line @next/next/no-img-element
  <img referrerPolicy="no-referrer" alt="" src={icon} width={22} height={22} onError={()=>setBad(icon)}/>:name.split(" ").slice(0,2).map(s=>s[0]).join("").toUpperCase()}</span>
 }
-export function UniversitySuggest({value,change,open,label,style,initial=""}:{value?:string;change?:(s:string,immediate?:boolean)=>void;open?:(id:number)=>void;label:string;style:string;initial?:string}){
+export function UniversitySuggest({value,change,open,label,style,initial="",matches}:{matches?:{key:string;rows:SchoolHit[]};value?:string;change?:(s:string,immediate?:boolean)=>void;open?:(id:number)=>void;label:string;style:string;initial?:string}){
  const [input,set]=useState(initial),[focus,show]=useState(false),[index,pick]=useState(-1);
- const [hits,update]=useState<{key:string;rows:Hit[]}>(),id=useId(),locale=useLocale();
+ const [hits,update]=useState<{key:string;rows:SchoolHit[]}>(),id=useId(),locale=useLocale();
  const query=(value??input).trim();
- const rows=focus&&hits?.key===query?hits.rows:[];
+ const source=open?matches:hits;
+ const rows=focus&&source?.key===query?source.rows:[];
  const name=locale==="uz"?"Buni nazarda tutdingizmi?":locale==="ru"?"Возможно, вы имели в виду":"Did you mean";
  useEffect(()=>{
-  if(!focus||query.length<2)return;
+  if(open||!focus||query.length<2)return;
   const c=new AbortController();
   const timer=setTimeout(()=>{void fetch("/api/universities?view=suggest&term="+encodeURIComponent(query),{signal:c.signal}).then(r=>r.ok?r.json():null).then(data=>{
     if(!c.signal.aborted && Array.isArray(data?.suggestions))update({key:query,rows:data.suggestions});
   }).catch(()=>{})},190);
   return ()=>{clearTimeout(timer);c.abort()};
- },[focus,query]);
- function choose(row:Hit){show(false);if(open)open(row.id);else location.assign("/universities/"+row.id)}
+ },[focus,query,open]);
+ function choose(row:SchoolHit){show(false);if(open)open(row.id);else location.assign("/universities/"+row.id)}
  return <div className="relative" onBlur={e=>{if(!e.currentTarget.contains(e.relatedTarget))show(false)}}>
  <input name="search" type={open?"text":"search"} aria-autocomplete="list" aria-haspopup="listbox" aria-controls={id} aria-activedescendant={rows[index]?id+"-"+index:undefined} autoComplete="off" maxLength={120} className={style} value={value??input} placeholder={label} aria-label={label} data-scholly-help="searchUniversity" enterKeyHint="search"
  onFocus={()=>show(true)} onChange={e=>{pick(-1);show(true);set(e.target.value);change?.(e.target.value)}}
@@ -38,6 +39,6 @@ export function UniversitySuggest({value,change,open,label,style,initial=""}:{va
  }}/>
  <div id={id} role="listbox" aria-label={label} hidden={!rows.length} className="absolute left-0 top-full z-40 mt-1 max-h-80 w-full min-w-[min(20rem,78vw)] overflow-auto rounded-surface border border-slate-200 bg-white p-1 shadow-xl dark:border-slate-700 dark:bg-surface">
  {rows.map((r,i)=><Button variant="unstyled" type="button" key={r.id} id={id+"-"+i} role="option" aria-selected={index===i} onMouseDown={e=>e.preventDefault()} onClick={()=>choose(r)} className="flex min-h-12 w-full items-center gap-3 rounded-control p-2 text-left text-sm hover:bg-indigo-50 aria-selected:bg-indigo-50 dark:hover:bg-indigo-950 dark:aria-selected:bg-indigo-950">
- <SchoolMark name={r.name} site={r.site}/><span className="min-w-0 break-words">{r.correction&&<small className="block">{name}</small>}<b>{r.name}</b><small className="block">{r.country}</small></span></Button>)}
+ <SchoolMark name={r.name} site={r.site}/><span className="min-w-0 break-words">{r.correction&&<small className="block">{name}</small>}<b>{r.name} · <small>{r.country}</small></b></span></Button>)}
  </div></div>
 }
