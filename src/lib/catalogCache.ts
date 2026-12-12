@@ -45,9 +45,8 @@ import {
   scholarshipSources,
   opportunities,
 } from "@/db/schema";
-import { inArray, eq, and } from "drizzle-orm";
+import { inArray, eq, and, sql } from "drizzle-orm";
 import { selectUniversities } from "@/lib/universities";
-import { pickBestSource } from "@/lib/sourcePick";
 import { loadUniversityCardEvidence } from "@/lib/universityCardSummary.server";
 import { chancingProfileWithActivities, invalidateSavedActivities, toMatchProfileWithActivities } from "@/lib/profileMapping";
 import {
@@ -175,22 +174,37 @@ function fresh<T>(entry: CacheEntry<T> | null): T | null {
 
 /* ------------------------------------------------------------------ sources */
 
-type SourceRow = { id: number; url: string; title: string; accessedAt: Date | null };
-
-async function loadSourceIndex(srcIds: (number | null)[]): Promise<Map<number, SourceRow>> {
-  const ids = [...new Set(srcIds.filter((x): x is number => x != null))];
-  if (ids.length === 0) return new Map();
+// The catalogue cards consume one source per entity. Match pickBestSource's
+// newest-date / lowest-id rule here so only the winning links cross the wire.
+async function loadSourceSignals(
+  kind: "university" | "scholarship",
+  rows: { id: number; lastVerifiedAt: Date | string | null }[],
+) {
+  const result = new Map<number, SourceSignal>();
+  if (!rows.length) return result;
+  const links = kind === "university" ? universitySources : scholarshipSources;
+  const entityId = kind === "university" ? universitySources.universityId : scholarshipSources.scholarshipId;
   try {
-    const rows = await db
-      .select({ id: sources.id, url: sources.url, title: sources.title, accessedAt: sources.accessedAt })
-      .from(sources)
-      .where(inArray(sources.id, ids));
-    return new Map(rows.map((r) => [r.id, r]));
+    const best = await db
+      .selectDistinctOn([entityId], { entityId, url: sources.url, title: sources.title, accessedAt: sources.accessedAt })
+      .from(links)
+      .innerJoin(sources, eq(links.sourceId, sources.id))
+      .where(inArray(entityId, rows.map(row => row.id)))
+      .orderBy(entityId, sql`${sources.accessedAt} desc nulls last`, sources.id);
+    const fallbackDates = new Map(rows.map(row => [row.id, row.lastVerifiedAt]));
+    for (const source of best) {
+      if (!source.url || source.entityId == null) continue;
+      // An entity's date can fill a missing date only on an existing link.
+      const date = source.accessedAt ?? fallbackDates.get(source.entityId);
+      result.set(source.entityId, {
+        sourceUrl: source.url, sourceTitle: source.title,
+        lastVerifiedAt: date ? new Date(date).toISOString() : null,
+      });
+    }
   } catch {
-    // `sources` shape differs on very old installs — the UI shows "pending
-    // verification" instead of a fabricated link.
-    return new Map();
+    // Legacy schemas without source links render pending verification.
   }
+  return result;
 }
 
 /* ------------------------------------------------------------ universities */
@@ -219,54 +233,6 @@ async function loadUniversityProgrammes(universityIds: number[]) {
   return { programsByUni, programFieldsByUni };
 }
 
-async function loadUniversitySourceSignals(unis: UniRow[], universityIds: number[]) {
-  const sourceMap = new Map<number, SourceSignal>();
-  try {
-    if (universityIds.length > 0) {
-      const links = await db
-        .select()
-        .from(universitySources)
-        .where(inArray(universitySources.universityId, universityIds));
-      const srcById = await loadSourceIndex(links.map((l) => l.sourceId));
-
-      const grouped = new Map<number, typeof links>();
-      for (const link of links) {
-        const arr = grouped.get(link.universityId) || [];
-        arr.push(link);
-        grouped.set(link.universityId, arr);
-      }
-      for (const [uniId, uniLinks] of grouped) {
-        const best = pickBestSource(uniLinks, srcById);
-        if (best?.url) {
-          sourceMap.set(uniId, {
-            sourceUrl: best.url,
-            lastVerifiedAt: best.accessedAt ? best.accessedAt.toISOString() : null,
-            sourceTitle: best.title,
-          });
-        }
-      }
-    }
-  } catch {
-    // university_sources missing — universities render without source signals.
-  }
-
-  // The university's own lastVerifiedAt only ever fills a MISSING date on an
-  // already-linked source; it is never used to fabricate a source URL.
-  for (const uni of unis) {
-    const existing = sourceMap.get(uni.id);
-    if (existing && !existing.lastVerifiedAt) {
-      const fallback = (uni as { lastVerifiedAt?: Date | string | null }).lastVerifiedAt;
-      if (fallback) {
-        sourceMap.set(uni.id, {
-          ...existing,
-          lastVerifiedAt: new Date(fallback as string | Date).toISOString(),
-        });
-      }
-    }
-  }
-  return sourceMap;
-}
-
 async function buildUniversitiesBundle(): Promise<UniversitiesBundle> {
   // `selectUniversities()` degrades to a core column subset on very old
   // schemas; the annotation keeps the full row shape for readers, exactly as
@@ -282,7 +248,7 @@ async function buildUniversitiesBundle(): Promise<UniversitiesBundle> {
   const universityIds = unis.map((uni) => uni.id);
   const [{ programsByUni, programFieldsByUni }, sourceMap, facts, qsRankings, cardEvidence] = await Promise.all([
     loadUniversityProgrammes(universityIds),
-    loadUniversitySourceSignals(unis, universityIds),
+    loadSourceSignals("university", unis),
     loadCatalogueFacts("university", universityIds),
     loadVerifiedQsRankings(universityIds).catch((error) => {
       console.warn("University QS rankings unavailable:", (error as Error)?.name);
@@ -368,53 +334,11 @@ async function buildScholarshipsBundle(): Promise<ScholarshipsBundle> {
     };
   });
 
-  const sourceMap = new Map<number, SourceSignal>();
-  try {
-    const ids = entries.filter((s) => s.verificationStatus === "verified").map((s) => s.id);
-    if (ids.length > 0) {
-      const links = await db
-        .select()
-        .from(scholarshipSources)
-        .where(inArray(scholarshipSources.scholarshipId, ids));
-      const srcById = await loadSourceIndex(links.map((l) => l.sourceId));
-
-      const grouped = new Map<number, typeof links>();
-      for (const link of links) {
-        const arr = grouped.get(link.scholarshipId) || [];
-        arr.push(link);
-        grouped.set(link.scholarshipId, arr);
-      }
-      for (const [schId, schLinks] of grouped) {
-        const best = pickBestSource(schLinks, srcById);
-        if (best?.url) {
-          sourceMap.set(schId, {
-            sourceUrl: best.url,
-            lastVerifiedAt: best.accessedAt ? best.accessedAt.toISOString() : null,
-            sourceTitle: best.title,
-          });
-        }
-      }
-
-      // If a linked source exists but lacks accessedAt, fall back to the
-      // scholarship's own lastVerifiedAt.
-      for (const sch of entries) {
-        const existing = sourceMap.get(sch.id);
-        if (existing && !existing.lastVerifiedAt) {
-          const fallback = (sch as { lastVerifiedAt?: Date | string | null }).lastVerifiedAt;
-          if (fallback) {
-            sourceMap.set(sch.id, {
-              ...existing,
-              lastVerifiedAt: new Date(fallback as string | Date).toISOString(),
-            });
-          }
-        }
-      }
-    }
-  } catch {
-    // scholarship_sources missing — UI shows pending verification.
-  }
-
-  return { entries, sourceMap, facts: await loadCatalogueFacts("scholarship", entries.map(s=>s.id)) };
+  const [sourceMap, facts] = await Promise.all([
+    loadSourceSignals("scholarship", entries.filter(s => s.verificationStatus === "verified")),
+    loadCatalogueFacts("scholarship", entries.map(s => s.id)),
+  ]);
+  return { entries, sourceMap, facts };
 }
 
 /** Base active-scholarship dataset. Copies are handed out per call. */

@@ -471,7 +471,10 @@ export function Home({
 
   // Admin → Navigation can hide a destination or a single tab. The sidebar
   // announces changes; the shell applies them to the page body as well.
+  const needsNavigation = view !== "landing";
   useEffect(() => {
+    // The public landing page uses no signed-in navigation or section help.
+    if (!needsNavigation) return;
     let alive = true;
     const load = async () => {
       try {
@@ -489,7 +492,7 @@ export function Home({
       alive = false;
       window.removeEventListener("scholarbridge:nav-updated", onUpdate);
     };
-  }, []);
+  }, [needsNavigation]);
 
   const setActiveTab = handleNavigateTab;
 

@@ -1,7 +1,7 @@
 "use client";
 
 import { Button } from "@/components/ui/Button";
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type FormEvent, type MouseEvent, type PointerEvent } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent, type MouseEvent, type PointerEvent } from "react";
 import { useTranslations } from "next-intl";
 import { ArrowUp, GraduationCap, Hand, PanelBottom, RotateCcw, RotateCw, Scan, X } from "lucide-react";
 import { useSchollyActivityCues } from "./useSchollyActivityCues";
@@ -14,10 +14,10 @@ import { SCHOLLY_MOTION_PRIORITY, useSchollyMotion, type SchollyMotion } from ".
 import { createSchollyShakeDetector } from "@/lib/scholly-shake";
 import { isSchollyTopic, type SchollyLearning } from "@/lib/scholly-learning";
 import { schollyMessageText, type SchollyReminderMode } from "@/lib/scholly-messages";
+import { indexGuide, rankGuide, type GuideTopic as Topic } from "@/lib/schollyGuide";
 
 type Position = { x: number; y: number };
 type Placement = "corner" | "dock" | Position;
-type Topic = { id: string; title: string; hint?: string; keywords: string };
 type Message = { role: "user" | "assistant"; text: string; target?: Topic; ai?: boolean };
 type SchollyOnboardingProfile = {
   userId?: number;
@@ -89,23 +89,8 @@ const strings = {
   },
 };
 
-const related: Record<string, string> = {
-  universities: "university universities college program programme universitet dastur oliygoh университет вуз программ",
-  scholarships: "scholarship scholarships funding grant stipendiya moliya стипенд грант",
-  "study-plan": "plan roadmap ielts toefl sat reja test план тест",
-  applications: "apply application tracker ariza topshir заявк поступлен",
-  tasks: "deadline task calendar muddat vazifa taqvim дедлайн срок задач календар",
-  materials: "documents essay sop materials hujjat insho xat документ эссе",
-  "materials/documents": "upload document yukla fayl hujjat загрузи файл документ",
-  "visa/speaking": "speaking mock interview john rica suhbat gapirish интервью собеседован",
-  "visa/daily-speaking": "daily speaking daily conversation kundalik suhbat har kuni разговор ежедневный",
-  visa: "visa departure viza виза виз",
-  profile: "profile profil профиль",
-};
-
 const positionKey = "sb-scholly-placement";
 const clamp = (value: number, min: number, max: number) => Math.min(Math.max(min, max), Math.max(min, value));
-const normalize = (value: string) => value.toLowerCase().replace(/[ʻ’‘'`]/g, "").split(/[^\p{L}\p{N}]+/u).filter(word => word.length > 2);
 
 function nearDock(x: number, y: number, size: number, dock: DOMRect | undefined) {
   if (!dock) return false;
@@ -143,6 +128,7 @@ export function SchollyCompanion({ activeTab, activePane, topics = [], navigate,
 }) {
   const language = locale === "en" || locale === "ru" ? locale : "uz";
   const t = strings[language];
+  const guide = useMemo(() => indexGuide(topics), [topics]);
   const st = useTranslations("scholly");
   const [placement, setPlacement] = useState<Placement>("corner");
   const [held, setHeld] = useState(false);
@@ -237,6 +223,7 @@ export function SchollyCompanion({ activeTab, activePane, topics = [], navigate,
     }).catch(() => {});
     return () => {
       job.current?.abort();
+      job.current = null;
       if (dizzyTimer.current !== null) clearTimeout(dizzyTimer.current);
     };
   }, []);
@@ -244,7 +231,8 @@ export function SchollyCompanion({ activeTab, activePane, topics = [], navigate,
   useEffect(() => {
     if (!profileRequest || !profileId) return;
     let active = true;
-    void fetch(`/api/scholly/profile?profileId=${profileId}`, { cache: "no-store" })
+    const controller = new AbortController();
+    void fetch(`/api/scholly/profile?profileId=${profileId}`, { cache: "no-store", signal: controller.signal })
       .then(async response => {
         if (!response.ok) return null;
         return response.json() as Promise<{ profile?: SchollyOnboardingProfile }>;
@@ -252,6 +240,7 @@ export function SchollyCompanion({ activeTab, activePane, topics = [], navigate,
       .then(async data => {
         if (!active || !data?.profile) return;
         setSchollyProfile(data.profile);
+        setLoadedProfile(profileRequest);
         const deviceTimeZone = Intl.DateTimeFormat().resolvedOptions().timeZone || "Asia/Tashkent";
         const preferredLanguage = locale === "en" || locale === "ru" ? locale : "uz";
         if (data.profile.tz !== deviceTimeZone || data.profile.lang !== preferredLanguage) {
@@ -262,13 +251,16 @@ export function SchollyCompanion({ activeTab, activePane, topics = [], navigate,
           });
           if (response.ok) {
             const updated = await response.json() as { profile?: SchollyOnboardingProfile };
-            if (active && updated.profile) setSchollyProfile(updated.profile);
+            // A settings change or onboarding step may have completed during this PUT.
+            const preferences = updated.profile;
+            if (active && preferences) setSchollyProfile(current => current?.userId === profileId
+              ? { ...current, tz: preferences.tz, lang: preferences.lang } : current);
           }
         }
       })
       .catch(() => {})
       .finally(() => { if (active) setLoadedProfile(profileRequest); });
-    return () => { active = false; };
+    return () => { active = false; controller.abort(); };
   }, [profileId, locale, profileRequest]);
 
   useEffect(() => {
@@ -470,50 +462,60 @@ export function SchollyCompanion({ activeTab, activePane, topics = [], navigate,
     event.preventDefault();
     const question = draft.trim();
     if (!question || job.current) return;
-    const words = normalize(question);
-    const current = topics.find(topic => topic.id === activeTab) ?? topics.find(topic => topic.id === activeTab.split("/")[0]);
-    const ranked = topics.map(topic => {
-      const direct = normalize([topic.title, related[topic.id]].join(" "));
-      const details = normalize(topic.keywords);
-      const score = words.reduce((total, word) => total + (direct.some(key => word.startsWith(key) || (word.length > 4 && key.startsWith(word))) ? 4 : details.includes(word) ? 1 : 0), 0);
-      return { topic, score: score + (score && topic.id === activeTab ? 0.25 : 0) };
-    }).sort((a, b) => b.score - a.score);
-    const followUp = /(?:\b(?:here|this|shu|bu)\b|здесь|эт[оа]м?)/iu.test(question);
+    const currentId = activePane ? `${activeTab}/${activePane}` : activeTab;
+    const current = topics.find(topic => topic.id === currentId) ?? topics.find(topic => topic.id === activeTab.split("/")[0]);
+    const ranked = rankGuide(guide, question, currentId);
+    const followUp = /(?:^|[^\p{L}\p{N}])(?:here|this|shu|bu|buni|здесь|эт[оа]м?)(?=$|[^\p{L}\p{N}])/iu.test(question);
     const selectedHelp = selection?.element.isConnected && (followUp || !ranked[0]?.score) ? selection : null;
     const target = selectedHelp ? undefined : ranked[0]?.score ? ranked[0].topic : followUp ? current : undefined;
     const fallback = selectedHelp?.answer ?? (target ? [target.hint, t.navigate].filter(Boolean).join(" ") : t.noMatch);
-    setMessages(previous => [...previous.slice(-18), { role: "user", text: question }]);
+    // Navigation is usable immediately, even while the optional on-device
+    // model starts. Replace this single answer in place when it finishes.
+    const preview: Message = { role: "assistant", text: fallback, target };
+    setMessages(previous => [...previous.slice(-18), { role: "user", text: question }, preview]);
     setDraft("");
+    if (target) void saveLearning({ action: "visits", topic: target.id });
 
-    let answer = fallback;
-    let ai = false;
     const model = engine.current;
     if (model) {
       const controller = new AbortController();
-      const timeout = window.setTimeout(() => controller.abort(), 9000);
+      const timeout = window.setTimeout(() => controller.abort(), 4500);
       job.current = controller;
       setPending(true);
       let session: Awaited<ReturnType<BrowserModel["create"]>> | undefined;
       try {
-        session = await model.create({
-          signal: controller.signal,
-          initialPrompts: [{ role: "system", content: `You are Scholly, the ScholarBridgeAI site navigator. Answer briefly in ${t.locale}. Use only the site guide below. If the guide does not answer the question, say so. Avoid making up facts, application outcomes, visa requirements, or deadlines. Current section: ${current?.title ?? activeTab}. Guide: ${[target, ...ranked.slice(0, 6).map(({ topic }) => topic)].filter(Boolean).map(topic => topic!.title + ": " + (topic!.hint ?? "")).join("\n")}` }],
-        });
-        const prompt = selectedHelp ? JSON.stringify({ question, selectedElement: selectedHelp.label, pageGuide: selectedHelp.answer }) : question;
-        const response = await session.prompt(prompt, { signal: controller.signal });
-        if (response.trim()) { answer = response.trim(); ai = true; }
+        const start = async () => {
+          session = await model.create({
+            signal: controller.signal,
+            initialPrompts: [{ role: "system", content: `You are Scholly, the ScholarBridgeAI site navigator. Answer briefly in ${t.locale}. Use only the site guide below. If the guide does not answer the question, say so. Avoid making up facts, application outcomes, visa requirements, or deadlines. Current section: ${current?.title ?? activeTab}. Guide: ${Array.from(new Set([target, ...ranked.slice(0, 6).map(({ topic }) => topic)])).filter(Boolean).map(topic => topic!.title + ": " + (topic!.hint ?? "")).join("\n")}` }],
+          });
+          if (controller.signal.aborted) {
+            session.destroy();
+            session = undefined;
+            return "";
+          }
+          const prompt = selectedHelp ? JSON.stringify({ question, selectedElement: selectedHelp.label, pageGuide: selectedHelp.answer }) : question;
+          return session.prompt(prompt, { signal: controller.signal });
+        };
+        // Some browser implementations don't settle promptly on abort.
+        const cancelled = new Promise<string>(resolve => controller.signal.addEventListener("abort", () => resolve(""), { once: true }));
+        const response = (await Promise.race([start(), cancelled])).trim();
+        if (response && !controller.signal.aborted) {
+          setMessages(previous => previous.map(message => message === preview
+            ? { ...message, text: response, ai: true } : message));
+        }
       } catch {
-        // The same site guide is available when the model can't answer.
+        // The local guide remains visible on failure.
       } finally {
-        session?.destroy();
         clearTimeout(timeout);
-        job.current = null;
-        setPending(false);
+        session?.destroy();
+        if (job.current === controller) {
+          job.current = null;
+          setPending(false);
+          requestAnimationFrame(() => playMotion("talk"));
+        }
       }
     }
-    setMessages(previous => [...previous, { role: "assistant", text: answer, target, ai }]);
-    if (target) void saveLearning({ action: "visits", topic: target.id });
-    if (model) requestAnimationFrame(() => playMotion("talk"));
     else playMotion("talk");
   }
 
@@ -630,7 +632,12 @@ export function SchollyCompanion({ activeTab, activePane, topics = [], navigate,
       {chatOpen && <section className="sb-scholly-chat" id="scholly-chat" aria-label="Scholly">
         <header className="sb-scholly-chat-header">
           <div><strong>Scholly</strong><small>{aiReady ? t.ai : t.guide}</small></div>
-          <Button variant="unstyled" type="button" onClick={() => { setTurn(0); playMotion("wave", { priority: SCHOLLY_MOTION_PRIORITY.notice + 1 }); }} aria-label={t.wave} title={t.wave} disabled={quiet}><Hand size={17} /></Button>
+          <Button variant="unstyled" type="button" onClick={() => {
+            setTurn(0);
+            // A deliberate wave wins over background rewards in either order,
+            // while shake and drag still take precedence.
+            playMotion("wave", { priority: (SCHOLLY_MOTION_PRIORITY.levelup + SCHOLLY_MOTION_PRIORITY.shake) / 2 });
+          }} aria-label={t.wave} title={t.wave} disabled={quiet}><Hand size={17} /></Button>
           <Button variant="unstyled" type="button" onClick={() => setTurn(value => value + Math.PI / 2)} aria-label={t.turn} title={t.turn}><RotateCw size={17} /></Button>
           {hasDock && <Button variant="unstyled" type="button" onClick={() => place(placement === "dock" ? "corner" : "dock")} title={placement === "dock" ? t.reset : t.dock} aria-label={placement === "dock" ? t.reset : t.dock}>
             {placement === "dock" ? <RotateCcw size={17} /> : <PanelBottom size={17} />}
@@ -713,7 +720,7 @@ export function SchollyCompanion({ activeTab, activePane, topics = [], navigate,
               <p>{message.text}</p>
               {message.role === "assistant" && !message.ai && <small>{t.guide}</small>}
               {message.target && navigate && <Button variant="unstyled" type="button" onClick={() => { close(); navigate(message.target!.id); }}>{message.target.title} →</Button>}
-              {learning?.enabled && message === recentAnswer && (
+              {!pending && learning?.enabled && message === recentAnswer && (
                 ratedMessage === message ? <small role="status">{t.feedbackSaved}</small> :
                   <div className="sb-scholly-feedback">
                     {(["helpful", "needsWork"] as const).map(action => (

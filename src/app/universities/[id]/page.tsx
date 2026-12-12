@@ -43,7 +43,6 @@ import { publicMessagesFor, dictionaries } from "@/i18n/messages.server";
 import { defaultLocale, isLocale, LOCALE_COOKIE, type Locale } from "@/i18n/config";
 import { formatMessage } from "@/i18n/formatMessage";
 import { getCachedUniversitiesBundle } from "@/lib/catalogCache";
-import { loadUniversityCardEvidence } from "@/lib/universityCardSummary.server";
 import {
   localizeCity,
   localizeCountry,
@@ -162,7 +161,7 @@ export default async function UniversityDetailPage({ params }: DetailPageProps) 
 
   // A real 404 (not a 200 with "not found" text): unknown ids and unpublished
   // rows both land on `not-found.tsx`, which speaks the student's language.
-  if (!university) notFound();
+  if (!bundle || !university) notFound();
 
   const u = university;
   // Any figure on this page depends on a verified row. Unverified institutions
@@ -206,7 +205,9 @@ export default async function UniversityDetailPage({ params }: DetailPageProps) 
   // stays in English, and the list says so once instead of labelling each chip.
   const highlightsInSource =
     locale !== "en" && highlights.some((item, index) => item === storedHighlights[index]);
-  const programmeEvidence = await loadUniversityCardEvidence([u.id]);
+  // The request's revision-checked bundle already contains the same verified
+  // programmes and deadlines. Keep both sections on that one snapshot.
+  const programmeEvidence = bundle.cardEvidence;
   const publishedProgrammes = programmeEvidence.programmes.get(u.id) ?? [];
   const source = bundle?.sourceMap.get(u.id) ?? null;
 

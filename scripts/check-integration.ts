@@ -173,6 +173,7 @@ async function main() {
     .insert(schema.universities)
     .values({
       name: "Phase12 Fixture Technical University",
+      shortName: "QXFTU",
       country: "Germany",
       city: "Fixture City",
       worldRanking: 50,
@@ -2449,6 +2450,26 @@ async function main() {
     })
     .returning();
   const searchRoute = await import("../src/app/api/search/route");
+  const searchAsStudent = (term: string) => call(
+    searchRoute.GET as any,
+    `/api/search?profileId=${profile.id}&q=${encodeURIComponent(term)}`
+  );
+  const byShortName = await searchAsStudent("qxftu");
+  check("search: short name returns the full university and its numeric id",
+    byShortName.status === 200 && byShortName.body.results.some((hit: any) =>
+      hit.kind === "university" && hit.id === uniA.id && hit.title === uniA.name));
+  const documents = await db.insert(schema.userDocuments).values([
+    { profileId: profile.id, title: "QxBatch_80% transcript", docType: "transcript" },
+    { profileId: profile.id, title: "QxBatchX80 transcript", docType: "transcript" },
+    { profileId: other.id, title: "QxBatch_80% passport", docType: "passport" },
+  ]).returning();
+  const literalSearch = await searchAsStudent("QxBatch_80%");
+  const matchingDocs = literalSearch.body?.results?.filter((hit: any) => hit.kind === "document");
+  check("search: student scope, literal wildcards, and document metadata survive aggregation",
+    literalSearch.status === 200 && matchingDocs?.length === 1 &&
+    matchingDocs[0].id === documents[0].id && matchingDocs[0].subtitle.startsWith("transcript · ") &&
+    literalSearch.headers.get("cache-control")?.includes("no-store") === true);
+  await db.delete(schema.userDocuments).where(inArray(schema.userDocuments.id, documents.map(row => row.id)));
   const searchPayload = await call(
     searchRoute.GET as any,
     `/api/search?profileId=${profile.id}&q=${encodeURIComponent(searchTarget.title)}`
