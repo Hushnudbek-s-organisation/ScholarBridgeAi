@@ -143,7 +143,7 @@ export function StudyGraph2D({ nodes, edges, notes, title, groupLabels, labels, 
       {scene.lines.map(({ a, b, membership }) => {
         const linked = a.id === active || b.id === active;
         return <line key={a.id + "/" + b.id} x1={a.x} y1={a.y} x2={b.x} y2={b.y}
-          stroke={linked ? a.color : membership ? b.color : "#a1afc3"}
+          stroke={linked ? a.color : membership ? b.color : "var(--study-edge)"}
           strokeOpacity={linked ? .83 : active ? .07 : membership ? .28 : .17}
           strokeWidth={linked ? 1.6 : 1} vectorEffect="non-scaling-stroke" />;
       })}
@@ -161,8 +161,8 @@ export function StudyGraph2D({ nodes, edges, notes, title, groupLabels, labels, 
         onKeyDown={event => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); onSelect(id); } }}>
         <title>{dot.title}</title>
         <circle cx={x} cy={y} r={Math.max(11, r + 4)} fill="transparent" />
-        {(hub || focused || selected === id) && <circle cx={x} cy={y} r={r + 3.5} fill="#090c11"
-          stroke={focused ? "#fff" : color} strokeOpacity={focused || id === selected ? 1 : .52} strokeWidth={1.5} />}
+        {(hub || focused || selected === id) && <circle cx={x} cy={y} r={r + 3.5} fill="var(--study-canvas)"
+          stroke={focused ? "var(--study-highlight)" : color} strokeOpacity={focused || id === selected ? 1 : .52} strokeWidth={1.5} />}
         <circle cx={x} cy={y} r={r} fill={color} opacity={focused || hub ? 1 : .83} />
       </g>;
     })}
