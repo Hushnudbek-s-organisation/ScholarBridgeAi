@@ -1,4 +1,5 @@
 // Run with npx tsx scripts/check-campus-speaking.ts. No network or student records.
+import { clusterPins } from "../src/components/tools/mapClusters";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { Scene } from "three";
@@ -22,6 +23,35 @@ assert.equal(locations[3][2], "Q41506");
 assert.notDeepEqual(locations[1].slice(0, 2), cities["United States|Cambridge, MA"].slice(0, 2));
 for (const zone of new Set(Object.values(cities).map(([, , zone]) => zone)))
   new Intl.DateTimeFormat("en", { timeZone: zone });
+
+// A point near a cell boundary must merge with its neighbour on either
+// side. At campus zoom, each actual pin remains selectable.
+const pins = Object.entries(locations).map(([id, [lat, lng]]) => ({
+  id: Number(id),
+  lat,
+  lng,
+  cityOnly: false,
+  name: id,
+}));
+const pair = pins.slice(0, 2);
+const across = clusterPins(pair, (p) => ({ x: p === pair[0] ? 41 : 43, y: 12 }), false);
+assert.equal(across.length, 1);
+assert.equal(across[0].x, 42);
+assert.equal(clusterPins(pair, () => ({ x: 40, y: 0 }), true).length, 2);
+for (const factor of [1, 4, 16, 64]) {
+  const groups = clusterPins(pins, (p) => ({ x: p.lng * factor, y: p.lat * factor }), false);
+  assert.deepEqual(groups.flatMap((g) => g.items.map((p) => p.id)).sort(), pins.map((p) => p.id).sort());
+  for (const [i, g] of groups.entries()) {
+    for (const other of groups.slice(i + 1)) assert.ok(Math.hypot(g.x - other.x, g.y - other.y) >= 42);
+  }
+}
+const { labels, borders } = JSON.parse(readFileSync("src/components/tools/mapOverview.json", "utf8"));
+assert.ok(labels.length > 90 && borders.length > 300);
+for (const [code, lat, lng] of labels) {
+  assert.match(code, /^[A-Z]{2}$/);
+  assert.ok(Math.abs(lat) <= 85.05 && Math.abs(lng) <= 180);
+}
+for (const [lat, lng] of borders.flat()) assert.ok(Math.abs(lat) <= 85.05 && Math.abs(lng) <= 180);
 
 const previous = Object.getOwnPropertyDescriptor(globalThis, "window");
 try {

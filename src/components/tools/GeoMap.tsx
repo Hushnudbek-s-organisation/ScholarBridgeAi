@@ -1,29 +1,40 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { useLocale } from "next-intl";
 import type { Map as LeafletMap } from "leaflet";
 import "leaflet/dist/leaflet.css";
 import { Layers, LocateFixed, Minus, Plus } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { useText } from "./common";
 
-export type Pin = { id: number; name: string; lat: number; lng: number; cityOnly: boolean };
+import { clusterPins, type Pin } from "./mapClusters";
+
+export type Camera = { id: number; center: [number, number]; zoom: number; satellite: boolean };
 type Props = {
   points: Pin[];
   selected?: number;
   select?: (id: number) => void;
   embedded?: boolean;
   title: string;
+  camera?: Camera;
+  onCamera?: (camera: Camera) => void;
 };
 const gibs = "https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/";
 const zoomLimit = 8;
+const campusZoom = 17;
+const overlay = "https://tiles.maps.eox.at/wmts/1.0.0/overlay_bright_3857/default/g/{z}/{y}/{x}.png";
 const attributionOSM = '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>';
 const attributionNASA = '<a href="https://nasa-gibs.github.io/gibs-api-docs/">NASA GIBS</a> · Blue Marble';
+const attributionLabels =
+  '<a href="https://maps.eox.at">Overlay bright</a> · ' +
+  attributionOSM +
+  ' contributors · © <a href="https://eox.at">EOX</a> &amp; <a href="https://github.com/mapserver/basemaps">MapServer</a>';
 
 function position(map: LeafletMap, points: Pin[], selected?: number) {
   const current = points.find((p) => p.id === selected) ?? (points.length === 1 ? points[0] : undefined);
-  if (current) map.setView([current.lat, current.lng], current.cityOnly ? 11 : 16, { animate: false });
-  else if (!points.length) map.setView([21, 10], 2, { animate: false });
+  if (current) map.setView([current.lat, current.lng], current.cityOnly ? 11 : campusZoom, { animate: false });
+  else if (!points.length) map.setView([21, 10], Math.max(map.getMinZoom(), 1), { animate: false });
   else
     map.fitBounds(
       points.map((p) => [p.lat, p.lng] as [number, number]),
@@ -31,17 +42,22 @@ function position(map: LeafletMap, points: Pin[], selected?: number) {
     );
 }
 
-export default function GeoMap({ points, selected, select, title, embedded = false }: Props) {
+export default function GeoMap({ points, selected, select, title, camera, onCamera, embedded = false }: Props) {
   const t = useText();
+  const locale = useLocale();
   const container = useRef<HTMLDivElement>(null);
   const [instance, ready] = useState<{ map: LeafletMap; L: typeof import("leaflet") }>();
-  const [satellite, chooseLayer] = useState(!embedded);
-  const [zoom, setZoom] = useState(embedded ? 16 : 2);
+  const [saved] = useState(camera?.id === selected ? camera : undefined);
+  const [satellite, chooseLayer] = useState(saved?.satellite ?? !embedded);
+  const [zoom, setZoom] = useState(saved?.zoom ?? (selected ? campusZoom : 2));
   const [failure, fail] = useState(false);
   const [retry, reset] = useState(0);
   const [loading, setLoading] = useState(true);
-  const isSatellite = satellite && zoom <= zoomLimit;
+  const isSatellite = satellite && Math.round(zoom) <= zoomLimit;
+  const overview = isSatellite && zoom < 3.5;
   const ref = useRef(select);
+  const interacted = useRef(false);
+  const hasPoints = useRef(false);
   useEffect(() => {
     ref.current = select;
   }, [select]);
@@ -69,11 +85,15 @@ export default function GeoMap({ points, selected, select, title, embedded = fal
             [85.05, 180],
           ],
           maxBoundsViscosity: 1,
-          zoomAnimation: false,
+          zoomAnimation: !window.matchMedia("(prefers-reduced-motion: reduce)").matches,
           fadeAnimation: false,
           markerZoomAnimation: false,
         });
         map.attributionControl.setPrefix(false);
+        L.control.scale({ imperial: false, maxWidth: 80, updateWhenIdle: true }).addTo(map);
+        map.on("dragstart zoomstart", () => {
+          interacted.current = true;
+        });
         map.on("zoomend", () => setZoom(map.getZoom()));
         const resizeMap = () => {
           map.invalidateSize({ animate: false });
@@ -100,33 +120,32 @@ export default function GeoMap({ points, selected, select, title, embedded = fal
   useEffect(() => {
     if (!instance) return;
     const { map, L } = instance;
-    position(map, points, selected);
-    const layer = L.layerGroup().addTo(map);
+    // If the visitor has already moved the world while the catalogue was
+    // loading, don't pull the camera away when the first pins arrive.
+    if (saved && saved.id === selected) {
+      map.setView(saved.center, saved.zoom, { animate: false });
+    } else if (!interacted.current || hasPoints.current || selected || !points.length) {
+      position(map, points, selected);
+    }
+    hasPoints.current = points.length > 0;
+    interacted.current = false;
+    const markers = new Map<string, import("leaflet").Marker>();
     function redraw() {
-      layer.clearLayers();
       const scale = map.getZoom();
-      // Merge nearby screen points, including across tile boundaries, until labels no longer overlap.
-      const groups: { center: import("leaflet").Point; items: Pin[] }[] = [];
-      for (const p of points) {
-        const next = { center: map.project([p.lat, p.lng], scale), items: [p] };
-        while (scale < 16) {
-          const i = groups.findIndex((g) => g.center.distanceTo(next.center) < 42);
-          if (i < 0) break;
-          const [other] = groups.splice(i, 1);
-          next.center = next.center
-            .multiplyBy(next.items.length)
-            .add(other.center.multiplyBy(other.items.length))
-            .divideBy(other.items.length + next.items.length);
-          next.items.push(...other.items);
-        }
-        groups.push(next);
-      }
-      for (const { center: pixel, items: group } of groups) {
+      const bounds = map.getBounds().pad(0.18);
+      const visible = points.filter((p) => bounds.contains([p.lat, p.lng]));
+      const groups = clusterPins(visible, (p) => map.project([p.lat, p.lng], scale), scale >= 16);
+      const stale = new Set(markers.keys());
+      for (const { x, y, items: group } of groups) {
         const count = group.length;
         const first = group[0];
         const active = group.some((p) => p.id === selected);
         const label = count === 1 ? first.name : String(count);
-        const center = map.unproject(pixel, scale);
+        const permanent = active && scale >= 13 && map.getSize().y > 270;
+        const key = (permanent ? "p" : "m") + group.map((p) => p.id).join(",");
+        stale.delete(key);
+        if (markers.has(key)) continue;
+        const center = map.unproject(L.point(x, y), scale);
         const marker = L.marker(center, {
           keyboard: false,
           title: label,
@@ -137,14 +156,15 @@ export default function GeoMap({ points, selected, select, title, embedded = fal
             iconSize: count > 1 ? [36, 36] : [24, 24],
             html: count > 1 ? String(count) : "",
           }),
-        }).addTo(layer);
+        }).addTo(map);
+        markers.set(key, marker);
         if (count === 1) {
           const name = document.createElement("span");
           name.textContent = first.name;
           marker.bindTooltip(name, {
             direction: "top",
             offset: [0, -12],
-            permanent: active && scale >= 13 && map.getSize().y > 270,
+            permanent,
           });
         }
         marker.on("click", () => {
@@ -153,80 +173,148 @@ export default function GeoMap({ points, selected, select, title, embedded = fal
             const bounds = L.latLngBounds(group.map((p) => [p.lat, p.lng] as [number, number]));
             map.setView(
               bounds.getCenter(),
-              Math.min(16, Math.max(scale + 1, map.getBoundsZoom(bounds, false, L.point(50, 50)))),
+              Math.min(16, Math.max(map.getZoom() + 1, map.getBoundsZoom(bounds, false, L.point(50, 50)))),
               { animate: false },
             );
           }
         });
       }
+      for (const key of stale) {
+        markers.get(key)?.remove();
+        markers.delete(key);
+      }
     }
     redraw();
-    map.on("zoomend", redraw);
+    map.on("moveend resize", redraw);
     return () => {
-      map.off("zoomend", redraw);
-      layer.remove();
+      map.off("moveend resize", redraw);
+      markers.forEach((marker) => marker.remove());
     };
-  }, [instance, points, selected]);
+  }, [instance, points, selected, saved]);
+
+  // Carry the exact campus view between the inline and fullscreen maps.
+  useEffect(() => {
+    if (!instance || !onCamera || !selected) return;
+    const { map } = instance;
+    const remember = () => {
+      const { lat, lng } = map.getCenter();
+      onCamera({ id: selected, center: [lat, lng], zoom: map.getZoom(), satellite });
+    };
+    remember();
+    map.on("moveend", remember);
+    return () => {
+      map.off("moveend", remember);
+    };
+  }, [instance, onCamera, selected, satellite]);
 
   useEffect(() => {
     if (!instance) return;
     const { map, L } = instance;
-    const standard = { noWrap: true, updateWhenIdle: true, keepBuffer: 1 };
+    const standard = {
+      bounds: L.latLngBounds([-85.05, -179.99999], [85.05, 179.99999]),
+      noWrap: true,
+      updateWhenIdle: true,
+      updateWhenZooming: false,
+      keepBuffer: 1,
+    };
     const base = isSatellite
-      ? L.tileLayer(gibs + "BlueMarble_NextGeneration/default/GoogleMapsCompatible_Level8/{z}/{y}/{x}.jpeg", {
-          ...standard,
-          attribution: attributionNASA,
-          maxZoom: 8,
-        })
+      ? L.tileLayer(
+          gibs + "BlueMarble_ShadedRelief_Bathymetry/default/GoogleMapsCompatible_Level8/{z}/{y}/{x}.jpeg",
+          {
+            ...standard,
+            attribution: attributionNASA,
+            maxZoom: zoomLimit,
+          },
+        )
       : L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
           ...standard,
           attribution: attributionOSM,
+          minZoom: satellite ? zoomLimit + 1 : 0,
           maxZoom: 19,
         });
-    const overlays = isSatellite
-      ? ["Reference_Features", "Reference_Labels"].map((id) =>
-          L.tileLayer(gibs + id + "/default/GoogleMapsCompatible_Level9/{z}/{y}/{x}.png", {
-            ...standard,
-            maxZoom: 8,
-          }),
-        )
-      : [];
-    let errors = 0,
-      success = 0;
-    const done = () => {
-      setLoading(false);
-      if (errors && !success && isSatellite) chooseLayer(false);
-      else fail(errors > 0 && !success);
-    };
-    base
-      .on("loading", () => {
-        setLoading(true);
-        errors = 0;
-        success = 0;
-      })
-      .on("tileerror", () => errors++)
-      .on("tileload", () => {
-        success++;
-        if (success === 1) setLoading(false);
-      })
-      .on("load", done);
-    const timeout = window.setTimeout(() => {
-      if (success) return;
+    let loaded = false;
+    let timeout: number;
+    function unavailable() {
+      clearTimeout(timeout);
       if (isSatellite) chooseLayer(false);
       else {
         fail(true);
         setLoading(false);
       }
-    }, 10000);
+    }
+    function begin() {
+      clearTimeout(timeout);
+      loaded = false;
+      setLoading(true);
+      fail(false);
+      timeout = window.setTimeout(unavailable, isSatellite ? 5000 : 10000);
+    }
+    function show() {
+      if (loaded) return;
+      clearTimeout(timeout);
+      loaded = true;
+      setLoading(false);
+      fail(false);
+    }
+    base
+      .on("loading", begin)
+      .on("tileload", show)
+      .on("load", () => {
+        if (!loaded) unavailable();
+      });
     base.addTo(map);
-    overlays.forEach((l) => l.addTo(map));
     return () => {
       clearTimeout(timeout);
       base.remove();
       base.off();
-      overlays.forEach((l) => l.remove());
     };
-  }, [instance, isSatellite, retry]);
+  }, [instance, isSatellite, satellite, retry]);
+
+  useEffect(() => {
+    if (!instance || !isSatellite) return;
+    const { map, L } = instance;
+    if (overview) {
+      let disposed = false;
+      let remove: (() => void) | undefined;
+      import("./mapLabels")
+        .then(({ drawOverview }) => {
+          if (!disposed) remove = drawOverview(map, L, locale);
+        })
+        .catch(() => {
+          if (!disposed) chooseLayer(false);
+        });
+      return () => {
+        disposed = true;
+        remove?.();
+      };
+    }
+    let hasLabels = false;
+    const labels = L.tileLayer(overlay, {
+      bounds: L.latLngBounds([-85.05, -179.99999], [85.05, 179.99999]),
+      noWrap: true,
+      updateWhenIdle: true,
+      updateWhenZooming: false,
+      keepBuffer: 1,
+      minZoom: 4,
+      maxZoom: zoomLimit,
+      attribution: attributionLabels,
+    });
+    labels
+      .on("loading", () => {
+        hasLabels = false;
+      })
+      .on("tileload", () => {
+        hasLabels = true;
+      })
+      .on("load", () => {
+        if (!hasLabels && map.getZoom() >= 3.5 && map.getZoom() < 8.5) chooseLayer(false);
+      });
+    labels.addTo(map);
+    return () => {
+      labels.remove();
+      labels.off();
+    };
+  }, [instance, isSatellite, overview, locale]);
 
   const control =
     "grid size-11 place-items-center rounded-control border border-slate-300 bg-surface text-ink-heading shadow-md dark:border-slate-600";

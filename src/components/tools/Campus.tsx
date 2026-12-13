@@ -5,18 +5,15 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { MapPin, ArrowUpRight, Maximize2, ArrowLeft, Clock, Search } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { PanelDialog } from "@/components/ui/PanelDialog";
-import { textFilter } from "@/lib/searchText";
-import { field, useData, useText, Status } from "./common";
-import type { Pin } from "./GeoMap";
+import { hasTerm, searchText } from "@/lib/searchText";
+import { locations, schools, startMap, useMapData, type School, type Atlas } from "./atlasData";
+import { field, useText, Status } from "./common";
+import type { Camera } from "./GeoMap";
+import type { Pin } from "./mapClusters";
 const GeoMap = dynamic(() => import("./GeoMap"), {
   ssr: false,
   loading: () => <div role="progressbar" className="h-full animate-pulse bg-well" />,
 });
-type School = { id: number; name: string; country?: string | null; city?: string | null };
-type Atlas = {
-  cities: Record<string, [number, number, string]>;
-  locations?: Record<string, [number, number, string]>;
-};
 const key = (s: School) => s.country + "|" + s.city;
 function pin(s: School, data: Atlas): Pin[] {
   const campus = data.locations?.[s.id];
@@ -51,7 +48,8 @@ function Caption({ school, data }: { school?: School; data: Atlas }) {
                 timeZone: zone,
                 hour: "2-digit",
                 minute: "2-digit",
-              })} · {zone}
+              })}{" "}
+              · {zone}
             </span>
           )}
           <a
@@ -117,8 +115,9 @@ export function CampusCard({ school }: { school: School }) {
   const t = useText();
   const container = useRef<HTMLElement>(null);
   const [visible, show] = useState(false);
+  const [camera, remember] = useState<Camera>();
   const [expanded, expand] = useState(false);
-  const data = useData<Atlas>(visible ? "/campus-atlas.json" : "");
+  const data = useMapData(locations, visible);
   const { id, name, city, country } = school;
   const points = useMemo(
     () => (data ? pin({ id, name, city, country }, data) : []),
@@ -130,6 +129,7 @@ export function CampusCard({ school }: { school: School }) {
     const observer = new IntersectionObserver(
       ([entry]) => {
         if (entry.isIntersecting) {
+          startMap(false);
           show(true);
           observer.disconnect();
         }
@@ -164,7 +164,17 @@ export function CampusCard({ school }: { school: School }) {
         <div className="h-64 rounded-surface bg-well" aria-busy="true" />
       ) : data && points.length ? (
         <div className="h-64 overflow-hidden rounded-surface sm:h-80">
-          <GeoMap embedded title={school.name} points={points} selected={id} />
+          {!expanded && (
+            <GeoMap
+              key={id}
+              embedded
+              title={school.name}
+              points={points}
+              selected={id}
+              camera={camera}
+              onCamera={remember}
+            />
+          )}
         </div>
       ) : (
         <a className="underline" href={directions(school)} target="_blank" rel="noreferrer">
@@ -180,7 +190,14 @@ export function CampusCard({ school }: { school: School }) {
           className="flex min-h-0 flex-1 flex-col"
         >
           <div className="min-h-48 flex-1">
-            <GeoMap key={id} title={school.name} points={points} selected={id} />
+            <GeoMap
+              key={id}
+              title={school.name}
+              points={points}
+              selected={id}
+              camera={camera}
+              onCamera={remember}
+            />
           </div>
           <div className="p-3">
             <Caption school={school} data={data} />
@@ -191,42 +208,72 @@ export function CampusCard({ school }: { school: School }) {
   );
 }
 
+// Keep the initial paint small even when the catalogue has hundreds of rows.
+function Results({ list, select }: { list: School[]; select: (id: number) => void }) {
+  const [limit, setLimit] = useState(24);
+  function revealMore() {
+    if (limit < list.length) setLimit((n) => Math.min(n + 24, list.length));
+  }
+  return (
+    <div
+      className="min-h-0 flex-1 divide-y divide-slate-200 overflow-auto dark:divide-slate-700"
+      onScroll={({ currentTarget: el }) => {
+        if (el.scrollHeight - el.clientHeight - el.scrollTop < 320) revealMore();
+      }}
+    >
+      {list.slice(0, limit).map((s, i) => (
+        <Button
+          variant="unstyled"
+          key={s.id}
+          className="flex w-full items-center gap-3 px-4 py-3 text-start hover:bg-well"
+          onFocus={i === limit - 1 ? revealMore : undefined}
+          onClick={() => select(s.id)}
+        >
+          <MapPin size={17} className="shrink-0 text-indigo-600 dark:text-indigo-300" aria-hidden />
+          <span>
+            <b className="block break-words">{s.name}</b>
+            {s.city}, {s.country}
+          </span>
+        </Button>
+      ))}
+    </div>
+  );
+}
+
 export function MapView({ openSchool }: { openSchool: (id: number) => void }) {
   const t = useText(),
-    data = useData<Atlas>("/campus-atlas.json"),
-    catalog = useData<{ schools: School[] }>("/api/universities?view=atlas");
+    data = useMapData(locations),
+    catalog = useMapData(schools);
   const [q, query] = useState(""),
+    [term, search] = useState(""),
     [city, pick] = useState(""),
     [id, select] = useState<number>();
+  useEffect(() => {
+    if (q === term) return;
+    const timer = window.setTimeout(() => search(q), 150);
+    return () => clearTimeout(timer);
+  }, [q, term]);
+
+  const index = useMemo(
+    () =>
+      catalog?.schools.map((s) => {
+        const initials = s.name
+          .split(/\s+/)
+          .filter((w) => !/^(of|and|the|for)$/i.test(w))
+          .map((w) => w[0])
+          .join("");
+        return { school: s, text: " " + searchText([s.name, s.city, s.country, initials].join(" ")) + " " };
+      }) ?? [],
+    [catalog],
+  );
   const matches = useMemo(() => {
-    const match = textFilter(q);
-    return (
-      catalog?.schools.filter((s) =>
-        match(
-          [
-            s.name,
-            s.city,
-            s.country,
-            s.name
-              .split(/\s+/)
-              .filter((w) => !/^(of|and|the|for)$/i.test(w))
-              .map((w) => w[0])
-              .join(""),
-          ].join(" "),
-        ),
-      ) ?? []
-    );
-  }, [catalog, q]);
+    const terms = searchText(term).split(" ").filter(Boolean);
+    return index.filter(({ text }) => terms.every((word) => hasTerm(text, word))).map((item) => item.school);
+  }, [index, term]);
   const list = useMemo(() => matches.filter((s) => !city || key(s) === city), [matches, city]);
   const points = useMemo(() => (data ? list.flatMap((s) => pin(s, data)) : []), [data, list]);
   const current = list.find((s) => s.id === id) ?? (list.length === 1 ? list[0] : undefined);
-  const cities = [...new Set(matches.filter((s) => s.city).map(key))].sort();
-  if (!data || !catalog)
-    return (
-      <div className="p-6">
-        <Status failed={data === null || catalog === null} />
-      </div>
-    );
+  const cities = useMemo(() => [...new Set(matches.filter((s) => s.city).map(key))].sort(), [matches]);
   const label = t("Shahar, davlat yoki universitet", "City, country or university", "Город, страна или вуз");
   const title = t("Universitetlar xaritasi", "University map", "Карта вузов");
   return (
@@ -270,6 +317,7 @@ export function MapView({ openSchool }: { openSchool: (id: number) => void }) {
             variant="outline"
             onClick={() => {
               query("");
+              search("");
               pick("");
               select(undefined);
             }}
@@ -282,7 +330,11 @@ export function MapView({ openSchool }: { openSchool: (id: number) => void }) {
         <GeoMap title={title} points={points} selected={current?.id} select={select} />
       </div>
       <div className="flex min-h-0 flex-col bg-white dark:bg-surface">
-        {current ? (
+        {!data || !catalog ? (
+          <div className="p-4">
+            <Status failed={data === null || catalog === null} />
+          </div>
+        ) : current ? (
           <div key={current.id} className="space-y-3 overflow-auto p-4">
             {list.length > 1 && (
               <Button variant="ghost" onClick={() => select(undefined)}>
@@ -308,25 +360,7 @@ export function MapView({ openSchool }: { openSchool: (id: number) => void }) {
                 ? t("Universitetlar", "Universities", "Вузы")
                 : t("Qidiruvni qisqartiring", "Try fewer words", "Сократите запрос")}
             </p>
-            <div
-              key={city + q}
-              className="min-h-0 flex-1 divide-y divide-slate-200 overflow-auto dark:divide-slate-700"
-            >
-              {list.map((s) => (
-                <Button
-                  variant="unstyled"
-                  key={s.id}
-                  className="flex w-full items-center gap-3 px-4 py-3 text-start hover:bg-well"
-                  onClick={() => select(s.id)}
-                >
-                  <MapPin size={17} className="shrink-0 text-indigo-600 dark:text-indigo-300" aria-hidden />
-                  <span>
-                    <b className="block break-words">{s.name}</b>
-                    {s.city}, {s.country}
-                  </span>
-                </Button>
-              ))}
-            </div>
+            <Results list={list} select={select} key={city + "|" + term} />
             <div className="hidden border-t border-slate-200 p-3 dark:border-slate-700 md:block">
               <Caption data={data} />
             </div>

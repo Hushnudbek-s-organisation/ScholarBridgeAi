@@ -20,6 +20,7 @@ import {
 import { Button } from "@/components/ui/Button";
 import { PanelDialog } from "@/components/ui/PanelDialog";
 import { tools, takeTool, type ToolId } from "@/lib/toolIndex";
+import { startMap } from "./atlasData";
 import { useText } from "./common";
 const Schools = dynamic(() => import("./Schools"));
 const Study = dynamic(() => import("./Study"));
@@ -55,6 +56,7 @@ export function Shelf({
   useEffect(() => {
     function show() {
       const tool = takeTool(route);
+      if (tool === "atlas") startMap(true);
       if (tool) open(tool);
     }
     window.addEventListener("sb-tool", show);
@@ -96,7 +98,10 @@ export function Shelf({
                   : undefined
         }
         size={explorer ? "unstyled" : "sm"}
-        onClick={() => open(key)}
+        onClick={() => {
+          if (key === "atlas") startMap(true);
+          open(key);
+        }}
       >
         {explorer ? (
           <>
