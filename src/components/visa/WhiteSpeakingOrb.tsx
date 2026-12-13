@@ -2,135 +2,135 @@
 
 import { useEffect, useRef, type CSSProperties } from "react";
 
-export function WhiteSpeakingOrb({ mouthOpen = 0, speaking = false, preview = false }: {
-  mouthOpen?: number;
-  speaking?: boolean;
-  preview?: boolean;
-}) {
+import type { SpeakerStyle } from "@/lib/daily-speaking";
+import type { Pose } from "./speakingModel";
+
+export function WhiteSpeakingOrb({
+  mouthOpen = 0,
+  speaking = false,
+  preview = false,
+  listening = false,
+  thinking = false,
+  temperament = "calm",
+  synthetic = false,
+}: Partial<Pose> & { preview?: boolean; temperament?: SpeakerStyle }) {
   const host = useRef<HTMLSpanElement>(null);
-  const pose = useRef({ mouthOpen, speaking });
+  const pose = useRef<Pose>({ mouthOpen, speaking, listening, thinking, temperament, synthetic });
   const draw = useRef<(() => void) | null>(null);
-
   useEffect(() => {
-    pose.current = { mouthOpen, speaking };
+    pose.current = { mouthOpen, speaking, listening, thinking, temperament, synthetic };
     draw.current?.();
-  }, [mouthOpen, speaking]);
+  }, [mouthOpen, speaking, listening, thinking, temperament, synthetic]);
 
   useEffect(() => {
-    const element = host.current;
-    if (!element || preview) return;
-    const target = element;
-    let disposed = false;
-    let dispose: (() => void) | undefined;
-
-    async function mount() {
-      const T = await import("three");
-      if (disposed) return;
+    const target = host.current;
+    if (!target) return;
+    let done = false,
+      dispose: (() => void) | undefined;
+    async function start(el: HTMLSpanElement) {
+      const [T, { createSpeakingModel }] = await Promise.all([import("three"), import("./speakingModel")]);
+      if (done) return;
       const renderer = new T.WebGLRenderer({ alpha: true, antialias: true, powerPreference: "low-power" });
-      renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
       renderer.domElement.setAttribute("aria-hidden", "true");
-
-      const camera = new T.OrthographicCamera(-1.08, 1.08, 1.08, -1.08, 0.1, 10);
-      camera.position.z = 4;
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio, preview ? 1.5 : 2));
       const scene = new T.Scene();
-      scene.add(new T.HemisphereLight(0xffffff, 0xb4c5ea, 2.7));
-      const lamp = new T.DirectionalLight(0xfff7ec, 1.65);
-      lamp.position.set(-3, 5, 4);
-      scene.add(lamp);
-      const sphere = new T.SphereGeometry(1, 48, 32);
-      const porcelain = new T.MeshStandardMaterial({ color: 0xffffff, roughness: 0.5 });
-      const graphite = new T.MeshBasicMaterial({ color: 0x39445d });
-      const face = new T.Group();
-      scene.add(face);
-      face.add(new T.Mesh(sphere, porcelain));
-      const highlights = new T.MeshBasicMaterial({ color: 0xffffff });
-
-      for (const side of [-1, 1]) {
-        const eye = new T.Mesh(sphere, graphite);
-        eye.position.set(side * 0.235, 0.085, 0.968);
-        eye.scale.set(0.072, 0.09, 0.04);
-        eye.rotation.y = side * 0.16;
-        face.add(eye);
-        const shine = new T.Mesh(sphere, highlights);
-        shine.position.set(eye.position.x - 0.021, 0.12, 1.003);
-        shine.scale.set(0.018, 0.02, 0.007);
-        face.add(shine);
-      }
-
-      const smilePath = new T.QuadraticBezierCurve3(
-        new T.Vector3(-0.154, -0.156, 0.982),
-        new T.Vector3(0, -0.275, 0.997),
-        new T.Vector3(0.154, -0.156, 0.982),
-      );
-      const smileGeometry = new T.TubeGeometry(smilePath, 24, 0.021, 8);
-      const smile = new T.Mesh(smileGeometry, graphite);
-      face.add(smile);
-      const mouth = new T.Mesh(sphere, graphite);
-      mouth.position.set(0, -0.195, 0.99);
-      face.add(mouth);
-
-      const render = () => {
-        if (renderer.getContext().isContextLost()) return;
-        const { mouthOpen, speaking } = pose.current;
-        const amplitude = speaking && Number.isFinite(mouthOpen) ? Math.max(0, Math.min(1, mouthOpen)) : 0;
-        smile.visible = amplitude < 0.1;
-        mouth.visible = !smile.visible;
-        mouth.scale.set(0.135 - 0.032 * amplitude, 0.021 + 0.058 * amplitude, 0.025);
-        face.rotation.z = -0.025 + amplitude * 0.033;
+      const camera = new T.OrthographicCamera(-1.44, 1.44, 1.44, -1.44, 0.1, 10);
+      camera.position.z = 4;
+      const model = createSpeakingModel(scene);
+      const media = matchMedia("(prefers-reduced-motion: reduce)");
+      let frame = 0,
+        last = 0,
+        visible = false,
+        lost = false,
+        still = false;
+      function render(now: number) {
+        frame = 0;
+        if (done || lost || !visible || document.hidden) return;
+        if (!still) frame = requestAnimationFrame(render);
+        if (!still && now - last < 1000 / (preview ? 20 : 30) - 1) return;
+        last = now;
+        model.update(still ? 0 : now / 1000, pose.current, still);
         renderer.render(scene, camera);
-      };
+        el.dataset.rendering = "3d";
+      }
+      function wake() {
+        cancelAnimationFrame(frame);
+        still = media.matches || document.documentElement.hasAttribute("data-sb-still");
+        if (!done && !lost && visible && !document.hidden) frame = requestAnimationFrame(render);
+      }
       const resize = new ResizeObserver(([entry]) => {
         const edge = entry.contentRect.width;
-        if (!edge || renderer.getContext().isContextLost()) return;
+        if (!edge || lost) return;
         renderer.setSize(edge, edge, false);
-        render();
-        target.dataset.rendering = "3d";
+        wake();
       });
+      const presence = new IntersectionObserver(([entry]) => {
+        visible = entry.isIntersecting;
+        wake();
+      });
+      const motion = new MutationObserver(wake);
       const contextLost = (event: Event) => {
         event.preventDefault();
-        delete target.dataset.rendering;
+        lost = true;
+        delete el.dataset.rendering;
+        wake();
       };
-      const contextRestored = () => {
-        if (!target.clientWidth) return;
-        render();
-        target.dataset.rendering = "3d";
+      const restored = () => {
+        lost = false;
+        renderer.setSize(el.clientWidth, el.clientWidth, false);
+        wake();
       };
       renderer.domElement.addEventListener("webglcontextlost", contextLost);
-      renderer.domElement.addEventListener("webglcontextrestored", contextRestored);
-      target.appendChild(renderer.domElement);
-      draw.current = render;
-      resize.observe(target);
+      renderer.domElement.addEventListener("webglcontextrestored", restored);
+      el.appendChild(renderer.domElement);
+      draw.current = () => {
+        if (still) wake();
+      };
+      resize.observe(el);
+      presence.observe(el);
+      motion.observe(document.documentElement, { attributes: true, attributeFilter: ["data-sb-still"] });
+      document.addEventListener("visibilitychange", wake);
+      media.addEventListener("change", wake);
       dispose = () => {
         draw.current = null;
+        cancelAnimationFrame(frame);
         resize.disconnect();
+        presence.disconnect();
+        motion.disconnect();
+        document.removeEventListener("visibilitychange", wake);
+        media.removeEventListener("change", wake);
         renderer.domElement.removeEventListener("webglcontextlost", contextLost);
-        renderer.domElement.removeEventListener("webglcontextrestored", contextRestored);
+        renderer.domElement.removeEventListener("webglcontextrestored", restored);
         renderer.domElement.remove();
+        model.dispose();
         renderer.dispose();
         renderer.forceContextLoss();
-        sphere.dispose();
-        smileGeometry.dispose();
-        porcelain.dispose();
-        graphite.dispose();
-        highlights.dispose();
-        delete target.dataset.rendering;
+        delete el.dataset.rendering;
       };
     }
-
-    void mount().catch(() => dispose?.());
+    void start(target).catch(() => dispose?.());
     return () => {
-      disposed = true;
+      done = true;
       dispose?.();
     };
   }, [preview]);
 
   return (
-    <span ref={host} className="sb-speaking-orb" data-speaking-orb aria-hidden="true">
+    <span
+      ref={host}
+      data-temperament={temperament}
+      className="sb-speaking-orb"
+      data-speaking-orb
+      aria-hidden="true"
+    >
       <span className="sb-speaking-face-shell">
         <span className="sb-speaking-face-eye" data-eye="left" />
         <span className="sb-speaking-face-eye" data-eye="right" />
-        <span className="sb-speaking-face-mouth" data-speaking={speaking && mouthOpen >= 0.1 || undefined}
-          style={{ "--sb-mouth-level": mouthOpen } as CSSProperties} />
+        <span
+          className="sb-speaking-face-mouth"
+          data-speaking={(speaking && mouthOpen >= 0.1) || undefined}
+          style={{ "--sb-mouth-level": mouthOpen } as CSSProperties}
+        />
       </span>
     </span>
   );

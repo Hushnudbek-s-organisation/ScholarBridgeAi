@@ -421,7 +421,7 @@ export function ForumSection({ activeProfile, isModerator = false }: ForumSectio
 
       {/* New thread modal */}
       {showNewThread && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center sb-overlay-shade p-4">
           <div className="bg-white rounded-overlay p-6 max-w-lg w-full shadow-xl space-y-4">
             <h3 className="font-bold text-slate-900 text-base">{t("startThread")}</h3>
             <form onSubmit={handleCreateThread} className="space-y-3">

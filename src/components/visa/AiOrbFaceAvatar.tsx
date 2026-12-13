@@ -157,7 +157,7 @@ export interface AiOrbFaceAvatarProps {
 
 export function SpeakingAvatarPreview({ name, style = "calm" }: { name: string; style?: SpeakerStyle }) {
   return <div className="sb-speaking-preview" data-style={style} aria-hidden="true">
-    <WhiteSpeakingOrb preview />
+    <WhiteSpeakingOrb preview temperament={style} />
     <span>{name}</span>
   </div>;
 }
@@ -182,7 +182,8 @@ export function AiOrbFaceAvatar({
     <div className="flex w-full flex-col items-center gap-4">
       <div className="sb-speaking-face-stage" data-speaking-avatar data-state={state}
         role="img" aria-label={countryName ? `${roleLabel} — ${countryName}` : roleLabel}>
-        <WhiteSpeakingOrb mouthOpen={mouthOpen} speaking={speaking} />
+        <WhiteSpeakingOrb mouthOpen={mouthOpen} speaking={speaking} temperament={temperament}
+          listening={state==="LISTENING"} thinking={state==="THINKING"} />
       </div>
 
       <HudWave level={speaking ? mouthOpen : level} state={state} />

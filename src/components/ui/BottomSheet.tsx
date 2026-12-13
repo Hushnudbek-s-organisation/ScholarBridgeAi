@@ -28,7 +28,7 @@ export function BottomSheet({ id, open, onClose, title, description, children, f
 
   return (
     <div
-      className="fixed inset-0 z-[80] bg-slate-900/60 backdrop-blur-sm sm:hidden"
+      className="fixed inset-0 z-[80] sb-overlay-shade backdrop-blur-sm sm:hidden"
       onMouseDown={(event) => {
         if (event.target === event.currentTarget) onClose();
       }}

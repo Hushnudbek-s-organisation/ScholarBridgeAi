@@ -39,6 +39,7 @@ import {
 import { PublicCatalogHeader } from "@/components/PublicCatalogHeader";
 import { PublicFeaturePromo } from "@/components/PublicFeaturePromo";
 import { LocaleProvider } from "@/i18n/LocaleProvider";
+import { CampusCard } from "@/components/tools/Campus";
 import { publicMessagesFor, dictionaries } from "@/i18n/messages.server";
 import { defaultLocale, isLocale, LOCALE_COOKIE, type Locale } from "@/i18n/config";
 import { formatMessage } from "@/i18n/formatMessage";
@@ -431,6 +432,7 @@ export default async function UniversityDetailPage({ params }: DetailPageProps) 
 
             {pennCost && <PublicBudgetGap locale={locale} total={99_082} scope={pennScope}
               source="https://srfs.upenn.edu/costs-budgeting/undergraduate-cost-attendance" />}
+            <CampusCard school={{id:u.id, name:u.name, city:u.city, country:u.country}} />
             {relatedAwards.length > 0 && <section id="awards" className="rounded-overlay border border-slate-200 bg-white p-5 dark:border-slate-700 dark:bg-slate-900">
               <h2 className="mb-2 text-lg font-bold">{awardTitle}</h2>
               <ul>

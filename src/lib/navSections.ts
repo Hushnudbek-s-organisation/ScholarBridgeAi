@@ -314,7 +314,7 @@ export interface NavUtilityMeta {
 
 export const NAV_UTILITY_SECTIONS: NavUtilityMeta[] = [
   { id: "payments", label: "Premium", description: "Premium subscription, plans and payment history." },
-  { id: "notifications", label: "Telegram & alerts", description: "Connect the Telegram bot, choose your alerts, and review active sign-in sessions.", isNew: true },
+  { id: "notifications", label: "Settings", description: "Choose language and appearance, manage Scholly and Telegram alerts and review active sessions.", isNew: true },
   { id: "rewards", label: "Rewards & referrals", description: "Referral program, points and rewards." },
   { id: "study-map", label: "Study map", description: "See your profile, goals, applications and learning notes as a connected map.", premium: true },
   { id: "parent", label: "Parents", description: "Share a read-only progress page with your family.", premium: true },

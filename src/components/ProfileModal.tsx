@@ -511,7 +511,7 @@ export function ProfileModal({ isOpen, isNew, onClose, profile, onSave }: Profil
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-slate-900/60 p-2 backdrop-blur-xs sm:p-4">
+    <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto sb-overlay-shade p-2 backdrop-blur-xs sm:p-4">
       <div
         ref={dialogRef}
         role="dialog"

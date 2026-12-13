@@ -33,7 +33,7 @@ export function PublicCatalogCompare({ locale, fields, children }: { locale: Loc
           <Button variant="native" type="button" className={control} onClick={() => setItems([])}>{copy.clear}</Button>
         </div>
       )}
-      <dialog ref={dialog} aria-labelledby={heading} className="m-auto max-h-[85dvh] w-[min(94vw,56rem)] rounded-overlay border border-slate-300 bg-white p-4 text-slate-900 backdrop:bg-slate-950/70 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100">
+      <dialog ref={dialog} aria-labelledby={heading} className="m-auto max-h-[85dvh] w-[min(94vw,56rem)] rounded-overlay border border-slate-300 bg-white p-4 text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100">
         <header className="mb-3 flex flex-wrap items-center justify-between gap-2">
           <h2 id={heading} className="text-xl font-bold">{copy.open}</h2>
           <form method="dialog"><Button variant="native" type="submit" className={control}>{copy.close}</Button></form>

@@ -207,7 +207,7 @@ export function CommandPalette({
         <Motion.div
           ref={dialogRef}
           tabIndex={-1}
-          className="fixed inset-0 z-[70] flex items-start justify-center bg-slate-950/50 px-3 pt-[10vh] backdrop-blur-sm sm:pt-[14vh]"
+          className="fixed inset-0 z-[70] flex items-start justify-center sb-overlay-shade px-3 pt-[10vh] backdrop-blur-sm sm:pt-[14vh]"
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}

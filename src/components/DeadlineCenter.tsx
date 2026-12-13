@@ -433,7 +433,7 @@ export function DeadlineCenter({ profileId, onNavigateTab }: { profileId: number
         <dialog
           ref={dialogRef}
           aria-labelledby={dialogTitleId}
-          className="m-auto max-h-[90dvh] w-[calc(100%-1.5rem)] max-w-lg overflow-y-auto rounded-overlay border border-slate-200 bg-white p-4 text-slate-900 shadow-xl backdrop:bg-slate-950/70 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 sm:p-6"
+          className="m-auto max-h-[90dvh] w-[calc(100%-1.5rem)] max-w-lg overflow-y-auto rounded-overlay border border-slate-200 bg-white p-4 text-slate-900 shadow-xl dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 sm:p-6"
           onCancel={(event) => { event.preventDefault(); if (!savingTask) closeDetails(); }}
         >
           <header className="flex flex-wrap items-start justify-between gap-2">

@@ -286,7 +286,6 @@ export function UniversitiesHub({
       onPaneChange={setPane}
       hiddenPanes={hidden}
     >
-      {profile && active === "search" && <Shelf route="universities/search" profileId={profile.id} quiet={detailOpen}/>}
       {active === "search" && (
         <UniversityExplorer
           detailRef={detailRef}
