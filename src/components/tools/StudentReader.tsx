@@ -4,7 +4,12 @@ import { useLocale } from "next-intl";
 import { Button } from "../ui/Button";
 import type { StudentProfile } from "../Navbar";
 import { card, field, download, useText } from "./common";
-import { conflicts, offerLines } from "@/lib/studentDecisions";
+import {
+  conflicts,
+  offerLines,
+  documentSignals,
+  policyGpa,
+} from "@/lib/studentDecisions";
 
 const prompts = {
   fields:
@@ -47,6 +52,14 @@ export default function StudentReader({
     [reply, answer] = useState(""),
     [error, fail] = useState(false),
     [busy, wait] = useState(false);
+  const [rules, policy] = useState(""),
+    [grades, enter] = useState(""),
+    [source, cite] = useState(""),
+    [minimum, years] = useState("");
+  const hasSource = /^https:\/\/[^/\s]+\.[a-z]{2,}(?:\/\S*)?$/i.test(
+    source.trim(),
+  );
+  const converted = hasSource ? policyGpa(rules, grades) : null;
   const [system, school] = useState(""),
     [university, target] = useState(""),
     [scale, grading] = useState("");
@@ -331,6 +344,102 @@ export default function StudentReader({
                 "Проверьте аттестат, оценки, перевод и правила по стране. Конвертация и foundation зависят от требований вуза.",
               )}
             </p>
+            <details className="space-y-3">
+              <summary className="cursor-pointer font-semibold">
+                {t(
+                  "GPA va 11 yillik maktab",
+                  "GPA and 11 years of school",
+                  "GPA и 11-летняя школа",
+                )}
+              </summary>
+              <p>
+                {t(
+                  "Universitet e’lon qilgan qoidadan foydalaning. Havola avtomatik tekshirilmaydi. Bu hisob qurilmada qoladi.",
+                  "Use the university’s published rules. The link is not verified automatically. These calculations stay on this device.",
+                  "Берите опубликованные правила вуза. Ссылка автоматически не проверяется. Расчёт остаётся на устройстве.",
+                )}
+              </p>
+              <label className="block">
+                {t("Qoida manzili", "Policy URL", "Ссылка на правила")}
+                <input
+                  type="url"
+                  value={source}
+                  onChange={(e) => cite(e.target.value)}
+                  className={field}
+                  placeholder="https://"
+                  maxLength={500}
+                />
+              </label>
+              <label className="block">
+                {t(
+                  "Rasmiy eng kam maktab yili",
+                  "Published minimum school years",
+                  "Минимум лет по правилам",
+                )}
+                <input
+                  type="number"
+                  min={1}
+                  max={20}
+                  value={minimum}
+                  onChange={(e) => years(e.target.value)}
+                  className={field}
+                />
+              </label>
+              {hasSource &&
+                Number.isInteger(+minimum) &&
+                +minimum > 0 &&
+                +minimum <= 20 && (
+                  <p role="status">
+                    {+minimum <= 11
+                      ? t(
+                          "11 yil davomiylik talabiga mos. Qolgan shartlarni tekshiring.",
+                          "11 years meets the length requirement. Check all other criteria.",
+                          "11 лет достаточно по длительности. Проверьте другие условия.",
+                        )
+                      : t(
+                          "11 yil kam. Foundation yoki muqobil hujjatni qabul bo‘limidan aniqlang.",
+                          "11 years falls short. Confirm foundation or alternatives with admissions.",
+                          "11 лет недостаточно. Уточните варианты в приёмной комиссии.",
+                        )}
+                  </p>
+                )}
+              <label className="block">
+                {t(
+                  "Har qatorda baho = rasmiy ball",
+                  "One grade = official points per line",
+                  "Оценка = баллы по одной в строке",
+                )}
+                <textarea
+                  value={rules}
+                  onChange={(e) => policy(e.target.value)}
+                  className={field}
+                  maxLength={600}
+                />
+              </label>
+              <label className="block">
+                {t(
+                  "Har bir fan uchun baho va kreditni bo‘sh joy bilan yozing",
+                  "One grade and credit weight per line, separated by a space",
+                  "Оценка и кредиты через пробел по одному предмету в строке",
+                )}
+                <textarea
+                  placeholder={"5 3\\n4 2".replace("\\n", "\n")}
+                  value={grades}
+                  onChange={(e) => enter(e.target.value)}
+                  className={field}
+                  maxLength={3000}
+                />
+              </label>
+              <output>
+                {converted != null
+                  ? "GPA ≈ " + converted.toFixed(3)
+                  : t(
+                      "Manba, jadval va har bir fan kreditini to‘ldiring.",
+                      "Enter the source, grade table and credits for each course.",
+                      "Введите источник, шкалу и кредиты всех предметов.",
+                    )}
+              </output>
+            </details>
           </>
         )}
         <label className="block">
@@ -363,6 +472,31 @@ export default function StudentReader({
                 }
               </p>
             ),
+        )}
+        {action === "verify" && body && (
+          <div className="space-y-2 rounded-control bg-well p-3">
+            <p>
+              {t(
+                "Matndan topilgan belgilar. Yakuniy holatni portalda tekshiring.",
+                "Text clues only. Confirm the final status in the portal.",
+                "Фрагменты текста. Сверьте статус в кабинете.",
+              )}
+            </p>
+            {documentSignals(body).map((line, i) => (
+              <p key={i} className="break-words">
+                <b>
+                  {
+                    [
+                      "ID",
+                      t("Holat", "Status", "Статус"),
+                      t("Sana", "Date", "Дата"),
+                    ][i]
+                  }
+                </b>{" "}
+                · {line ?? t("Topilmadi", "Not found", "Нет данных")}
+              </p>
+            ))}
+          </div>
         )}
         {action === "offer" &&
           body &&

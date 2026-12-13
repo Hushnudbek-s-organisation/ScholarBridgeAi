@@ -5,6 +5,16 @@ import { useData, useText, field, grid, card, Status } from "./common";
 import type { StudentProfile } from "../Navbar";
 import type { School } from "./atlasData";
 import { numberField, fundingGap, options } from "@/lib/studentDecisions";
+type Award = {
+  id: number;
+  title: string;
+  country: string;
+  url: string;
+  degree: string;
+  eligibility?: string | null;
+  scope?: string | null;
+  deadline: string | null;
+};
 export default function StudentMoney({
   profile: p,
   go,
@@ -15,8 +25,8 @@ export default function StudentMoney({
   hidden: string[];
 }) {
   const t = useText(),
-    data = useData<{ schools: School[] }>(
-      "/api/universities?view=map-details&profileId=" + p.id,
+    data = useData<{ schools: School[]; awards?: Award[] }>(
+      "/api/universities?view=map-details&funding=1&profileId=" + p.id,
     );
   const [v, set] = useState<Record<string, string>>({
     budget: String(p.budgetAnnualUsd ?? ""),
@@ -27,6 +37,12 @@ export default function StudentMoney({
     fees: "",
     possible: "0",
   });
+  const [region, setRegion] = useState("");
+  const awards = data?.awards?.filter(
+    (a) =>
+      !region ||
+      new RegExp("\\b" + region + "\\b", "i").test(a.eligibility ?? ""),
+  );
   const [search, change] = useState(false),
     [stack, allow] = useState(false),
     [renew, extend] = useState(false);
@@ -129,6 +145,83 @@ export default function StudentMoney({
             "Сначала меньшие сборы. Стипендии не гарантированы. Неизвестные цены исключены.",
           )}
         </p>
+        {search && data && !hidden.includes("scholarships") && (
+          <section className="rounded-control bg-well p-3 space-y-2">
+            <h3 className="font-bold">
+              {t(
+                "To‘liq moliyalashtirish",
+                "Full funding",
+                "Полное финансирование",
+              )}
+            </h3>
+            <p>
+              {t(
+                "Grant manbasidan talablar, ariza yig‘imi va yashash xarajatlari qamrovini tekshiring.",
+                "Check eligibility, application fees and living coverage with the provider.",
+                "Уточните условия, сборы и покрытие проживания у организатора.",
+              )}
+            </p>
+            <select
+              className={field}
+              value={region}
+              onChange={(e) => setRegion(e.target.value)}
+              aria-label={t("Fuqarolik", "Citizenship", "Гражданство")}
+            >
+              <option value="">
+                {t("Barcha manbalar", "All sources", "Все источники")}
+              </option>
+              {[
+                "Uzbekistan",
+                "Kazakhstan",
+                "Kyrgyzstan",
+                "Tajikistan",
+                "Turkmenistan",
+              ].map((k) => (
+                <option key={k} value={k}>
+                  {k} · {t("matnda bor", "mentioned", "упомянуто")}
+                </option>
+              ))}
+            </select>
+            {!awards ? (
+              <Status failed />
+            ) : awards.length === 0 ? (
+              <p>
+                {t(
+                  "Manbada aniq moslik topilmadi.",
+                  "No explicit matches found.",
+                  "Явных совпадений нет.",
+                )}
+              </p>
+            ) : (
+              <div className="max-h-64 overflow-y-auto divide-y divide-slate-400/30">
+                {awards.map((a) => (
+                  <details className="py-2 break-words" key={a.id}>
+                    <summary className="cursor-pointer font-medium">
+                      {a.title} · {a.country}
+                      {a.deadline ? " · " + a.deadline : ""}
+                    </summary>
+                    <p>{a.degree.replace(/[\[\]"]/g, " ").trim()}</p>
+                    <p>{a.scope}</p>
+                    <p>{a.eligibility?.replace(/[\[\]"]/g, " ").trim()}</p>
+                    <a
+                      href={a.url}
+                      className="underline"
+                      target="_blank"
+                      rel="noreferrer"
+                    >
+                      {t(
+                        "Manbani tekshirish",
+                        "Check source",
+                        "Проверить источник",
+                      )}{" "}
+                      ↗
+                    </a>
+                  </details>
+                ))}
+              </div>
+            )}
+          </section>
+        )}
         {!data ? (
           <Status failed={data === null} />
         ) : budget == null || fees == null ? (
@@ -149,7 +242,8 @@ export default function StudentMoney({
           </p>
         ) : (
           matches.slice(0, 6).map((s) => (
-            <button
+            <Button
+              variant="unstyled"
               type="button"
               key={s.id}
               className="block w-full text-start rounded-control border border-slate-300 p-3 hover:bg-well dark:border-slate-600"
@@ -165,6 +259,12 @@ export default function StudentMoney({
               }
             >
               <b>{s.name} ↘</b>
+              {s.priceExample && (
+                <small className="block">
+                  {s.priceEstimated ? "≈ " : ""}
+                  {s.priceExample}
+                </small>
+              )}
               <br />
               {t("Ariza", "Fee", "Сбор")} {money(s.fee!)} ·{" "}
               {t("Yil", "Year", "Год")} {money(s.tuition! + s.living!)}
@@ -176,16 +276,20 @@ export default function StudentMoney({
                   value={s.fit}
                 />
               )}
-            </button>
+            </Button>
           ))
         )}
         <div className="flex flex-wrap gap-2">
           {!hidden.includes("funding") && (
-            <Button variant="outline" size="sm" onClick={() => go("funding")}>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => go("funding/waivers")}
+            >
               {t("Yig‘imdan ozod bo‘lish", "Fee waivers", "Льготы")}
             </Button>
           )}
-          {!hidden.includes("browse") && (
+          {!hidden.includes("browse") && !hidden.includes("scholarships") && (
             <Button
               variant="outline"
               size="sm"

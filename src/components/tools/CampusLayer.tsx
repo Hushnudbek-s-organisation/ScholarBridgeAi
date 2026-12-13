@@ -1,8 +1,9 @@
 "use client";
+import { Button } from "../ui/Button";
 import { useEffect, useState } from "react";
 import type { Map as MapView } from "leaflet";
 import type { Pin } from "./mapClusters";
-import { distanceKm } from "@/lib/atlasTools";
+import { campusPalette, distanceKm } from "@/lib/atlasTools";
 import { useText } from "./common";
 import { AsyncTtlCache } from "@/lib/asyncTtlCache";
 type Coord = { lat: number; lon: number };
@@ -97,7 +98,7 @@ function buildings(map: MapView, places: Place[], school: Pin) {
           )
         ) {
           ctx.lineWidth = 2;
-          draw(points, "#6965d817", "#5b56d6");
+          draw(points, campusPalette.boundary, campusPalette.edge);
           ctx.lineWidth = 1;
         }
         continue;
@@ -118,10 +119,12 @@ function buildings(map: MapView, places: Place[], school: Pin) {
       for (let i = 1; i < points.length; i++)
         draw(
           [points[i - 1], points[i], top[i], top[i - 1]],
-          points[i].x > points[i - 1].x ? "#6983a9" : "#456588",
-          "#456588",
+          points[i].x > points[i - 1].x
+            ? campusPalette.bright
+            : campusPalette.shade,
+          campusPalette.shade,
         );
-      draw(top, "#cfdef0", "#55779e");
+      draw(top, campusPalette.roof, campusPalette.outline);
     }
   }
   const schedule = () => {
@@ -187,12 +190,12 @@ export default function CampusLayer({
         color: "white",
         weight: 2,
         fillColor: tags.shop
-          ? "#15803d"
+          ? campusPalette.market
           : tags.railway
-            ? "#ea580c"
+            ? campusPalette.transit
             : tags.building
-              ? "#704be3"
-              : "#007eb1",
+              ? campusPalette.dorm
+              : campusPalette.library,
         fillOpacity: 1,
       })
         .bindTooltip(label)
@@ -206,7 +209,8 @@ export default function CampusLayer({
   }, [L, map, pin, list, opened, raised]);
   return (
     <div className="absolute bottom-9 start-2 z-[480] max-w-[72%] rounded-control bg-surface p-2 text-xs shadow-md">
-      <button
+      <Button
+        variant="unstyled"
         type="button"
         className="min-h-8 font-semibold"
         aria-expanded={opened}
@@ -219,7 +223,7 @@ export default function CampusLayer({
         }}
       >
         {opened ? "× " : ""}3D · {t("Yaqin joylar", "Nearby", "Рядом")}
-      </button>
+      </Button>
       {opened && (
         <div className="max-h-32 overflow-auto">
           {!list?.length ? (

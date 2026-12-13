@@ -3,7 +3,7 @@ import { AsyncTtlCache } from "@/lib/asyncTtlCache";
 
 export type School = { id: number; name: string; country?: string | null; city?: string | null;
   address?:string|null;site?:string|null;shortName?:string|null;image?:string|null;rank?:number|null;year?:number|null;
-  fit?:number|null;fee?:number|null;tuition?:number|null;living?:number|null;grants?:number|null;subjects?:string[];
+  priceExample?:string|null;priceEstimated?:boolean;fit?:number|null;fee?:number|null;tuition?:number|null;living?:number|null;grants?:number|null;subjects?:string[];
 };
 export type Atlas = {
   cities: Record<string, [number, number, string]>;

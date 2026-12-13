@@ -3,6 +3,42 @@ export function numberField(value: string) {
   const n = Number(value);
   return value.trim() !== "" && Number.isFinite(n) && n >= 0 ? n : null;
 }
+
+// Only explicit grade equivalences. No proportional 5-to-4 conversion.
+export function policyGpa(scale: string, courses: string) {
+  const table = new Map<string, number>();
+  for (const pair of scale.trim().split(/[;\n]+/)) {
+    const m = /^\s*([^=\s]+)\s*=\s*(\d+(?:[.,]\d+)?)\s*$/.exec(pair);
+    if (!m || table.has(m[1])) return null;
+    const points = numberField(m[2].replace(",", "."));
+    if (points == null) return null;
+    table.set(m[1], points);
+  }
+  let weight = 0,
+    total = 0;
+  for (const course of courses.trim().split(/[;\n]+/)) {
+    const values = course.trim().split(/\s+/);
+    if (values.length !== 2) return null;
+    const points = table.get(values[0]),
+      credits = numberField(values[1].replace(",", "."));
+    if (points == null || credits == null || credits === 0) return null;
+    total += points * credits;
+    weight += credits;
+  }
+  return weight > 0 && Number.isFinite(total / weight) ? total / weight : null;
+}
+export function documentSignals(body: string) {
+  return [
+    /(?:application|confirmation|reference|receipt)\s*(?:id|no\.?|number|#)\s*[:#-]?\s*[a-z0-9-]{3,}/i,
+    /\b(?:submitted|received|complete|incomplete|pending|awaiting)\b|qabul qilindi|yuborildi|получен|отправлен/i,
+    /\b\d{1,4}[-./]\d{1,2}[-./]\d{1,4}\b|\b(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\w* \d{1,2}/i,
+  ].map((re) =>
+    body
+      .split(/\r?\n/)
+      .find((l) => re.test(l))
+      ?.slice(0, 200),
+  );
+}
 export function fundingGap(
   tuition: number | null,
   living: number | null,

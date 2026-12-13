@@ -108,10 +108,15 @@ export async function POST(req: Request) {
     if (limit.storeUnavailable) return rateLimitStoreUnavailableResponse(limit.retryAfterSec);
     if (!limit.ok) return rateLimitedResponse(limit.retryAfterSec);
 
-    const parsed = await readJsonBody<{ text?: unknown; gender?: unknown; style?:unknown; language?:unknown; gemini?:unknown }>(req, 32 * 1024);
+    const parsed = await readJsonBody<{ text?: unknown; gender?: unknown; style?:unknown; language?:unknown; gemini?:unknown; practice?:unknown }>(req, 32 * 1024);
     if (!parsed.ok) return NextResponse.json({ error: parsed.error }, { status: parsed.status });
     const rawText = typeof parsed.body?.text === "string" ? parsed.body.text.trim() : "";
     if (!rawText) return NextResponse.json({ error: "text is required." }, { status: 400 });
+    // Extra speaking modes previously used only the device. An existing key
+    // for interviews must not silently activate additional billable speech.
+    if (parsed.body.practice === true && process.env.GEMINI_PRACTICE_TTS_ENABLED !== "true") {
+      return new NextResponse(null, {status:204});
+    }
     const text = rawText.slice(0, MAX_TEXT_LENGTH);
     const gender: VisaOfficerGender = parsed.body?.gender === "female" ? "female" : "male";
     // A missing Google credential must never forward a student's text to another vendor.

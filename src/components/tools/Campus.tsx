@@ -373,10 +373,11 @@ export function MapView({ openSchool,profileId,savedIds }: { openSchool:(id:numb
             <div className="grid grid-cols-2 gap-2">{[
               ["QS "+(current.year??""),current.rank?"#"+current.rank:null],
               [t("Moslik","Profile fit","Соответствие"),current.fit==null?null:current.fit+"/100"],
-              [t("Kontrakt / yil","Tuition / yr","Обучение / год"),current.tuition==null?null:"$"+current.tuition.toLocaleString()],
+              [t("Kontrakt / yil","Tuition / yr","Обучение / год"),current.tuition==null?null:(current.priceEstimated?"≈ $":"$")+current.tuition.toLocaleString()],
               [t("Yashash / yil","Living / yr","Проживание / год"),current.living==null?null:"$"+current.living.toLocaleString()],
               [t("Grantlar","Scholarships","Стипендии"),current.grants]
             ].map(([k,v])=>v==null?null:<div key={k} className="rounded-control bg-well p-2"><small>{k}</small><strong className="block">{v}</strong></div>)}</div>
+            {current.priceExample&&<p className="text-sm">{t("Kontrakt misoli","Tuition example","Пример стоимости")} · {current.priceExample}</p>}
             <p>
               {current.city}, {current.country}
             </p>

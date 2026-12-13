@@ -500,6 +500,9 @@ export function resolveNavTarget(id: string, pane?: string | null): NavTarget | 
 
   const destination = NAV_SECTIONS.find((s) => s.id === clean);
   if (destination) {
+    // Deep-link existing finance pills without duplicating them in the main menu.
+    if (destination.id === "funding" && (wantedPane === "waivers" || wantedPane === "templates"))
+      return {section:"funding",pane:wantedPane,utility:false};
     // Preserve historical links to the similar-outcomes view inside Stories.
     if (destination.id === "profile" && wantedPane === "similar") return { section: "profile", pane: "similar", utility: false };
     const wanted = wantedPane ? destination.panes.find((p) => p.id === wantedPane) : undefined;

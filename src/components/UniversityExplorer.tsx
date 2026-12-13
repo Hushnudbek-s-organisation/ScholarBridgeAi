@@ -1131,7 +1131,7 @@ export function UniversityExplorer({
                 {/* Top Image Banner — a taller banner on a phone, where the
                     card is the only thing on the row. */}
                 <div className="relative h-44 w-full overflow-hidden bg-slate-100 md:h-40">
-                  {uni.imageUrl&&lite&&!images.includes(uni.id)?<button type="button" className="grid h-full w-full place-content-center bg-well font-semibold" onClick={()=>allow(old=>[...old,uni.id])}>{locale==="uz"?"Rasmni ko‘rish":locale==="ru"?"Показать фото":"Load photo"}</button>:uni.imageUrl ? (
+                  {uni.imageUrl&&lite&&!images.includes(uni.id)?<Button variant="unstyled" type="button" className="grid h-full w-full place-content-center bg-well font-semibold" onClick={()=>allow(old=>[...old,uni.id])}>{locale==="uz"?"Rasmni ko‘rish":locale==="ru"?"Показать фото":"Load photo"}</Button>:uni.imageUrl ? (
                     <Image
                       src={campusPhotoSrc(uni.imageUrl, 640)}
                       onError={onWikimediaThumbError(uni.imageUrl)}

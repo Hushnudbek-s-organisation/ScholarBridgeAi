@@ -1,4 +1,5 @@
 "use client";
+import { Button } from "../ui/Button";
 import { useEffect, useState } from "react";
 import dynamic from "next/dynamic";
 import { ChevronRight, Compass, Minimize2, Maximize2 } from "lucide-react";
@@ -95,7 +96,8 @@ export function StudentPath({
           className="mb-2 flex items-center justify-between gap-2 text-sm print:hidden"
           data-path-tools=""
         >
-          <button
+          <Button
+            variant="unstyled"
             className="inline-flex min-h-10 items-center gap-2 rounded-control px-2 font-semibold text-indigo-700 hover:bg-indigo-50 dark:text-indigo-200 dark:hover:bg-indigo-950"
             type="button"
             onClick={() => set(goal)}
@@ -109,9 +111,10 @@ export function StudentPath({
                 )
               : t(tool[1], tool[2], tool[3])}
             <ChevronRight size={14} />
-          </button>
+          </Button>
           {(study || focus) && (
-            <button
+            <Button
+              variant="unstyled"
               className="inline-flex min-h-10 items-center gap-2 px-2"
               type="button"
               aria-pressed={focus}
@@ -121,7 +124,7 @@ export function StudentPath({
               {focus
                 ? t("Chiqish", "Exit focus", "Выйти")
                 : t("Diqqat", "Focus", "Фокус")}
-            </button>
+            </Button>
           )}
         </div>
       )}

@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
 import {
+  policyGpa,
+  documentSignals,
   checklist,
   conflicts,
   flags,
@@ -141,4 +143,18 @@ const wav = Buffer.alloc(48044);
 wav.write("fmt ", 12);
 wav.writeUInt32LE(48000, 28);
 assert.equal(speechCost(model, wav, "").completionTokens, 25);
+assert.equal(policyGpa("5=4;4=3", "5 3;4 1"), 3.75);
+assert.equal(policyGpa("5=4", "5 3;4 1"), null);
+assert.equal(policyGpa("5=4;5=3", "5 2"), null);
+assert.equal(policyGpa("5=4", "5 0"), null);
+assert.deepEqual(documentSignals("Paid 2026-12-12"), [
+  undefined,
+  undefined,
+  "Paid 2026-12-12",
+]);
+assert.ok(
+  documentSignals("Application ID: X92\nStatus: submitted\n2026-12-01").every(
+    Boolean,
+  ),
+);
 console.log("Connected journey tests passed");

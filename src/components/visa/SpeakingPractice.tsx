@@ -64,7 +64,7 @@ export default function SpeakingPractice() {
     const active=()=>playback.current===controller;
     try{
       const res=await fetch("/api/visa/tts",{method:"POST",signal:AbortSignal.any([controller.signal,AbortSignal.timeout(8500)]),
-        headers:{"Content-Type":"application/json"},body:JSON.stringify({text,style,language:language.locale,gender:"female",gemini:true})});
+        headers:{"Content-Type":"application/json"},body:JSON.stringify({text,style,language:language.locale,gender:"female",gemini:true,practice:true})});
       if(res.ok&&res.headers.get("x-tts-provider")==="google"){
         const blob=await res.blob();if(!active())return;
         const audio=new Audio(), url=URL.createObjectURL(blob);
