@@ -74,7 +74,17 @@ test("the restored My Plan dock opens Study Map and saved notes remain private",
     await plan.click();
     await expect(plan).toHaveAttribute("aria-expanded", "true");
     await page.getByRole("button", { name: /study map/i }).click();
-    await expect(page.getByRole("heading", { name: "Study map PRO" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Study map Premium" })).toBeVisible();
+    const graph = page.locator(".sb-study-map-svg");
+    await expect(graph).toBeVisible();
+    await expect(graph.getByRole("button", { name: "Admissions/Visa", exact: true })).toBeVisible();
+    await graph.getByRole("button", { name: "Interview prep", exact: true }).press("Enter");
+    await expect(page.locator(".sb-study-detail h2")).toHaveText("Interview prep");
+    await page.getByRole("button", { name: "Expand graph" }).click();
+    await expect(page.getByRole("dialog", { name: "Graph" })).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("dialog", { name: "Graph" })).toBeHidden();
+    await page.getByRole("button", { name: "3D", exact: true }).click();
     await expect(page.locator(".sb-study-3d[data-webgl=ready] canvas")).toBeVisible();
     await expect(page).toHaveURL(/#study-map$/);
     await page.setViewportSize({ width: 390, height: 820 });
