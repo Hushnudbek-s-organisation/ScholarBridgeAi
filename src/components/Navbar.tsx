@@ -27,7 +27,7 @@ import {
   Plus,
   Route,
   Search,
-  Send,
+  Settings,
   ShieldCheck,
   Target,
   Trophy,
@@ -196,7 +196,7 @@ const ICONS: Record<string, React.ComponentType<{ className?: string }>> = {
   community: MessagesSquare,
   // utility / account
   payments: Crown,
-  notifications: Send,
+  notifications: Settings,
   rewards: Gift,
   "study-map": Network,
   parent: Home,
@@ -602,7 +602,7 @@ export function Navbar({
         premium: i.premium,
       })),
       ...paneItems,
-      ...utilityItems.map((i) => ({ id: i.id, label: i.label, hint: i.hint, icon: i.icon, isNew: i.isNew, premium: i.premium })),
+      ...utilityItems.map((i) => ({ id: i.id, label: i.label, hint: i.hint, searchTerms: i.id === "notifications" ? "settings sozlamalar настройки Telegram Scholly language til mavzu theme sessiyalar устройства alerts" : undefined, icon: i.icon, isNew: i.isNew, premium: i.premium })),
     ],
     [visibleDestinations, paneItems, utilityItems, hintFor, t]
   );
@@ -920,7 +920,7 @@ export function Navbar({
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
           >
-            <div className="absolute inset-0 bg-slate-950/50 backdrop-blur-[2px]" onClick={() => setDrawerOpen(false)} />
+            <div className="absolute inset-0 sb-overlay-shade backdrop-blur-[2px]" onClick={() => setDrawerOpen(false)} />
             <Motion.aside
               ref={drawerRef}
               className="absolute inset-y-0 left-0 flex w-[88vw] max-w-sm flex-col bg-white shadow-2xl dark:bg-slate-900"

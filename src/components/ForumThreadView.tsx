@@ -265,7 +265,7 @@ export function ForumThreadView({
 
       {/* Report modal */}
       {reportTarget && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center sb-overlay-shade p-4">
           <div className="bg-white rounded-overlay p-6 max-w-md w-full shadow-xl space-y-4">
             <h3 className="font-bold text-slate-900 text-base">{t("report")}</h3>
             <textarea

@@ -2764,7 +2764,7 @@ export function VisaSpeakingAssistant({
             ref={officerPickerRef}
             onClose={() => setOfficerPreview(null)}
             aria-labelledby="visa-officer-picker-title"
-            className="m-auto w-[calc(100%_-_2rem)] max-w-[19rem] rounded-overlay border border-slate-200 bg-white p-4 text-slate-900 shadow-xl backdrop:bg-[rgb(2_6_23_/_0.65)] dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+            className="m-auto w-[calc(100%_-_2rem)] max-w-[19rem] rounded-overlay border border-slate-200 bg-white p-4 text-slate-900 shadow-xl dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
           >
             <h2 id="visa-officer-picker-title" className="mb-3 text-center text-base font-bold">
               {t("chooseInterviewer")}

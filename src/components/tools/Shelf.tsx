@@ -15,6 +15,7 @@ import {
   FlaskConical,
   Timer,
   ChevronDown,
+  ArrowUpRight,
 } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { PanelDialog } from "@/components/ui/PanelDialog";
@@ -73,12 +74,16 @@ export function Shelf({
         : route.startsWith("materials") || id === "check"
           ? Files
           : Schools;
+  const explorer = route === "universities/search";
   const buttons = list.map(([key, , uz, en, ru]) => {
     const Icon = icons[key];
     return (
       <Button
         key={key}
-        variant="outline"
+        variant={explorer ? "unstyled" : "outline"}
+        className={explorer ? "sb-discover-tool" : undefined}
+        aria-haspopup="dialog"
+        data-tool={key}
         data-scholly-help={
           key === "simulator"
             ? "exam"
@@ -90,11 +95,23 @@ export function Shelf({
                   ? "fees"
                   : undefined
         }
-        size="sm"
+        size={explorer ? "unstyled" : "sm"}
         onClick={() => open(key)}
       >
-        <Icon size={16} />
-        {t(uz, en, ru)}
+        {explorer ? (
+          <>
+            <span className="grid size-10 shrink-0 place-items-center rounded-surface">
+              <Icon size={21} aria-hidden />
+            </span>
+            <span className="min-w-0 flex-1 break-words">{t(uz, en, ru)}</span>
+            <ArrowUpRight className="shrink-0" size={17} aria-hidden />
+          </>
+        ) : (
+          <>
+            <Icon size={16} />
+            {t(uz, en, ru)}
+          </>
+        )}
       </Button>
     );
   });
@@ -116,12 +133,17 @@ export function Shelf({
               <div className="mt-3 flex flex-wrap gap-2">{buttons}</div>
             </details>
           ) : (
-            <div className="flex flex-wrap gap-2">{buttons}</div>
+            <div className={explorer ? "grid gap-2 md:grid-cols-3" : "flex flex-wrap gap-2"}>{buttons}</div>
           ))}
       </div>
       {tool && id && (
-        <PanelDialog title={t(tool[2], tool[3], tool[4])} onClose={() => open(undefined)} className="max-w-4xl">
-          <div className="space-y-4 text-sm">
+        <PanelDialog
+          fullscreen
+          title={t(tool[2], tool[3], tool[4])}
+          onClose={() => open(undefined)}
+          className={id === "atlas" ? "flex min-h-0 flex-1 flex-col" : undefined}
+        >
+          <div className={id === "atlas" ? "flex min-h-0 flex-1 flex-col text-sm" : "space-y-4 text-sm"}>
             <View
               profile={profile}
               key={id + profileId}

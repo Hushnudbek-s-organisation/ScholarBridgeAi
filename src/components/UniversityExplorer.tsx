@@ -7,6 +7,7 @@ import {UniversitySuggest,type SchoolHit} from "./UniversitySuggest";
 import {EvidenceNote} from "./EvidenceNote";
 import type {ResolvedAcademicDecisionInput} from "@/lib/academicDecision";
 
+import { Shelf } from "./tools/Shelf";
 import React, { useState, useEffect, useRef } from "react";
 import dynamic from "next/dynamic";
 import { useTranslations } from "next-intl";
@@ -746,6 +747,7 @@ export function UniversityExplorer({
   if (selectedUniId != null) {
     return (
       <div ref={detailRef} data-university-detail="">
+      {activeProfile && <Shelf route="universities/search" profileId={activeProfile.id} quiet />}
       <UniversityDetail
         key={selectedUniId}
         universityId={selectedUniId}
@@ -795,6 +797,8 @@ export function UniversityExplorer({
             </Button>
           )}
         </div>
+
+        {activeProfile && <Shelf route="universities/search" profileId={activeProfile.id} />}
 
         {/* Search and ordering stay visible on phones. The remaining filters
             use the mobile sheet and share the same state with the desktop controls. */}
@@ -1563,7 +1567,7 @@ export function UniversityExplorer({
           metric names stay pinned on the left, so the numbers never lose
           their label. Tablet and up: the centred dialog of before. */}
       {showCompareModal && (
-        <div className="fixed inset-0 z-50 overflow-y-auto bg-slate-900/60 backdrop-blur-xs flex items-end justify-center sm:items-center sm:p-4">
+        <div className="fixed inset-0 z-50 overflow-y-auto sb-overlay-shade backdrop-blur-xs flex items-end justify-center sm:items-center sm:p-4">
           <div className="flex max-h-[90vh] w-full max-w-4xl flex-col rounded-t-3xl bg-white shadow-2xl overflow-hidden border border-slate-200 sm:rounded-overlay">
             <div className="bg-gradient-to-r from-indigo-700 to-blue-700 text-white px-6 py-4 flex items-center justify-between">
               <h3 className="text-lg font-bold flex items-center gap-2">

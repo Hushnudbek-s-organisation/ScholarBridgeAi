@@ -94,7 +94,7 @@ export function SchollyStreakChip({ profileId }: { profileId: number }) {
         ref={sheet}
         id={sheetId}
         aria-labelledby={titleId}
-        className="fixed inset-x-0 top-auto bottom-0 m-0 max-h-[85dvh] w-full max-w-none overscroll-contain rounded-t-overlay border border-slate-200 bg-white px-4 pt-4 pb-[max(1rem,env(safe-area-inset-bottom))] text-slate-900 shadow-2xl backdrop:bg-slate-950/60 sm:inset-0 sm:m-auto sm:max-w-md sm:rounded-overlay sm:p-5 dark:border-slate-700 dark:bg-slate-900 dark:text-white"
+        className="fixed inset-x-0 top-auto bottom-0 m-0 max-h-[85dvh] w-full max-w-none overscroll-contain rounded-t-overlay border border-slate-200 bg-white px-4 pt-4 pb-[max(1rem,env(safe-area-inset-bottom))] text-slate-900 shadow-2xl sm:inset-0 sm:m-auto sm:max-w-md sm:rounded-overlay sm:p-5 dark:border-slate-700 dark:bg-slate-900 dark:text-white"
         onClick={event => {
           if (event.target !== event.currentTarget) return;
           const bounds = event.currentTarget.getBoundingClientRect();

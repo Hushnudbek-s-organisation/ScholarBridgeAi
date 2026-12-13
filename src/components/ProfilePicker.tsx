@@ -154,7 +154,7 @@ export function ProfilePicker({ open, deviceProfiles, currentId, onClose, onSele
   if (!open) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-slate-900/60 p-3 backdrop-blur-xs sm:p-4">
+    <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto sb-overlay-shade p-3 backdrop-blur-xs sm:p-4">
       <div
         ref={dialogRef}
         role="dialog"

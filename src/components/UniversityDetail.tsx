@@ -1,4 +1,5 @@
 "use client";
+import { CampusCard } from "./tools/Campus";
 import {StudyNotes} from "./tools/StudyNotes";
 import {visit,setSchool} from "@/lib/returnPath";
 import {Gaps,AnnualCost} from "./StudyDecision";
@@ -984,6 +985,7 @@ export function UniversityDetail({
                   {t("exTop300Badge")}
                 </p>
               )}
+              <div className="mt-5"><CampusCard key={uni.id} school={uni} /></div>
               <UniversityCampusGallery images={campusImages} headingId={galleryHeadingId} universityName={uni.name} />
             </div>
             {/* ===== INTERNATIONAL STUDENTS (spec §9) ===== */}
