@@ -130,6 +130,9 @@ export type OpportunitiesBundle = {
 type CacheEntry<T> = { expiresAt: number; value: T };
 
 type AtlasSchool = Pick<UniRow, "id" | "name" | "country" | "city">;
+type SchoolNameRow = Pick<UniRow, "id" | "name" | "canonicalName" | "shortName" | "city" | "country" |
+  "websiteUrl" | "officialWebsiteUrl" | "universityType" | "programMajor" | "isActive">;
+const namesCache = new AsyncTtlCache<string, SchoolNameRow[]>(CATALOG_TTL_MS, 1);
 const atlasCache = new AsyncTtlCache<string, AtlasSchool[]>(CATALOG_TTL_MS, 1);
 const universitiesCache = new AsyncTtlCache<string, UniversitiesBundle>(CATALOG_TTL_MS, 1);
 const scholarshipsCache = new AsyncTtlCache<string, ScholarshipsBundle>(CATALOG_TTL_MS, 1);
@@ -234,6 +237,20 @@ async function loadUniversityProgrammes(universityIds: number[]) {
     // programs table missing — the major filter falls back to programMajor.
   }
   return { programsByUni, programFieldsByUni };
+}
+
+// Autocomplete needs names and aliases even on a cold server. Never block
+// typing on programme evidence, scholarship loading or personalised scoring.
+export async function getUniversityNameRows(): Promise<SchoolNameRow[]> {
+  return revisionFencedCache(namesCache, ensureCatalogRevision, async () => {
+    const u = universities;
+    return db.select({
+      id: u.id, name: u.name, canonicalName: u.canonicalName, shortName: u.shortName,
+      city: u.city, country: u.country, websiteUrl: u.websiteUrl,
+      officialWebsiteUrl: u.officialWebsiteUrl, universityType: u.universityType,
+      programMajor: u.programMajor, isActive: u.isActive,
+    }).from(u).where(sql`${u.isActive} is not false`);
+  });
 }
 
 // The public map has no applicant context. Keep the catalogue's verified
@@ -434,7 +451,7 @@ async function loadProfileForMatching(profileId: number): Promise<ProfileMatch |
 export async function invalidateCatalogCache(kind: "universities" | "scholarships" | "opportunities" | "all" = "all") {
   if (kind === "universities" || kind === "all") {
     universitiesCache.clear();
-    atlasCache.clear();
+    atlasCache.clear(); namesCache.clear();
     clearUniversityDetails();
   }
   if (kind === "scholarships" || kind === "all") {
@@ -473,7 +490,7 @@ export function invalidateProfileMatchCache(profileId?: number) {
 /** Test hook: clear everything. */
 export function resetCatalogCacheForTests() {
   universitiesCache.clear();
-  atlasCache.clear();
+  atlasCache.clear(); namesCache.clear();
   scholarshipsCache.clear();
   opportunitiesCache.clear();
   profileMatchCache.clear();
@@ -499,6 +516,6 @@ let lastSharedCatalogRevision = "";
 export async function ensureCatalogRevision(): Promise<string> {
   const {revision,shared}=await readCacheRevision("catalogue");
   const key=cacheRevisionKeyPart(revision,shared);
-  if(key!==lastSharedCatalogRevision){universitiesCache.clear();atlasCache.clear();scholarshipsCache.clear();opportunitiesCache.clear();clearUniversityDetails();invalidateMatchMemo();invalidateLocalizeMemo();lastSharedCatalogRevision=key;}
+  if(key!==lastSharedCatalogRevision){universitiesCache.clear();atlasCache.clear(); namesCache.clear();scholarshipsCache.clear();opportunitiesCache.clear();clearUniversityDetails();invalidateMatchMemo();invalidateLocalizeMemo();lastSharedCatalogRevision=key;}
   return key;
 }

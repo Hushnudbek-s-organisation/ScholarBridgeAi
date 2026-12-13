@@ -723,6 +723,11 @@ async function main() {
     resetCatalogCacheForTests();
     check("nothing is cached before the first catalogue read", catalogCacheStats().universitiesCached === false);
 
+    const suggestUrl = "/api/universities?view=suggest&term=Late%20Inserted%20University";
+    const beforeInsert = await call(universitiesGet, suggestUrl);
+    check("typing a university name does not load programme evidence", beforeInsert.status === 200
+      && Array.isArray(beforeInsert.body?.suggestions) && !catalogCacheStats().universitiesCached);
+
     const [startupSnapshot, assessmentSnapshot] = await Promise.all([
       getCachedUniversitiesBundle(), getCachedUniversitiesBundleForAssessment(),
     ]);
@@ -754,6 +759,10 @@ async function main() {
     // …and the documented invalidation hook (used by every admin write) makes
     // it visible on the very next request.
     await invalidateCatalogCache("universities");
+    const suggestionsAfterWrite = await call(universitiesGet, suggestUrl);
+    check("university edits invalidate name suggestions without warming the full catalogue",
+      suggestionsAfterWrite.body?.suggestions?.[0]?.id === lateUni.id
+      && !catalogCacheStats().universitiesCached);
     const refreshedSnapshot = await getCachedUniversitiesBundle();
     check("invalidation refreshes the snapshot for both readers", refreshedSnapshot !== startupSnapshot
       && refreshedSnapshot === await getCachedUniversitiesBundleForAssessment());
