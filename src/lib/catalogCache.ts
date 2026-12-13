@@ -1,3 +1,4 @@
+import { parseUniversitySort, sortUniversities } from "./universitySort";
 import { loadVerifiedQsRankings } from "./universityRankings.server";
 import type { SourcedQsRanking } from "./universityRank";
 import {revisionFencedCache} from "./revisionFencedCache";
@@ -128,6 +129,8 @@ export type OpportunitiesBundle = {
 
 type CacheEntry<T> = { expiresAt: number; value: T };
 
+type AtlasSchool = Pick<UniRow, "id" | "name" | "country" | "city">;
+const atlasCache = new AsyncTtlCache<string, AtlasSchool[]>(CATALOG_TTL_MS, 1);
 const universitiesCache = new AsyncTtlCache<string, UniversitiesBundle>(CATALOG_TTL_MS, 1);
 const scholarshipsCache = new AsyncTtlCache<string, ScholarshipsBundle>(CATALOG_TTL_MS, 1);
 const opportunitiesCache = new AsyncTtlCache<string, OpportunitiesBundle>(CATALOG_TTL_MS, 1);
@@ -231,6 +234,27 @@ async function loadUniversityProgrammes(universityIds: number[]) {
     // programs table missing — the major filter falls back to programMajor.
   }
   return { programsByUni, programFieldsByUni };
+}
+
+// The public map has no applicant context. Keep the catalogue's verified
+// ordering, but never load programmes, fees or admission evidence for pins.
+export async function getUniversityAtlas(): Promise<AtlasSchool[]> {
+  return revisionFencedCache(atlasCache, ensureCatalogRevision, async () => {
+    const snapshot = universitiesCache.freshSize ? await getCachedUniversitiesBundle() : undefined;
+    const rows = snapshot?.unis ?? await db.select({
+      id: universities.id, name: universities.name, country: universities.country, city: universities.city,
+    }).from(universities).where(sql`${universities.isActive} is not false`);
+    const rankings = snapshot?.qsRankings ?? await loadVerifiedQsRankings(rows.map(row => row.id)).catch(error => {
+      console.warn("Atlas QS rankings unavailable:", (error as Error)?.name);
+      return new Map<number, SourcedQsRanking>();
+    });
+    const ranked = rows.map(({ id, name, country, city }) => ({
+      id, name, country, city, worldRanking: rankings.get(id)?.rank ?? null,
+    }));
+    return sortUniversities(ranked, parseUniversitySort(null), false).rows.map(({ id, name, country, city }) => ({
+      id, name, country, city,
+    }));
+  });
 }
 
 async function buildUniversitiesBundle(): Promise<UniversitiesBundle> {
@@ -410,6 +434,7 @@ async function loadProfileForMatching(profileId: number): Promise<ProfileMatch |
 export async function invalidateCatalogCache(kind: "universities" | "scholarships" | "opportunities" | "all" = "all") {
   if (kind === "universities" || kind === "all") {
     universitiesCache.clear();
+    atlasCache.clear();
     clearUniversityDetails();
   }
   if (kind === "scholarships" || kind === "all") {
@@ -448,6 +473,7 @@ export function invalidateProfileMatchCache(profileId?: number) {
 /** Test hook: clear everything. */
 export function resetCatalogCacheForTests() {
   universitiesCache.clear();
+  atlasCache.clear();
   scholarshipsCache.clear();
   opportunitiesCache.clear();
   profileMatchCache.clear();
@@ -473,6 +499,6 @@ let lastSharedCatalogRevision = "";
 export async function ensureCatalogRevision(): Promise<string> {
   const {revision,shared}=await readCacheRevision("catalogue");
   const key=cacheRevisionKeyPart(revision,shared);
-  if(key!==lastSharedCatalogRevision){universitiesCache.clear();scholarshipsCache.clear();opportunitiesCache.clear();clearUniversityDetails();invalidateMatchMemo();invalidateLocalizeMemo();lastSharedCatalogRevision=key;}
+  if(key!==lastSharedCatalogRevision){universitiesCache.clear();atlasCache.clear();scholarshipsCache.clear();opportunitiesCache.clear();clearUniversityDetails();invalidateMatchMemo();invalidateLocalizeMemo();lastSharedCatalogRevision=key;}
   return key;
 }

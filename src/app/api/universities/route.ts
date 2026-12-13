@@ -13,7 +13,7 @@ import { authenticate } from "@/lib/auth";
 import { calculateUniversityMatch, type MatchBreakdown, type ReasonDetail } from "@/lib/matching";
 import { localeFromRequest, translateReasons } from "@/lib/engineText";
 import { seedDatabase } from "@/db/seed";
-import { getCachedUniversitiesBundleForAssessment, getCachedProfileForMatching } from "@/lib/catalogCache";
+import { getUniversityAtlas, getCachedUniversitiesBundleForAssessment, getCachedProfileForMatching } from "@/lib/catalogCache";
 import { paginatedPayload } from "@/lib/pagination";
 import { supportsDegreeLevel } from "@/lib/degreeLevels";
 import { countriesMatch } from "@/lib/countries";
@@ -40,6 +40,10 @@ export async function GET(req: Request) {
     // Match sentences are translated for the caller's language (cookie).
     const locale = localeFromRequest(req);
     const { searchParams } = new URL(req.url);
+    // Only the public, unfiltered map can bypass the full discovery pipeline.
+    if (searchParams.size === 1 && searchParams.get("view") === "atlas") {
+      return privateNoStoreJson({ schools: await getUniversityAtlas() });
+    }
     const profileIdStr = searchParams.get("profileId");
     const search = searchParams.get("search")?.trim().slice(0, 200).toLowerCase();
     const country = searchParams.get("country")?.trim().slice(0, 100);
