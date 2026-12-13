@@ -1,6 +1,5 @@
 "use client";
 
-import {StudentPath} from "@/components/tools/StudentPath";
 import {rememberPlace,lastPlace} from "@/lib/returnPath";
 import React, { useState, useEffect, useCallback, useRef } from "react";
 import dynamic from "next/dynamic";
@@ -12,7 +11,6 @@ import { FlightLanding } from "@/components/landing/FlightLanding";
 // The front-door dialog is small and latency-critical. A first lazy/Suspense
 // mount delayed it even after prewarming; keep its code ready, but not mounted.
 import { ProfilePicker } from "@/components/ProfilePicker";
-import { SettingsPanel } from "@/components/SettingsPanel";
 import { LocaleProvider, useLocaleContext } from "@/i18n/LocaleProvider";
 import { defaultLocale, type Locale } from "@/i18n/config";
 import {withFeatureMessages,type Messages} from "@/i18n/messages";
@@ -54,6 +52,9 @@ import { ChunkErrorBoundary } from "@/components/ChunkErrorBoundary";
  * page — not the visa studio's speech SDK.
  */
 const panelLoading = () => <PanelSkeleton rows={4} />;
+// Only authenticated accounts use these panels. Keep the sign-in dialog eager.
+const StudentPath = dynamic(() => import("@/components/tools/StudentPath").then((m) => m.StudentPath));
+const SettingsPanel = dynamic(() => import("@/components/SettingsPanel").then((m) => m.SettingsPanel), { loading: panelLoading });
 const ProfileModal = dynamic(() => import("@/components/ProfileModal").then((m) => m.ProfileModal), { loading: panelLoading });
 const OnboardingWizard = dynamic(() => import("@/components/OnboardingWizard").then((m) => m.OnboardingWizard), { loading: panelLoading });
 const JourneyControlCenter = dynamic(() => import("@/components/journey/JourneyControlCenter").then((m) => m.JourneyControlCenter), { loading: panelLoading });

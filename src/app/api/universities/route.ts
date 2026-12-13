@@ -13,7 +13,7 @@ import { authenticate } from "@/lib/auth";
 import { calculateUniversityMatch, type MatchBreakdown, type ReasonDetail } from "@/lib/matching";
 import { localeFromRequest, translateReasons } from "@/lib/engineText";
 import { seedDatabase } from "@/db/seed";
-import { getCachedScholarshipsBundle, getUniversityAtlas, getCachedUniversitiesBundleForAssessment, getCachedProfileForMatching } from "@/lib/catalogCache";
+import { getCachedScholarshipsBundle, getUniversityAtlas, getUniversityNameRows, getCachedUniversitiesBundleForAssessment, getCachedProfileForMatching } from "@/lib/catalogCache";
 import { paginatedPayload } from "@/lib/pagination";
 import { supportsDegreeLevel } from "@/lib/degreeLevels";
 import { countriesMatch } from "@/lib/countries";
@@ -36,6 +36,17 @@ import { legacyEvidence } from "@/lib/factPresentation";
  * NULL values are never treated as zero — filters only match verified data.
  */
 import {measuredPage} from "@/db/performance";
+function suggestions(schools: Awaited<ReturnType<typeof getUniversityNameRows>>, raw:string, eligible?:Set<number>) {
+  const query=searchText(raw);
+  const active=schools.filter(u=>u.isActive!==false&&(!eligible||eligible.has(u.id)));
+  const names=(u:typeof active[number])=>[u.name,u.shortName??""].map(searchText);
+  const exact=active.filter(u=>names(u).includes(query));
+  const prefix=active.filter(u=>names(u).some(v=>v.split(" ").some(w=>w.startsWith(query))||v.startsWith(query)));
+  const rows=query.length<2?[]:exact.length?exact:prefix.length?prefix:searchUniversities(active,query,{programFieldsByUni:new Map()});
+  return rows.slice(0,5).map(u=>({id:u.id,name:u.name,site:u.officialWebsiteUrl||u.websiteUrl,country:u.country,
+    correction:!prefix.length&&!exact.length&&!query.includes(" ")&&!searchText(u.country+" "+u.city).includes(query)}));
+}
+
 export async function GET(req: Request) {
   return measuredPage("universities",()=>readPage(req));
 }
@@ -45,7 +56,13 @@ async function readPage(req: Request) {
     // Match sentences are translated for the caller's language (cookie).
     const locale = localeFromRequest(req);
     const { searchParams } = new URL(req.url);
-    // Only the public, unfiltered map can bypass the full discovery pipeline.
+    // A public suggestion list has no profile context and no programme data.
+    if (searchParams.get("view") === "suggest") {
+      const term = searchParams.get("term")?.slice(0,120) || searchParams.get("search")?.trim().slice(0,200) || "";
+      if (searchText(term).length < 2) return privateNoStoreJson({suggestions: []});
+      return privateNoStoreJson({suggestions: suggestions(await getUniversityNameRows(), term)});
+    }
+    // The public, unfiltered map also bypasses the full discovery pipeline.
     if (searchParams.size === 1 && searchParams.get("view") === "atlas") {
       return privateNoStoreJson({ schools: await getUniversityAtlas() });
     }
@@ -79,19 +96,6 @@ async function readPage(req: Request) {
     // remains unknown unless its own evidence says otherwise.
     const idsParam = searchParams.get("ids");
     const ids = new Set((idsParam ?? "").slice(0, 120).split(",").slice(0, 4).map(Number).filter((id) => Number.isSafeInteger(id) && id > 0));
-    const suggestions=(raw:string, eligible?:Set<number>)=>{
-      const query=searchText(raw);
-      const active=bundle.unis.filter(u=>u.isActive!==false&&(!eligible||eligible.has(u.id)));
-      const names=(u:typeof active[number])=>[u.name,u.shortName??""].map(searchText);
-      const exact=active.filter(u=>names(u).includes(query));
-      const prefix=active.filter(u=>names(u).some(v=>v.split(" ").some(w=>w.startsWith(query))||v.startsWith(query)));
-      const rows=query.length<2?[]:exact.length?exact:prefix.length?prefix:searchUniversities(active,query,{programFieldsByUni:new Map()});
-      return rows.slice(0,5).map(u=>({id:u.id,name:u.name,site:u.officialWebsiteUrl||u.websiteUrl,country:u.country,
-        correction:!prefix.length&&!exact.length&&!query.includes(" ")&&!searchText(u.country+" "+u.city).includes(query)}));
-    };
-    if(searchParams.get("view")==="suggest"){
-      return privateNoStoreJson({suggestions:suggestions(searchParams.get("term")?.slice(0,120)||search||"")});
-    }
     // Resolve names against the full snapshot before pricing, scoring or pagination.
     const candidates = search ? searchUniversities(bundle.unis, search, bundle) : bundle.unis;
     let allUnis = candidates.filter((uni) => uni.isActive !== false && (idsParam == null || ids.has(uni.id))).map((uni) => {
@@ -424,7 +428,7 @@ async function readPage(req: Request) {
     // Echo the order actually applied. The UI can show it and tests can prove
     // that a profile did not silently replace an explicit choice.
     // The signed-in explorer can use a single response for cards and the suggestion list.
-    if(search&&searchParams.get("includeSuggestions")==="1")payload.suggestions=suggestions(search,new Set(ordered.map(u=>u.id)));
+    if(search&&searchParams.get("includeSuggestions")==="1")payload.suggestions=suggestions(bundle.unis, search,new Set(ordered.map(u=>u.id)));
     payload.sortApplied = ordering.applied;
     payload.sortFellBackToRank = ordering.fellBackToRank;
     payload.admissionDataUnavailable = ordering.admissionDataUnavailable;
