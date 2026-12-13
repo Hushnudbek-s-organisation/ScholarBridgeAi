@@ -364,7 +364,7 @@ export const UNHIDEABLE_NAV_ITEMS = [...LOCKED_NAV_SECTION_IDS];
  * time from Admin → Navigation (stored in `app_config.nav_hidden_items`).
  *
  * These are the less-essential pieces of the larger destinations: the
- * country comparison and opportunities panes, the parents page, the AI
+ * country comparison and opportunities panes, the AI
  * advisor in the guidance hub and the mentor marketplace.
  *
  * The fourteen destinations themselves are NOT hidden: the whole point of
@@ -375,7 +375,6 @@ export const DEFAULT_HIDDEN_NAV_ITEMS = [
   "mentors",
   "opportunities",
   "countries",
-  "parent",
 ];
 
 /** Parse the stored config value into a list of hidden ids. */

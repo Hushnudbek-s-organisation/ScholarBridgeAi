@@ -1,3 +1,4 @@
+import { speechCost } from "@/lib/ai/speechCost";
 import { createHash } from "node:crypto";
 import { BodyLimitError, cancelBody, readBoundedBytes } from "@/lib/boundedBody";
 import { NextResponse } from "next/server";
@@ -29,9 +30,9 @@ async function readBoundedAudio(body: ReadableStream<Uint8Array>, maxBytes: numb
 
 const speechCache = new Map<string, { audio: Uint8Array; expiresAt: number }>();
 
-async function googleSpeech(req: Request, apiKey: string, model: string, profileId: number, gender: VisaOfficerGender, text: string) {
+async function googleSpeech(req: Request, apiKey: string, model: string, profileId: number, gender: VisaOfficerGender, text: string, style:string) {
   const voice = gender === "female" ? "Kore" : "Charon";
-  const cacheKey = createHash("sha256").update(JSON.stringify([profileId, model, voice, text])).digest("hex");
+  const cacheKey = createHash("sha256").update(JSON.stringify([profileId, model, voice, text, style])).digest("hex");
   const cached = speechCache.get(cacheKey);
   if (cached && cached.expiresAt <= Date.now()) speechCache.delete(cacheKey);
   let audio = cached && cached.expiresAt > Date.now() ? cached.audio : null;
@@ -44,7 +45,7 @@ async function googleSpeech(req: Request, apiKey: string, model: string, profile
       headers: { "x-goog-api-key": apiKey, "content-type": "application/json" },
       body: JSON.stringify({
         model,
-        input: [{ type: "user_input", content: [{ type: "text", text }] }],
+        input: [{ type: "user_input", content: [{ type: "text", text, annotations:[{type:"speech_metadata",style}] }] }],
         response_format: { type: "audio", mime_type: "audio/wav" },
         generation_config: { speech_config: [{ voice }] },
         store: false,
@@ -57,6 +58,7 @@ async function googleSpeech(req: Request, apiKey: string, model: string, profile
     }
     const bytes = await readBoundedBytes(response.body, Math.ceil(MAX_AUDIO_BYTES * 4 / 3) + 64 * 1024, signal);
     const result = JSON.parse(new TextDecoder().decode(bytes)) as {
+      usage?: {total_input_tokens?:number;total_output_tokens?:number};
       steps?: { type: string; content?: { type: string; data?: string }[] }[];
     };
     const base64 = result.steps?.filter((step) => step.type === "model_output")
@@ -72,10 +74,7 @@ async function googleSpeech(req: Request, apiKey: string, model: string, profile
       taskType: "visa_tts",
       provider: "google",
       model,
-      promptTokens: 0,
-      completionTokens: 0,
-      costEstimate: 0,
-      costStatus: "usage_unreported",
+      ...speechCost(model,wav,text,result.usage),
       status: "success",
     }).catch(() => console.warn("Visa TTS usage could not be recorded"));
     if (audio.byteLength <= 512 * 1024) {
@@ -109,20 +108,25 @@ export async function POST(req: Request) {
     if (limit.storeUnavailable) return rateLimitStoreUnavailableResponse(limit.retryAfterSec);
     if (!limit.ok) return rateLimitedResponse(limit.retryAfterSec);
 
-    const parsed = await readJsonBody<{ text?: unknown; gender?: unknown }>(req, 32 * 1024);
+    const parsed = await readJsonBody<{ text?: unknown; gender?: unknown; style?:unknown; language?:unknown; gemini?:unknown }>(req, 32 * 1024);
     if (!parsed.ok) return NextResponse.json({ error: parsed.error }, { status: parsed.status });
     const rawText = typeof parsed.body?.text === "string" ? parsed.body.text.trim() : "";
     if (!rawText) return NextResponse.json({ error: "text is required." }, { status: 400 });
     const text = rawText.slice(0, MAX_TEXT_LENGTH);
     const gender: VisaOfficerGender = parsed.body?.gender === "female" ? "female" : "male";
-    if (!process.env.OPENROUTER_TTS_MODEL?.trim()) {
+    // A missing Google credential must never forward a student's text to another vendor.
+    if (parsed.body.gemini===true || !process.env.OPENROUTER_TTS_MODEL?.trim()) {
+      const locale=typeof parsed.body.language==="string"&&/^[a-z]{2,3}(-[A-Z]{2})?$/.test(parsed.body.language)?parsed.body.language:"";
+      const voiceStyle=parsed.body.style==="fast"?"Lively and energetic":parsed.body.style==="irritated"?"Stern and impatient":parsed.body.style==="calm"?"Warm and patient":"Professional interview";
+      const style=voiceStyle+(locale?" in "+locale:"");
       const disabled = parseDisabledProviders(await getStoredConfig(DISABLED_PROVIDERS_CONFIG_KEY).catch(() => null) ?? process.env.AI_PROVIDERS_DISABLED);
       const { apiKey } = disabled.includes("google") ? {} : await resolveProviderCredential("google");
       if (apiKey) {
         const model = process.env.GEMINI_TTS_MODEL?.trim() || GEMINI_MODELS.tts;
         if (!/^[A-Za-z0-9._-]{1,120}$/.test(model)) return new NextResponse(null, { status: 204 });
-        return await googleSpeech(req, apiKey, model, profileId, gender, text);
+        return await googleSpeech(req, apiKey, model, profileId, gender, text,style);
       }
+      return new NextResponse(null,{status:204});
     }
     const fishVoice = gender === "female"
       ? process.env.OPENROUTER_TTS_VOICE_FEMALE?.trim()

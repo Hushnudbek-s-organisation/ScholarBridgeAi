@@ -1,13 +1,16 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { useEffect, useMemo, useRef, useState } from "react";
+import Image from "next/image";
+import { useCallback,useEffect, useMemo, useRef, useState } from "react";
 import { MapPin, ArrowUpRight, Maximize2, ArrowLeft, Clock, Search } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { PanelDialog } from "@/components/ui/PanelDialog";
 import { hasTerm, searchText } from "@/lib/searchText";
 import { locations, schools, startMap, useMapData, type School, type Atlas } from "./atlasData";
-import { field, useText, Status } from "./common";
+import {campusPhotoSrc,onWikimediaThumbError} from "@/lib/wikimediaThumb";
+import {defaultFilters,filterSchool,distanceKm,type MapFilters} from "@/lib/atlasTools";
+import { field, useText, Status, useData,read,storeValue } from "./common";
 import type { Camera } from "./GeoMap";
 import type { Pin } from "./mapClusters";
 const GeoMap = dynamic(() => import("./GeoMap"), {
@@ -18,7 +21,7 @@ const key = (s: School) => s.country + "|" + s.city;
 function pin(s: School, data: Atlas): Pin[] {
   const campus = data.locations?.[s.id];
   const point = campus ?? data.cities[key(s)];
-  return point ? [{ id: s.id, name: s.name, lat: point[0], lng: point[1], cityOnly: !campus }] : [];
+  return point ? [{ id: s.id, name: s.name, lat: point[0], lng: point[1], site:s.site,country:s.country,cityOnly: !campus }] : [];
 }
 function source(ref: string) {
   if (ref.startsWith("wiki:"))
@@ -62,6 +65,7 @@ function Caption({ school, data }: { school?: School; data: Atlas }) {
           </a>
           {pin(school, data).map((p) => (
             <span key={p.id} className="flex flex-wrap gap-3">
+              <a className="underline" target="_blank" rel="noreferrer" href={"https://www.google.com/maps/@?api=1&map_action=map&basemap=satellite&zoom=18&center="+p.lat+","+p.lng}>{t("Sun’iy yo‘ldosh","Satellite","Спутник")} ↗</a>
               <a
                 className="underline"
                 target="_blank"
@@ -240,14 +244,21 @@ function Results({ list, select }: { list: School[]; select: (id: number) => voi
   );
 }
 
-export function MapView({ openSchool }: { openSchool: (id: number) => void }) {
-  const t = useText(),
-    data = useMapData(locations),
-    catalog = useMapData(schools);
-  const [q, query] = useState(""),
-    [term, search] = useState(""),
-    [city, pick] = useState(""),
-    [id, select] = useState<number>();
+type Memory={q:string;city:string;id?:number;filters:MapFilters;camera?:Camera};
+export function MapView({ openSchool,profileId,savedIds }: { openSchool:(id:number)=>void;profileId:number;savedIds?:Set<number> }) {
+  const t=useText(),data=useMapData(locations),catalog=useMapData(schools);
+  const more=useData<{schools:School[]}>("/api/universities?view=map-details&profileId="+profileId);
+  const storage="sb:map:v2:"+profileId;
+  const [initial]=useState(()=>read<Memory>(storage,{q:"",city:"",filters:defaultFilters}));
+  const [q,query]=useState(initial.q),[term,search]=useState(initial.q),[city,pick]=useState(initial.city),
+    [id,select]=useState(initial.id),[filters,filter]=useState(initial.filters),[dest,to]=useState(0);
+  const latest=useRef<Memory>(initial);
+  const saveCamera=useCallback((camera:Camera)=>{latest.current={...latest.current,camera};storeValue(storage,latest.current)},[storage]);
+  useEffect(()=>{latest.current={...latest.current,q,city,id,filters};storeValue(storage,latest.current)},[storage,q,city,id,filters]);
+  function patch(f:Partial<MapFilters>){filter({...filters,...f});select(undefined)}
+  const all=more?.schools??catalog?.schools;
+  const filtered=Object.values(filters).some(Boolean);
+  const count=Object.values(filters).filter(Boolean).length;
   useEffect(() => {
     if (q === term) return;
     const timer = window.setTimeout(() => search(q), 150);
@@ -256,29 +267,31 @@ export function MapView({ openSchool }: { openSchool: (id: number) => void }) {
 
   const index = useMemo(
     () =>
-      catalog?.schools.map((s) => {
+      all?.map((s) => {
         const initials = s.name
           .split(/\s+/)
           .filter((w) => !/^(of|and|the|for)$/i.test(w))
           .map((w) => w[0])
           .join("");
-        return { school: s, text: " " + searchText([s.name, s.city, s.country, initials].join(" ")) + " " };
+        return { school: s, text: " " + searchText([s.name, s.shortName, s.city, s.country, s.address, initials].join(" ")) + " " };
       }) ?? [],
-    [catalog],
+    [all],
   );
   const matches = useMemo(() => {
     const terms = searchText(term).split(" ").filter(Boolean);
-    return index.filter(({ text }) => terms.every((word) => hasTerm(text, word))).map((item) => item.school);
-  }, [index, term]);
+    return index.filter(({ text,school }) => (!more || filterSchool(school,filters,savedIds)) && terms.every((word) => hasTerm(text, word))).map((item) => item.school);
+  }, [index, term,more,filters,savedIds]);
   const list = useMemo(() => matches.filter((s) => !city || key(s) === city), [matches, city]);
-  const points = useMemo(() => (data ? list.flatMap((s) => pin(s, data)) : []), [data, list]);
+  const points = useMemo(() => (data ? list.flatMap((s) => pin(s,data).map(p=>({...p,saved:savedIds?.has(s.id),cost:filters.heat?s.living:null,grant:filters.aid}))) : []), [data, list,savedIds,filters]);
   const current = list.find((s) => s.id === id) ?? (list.length === 1 ? list[0] : undefined);
+  const start=points.find(p=>p.id===current?.id), end=data?all?.filter(s=>s.id===dest).flatMap(s=>pin(s,data))[0]:undefined;
+  const km=start&&end&&start.id!==end.id?distanceKm(start,end):null;
   const cities = useMemo(() => [...new Set(matches.filter((s) => s.city).map(key))].sort(), [matches]);
-  const label = t("Shahar, davlat yoki universitet", "City, country or university", "Город, страна или вуз");
+  const label = t("Universitet, shahar yoki manzil", "University, city or address", "Вуз, город или адрес");
   const title = t("Universitetlar xaritasi", "University map", "Карта вузов");
   return (
     <div className="grid min-h-0 flex-1 grid-rows-[auto_minmax(12rem,54%)_minmax(10rem,1fr)] overflow-auto md:grid-cols-[minmax(19rem,25rem)_1fr] md:grid-rows-[auto_minmax(0,1fr)]">
-      <div className="space-y-2 border-b border-slate-200 bg-white p-3 dark:border-slate-700 dark:bg-surface">
+      <div className="max-h-[34dvh] overflow-auto space-y-2 border-b border-slate-200 bg-white p-3 dark:border-slate-700 dark:bg-surface">
         <div className="relative">
           <Search size={18} className="pointer-events-none absolute start-3 top-3" aria-hidden />
           <input
@@ -316,6 +329,7 @@ export function MapView({ openSchool }: { openSchool: (id: number) => void }) {
           <Button
             variant="outline"
             onClick={() => {
+              filter(defaultFilters);to(0);
               query("");
               search("");
               pick("");
@@ -325,12 +339,23 @@ export function MapView({ openSchool }: { openSchool: (id: number) => void }) {
             {t("Hammasi", "Reset", "Сброс")}
           </Button>
         </div>
+        <details>
+          <summary className="cursor-pointer py-1 font-semibold text-indigo-700 dark:text-indigo-300">{t("Narx, grant va boshqa filtrlar","Price, funding and filters","Стоимость и фильтры")} {filtered&&"· "+count}</summary>
+          {!more&&<p role="status">{more===null?t("Tafsilotlar yuklanmadi","Details unavailable","Нет данных"):t("Yuklanmoqda…","Loading…","Загрузка…")}</p>}
+          <div className="grid grid-cols-2 gap-2 pt-2">
+            <label>{t("Yillik kontrakt ≤ $","Tuition ≤ $/yr","Обучение ≤ $/год")}<input type="number" min="0" value={filters.cap} className={field} onChange={e=>patch({cap:e.target.value})}/></label>
+            <label>QS Top<input type="number" min="1" className={field} value={filters.rank} onChange={e=>patch({rank:e.target.value})}/></label>
+            <label className="col-span-2">{t("Yo‘nalish","Subject","Направление")}<input value={filters.field} className={field} onChange={e=>patch({field:e.target.value})}/></label>
+            {(["aid","saved","heat"] as const).map((k,i)=><label key={k} className="flex items-center gap-2"><input type="checkbox" checked={filters[k]} onChange={e=>patch({[k]:e.target.checked})}/>{[t("Grantlar","With grants","Гранты"),t("Saqlangan","Saved","Сохранённые"),t("Yashash narxi","Living cost","Проживание")][i]}</label>)}
+          </div>
+        </details>
+        {filters.heat&&<div className="text-xs">{t("Yashash / yil","Living / year","Проживание / год")} · 🟢 &lt;$10k · 🟡 $10–20k · 🔴 ≥$20k</div>}
       </div>
       <div className="min-h-0 min-w-0 md:col-start-2 md:row-span-2 md:row-start-1">
-        <GeoMap title={title} points={points} selected={current?.id} select={select} />
+        <GeoMap title={title} points={points} selected={current?.id} select={select} camera={initial.camera} onCamera={saveCamera} />
       </div>
       <div className="flex min-h-0 flex-col bg-white dark:bg-surface">
-        {!data || !catalog ? (
+        {!data || (!catalog && !more) ? (
           <div className="p-4">
             <Status failed={data === null || catalog === null} />
           </div>
@@ -342,7 +367,16 @@ export function MapView({ openSchool }: { openSchool: (id: number) => void }) {
                 {t("Natijalar", "Results", "Результаты")} ({list.length})
               </Button>
             )}
-            <h3 className="text-lg font-bold">{current.name}</h3>
+            {current.image&&/^https:\/\//.test(current.image)&&<Image alt="" unoptimized width={640} height={320} loading="lazy" className="h-36 w-full rounded-surface object-cover" src={campusPhotoSrc(current.image,640)} onError={onWikimediaThumbError(current.image)}/>}
+            <h3 className="text-lg font-bold">{savedIds?.has(current.id)?"★ ":""}{current.name}</h3>
+            {current.address&&<p>{current.address}</p>}
+            <div className="grid grid-cols-2 gap-2">{[
+              ["QS "+(current.year??""),current.rank?"#"+current.rank:null],
+              [t("Moslik","Profile fit","Соответствие"),current.fit==null?null:current.fit+"/100"],
+              [t("Kontrakt / yil","Tuition / yr","Обучение / год"),current.tuition==null?null:"$"+current.tuition.toLocaleString()],
+              [t("Yashash / yil","Living / yr","Проживание / год"),current.living==null?null:"$"+current.living.toLocaleString()],
+              [t("Grantlar","Scholarships","Стипендии"),current.grants]
+            ].map(([k,v])=>v==null?null:<div key={k} className="rounded-control bg-well p-2"><small>{k}</small><strong className="block">{v}</strong></div>)}</div>
             <p>
               {current.city}, {current.country}
             </p>
@@ -351,6 +385,13 @@ export function MapView({ openSchool }: { openSchool: (id: number) => void }) {
               <ArrowUpRight size={16} />
             </Button>
             <Caption school={current} data={data} />
+            {start&&<details><summary className="font-semibold cursor-pointer">{t("Masofa va yo‘l vaqti","Distance and travel","Расстояние и время")}</summary>
+              <select className={field} value={dest} aria-label={t("Manzil","Destination","Куда")} onChange={e=>to(Number(e.target.value))}><option value={0}>{t("Ikkinchi universitet","Second university","Второй вуз")}</option>
+              {all?.filter(s=>s.id!==current.id&&pin(s,data).length).map(s=><option key={s.id} value={s.id}>{s.name}</option>)}</select>
+              {km!=null&&end&&<div className="space-y-2 py-2"><b>{km.toFixed(1)} km</b> · {t("to‘g‘ri chiziqda","straight line","по прямой")}
+              <p>{t("Taxminiy vaqt, 40 km/soat","Estimate at 40 km/h","Оценка при 40 км/ч")} · {Math.ceil(km/40*60)} min</p>
+              <a target="_blank" rel="noreferrer" className="underline" href={"https://www.google.com/maps/dir/?api=1&origin="+start.lat+","+start.lng+"&destination="+end.lat+","+end.lng}>{t("Yo‘l va haqiqiy qatnov vaqtini ko‘rish","Check route and travel time","Проверить маршрут и время")} ↗</a></div>}
+            </details>}
           </div>
         ) : (
           <>

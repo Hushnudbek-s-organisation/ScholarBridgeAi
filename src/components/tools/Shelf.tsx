@@ -45,11 +45,13 @@ export function Shelf({
   profileId,
   profile,
   quiet = false,
+  savedIds,
 }: {
   profile?: import("./common").Props["profile"];
   route: string;
   profileId: number;
   quiet?: boolean;
+  savedIds?:Set<number>;
 }) {
   const t = useText(),
     [id, open] = useState<ToolId>();
@@ -151,6 +153,7 @@ export function Shelf({
           <div className={id === "atlas" ? "flex min-h-0 flex-1 flex-col text-sm" : "space-y-4 text-sm"}>
             <View
               profile={profile}
+              savedIds={savedIds}
               key={id + profileId}
               id={id}
               profileId={profileId}

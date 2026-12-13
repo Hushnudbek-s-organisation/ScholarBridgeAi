@@ -1,0 +1,333 @@
+"use client";
+import { useState } from "react";
+import { Button } from "../ui/Button";
+import { useData, useText, field, grid, card, Status } from "./common";
+import type { StudentProfile } from "../Navbar";
+import type { School } from "./atlasData";
+import { numberField, fundingGap, options } from "@/lib/studentDecisions";
+export default function StudentMoney({
+  profile: p,
+  go,
+  hidden,
+}: {
+  profile: StudentProfile;
+  go: (id: string) => void;
+  hidden: string[];
+}) {
+  const t = useText(),
+    data = useData<{ schools: School[] }>(
+      "/api/universities?view=map-details&profileId=" + p.id,
+    );
+  const [v, set] = useState<Record<string, string>>({
+    budget: String(p.budgetAnnualUsd ?? ""),
+    major: p.targetMajor ?? "",
+    aid: "0",
+    other: "",
+    currency: "USD",
+    fees: "",
+    possible: "0",
+  });
+  const [search, change] = useState(false),
+    [stack, allow] = useState(false),
+    [renew, extend] = useState(false);
+  const update = (k: string, val: string) =>
+    set((old) => ({ ...old, [k]: val }));
+  function entry(k: string, label: string, n = true) {
+    return (
+      <label key={k} className="block">
+        {label}
+        <input
+          className={field}
+          value={v[k] ?? ""}
+          onChange={(e) => update(k, e.target.value)}
+          type={n ? "number" : "search"}
+          min={n ? 0 : undefined}
+          step="any"
+        />
+      </label>
+    );
+  }
+  const read = (key: string) => numberField(v[key] ?? "");
+  const budget = read("budget"),
+    fees = read("fees"),
+    aid = read("aid"),
+    possible = read("possible");
+  const matches =
+    data && budget != null && fees != null
+      ? options(data.schools, budget, fees, v.major, search)
+      : [];
+  const currency = v.currency,
+    rate = currency === "USD" ? 1 : read("rate");
+  const money = (usd: number) =>
+    "$" +
+    usd.toLocaleString("en-US") +
+    (currency !== "USD" && rate
+      ? " · " + Math.round(usd * rate).toLocaleString() + " " + currency
+      : "");
+  const calc = (award: number | null) =>
+      fundingGap(read("tuition"), read("living"), award, read("other"), budget),
+    current = calc(aid),
+    potential = calc(aid != null && possible != null ? aid + possible : null);
+  return (
+    <>
+      <div className={card}>
+        <div className={grid}>
+          {entry(
+            "budget",
+            t(
+              "Oila budjeti / yil, $",
+              "Family budget / year, $",
+              "Семья за год, $",
+            ),
+          )}
+          {entry(
+            "fees",
+            t(
+              "Arizalar budjeti, $",
+              "Application budget, $",
+              "Бюджет заявок, $",
+            ),
+          )}
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => {
+              set({ ...v, budget: "0", fees: "0" });
+              change(true);
+            }}
+          >
+            {t("Nol budjet", "Zero budget", "Без бюджета")}
+          </Button>
+          <label>
+            <input
+              type="checkbox"
+              checked={search}
+              onChange={(e) => change(e.target.checked)}
+            />{" "}
+            {t(
+              "Grantli variantlarni ham izlash",
+              "Look for funded options",
+              "Искать со стипендиями",
+            )}
+          </label>
+        </div>
+        {entry(
+          "major",
+          t(
+            "Yo‘nalish · inglizcha",
+            "Subject · English",
+            "Предмет · английский",
+          ),
+          false,
+        )}
+        <p>
+          {t(
+            "Avval eng kam ariza yig‘imi. Grantlar hali yutilmagan. Noma’lum narxlar hisobga kiritilmaydi.",
+            "Lowest application fee first. Grants are unconfirmed. Unknown costs are excluded.",
+            "Сначала меньшие сборы. Стипендии не гарантированы. Неизвестные цены исключены.",
+          )}
+        </p>
+        {!data ? (
+          <Status failed={data === null} />
+        ) : budget == null || fees == null ? (
+          <p role="status">
+            {t(
+              "Ikkala budjetni kiriting.",
+              "Enter both budgets.",
+              "Укажите оба бюджета.",
+            )}
+          </p>
+        ) : !matches.length ? (
+          <p>
+            {t(
+              "Mos natija yo‘q. Yo‘nalishni kengaytiring yoki grant bo‘limini oching.",
+              "No matches. Broaden your subject or check scholarships.",
+              "Нет результатов. Расширьте поиск или проверьте гранты.",
+            )}
+          </p>
+        ) : (
+          matches.slice(0, 6).map((s) => (
+            <button
+              type="button"
+              key={s.id}
+              className="block w-full text-start rounded-control border border-slate-300 p-3 hover:bg-well dark:border-slate-600"
+              onClick={() =>
+                set({
+                  ...v,
+                  school: s.name,
+                  tuition: String(s.tuition),
+                  living: String(s.living),
+                  aid: "0",
+                  possible: "0",
+                })
+              }
+            >
+              <b>{s.name} ↘</b>
+              <br />
+              {t("Ariza", "Fee", "Сбор")} {money(s.fee!)} ·{" "}
+              {t("Yil", "Year", "Год")} {money(s.tuition! + s.living!)}
+              {s.fit != null && (
+                <progress
+                  className="mt-1 block h-2 w-full accent-indigo-500"
+                  aria-label={t("Moslik", "Profile match", "Соответствие")}
+                  max={100}
+                  value={s.fit}
+                />
+              )}
+            </button>
+          ))
+        )}
+        <div className="flex flex-wrap gap-2">
+          {!hidden.includes("funding") && (
+            <Button variant="outline" size="sm" onClick={() => go("funding")}>
+              {t("Yig‘imdan ozod bo‘lish", "Fee waivers", "Льготы")}
+            </Button>
+          )}
+          {!hidden.includes("browse") && (
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => go("scholarships/browse")}
+            >
+              {t("Grantlarni tekshirish", "Review awards", "Стипендии")}
+            </Button>
+          )}
+        </div>
+      </div>
+      <article className={card}>
+        <h3 className="font-bold">
+          {v.school ||
+            t(
+              "Oila xarajati · birinchi yil",
+              "Family costs · year one",
+              "Расходы семьи · первый год",
+            )}
+        </h3>
+        <div className={grid}>
+          {entry("tuition", t("Kontrakt, $", "Tuition, $", "Обучение, $"))}
+          {entry("living", t("Yashash, $", "Living, $", "Проживание, $"))}
+          {entry(
+            "other",
+            t(
+              "Viza, sug‘urta, safar va yig‘imlar, $",
+              "Visa, insurance, travel and fees, $",
+              "Виза, страховка, дорога и сборы, $",
+            ),
+          )}
+          {entry(
+            "aid",
+            t(
+              "Tasdiqlangan yordam, $",
+              "Confirmed aid, $",
+              "Подтверждённая помощь, $",
+            ),
+          )}
+        </div>
+        <div className={grid}>
+          <label>
+            {t("Valyuta", "Currency", "Валюта")}
+            <select
+              className={field}
+              value={currency}
+              onChange={(e) =>
+                set({ ...v, currency: e.target.value, rate: "" })
+              }
+            >
+              {["USD", "UZS", "KZT", "KGS", "TJS", "TMT"].map((c) => (
+                <option key={c}>{c}</option>
+              ))}
+            </select>
+          </label>
+          {currency !== "USD" && entry("rate", "1 USD → " + currency)}
+        </div>
+        {current ? (
+          <div className="space-y-2 rounded-control bg-well p-3" role="status">
+            <b>
+              {t("Oiladan kerak", "Family contribution", "Вклад семьи")} ·{" "}
+              {money(current.need)}
+            </b>
+            <progress
+              value={current.need ? Math.min(1, budget! / current.need) : 1}
+              aria-label={t("Qoplangan", "Covered", "Покрытие")}
+              max={1}
+              className="block w-full accent-emerald-600"
+            />
+            <p>
+              {t("Yetishmaydi", "Shortfall", "Дефицит")} · {money(current.gap)}
+            </p>
+          </div>
+        ) : (
+          <p>
+            {t(
+              "Hisob uchun miqdorlarni kiriting. Xarajat bo‘lmasa 0 yozing.",
+              "Enter each amount, including any zeros.",
+              "Введите суммы, при отсутствии расходов укажите 0.",
+            )}
+          </p>
+        )}
+        <details>
+          <summary className="cursor-pointer font-semibold">
+            {t(
+              "Qo‘shimcha grant ssenariysi",
+              "Extra grant scenario",
+              "Дополнительный грант",
+            )}
+          </summary>
+          {entry(
+            "possible",
+            t(
+              "Hali yutilmagan yordam, $",
+              "Potential aid, $",
+              "Возможная помощь, $",
+            ),
+          )}
+          <label className="block">
+            <input
+              type="checkbox"
+              checked={stack}
+              onChange={(e) => allow(e.target.checked)}
+            />{" "}
+            {t(
+              "Birga ishlatishga yozma ruxsat bor",
+              "Written permission to combine",
+              "Разрешено совмещать письменно",
+            )}
+          </label>
+          <label className="block">
+            <input
+              type="checkbox"
+              checked={renew}
+              onChange={(e) => extend(e.target.checked)}
+            />{" "}
+            {t(
+              "Keyingi yil shartlarini tekshirdim",
+              "I checked renewal requirements",
+              "Проверены условия продления",
+            )}
+          </label>
+          {stack && potential && (
+            <p>
+              {t(
+                "Agar yutilsa qoladi",
+                "Remaining if awarded",
+                "Остаток при получении",
+              )}{" "}
+              · {money(potential.gap)}
+            </p>
+          )}
+          {!renew && (
+            <p>
+              {t(
+                "Keyingi yil uchun GPA, kredit va qayta ariza shartlarini tasdiqlang.",
+                "Verify renewal GPA, credits and reapplication rules.",
+                "Уточните GPA, кредиты и продление.",
+              )}
+            </p>
+          )}
+        </details>
+      </article>
+    </>
+  );
+}

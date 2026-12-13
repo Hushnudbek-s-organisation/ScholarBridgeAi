@@ -1,4 +1,5 @@
 "use client";
+import {referenceQuestion} from "@/lib/ai/publicAnswers";
 
 import {SchollyTools} from "./SchollyTools";
 import {currentSchool,type SchoolContext} from "@/lib/returnPath";
@@ -546,6 +547,18 @@ export function SchollyCompanion({ onSaveChoice, activeTab, activePane, topics =
     setDraft("");
     if (target) void saveLearning({ action: "visits", topic: target.id });
 
+    if(profileId && referenceQuestion(question)){
+      const controller=new AbortController();job.current=controller;setPending(true);
+      try{
+        const r=await fetch("/api/ai/chat",{method:"POST",signal:AbortSignal.any([controller.signal,AbortSignal.timeout(8000)]),
+          headers:{"Content-Type":"application/json"},body:JSON.stringify({message:question,uiLocale:language,profileId,referenceOnly:true})});
+        const data=r.ok?await r.json():null;
+        if(data?.reply && !controller.signal.aborted){
+          setMessages(prev=>prev.map(m=>m===preview?{role:"assistant",text:data.reply}:m));return;
+        }
+      }catch{/* Keep the instant local guidance. */}finally{if(job.current===controller){job.current=null;setPending(false)}}
+      if(controller.signal.aborted)return;
+    }
     const model = choices||school ? null : engine.current;
     if (model) {
       const controller = new AbortController();
@@ -565,7 +578,7 @@ export function SchollyCompanion({ onSaveChoice, activeTab, activePane, topics =
             return "";
           }
           const prompt = JSON.stringify({ question, selectedElement: selectedHelp?.label, pageGuide: selectedHelp?.answer,
-            studyGoals: remember && goal ? [...profileFacts,goal] : profileFacts, previousTurns: remember ? messages.slice(-6).map(({ role, text }) => ({ role, text })) : [] });
+            studyGoals: remember ? [...profileFacts,goal] : [], previousTurns: remember ? messages.slice(-4).map(({ role, text }) => ({ role, text:text.slice(0,560) })) : [] });
           return session.prompt(prompt, { signal: controller.signal });
         };
         // Some browser implementations don't settle promptly on abort.

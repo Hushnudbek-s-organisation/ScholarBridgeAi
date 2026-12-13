@@ -13,7 +13,7 @@ import { authenticate } from "@/lib/auth";
 import { calculateUniversityMatch, type MatchBreakdown, type ReasonDetail } from "@/lib/matching";
 import { localeFromRequest, translateReasons } from "@/lib/engineText";
 import { seedDatabase } from "@/db/seed";
-import { getUniversityAtlas, getCachedUniversitiesBundleForAssessment, getCachedProfileForMatching } from "@/lib/catalogCache";
+import { getCachedScholarshipsBundle, getUniversityAtlas, getCachedUniversitiesBundleForAssessment, getCachedProfileForMatching } from "@/lib/catalogCache";
 import { paginatedPayload } from "@/lib/pagination";
 import { supportsDegreeLevel } from "@/lib/degreeLevels";
 import { countriesMatch } from "@/lib/countries";
@@ -34,7 +34,11 @@ import { legacyEvidence } from "@/lib/factPresentation";
  * University discovery API (spec §16).
  * NULL values are never treated as zero — filters only match verified data.
  */
+import {measuredPage} from "@/db/performance";
 export async function GET(req: Request) {
+  return measuredPage("universities",()=>readPage(req));
+}
+async function readPage(req: Request) {
   try {
     await seedDatabase();
     // Match sentences are translated for the caller's language (cookie).
@@ -330,6 +334,28 @@ export async function GET(req: Request) {
         sourceLastVerifiedAt: src?.lastVerifiedAt ?? null,
       };
     });
+
+    // The first atlas request is intentionally tiny. Enrich in the background using
+    // the same evidence and permission-checked scores as discovery, without ranking.
+    if(searchParams.get("view")==="map-details"){
+      const grants=new Map<number,number>();
+      const funding=await getCachedScholarshipsBundle().catch(()=>null);
+      for(const item of funding?.entries??[]){
+        if(item.universityId&&item.verificationStatus==="verified"&&funding?.sourceMap.get(item.id)?.sourceUrl)
+          grants.set(item.universityId,(grants.get(item.universityId)??0)+1);
+      }
+      return privateNoStoreJson({schools:results.map(u=>{
+        const verified=u.verificationStatus==="verified";
+        return {id:u.id,name:u.name,city:u.city,country:u.country,shortName:u.shortName,
+          site:verified?u.officialWebsiteUrl||u.websiteUrl:null,address:verified?u.address:null,
+          image:verified?u.imageUrl:null,rank:u.worldRanking,year:u.qsRankYear,fit:u.matchScore,
+          tuition:verified?u.annualTuitionUsd:null,living:verified?u.annualLivingEstUsd:null,
+          fee:verified&&u.applicationFeeCurrency==="USD"?u.applicationFee:null,
+          grants:funding?grants.get(u.id)??0:null,
+          subjects:Array.from(new Set((bundle.cardEvidence.programmes.get(u.id)??[]).map(p=>p.field||p.name))).filter(Boolean)
+        };
+      })});
+    }
 
     // ---------- Sorting (explicit, deterministic, profile-independent) -------
     // The UI always sends the selected order. An explicit choice is applied as

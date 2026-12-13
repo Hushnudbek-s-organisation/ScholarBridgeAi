@@ -1,5 +1,6 @@
 "use client";
 
+import {StudentPath} from "@/components/tools/StudentPath";
 import {rememberPlace,lastPlace} from "@/lib/returnPath";
 import React, { useState, useEffect, useCallback, useRef } from "react";
 import dynamic from "next/dynamic";
@@ -1205,6 +1206,7 @@ export function Home({
             onConnect={() => handleNavigateTab("notifications")}
           />
         )}
+        {view==="app" && activeProfile?.onboardingCompleted && activeTab!=="admin" && <StudentPath key={activeProfile.id} profile={activeProfile} section={activeTab} pane={activePane} saved={savedUniversities.length} navigate={handleNavigateTab} hidden={hiddenNav}/>}
         {/* Pillar 3 — the four-stage guided path, pinned above every screen so
             a newcomer always knows where they are and what comes next. The
             dashboard keeps its own richer journey control center instead. */}

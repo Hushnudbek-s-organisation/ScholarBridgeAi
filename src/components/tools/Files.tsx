@@ -10,7 +10,7 @@ type Recognizer = {
     options: Record<string, unknown>,
   ) => Promise<{ recognize: (file: File) => Promise<{ data: { text: string } }>; terminate: () => Promise<void> }>;
 };
-async function scan(file: File) {
+export async function scan(file: File) {
   const scope = window as Window & { Tesseract?: Recognizer };
   if (!scope.Tesseract)
     await new Promise<void>((resolve, reject) => {

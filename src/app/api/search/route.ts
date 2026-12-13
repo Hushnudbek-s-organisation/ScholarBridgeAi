@@ -54,7 +54,11 @@ async function searchGroups<T extends Record<string, SQLWrapper & PromiseLike<un
  * `profile_id` — one student can never see another student's application or
  * document through search.
  */
+import {measuredPage} from "@/db/performance";
 export async function GET(req: Request) {
+  return measuredPage("search",()=>readPage(req));
+}
+async function readPage(req: Request) {
   const { searchParams } = new URL(req.url);
   const q = (searchParams.get("q") ?? "").trim().slice(0, 200);
   const locale = localeFromRequest(req);

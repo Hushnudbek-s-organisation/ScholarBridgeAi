@@ -87,7 +87,11 @@ export const dynamic = "force-dynamic";
  * Everything is derived from the student's OWN rows. Nothing here is a stored
  * "progress" column, so the dashboard can never disagree with reality.
  */
+import {measuredPage} from "@/db/performance";
 export async function GET(req: Request) {
+  return measuredPage("dashboard",()=>readPage(req));
+}
+async function readPage(req: Request) {
   const g = await guardStudent(req, new URL(req.url).searchParams.get("profileId"));
   if (!g.ok) return g.response;
   const { profileId } = g.value;

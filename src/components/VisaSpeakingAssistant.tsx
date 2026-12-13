@@ -1541,6 +1541,7 @@ export function VisaSpeakingAssistant({
               text,
               gender: configRef.current?.gender ?? "male",
               language: getVisaCountry(configRef.current?.countryCode)?.locale,
+              gemini: true,
             }),
           });
           if (!isCurrent() || ttsAbortRef.current !== controller || finished) return;

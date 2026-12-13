@@ -45,25 +45,49 @@ export default function SpeakingPractice() {
     admission:t("Universitet intervyusi","Admissions interview","Интервью в вуз"),
     free:t("Erkin mavzu","Free conversation","Свободная тема"),
   };
-  useEffect(()=>()=>{ request.current?.abort(); mic.current?.abort(); window.speechSynthesis?.cancel(); },[]);
+  const playback=useRef<AbortController|null>(null);
+  const [voice,setVoice]=useState<"gemini"|"browser"|"silent"|null>(null);
+  function stopSpeech(){
+    playback.current?.abort();playback.current=null;
+    window.speechSynthesis?.cancel();setSpeaking(false);
+  }
+  useEffect(()=>()=>{ request.current?.abort(); mic.current?.abort();playback.current?.abort();window.speechSynthesis?.cancel(); },[]);
   useEffect(()=>{ if(feed.current) feed.current.scrollTop=feed.current.scrollHeight; },[turns,busy]);
   function exit() {
     request.current?.abort(); request.current=null;
-    const active=mic.current; mic.current=null; active?.abort(); window.speechSynthesis?.cancel();
+    const active=mic.current; mic.current=null; active?.abort(); stopSpeech();setVoice(null);
     showStats(undefined);modelText("");setSpeaking(false); setFeedback(null); setTurns([]); setBusy(false); setListening(false); setMicError(false); setDraft(""); setSource("script");
   }
-  function speak(text:string) {
-    if (!window.speechSynthesis) return;
-    window.speechSynthesis.cancel();
+  async function speak(text:string) {
+    stopSpeech();
+    const controller=new AbortController();playback.current=controller;
+    const active=()=>playback.current===controller;
+    try{
+      const res=await fetch("/api/visa/tts",{method:"POST",signal:AbortSignal.any([controller.signal,AbortSignal.timeout(8500)]),
+        headers:{"Content-Type":"application/json"},body:JSON.stringify({text,style,language:language.locale,gender:"female",gemini:true})});
+      if(res.ok&&res.headers.get("x-tts-provider")==="google"){
+        const blob=await res.blob();if(!active())return;
+        const audio=new Audio(), url=URL.createObjectURL(blob);
+        const cleanup=()=>{audio.pause();URL.revokeObjectURL(url);if(active())setSpeaking(false)};
+        controller.signal.addEventListener("abort",cleanup,{once:true});audio.onended=cleanup;
+        audio.onerror=()=>{cleanup();if(active())setVoice("silent")};
+        audio.src=url;audio.playbackRate=pace;
+        try{await audio.play()}catch{cleanup();throw Error("Playback unavailable")}
+        if(active()){setVoice("gemini");setSpeaking(true)}return;
+      }
+    }catch{/* Device speech remains available without a Google connection. */}
+    if(!active())return;
+    if (!window.speechSynthesis){setVoice("silent");return}
+    setVoice("browser");
     const speech=new SpeechSynthesisUtterance(text);
     speech.lang=language.locale; speech.rate=speakerProfiles[style].rate*pace; speech.pitch=speakerProfiles[style].pitch;
-    speech.onstart=()=>setSpeaking(true);
-    speech.onend=speech.onerror=()=>setSpeaking(false);
+    speech.onstart=()=>{if(active())setSpeaking(true)};
+    speech.onend=speech.onerror=()=>{if(active())setSpeaking(false)};
     window.speechSynthesis.speak(speech);
   }
   function record() {
     if (mic.current) { mic.current.stop(); return; }
-    window.speechSynthesis?.cancel();
+    stopSpeech();
     const host=window as unknown as { SpeechRecognition?: new()=>Recognition; webkitSpeechRecognition?: new()=>Recognition };
     const Recognizer=host.SpeechRecognition ?? host.webkitSpeechRecognition;
     if (!Recognizer) { setMicError(true); return; }
@@ -85,7 +109,7 @@ export default function SpeakingPractice() {
   }
   async function respond(review:boolean) {
     if (request.current || listening || (!review && !draft.trim())) return;
-    window.speechSynthesis?.cancel();
+    stopSpeech();
     const history:VisaMessage[]=review ? turns : [...turns,{role:"user",text:draft.trim()}];
     setBusy(true); setDraft(""); setTurns(history);
     const controller=new AbortController();request.current=controller;
@@ -132,6 +156,7 @@ export default function SpeakingPractice() {
         <div className="flex flex-wrap items-center gap-3 rounded-overlay bg-indigo-50 px-4 py-2 dark:bg-indigo-950">
           <div className="w-28 shrink-0 sm:w-44"><WhiteSpeakingOrb synthetic temperament={style} listening={listening} thinking={busy} speaking={speaking} mouthOpen={speaking?0.6:0}/></div>
           <div className="min-w-0 flex-1">
+            {voice&&<small className="opacity-80">{voice==="gemini"?"Gemini TTS":voice==="browser"?t("Qurilma ovozi","Device voice","Голос устройства"):t("Ovoz mavjud emas","Audio unavailable","Нет звука")}</small>}
           <div className="font-semibold text-indigo-800 dark:text-indigo-200">
             {listening?t("Tinglayapman…","Listening…","Слушаю…"):speaking?t("Gapiryapman…","Speaking…","Говорю…"):busy?t("Kuting…","One moment…","Подождите…"):feedback===null?t("Sizning navbatingiz","Your turn","Ваш ход"):t("Mashq tugadi","Practice complete","Готово")}
           </div>
@@ -152,13 +177,13 @@ export default function SpeakingPractice() {
             placeholder={t("Gapiring yoki yozing…","Speak or type…","Говорите или напишите…")}/>
           <details className="my-2 text-sm"><summary className="cursor-pointer">{t("Talaffuzni mashq qilish","Pronunciation practice","Тренировка произношения")}</summary>
             <input className={field} placeholder={t("Iborani yozing va mikrofonga o‘qing","Type a phrase and read it into the mic","Введите фразу и прочитайте в микрофон")} value={reference} onChange={e=>modelText(e.target.value)} maxLength={200}/>
-            {reference.trim()&&<Button size="sm" variant="outline" type="button" onClick={()=>{if(window.speechSynthesis){window.speechSynthesis.cancel();const audio=new SpeechSynthesisUtterance(reference);audio.lang=language.locale;audio.rate=.85;window.speechSynthesis.speak(audio)}}}>{t("Tinglash","Listen","Послушать")}</Button>}
+            {reference.trim()&&<Button size="sm" variant="outline" type="button" onClick={()=>void speak(reference)}>{t("Tinglash","Listen","Послушать")}</Button>}
             {stats&&reference.trim()&&<p>{t("Ovozdan aniqlanmagan so‘zlar. Mikrofon ham xato qilishi mumkin.","Words not recognized. Microphone errors are possible.","Нераспознанные слова. Возможны ошибки микрофона.")} · {reference.toLowerCase().match(/[\p{L}\p{N}’']+/gu)?.filter(word=>!stats.words.includes(word)).join(", ")||"—"}</p>}
           </details>
           {stats&&stats.lang===language.locale&&<details className="my-2 text-sm"><summary className="cursor-pointer">{t("Oxirgi ovozli javob","Last voice answer","Последний голосовой ответ")} · ≈ {stats.wpm} WPM</summary>
           <p>{t("Aniqlangan pauzalar","Detected pauses","Замеченные паузы")} ≥ 0.65s · {stats.gaps} · {t("Ketma-ket takror","Repeated words","Повтор подряд")} · {stats.repeats.join(", ")||"—"}</p>
           <p>{t("Talaffuz mashqi uchun so‘zni bosing. Bu baho emas.","Tap a word to hear it for pronunciation practice. No pronunciation score.","Нажмите слово для образца произношения. Без оценки.")}</p>
-          <div className="flex flex-wrap gap-1">{[...new Set(stats.words)].slice(0,40).map(word=><Button variant="outline" size="sm" type="button" key={word} onClick={()=>{if(window.speechSynthesis){const voice=new SpeechSynthesisUtterance(word);voice.lang=stats.lang;voice.rate=.8;window.speechSynthesis.cancel();window.speechSynthesis.speak(voice)}}}>{word}</Button>)}</div></details>}
+          <div className="flex flex-wrap gap-1">{[...new Set(stats.words)].slice(0,40).map(word=><Button variant="outline" size="sm" type="button" key={word} onClick={()=>void speak(word)}>{word}</Button>)}</div></details>}
           {micError&&<p role="alert">{t("Mikrofonni tekshiring yoki javobni yozing.","Check your microphone or type instead.","Проверьте микрофон или напишите ответ.")}</p>}
           <div className="flex flex-wrap gap-2">
             <Button type="button" disabled={busy} variant="outline" onClick={record}>{listening?<Square size={16}/>:<Mic size={16}/>}{listening?t("To‘xtatish","Stop","Стоп"):t("Gapirish","Speak","Говорить")}</Button>
