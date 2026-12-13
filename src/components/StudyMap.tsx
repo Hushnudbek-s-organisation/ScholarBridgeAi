@@ -1,14 +1,15 @@
 "use client";
 import { textFilter } from "@/lib/searchText";
 
-import { useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent, type PointerEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent } from "react";
 import { useLocale } from "next-intl";
 import dynamic from "next/dynamic";
-import { ArrowRight, BookOpen, CalendarDays, ChevronLeft, ChevronRight, Download, Filter, FolderOpen, Layers, LockKeyhole, Maximize2, PanelRight, Type, Minus, Network, Plus, RotateCcw, Search, Star, Trash2, Upload } from "lucide-react";
+import { ArrowRight, BookOpen, CalendarDays, ChevronLeft, ChevronRight, Download, Filter, FolderOpen, Layers, LockKeyhole, Maximize2, PanelRight, Type, Minus, Network, Plus, RotateCcw, Search, Star, Trash2, Upload, X } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { ThemeSwitch } from "@/components/ThemeToggle";
 import { buildStudyGraph, parseStudyNote, serializeStudyNote, studyTags, STUDY_BODY_LIMIT, STUDY_COLORS, STUDY_GROUPS, STUDY_IMPORT_LIMIT, STUDY_LINK_LIMIT,
   type StudyEntry, type StudyGroup, type StudyMapSnapshot } from "@/lib/study-map";
+import { StudyGraph2D } from "./StudyGraph2D";
 import type { GraphCommand } from "./StudyGraph3D";
 import { StudyMarkdown, StudySketch } from "./StudyNoteContent";
 import {
@@ -29,7 +30,7 @@ const words = {
     title: "Study map", description: "Your profile, plans and progress, connected in one place.",
     groups: ["Profile", "Skills & exams", "Universities", "Scholarships", "Applications & tasks", "Notes & cards"],
     views: ["Graph", "Mind map", "List", "Calendar", "Flashcards"], all: "All topics", filter: "Search your map", loading: "Loading your study map…",
-    locked: "Unlock your study map with PRO", plan: "View PRO plan", error: "Could not load the map.", retry: "Retry", empty: "Nothing here yet.",
+    locked: "Unlock your study map with Premium", plan: "View Premium plan", error: "Could not load the map.", retry: "Retry", empty: "Nothing here yet.",
     note: "New note", card: "New flashcard", edit: "Edit", remove: "Delete", confirm: "Delete this entry?", cancel: "Cancel", save: "Save",
     name: "Title or question", content: "Note or answer", links: "Link to", open: "Open source", due: "Due for review", reveal: "Show answer",
     again: "Review again", remembered: "I remembered", noDue: "No cards due right now.", failed: "Could not save the change.",
@@ -48,7 +49,7 @@ const words = {
     title: "O‘quv xaritam", description: "Profil, rejalar va natijalaringiz bir joyda bog‘lanadi.",
     groups: ["Profil", "Ko‘nikma va imtihonlar", "Universitetlar", "Grantlar", "Ariza va vazifalar", "Qayd va kartalar"],
     views: ["Graf", "Aql xaritasi", "Ro‘yxat", "Taqvim", "Yodlash kartalari"], all: "Barcha mavzular", filter: "Xaritadan qidiring", loading: "O‘quv xaritasi yuklanmoqda…",
-    locked: "O‘quv xaritasi PRO tarifida ochiladi", plan: "PRO tarifini ko‘rish", error: "Xarita yuklanmadi.", retry: "Qayta urinish", empty: "Bu yerda hali ma’lumot yo‘q.",
+    locked: "O‘quv xaritasi Premium tarifida ochiladi", plan: "Premium tarifini ko‘rish", error: "Xarita yuklanmadi.", retry: "Qayta urinish", empty: "Bu yerda hali ma’lumot yo‘q.",
     note: "Yangi qayd", card: "Yangi yodlash kartasi", edit: "Tahrirlash", remove: "O‘chirish", confirm: "Shu yozuv o‘chirilsinmi?", cancel: "Bekor qilish", save: "Saqlash",
     name: "Sarlavha yoki savol", content: "Qayd yoki javob", links: "Bog‘lash", open: "Manbani ochish", due: "Takrorlash vaqti keldi", reveal: "Javobni ko‘rsatish",
     again: "Yana takrorlash", remembered: "Esladim", noDue: "Hozir takrorlanadigan karta yo‘q.", failed: "O‘zgarishni saqlab bo‘lmadi.",
@@ -67,7 +68,7 @@ const words = {
     title: "Карта учёбы", description: "Профиль, планы и прогресс связаны в одном месте.",
     groups: ["Профиль", "Навыки и экзамены", "Университеты", "Стипендии", "Заявки и задачи", "Заметки и карточки"],
     views: ["Граф", "Карта мыслей", "Список", "Календарь", "Карточки"], all: "Все темы", filter: "Поиск по карте", loading: "Загружаем карту…",
-    locked: "Карта учёбы доступна в PRO", plan: "Посмотреть тариф PRO", error: "Не удалось загрузить карту.", retry: "Повторить", empty: "Здесь пока ничего нет.",
+    locked: "Карта учёбы доступна в Premium", plan: "Посмотреть тариф Premium", error: "Не удалось загрузить карту.", retry: "Повторить", empty: "Здесь пока ничего нет.",
     note: "Новая заметка", card: "Новая карточка", edit: "Править", remove: "Удалить", confirm: "Удалить эту запись?", cancel: "Отмена", save: "Сохранить",
     name: "Заголовок или вопрос", content: "Заметка или ответ", links: "Связать с", open: "Открыть источник", due: "Пора повторить", reveal: "Показать ответ",
     again: "Повторить позже", remembered: "Я вспомнил", noDue: "Сейчас нет карточек к повторению.", failed: "Не удалось сохранить изменения.",
@@ -86,7 +87,6 @@ const localDay = () => {
   const date = new Date();
   return [date.getFullYear(), date.getMonth() + 1, date.getDate()].map(value => String(value).padStart(2, "0")).join("-");
 };
-const anchors = [[390, 83], [652, 144], [650, 366], [390, 427], [129, 365], [129, 144]] as const;
 const workspaceLabels = {
   en: { template: "Use a template", templates: ["Review a topic", "Plan an application", "Practice speaking"], updated: "Syncs with your profile while open", emptyResults: "No matching items", clear: "Clear filters", progress: "Completed", sourceConnected: "Connected items", due: "Cards due" },
   uz: { template: "Shablondan foydalanish", templates: ["Mavzuni takrorlash", "Arizani rejalash", "Speaking mashqi"], updated: "Ochiq turganda profilingiz bilan yangilanadi", emptyResults: "Mos yozuv topilmadi", clear: "Filtrlarni tozalash", progress: "Bajarilgan", sourceConnected: "Bog‘langan yozuvlar", due: "Takrorlanadigan kartalar" },
@@ -126,8 +126,7 @@ export function StudyMap({ onNavigate, onLock }: { onNavigate: (route: string) =
   const [topic, setTopic] = useState<StudyGroup | "all">("all");
   const [view, setView] = useState(0);
   const [query, setQuery] = useState("");
-  const [zoom, setZoom] = useState(1);
-  const [depth, setDepth] = useState(true);
+  const [depth, setDepth] = useState(false);
   const [webglUnavailable, setWebglUnavailable] = useState(false);
   const [local, setLocal] = useState(false);
   const [linkDepth, setLinkDepth] = useState(1);
@@ -145,9 +144,6 @@ export function StudyMap({ onNavigate, onLock }: { onNavigate: (route: string) =
   const expandButton = useRef<HTMLButtonElement>(null);
   const graphWindow = useRef<HTMLDivElement>(null);
   const graphClose = useRef<HTMLButtonElement>(null);
-  const [pan, setPan] = useState({ x: 0, y: 0 });
-  const [dragging, setDragging] = useState(false);
-  const drag = useRef<{ pointer: number; x: number; y: number; pan: typeof pan; scale: number } | null>(null);
   const receivedAt = useRef(0);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [busy, setBusy] = useState(false);
@@ -198,7 +194,7 @@ export function StudyMap({ onNavigate, onLock }: { onNavigate: (route: string) =
     const key = (event: KeyboardEvent) => {
       if (event.key === "Escape") setExpanded(false);
       if (event.key !== "Tab" || !graphWindow.current) return;
-      const elements = [...graphWindow.current.querySelectorAll<HTMLElement>("button:not([disabled]), select")]
+      const elements = [...graphWindow.current.querySelectorAll<HTMLElement>("button:not([disabled]), select, [tabindex='0']")]
         .filter(element => !element.hidden && element.getClientRects().length > 0);
       if (event.shiftKey && document.activeElement === elements[0]) {
         event.preventDefault(); elements.at(-1)?.focus();
@@ -285,11 +281,11 @@ export function StudyMap({ onNavigate, onLock }: { onNavigate: (route: string) =
     if (next < 0 || next >= history.ids.length) return;
     setDetails(true);
     setHistory({ ...history, index: next });
-    if (depth && byId.has(history.ids[next])) setCommand({ action: "focus", id: history.ids[next] });
+    if (byId.has(history.ids[next])) setCommand({ action: "focus", id: history.ids[next] });
   }
 
   function clearFilters() {
-    setQuery(""); setTopic("all"); setFolder(""); setTag(""); setBookmarks(false);
+    setCommand({ action: "reset" }); setQuery(""); setTopic("all"); setFolder(""); setTag(""); setBookmarks(false);
   }
 
   function editDraft(value: Draft, tab: typeof editorTab = "text") {
@@ -301,11 +297,19 @@ export function StudyMap({ onNavigate, onLock }: { onNavigate: (route: string) =
   }
 
   function chooseGraphNode(id: string) {
+    if (id.startsWith("folder:")) {
+      const path = id.slice(7);
+      setFolder(value => value === path ? "" : path);
+      setCommand({ action: "reset" });
+      return;
+    }
     if (id.startsWith("group:")) {
+      setCommand({ action: "reset" });
       const group = id.slice(6) as StudyGroup;
       setTopic(value => value === group ? "all" : group);
       return;
     }
+    setExpanded(false);
     selectNode(id);
   }
 
@@ -409,86 +413,6 @@ export function StudyMap({ onNavigate, onLock }: { onNavigate: (route: string) =
     saveDraft({ ...value, body: lines.join("\n") }, false);
   }
 
-  function beginGraphDrag(event: PointerEvent<SVGSVGElement>) {
-    if (event.button !== 0 || drag.current || (event.target as Element).closest(".sb-study-node")) return;
-    const { width } = event.currentTarget.getBoundingClientRect();
-    if (width === 0) return;
-    drag.current = { pointer: event.pointerId, x: event.clientX, y: event.clientY, pan, scale: 780 / width };
-    event.currentTarget.setPointerCapture(event.pointerId);
-    setDragging(true);
-  }
-
-  function moveGraph(event: PointerEvent<SVGSVGElement>) {
-    const grab = drag.current;
-    if (!grab || grab.pointer !== event.pointerId) return;
-    const x = (event.clientX - grab.x) * grab.scale;
-    const y = (event.clientY - grab.y) * grab.scale;
-    setPan({ x: Math.max(-480, Math.min(480, grab.pan.x + x)), y: Math.max(-340, Math.min(340, grab.pan.y + y)) });
-  }
-
-  function endGraphDrag(event: PointerEvent<SVGSVGElement>) {
-    if (drag.current?.pointer !== event.pointerId) return;
-    drag.current = null;
-    setDragging(false);
-  }
-
-  function graph() {
-    const filterActive = topic !== "all" || Boolean(query.trim() || folder || tag || bookmarks || local);
-    const plotted = STUDY_GROUPS.flatMap((group, i) => {
-      const kids = graphNodes.filter(node => node.group === group);
-      if (filterActive && kids.length === 0) return [];
-      const [x, y] = anchors[i];
-      return [{ group, i, x, y, kids }];
-    });
-    const points = new Map(plotted.flatMap(({ x, y, kids }) => kids.map((node, i) => {
-      const angle = i * Math.PI * 2 / Math.max(3, kids.length) + .45;
-      const radius = 34 + (i % 5) * 8;
-      return [node.id, { x: x + Math.cos(angle) * radius, y: y + Math.sin(angle) * radius }] as const;
-    })));
-    const paths = graphEdges.flatMap(({ from, to }) => {
-      const start = points.get(from);
-      const end = points.get(to);
-      return start && end ? [{ id: `${from}:${to}`, from: start, to: end }] : [];
-    });
-    return <svg viewBox="0 0 780 510" aria-label={t.title} className="sb-study-map-svg" data-dragging={dragging || undefined}
-      onPointerDown={beginGraphDrag} onPointerMove={moveGraph} onLostPointerCapture={endGraphDrag}>
-      <g transform={`translate(${390 + pan.x} ${255 + pan.y}) scale(${zoom}) translate(-390 -255)`}>
-        {plotted.map(({ group, i, x, y, kids }) => {
-          const point = { x, y };
-          return <g key={group}>
-            <path d={`M390 255 Q${(point.x + 390) / 2} ${point.y} ${point.x} ${point.y}`} stroke={STUDY_COLORS[i]} opacity=".43" fill="none"/>
-            {kids.map(node => {
-              const child = points.get(node.id)!;
-              return <line key={node.id} x1={point.x} y1={point.y} x2={child.x} y2={child.y} stroke={STUDY_COLORS[i]} opacity=".45"/>;
-            })}
-          </g>;
-        })}
-        {paths.map(edge => <line key={edge.id} x1={edge.from.x} y1={edge.from.y} x2={edge.to.x} y2={edge.to.y} stroke="currentColor" opacity=".24"/>)}
-        <circle cx="390" cy="255" r="20" className="sb-study-root"/><circle cx="390" cy="255" r="6" fill="currentColor"/>
-        {plotted.map(({ group, i, x, y, kids }) => {
-          const point = { x, y };
-          return <g key={group}>
-            {kids.map(node => {
-              const p = points.get(node.id)!;
-              return <g key={node.id} role="button" tabIndex={0} aria-label={node.title} className="sb-study-node"
-                onClick={() => selectNode(node.id)} onKeyDown={event => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); selectNode(node.id); } }}>
-                <circle cx={p.x} cy={p.y} r="13" fill="transparent"/><circle cx={p.x} cy={p.y} r={selected === node.id ? 9 : 5.5} fill={STUDY_COLORS[i]}/>
-                <title>{node.title}</title>
-              </g>;
-            })}
-            <g role="button" tabIndex={0} aria-label={groupName(group)} className="sb-study-node"
-              onClick={() => setTopic(topic === group ? "all" : group)}
-              onKeyDown={event => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); setTopic(topic === group ? "all" : group); } }}>
-              <circle cx={point.x} cy={point.y} r="23" fill={STUDY_COLORS[i]} opacity=".18"/>
-              <circle cx={point.x} cy={point.y} r="12" fill={STUDY_COLORS[i]}/>
-              <text x={point.x} y={point.y + 72} textAnchor="middle">{groupName(group)}</text>
-            </g>
-          </g>;
-        })}
-      </g>
-    </svg>;
-  }
-
   if (status === "locked") return <section className="sb-study-map-gate">
     <LockKeyhole size={28} aria-hidden /><h1>{t.locked}</h1><p>{t.description}</p>
     <Button type="button" onClick={() => onNavigate("payments")}>{t.plan}<ArrowRight size={16} aria-hidden /></Button>
@@ -500,7 +424,7 @@ export function StudyMap({ onNavigate, onLock }: { onNavigate: (route: string) =
 
   return <section className="sb-study-map" aria-label={t.title}>
     <header className="sb-study-heading">
-      <div><h1><Network size={25} aria-hidden /> {t.title} <span className="sb-study-pro">PRO</span></h1><p>{t.description}</p></div>
+      <div><h1><Network size={25} aria-hidden /> {t.title} <span className="sb-study-pro">Premium</span></h1><p>{t.description}</p></div>
       <div className="sb-study-actions">
         <Button type="button" variant="outline" onClick={() => setRefresh(value => value + 1)} aria-label={t.refreshed}><RotateCcw size={16} aria-hidden /></Button>
         <Button type="button" variant="outline" disabled={busy} onClick={() => void mutate({ action: "daily", day: localDay() })}><CalendarDays size={16} aria-hidden />{t.daily}</Button>
@@ -587,25 +511,25 @@ export function StudyMap({ onNavigate, onLock }: { onNavigate: (route: string) =
             role={expanded ? "dialog" : undefined} aria-modal={expanded || undefined} aria-label={expanded ? t.views[0] : undefined}>
             <div className="sb-study-canvas">
               {depth ? <WebGLGraph nodes={graphNodes} edges={graphEdges} groupLabels={t.groups} selected={selected}
-                labels={labels} command={command} onSelect={chooseGraphNode} onUnavailable={() => { setDepth(false); setWebglUnavailable(true); }} /> : graph()}
+                labels={labels} command={command} onSelect={chooseGraphNode} onUnavailable={() => { setDepth(false); setWebglUnavailable(true); }} /> :
+                <StudyGraph2D nodes={graphNodes} notes={notes} edges={graphEdges} title={t.title} groupLabels={t.groups}
+                  selected={selected} labels={labels} command={command} onSelect={chooseGraphNode} />}
               {depth && <p className="sb-study-graph-tip">{t.gesture}</p>}
             </div>
             <div className="sb-study-tools">
-              <Button type="button" variant={depth ? "outline" : "primary"} aria-pressed={!depth} onClick={() => setDepth(false)}>{t.two}</Button>
+              <Button type="button" variant={depth ? "outline" : "primary"} aria-pressed={!depth} onClick={() => { setDepth(false); setCommand(null); }}>{t.two}</Button>
               <Button type="button" variant={depth ? "primary" : "outline"} disabled={webglUnavailable} aria-pressed={depth} onClick={() => { setDepth(true); setCommand(null); }}>{t.three}</Button>
-              {depth && <>
-                <Button type="button" variant="outline" aria-label={t.rotate} onClick={() => setCommand({ action: "rotate" })}><RotateCcw size={17} aria-hidden /></Button>
-                <Button type="button" variant="outline" aria-pressed={labels} onClick={() => setLabels(value => !value)}>{t.labels}</Button>
-                <Button type="button" variant="outline" disabled={!selected} onClick={() => setCommand({ action: "focus", id: selected })}>{t.focusNode}</Button>
-              </>}
+              {depth && <Button type="button" variant="outline" aria-label={t.rotate} onClick={() => setCommand({ action: "rotate" })}><RotateCcw size={17} aria-hidden /></Button>}
+              <Button type="button" variant="outline" aria-pressed={labels} onClick={() => setLabels(value => !value)}>{t.labels}</Button>
+              <Button type="button" variant="outline" disabled={!graphNodes.some(node => node.id === selected)} onClick={() => setCommand({ action: "focus", id: selected })}>{t.focusNode}</Button>
               <Button type="button" variant="outline" disabled={!selected && !local} aria-pressed={local} onClick={() => setLocal(value => !value)}>{local ? t.global : t.local}</Button>
               {local && <label>{t.linkDepth} <select value={linkDepth} onChange={event => setLinkDepth(Number(event.target.value))}>
                 {[1, 2, 3].map(value => <option key={value}>{value}</option>)}
               </select></label>}
-              <Button type="button" variant="outline" aria-label={t.zoomOut} onClick={() => depth ? setCommand({ action: "zoom-out" }) : setZoom(value => Math.max(.7, value - .15))}><Minus size={17} aria-hidden /></Button>
-              <Button type="button" variant="outline" aria-label={t.reset} onClick={() => { setZoom(1); setPan({ x: 0, y: 0 }); setCommand({ action: "reset" }); }}><RotateCcw size={16} aria-hidden /></Button>
-              <Button type="button" variant="outline" aria-label={t.zoomIn} onClick={() => depth ? setCommand({ action: "zoom-in" }) : setZoom(value => Math.min(1.8, value + .15))}><Plus size={17} aria-hidden /></Button>
-              {expanded && <Button ref={graphClose} type="button" variant="outline" onClick={() => setExpanded(false)}>{t.close}</Button>}
+              <Button type="button" variant="outline" aria-label={t.zoomOut} onClick={() => setCommand({ action: "zoom-out" })}><Minus size={17} aria-hidden /></Button>
+              <Button type="button" variant="outline" aria-label={t.reset} onClick={() => setCommand({ action: "reset" })}><RotateCcw size={16} aria-hidden /></Button>
+              <Button type="button" variant="outline" aria-label={t.zoomIn} onClick={() => setCommand({ action: "zoom-in" })}><Plus size={17} aria-hidden /></Button>
+              {expanded && <Button ref={graphClose} type="button" variant="outline" onClick={() => setExpanded(false)}><X size={17} aria-hidden />{t.close}</Button>}
               <Button hidden={expanded} ref={expandButton} type="button" variant="outline" aria-label={t.expand} onClick={() => setExpanded(true)}><Maximize2 size={17} aria-hidden /></Button>
             </div>
           </div>
