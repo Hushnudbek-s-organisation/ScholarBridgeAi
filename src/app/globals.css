@@ -2146,7 +2146,7 @@ html.sb-dialog-open { overflow: hidden; }
 .sb-map-pin:not(.is-group)::before { content:""; background:#fff; width:6px; height:6px; border-radius:50%; }
 .sb-map-pin.is-group { background: #162b58; border-color: #92f3ec; border-width: 2px; }
 .sb-map-pin.is-current, .sb-map-pin:hover {background:#b33812; border-color: white; box-shadow:0 0 0 7px #ff803d66;}
-.sb-map .leaflet-tooltip { max-width:min(220px,55vw); white-space:normal; text-align:center; background:#13203b; color:#fff; font-size:14px; line-height:1.25; border:0; padding:8px 12px; border-radius:12px; }
+.sb-map .leaflet-tooltip { width:max-content; max-width:min(220px,55vw); overflow-wrap:break-word; word-break:normal; white-space:normal; text-align:center; background:#13203b; color:#fff; font-size:14px; line-height:1.25; border:0; padding:8px 12px; border-radius:12px; }
 .sb-map .leaflet-tooltip-top::before {border-top-color:#13203b;}
 .sb-speaking-face-stage {
   display: grid;
