@@ -205,23 +205,39 @@ export function UniversityExplorer({
   const [startingUniId, setStartingUniId] = useState<number | null>(null);
   const [startError, setStartError] = useState("");
 
-  // Filters
-  const [search, setSearch] = useState("");
+  const memoryKey="sb:explore:v2:"+(activeProfile?.id??"guest");
+  const [initial]=useState(()=>{
+    try{
+      const r=JSON.parse(sessionStorage.getItem(memoryKey)||"{}");
+      if(!r||typeof r.q!=="string"||Date.now()-r.time>3600000||!["match_desc","chance_desc","best_desc"].includes(r.order))return null;
+      return r as {q:string;country:string;type:string;level:string;cap:number;rank:number|null;ielts:number|null;page:number;order:PersonalUniversitySort};
+    }catch{return null}
+  });
+  const [lite,setLite]=useState(()=>typeof document!=="undefined"&&document.documentElement.hasAttribute("data-sb-lite"));
+  const [images,allow]=useState<number[]>([]);
+  useEffect(()=>{
+    const sync=()=>setLite(document.documentElement.hasAttribute("data-sb-lite"));
+    const ob=new MutationObserver(sync);ob.observe(document.documentElement,{attributes:true,attributeFilter:["data-sb-lite"]});
+    const frame=requestAnimationFrame(sync);
+    return ()=>{ob.disconnect();cancelAnimationFrame(frame)};
+  },[]);
+  const restoreY=useRef<number|null>(null);
+  const [search, setSearch] = useState(initial?.q??"");
   // Only the text box is debounced (220 ms). Dropdowns, chips, page clicks and
   // the committed slider value fire immediately — the old 300 ms setTimeout on
   // EVERY fetch was a constant, needless lag on initial open and pagination.
   const [suggestions,setSuggestions]=useState<{key:string;rows:SchoolHit[]}>();
-  const [debouncedSearch, setDebouncedSearch] = useState("");
-  const [selectedCountry, setSelectedCountry] = useState("All");
-  const [selectedType, setSelectedType] = useState("All");
-  const [selectedLevel, setSelectedLevel] = useState("All");
+  const [debouncedSearch, setDebouncedSearch] = useState(initial?.q??"");
+  const [selectedCountry, setSelectedCountry] = useState(initial?.country??"All");
+  const [selectedType, setSelectedType] = useState(initial?.type??"All");
+  const [selectedLevel, setSelectedLevel] = useState(initial?.level??"All");
   // `maxTuition` drives the live label; `committedMaxTuition` is what the
   // request uses, so dragging the slider doesn't fire a request per pixel.
-  const [maxTuition, setMaxTuition] = useState<number>(MAX_ANNUAL_TUITION_USD);
-  const [committedMaxTuition, setCommittedMaxTuition] = useState<number>(MAX_ANNUAL_TUITION_USD);
+  const [maxTuition, setMaxTuition] = useState<number>(initial?.cap??MAX_ANNUAL_TUITION_USD);
+  const [committedMaxTuition, setCommittedMaxTuition] = useState<number>(initial?.cap??MAX_ANNUAL_TUITION_USD);
   // Quick-filter chips that map onto existing API filters.
-  const [maxRank, setMaxRank] = useState<number | null>(null);
-  const [ieltsMax, setIeltsMax] = useState<number | null>(null);
+  const [maxRank, setMaxRank] = useState<number | null>(initial?.rank??null);
+  const [ieltsMax, setIeltsMax] = useState<number | null>(initial?.ielts??null);
 
   // Compare List
   const [compareIds, setCompareIds] = useState<number[]>([]);
@@ -240,13 +256,21 @@ export function UniversityExplorer({
     setLastAutoOpenId(autoOpenUniversityId);
     setSelectedUniId(autoOpenUniversityId);
   }
-  const [sortBy, setSortBy] = useState<PersonalUniversitySort>(DEFAULT_PERSONAL_UNIVERSITY_SORT);
+  const [sortBy, setSortBy] = useState<PersonalUniversitySort>(initial?.order??DEFAULT_PERSONAL_UNIVERSITY_SORT);
   const [admissionDataUnavailable, setAdmissionDataUnavailable] = useState(false);
 
   // Pagination: exactly 8 rows per page on every screen. The grid below is
   // `grid-cols-1 lg:grid-cols-2 2xl:grid-cols-3`, so 8 / 16 / 24 cards.
   const perPage = useResponsivePerPage({ base: 1, lg: 2, "2xl": 3 });
-  const [page, setPage] = useState(1);
+  const [page, setPage] = useState(initial?.page??1);
+  useEffect(()=>{
+    try{sessionStorage.setItem(memoryKey,JSON.stringify({q:debouncedSearch,country:selectedCountry,type:selectedType,level:selectedLevel,cap:committedMaxTuition,rank:maxRank,ielts:ieltsMax,order:sortBy,page,time:Date.now()}))}catch{}
+  },[memoryKey,debouncedSearch,selectedCountry,selectedType,selectedLevel,committedMaxTuition,maxRank,ieltsMax,sortBy,page]);
+  useEffect(()=>{
+    if(selectedUniId!=null||loading||restoreY.current===null)return;
+    const frame=requestAnimationFrame(()=>{window.scrollTo(0,restoreY.current??0);restoreY.current=null});
+    return()=>cancelAnimationFrame(frame);
+  },[selectedUniId,loading]);
   const [totalCount, setTotalCount] = useState(0);
   const [totalPages, setTotalPages] = useState(1);
   const resultsTopRef = useRef<HTMLDivElement>(null);
@@ -482,7 +506,9 @@ export function UniversityExplorer({
     // synchronously (React's rule for effects — the first state write is the
     // "refreshing" flag at the top of the fetch).
     void Promise.resolve().then(() => fetchUniversities(controller.signal));
-    return () => { controller.abort(); fetchEpochRef.current += 1; };
+    const refresh=()=>{if(!controller.signal.aborted)void fetchUniversities(controller.signal)};
+    window.addEventListener("online",refresh);
+    return () => { window.removeEventListener("online",refresh);controller.abort(); fetchEpochRef.current += 1; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
     activeProfile?.id,
@@ -747,7 +773,7 @@ export function UniversityExplorer({
   if (selectedUniId != null) {
     return (
       <div ref={detailRef} data-university-detail="">
-      {activeProfile && <Shelf route="universities/search" profileId={activeProfile.id} quiet />}
+      {activeProfile && <Shelf route="universities/search" savedIds={savedUniIds} profileId={activeProfile.id} quiet />}
       <UniversityDetail
         key={selectedUniId}
         universityId={selectedUniId}
@@ -798,7 +824,7 @@ export function UniversityExplorer({
           )}
         </div>
 
-        {activeProfile && <Shelf route="universities/search" profileId={activeProfile.id} />}
+        {activeProfile && <Shelf route="universities/search" savedIds={savedUniIds} profileId={activeProfile.id} />}
 
         {/* Search and ordering stay visible on phones. The remaining filters
             use the mobile sheet and share the same state with the desktop controls. */}
@@ -1062,6 +1088,7 @@ export function UniversityExplorer({
       ) : filteredUniversities.length === 0 ? (
         <div className="p-12 text-center text-slate-500 bg-white rounded-overlay border border-slate-200">
           {t("exEmpty")}
+          {quickFiltersActive&&<div className="mt-3"><Button variant="outline" onClick={resetFilters}>{t("exResetFilters")}</Button></div>}
         </div>
       ) : (
         // Refreshing keeps the current cards mounted (dimmed + inert) instead
@@ -1104,7 +1131,7 @@ export function UniversityExplorer({
                 {/* Top Image Banner — a taller banner on a phone, where the
                     card is the only thing on the row. */}
                 <div className="relative h-44 w-full overflow-hidden bg-slate-100 md:h-40">
-                  {uni.imageUrl ? (
+                  {uni.imageUrl&&lite&&!images.includes(uni.id)?<Button variant="unstyled" type="button" className="grid h-full w-full place-content-center bg-well font-semibold" onClick={()=>allow(old=>[...old,uni.id])}>{locale==="uz"?"Rasmni ko‘rish":locale==="ru"?"Показать фото":"Load photo"}</Button>:uni.imageUrl ? (
                     <Image
                       src={campusPhotoSrc(uni.imageUrl, 640)}
                       onError={onWikimediaThumbError(uni.imageUrl)}
@@ -1483,7 +1510,7 @@ export function UniversityExplorer({
                       wraps into a second line of competing buttons. */}
                   <div className="flex shrink-0 items-center gap-1.5 border-t border-slate-200/80 pt-3 dark:border-slate-700/80">
                     <Button variant="unstyled"
-                      onClick={() => setSelectedUniId(uni.id)}
+                      onClick={() => {restoreY.current=window.scrollY;setSelectedUniId(uni.id)}}
                       className="flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-surface bg-indigo-600 px-3 py-2 text-xs font-bold text-white shadow-xs transition-colors hover:bg-indigo-700"
                     >
                       <Eye className="h-3.5 w-3.5" />
@@ -1588,6 +1615,16 @@ export function UniversityExplorer({
                   {t("exCompareLoading")}
                 </p>
               ) : (
+              <>
+              <details className="mb-4 rounded-control bg-well p-3">
+                <summary className="cursor-pointer font-semibold">{t("exAnnualTuition")} + {t("exMLivingExpenses")} · USD</summary>
+                {comparedUniversities.map(u=>{
+                  const sum=u.annualTuitionUsd==null||u.annualLivingEstUsd==null?null:u.annualTuitionUsd+u.annualLivingEstUsd;
+                  const max=Math.max(1,...comparedUniversities.map(c=>c.annualLivingEstUsd!=null&&c.annualTuitionUsd!=null?c.annualLivingEstUsd+c.annualTuitionUsd:0));
+                  return <div className="mt-3" key={u.id}><div className="flex justify-between gap-2 text-sm"><span>{u.name}</span><b>{sum==null?"—":"$"+sum.toLocaleString()}</b></div>
+                  {sum!=null&&<progress className="w-full accent-indigo-600" aria-label={u.name} max={max} value={sum}/>}</div>
+                })}
+              </details>
               <table className="w-full text-xs text-left border-collapse">
                 <thead>
                   <tr className="border-b border-slate-200">
@@ -1664,7 +1701,7 @@ export function UniversityExplorer({
                     ))}
                   </tr>
                 </tbody>
-              </table>
+              </table></>
               )}
             </ScrollRegion>
             <div className="border-t border-slate-100 px-6 py-3">

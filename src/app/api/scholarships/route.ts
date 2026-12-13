@@ -96,7 +96,11 @@ function countValues(
   return counts;
 }
 
+import {measuredPage} from "@/db/performance";
 export async function GET(req: Request) {
+  return measuredPage("scholarships",()=>readPage(req));
+}
+async function readPage(req: Request) {
   try {
     await seedDatabase();
     // Match sentences are translated for the caller's language (cookie).

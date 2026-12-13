@@ -161,9 +161,10 @@ async function practiceReply(mode: Activity, country: VisaCountry, body: Record<
   if (!turns.some(message => message.role === "user") || !(await isAiConfigured("visa"))) return offline();
   const answer = await aiChat({
     taskType: "visa", profileId, prompt: "",
+    simpleDialogue: !review && (mode==="daily"||mode==="free"||mode==="part1"),
     messages: [
       { role: "system", content: practiceInstruction(mode, country, body.persona, review, body.locale)+(review?"":languageChallenge(body.challenge)) },
-      { role: "user", content: JSON.stringify(turns.map(turn => ({
+      { role: "user", content: JSON.stringify((review ? turns : turns.slice(-6)).map(turn => ({
         speaker: turn.role === "user" ? "learner" : "partner", text: turn.text,
       }))) },
     ],

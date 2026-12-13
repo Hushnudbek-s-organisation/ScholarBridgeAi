@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { useText, card, read, useSaved } from "./common";
 import { Compass, MapPinned, Timer, FolderCheck, ClipboardCheck } from "lucide-react";
-const defaults = { size: "normal", accent: "indigo", still: false, hand: "right", simple: false };
+const defaults = { size: "normal", accent: "indigo", still: false, hand: "right", simple: false, lite: false };
 const key = (owner: number) => "sb:display:" + owner;
 export function Display({ owner }: { owner: number }) {
   const t = useText(),
@@ -61,6 +61,10 @@ export function Display({ owner }: { owner: number }) {
           {t("Scholly chapda", "Scholly on left", "Scholly слева")}
         </label>
         <label>
+          <input type="checkbox" checked={!!p.lite} onChange={e=>change({lite:e.target.checked})}/>{" "}
+          {t("Kam internet · rasmlarni talab bo‘yicha yuklash","Low data · load images on request","Экономия трафика · фото по запросу")}
+        </label>
+        <label>
           <input type="checkbox" checked={p.simple} onChange={(e) => change({ simple: e.target.checked })} />{" "}
           {t("Sodda bosh sahifa", "Simple dashboard", "Упрощённая главная")}
         </label>
@@ -116,6 +120,7 @@ export function Guidance({ owner, go, routes }: { owner: number; go: (id: string
       el.dataset.sbAccent = p.accent;
       el.toggleAttribute("data-sb-still", p.still);
       el.toggleAttribute("data-sb-simple", p.simple);
+      el.toggleAttribute("data-sb-lite",!!p.lite);
     }
     function start(e: Event) {
       const id = (e as CustomEvent<string>).detail;
@@ -133,7 +138,7 @@ export function Guidance({ owner, go, routes }: { owner: number; go: (id: string
     return () => {
       window.removeEventListener("sb-display", sync);
       window.removeEventListener("sb-start", start);
-      for (const name of ["size", "hand", "accent", "still", "simple"]) el.removeAttribute("data-sb-" + name);
+      for (const name of ["size", "hand", "accent", "still", "simple", "lite"]) el.removeAttribute("data-sb-" + name);
     };
   }, [owner, go, routes]);
   useEffect(() => {

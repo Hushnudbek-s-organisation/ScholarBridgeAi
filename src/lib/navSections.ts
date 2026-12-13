@@ -364,7 +364,7 @@ export const UNHIDEABLE_NAV_ITEMS = [...LOCKED_NAV_SECTION_IDS];
  * time from Admin → Navigation (stored in `app_config.nav_hidden_items`).
  *
  * These are the less-essential pieces of the larger destinations: the
- * country comparison and opportunities panes, the parents page, the AI
+ * country comparison and opportunities panes, the AI
  * advisor in the guidance hub and the mentor marketplace.
  *
  * The fourteen destinations themselves are NOT hidden: the whole point of
@@ -375,7 +375,6 @@ export const DEFAULT_HIDDEN_NAV_ITEMS = [
   "mentors",
   "opportunities",
   "countries",
-  "parent",
 ];
 
 /** Parse the stored config value into a list of hidden ids. */
@@ -501,6 +500,9 @@ export function resolveNavTarget(id: string, pane?: string | null): NavTarget | 
 
   const destination = NAV_SECTIONS.find((s) => s.id === clean);
   if (destination) {
+    // Deep-link existing finance pills without duplicating them in the main menu.
+    if (destination.id === "funding" && (wantedPane === "waivers" || wantedPane === "templates"))
+      return {section:"funding",pane:wantedPane,utility:false};
     // Preserve historical links to the similar-outcomes view inside Stories.
     if (destination.id === "profile" && wantedPane === "similar") return { section: "profile", pane: "similar", utility: false };
     const wanted = wantedPane ? destination.panes.find((p) => p.id === wantedPane) : undefined;

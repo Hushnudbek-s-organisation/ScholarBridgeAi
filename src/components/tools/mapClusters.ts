@@ -1,4 +1,4 @@
-export type Pin = { id: number; name: string; lat: number; lng: number; cityOnly: boolean };
+export type Pin = { id: number; name: string; lat: number; lng: number; cityOnly: boolean; country?:string|null; site?:string|null; saved?:boolean; cost?:number|null; grant?:boolean };
 type Pixel = { x: number; y: number };
 type Cluster = Pixel & { items: Pin[] };
 const distance = 42;

@@ -9,6 +9,7 @@ export type Props = {
     ieltsScore?: number | null;
     satScore?: number | null;
   };
+  savedIds?:Set<number>;
   id: ToolId;
   profileId: number;
   openSchool: (id: number) => void;

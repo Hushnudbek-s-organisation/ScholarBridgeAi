@@ -18,7 +18,7 @@ export async function loadUniversityCardEvidence(ids: number[]) {
   const universityIds = sql.join(ids.map(id => sql`${id}`), sql`,`);
   const [programmeRows, cycleRows] = await Promise.allSettled([
     db.execute<ProgrammeRow>(sql`
-      with linked as (
+      with picked as (
         select distinct on (ps.program_id, (ps.source_type = 'tuition'))
           ps.program_id, ps.source_type = 'tuition' as is_fee, s.url, s.title
         from public.program_sources ps join public.sources s on s.id = ps.source_id
@@ -26,17 +26,21 @@ export async function loadUniversityCardEvidence(ids: number[]) {
           and s.url ~ '^https://[^/]+/[^/?#]'
         order by ps.program_id, (ps.source_type = 'tuition'), s.accessed_at desc nulls last, s.id
       )
+      , linked as (
+        select program_id,max(url) filter(where not is_fee) as programme_url,
+          max(url) filter(where is_fee) as fee_url,max(title) filter(where is_fee) as fee_title
+        from picked group by program_id
+      )
       select p.id, p.university_id as "universityId", p.name, p.field, p.degree_level as "degreeLevel",
-        coalesce(official.url, programme_source.url) as "sourceUrl", p.annual_tuition as amount,
-        p.tuition_currency as currency, p.tuition_period as period, fees.url as "tuitionUrl", fees.title as "tuitionTitle"
+        coalesce(official.url, linked.programme_url) as "sourceUrl", p.annual_tuition as amount,
+        p.tuition_currency as currency, p.tuition_period as period, case when p.annual_tuition is not null then linked.fee_url end as "tuitionUrl", case when p.annual_tuition is not null then linked.fee_title end as "tuitionTitle"
       from public.programs p
       left join public.sources official on official.url = p.source_url and official.is_official and official.is_verified
         and official.url ~ '^https://[^/]+/[^/?#]'
-      left join linked programme_source on programme_source.program_id = p.id and not programme_source.is_fee
-      left join linked fees on fees.program_id = p.id and fees.is_fee and p.annual_tuition is not null
+      left join linked on linked.program_id=p.id
       where p.university_id in (${universityIds}) and p.is_active and p.is_verified
         and p.verification_status = 'verified' and p.last_verified_at is not null
-        and coalesce(official.url, programme_source.url) is not null
+        and coalesce(official.url, linked.programme_url) is not null
       order by p.id
     `),
     db.execute<PublishedCardDeadline>(sql`

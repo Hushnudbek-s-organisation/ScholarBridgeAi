@@ -36,7 +36,18 @@ export function monitorPool(pool:Pool){
   } as typeof client.query;
  });
 }
+const timings=(globalThis as typeof globalThis & { sbPageTimes?:Map<string,{name:string;calls:number;total:number;max:number;errors:number}> }).sbPageTimes??=new Map<string,{name:string;calls:number;total:number;max:number;errors:number}>();
+export async function measuredPage<T extends Response>(name:"universities"|"scholarships"|"dashboard"|"search",load:()=>Promise<T>):Promise<T>{
+ const start=performance.now();let failed=true;
+ try{const result=await load();failed=result.status>=500;return result}
+ finally{
+  const row=timings.get(name)??{name,calls:0,total:0,max:0,errors:0};
+  const duration=performance.now()-start;
+  row.calls++;row.total+=duration;row.max=Math.max(row.max,duration);row.errors+=Number(failed);
+  timings.set(name,row);
+ }
+}
 export function performanceReport(){
  const rows=Array.from(registry.rows.values()),sum=(key:"errors"|"slow"|"calls")=>rows.reduce((n,m)=>n+m[key],0);
- return {since:registry.since,calls:sum("calls"),slow:sum("slow"),errors:sum("errors"),rows:rows.sort((a,b)=>b.errors-a.errors||b.slow-a.slow||b.max-a.max).slice(0,12).map(m=>({...m,avg:Math.round(m.total/m.calls),max:Math.round(m.max)}))};
+ return {pages:[...timings.values()].map(p=>({name:p.name,avg:Math.round(p.total/p.calls),max:Math.round(p.max),calls:p.calls,errors:p.errors})).sort((a,b)=>b.avg-a.avg),since:registry.since,calls:sum("calls"),slow:sum("slow"),errors:sum("errors"),rows:rows.sort((a,b)=>b.errors-a.errors||b.slow-a.slow||b.max-a.max).slice(0,12).map(m=>({...m,avg:Math.round(m.total/m.calls),max:Math.round(m.max)}))};
 }

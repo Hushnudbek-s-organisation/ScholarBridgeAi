@@ -461,13 +461,13 @@ export function ProfileHub({
 /* =========================================================================
  * MY PLAN → Financial Plan
  * ====================================================================== */
-export function FundingHub({ profile, navigate }: HubProps) {
+export function FundingHub({ profile, navigate, pane, setPane }: HubProps) {
   const t = useTranslations("hubs");
   const td = useTranslations("disclaimers");
   const { label } = usePanes("funding");
   // The three funding tools used to stack into one ~2,500 px wall; one is
   // mounted at a time now, and the plan (the reason the tab exists) leads.
-  const [fundTool, setFundTool] = useState<"plan" | "waivers" | "templates">("plan");
+  const fundTool = pane === "waivers" || pane === "templates" ? pane : "plan";
   if (!profile) return <MissingProfile />;
   return (
     <HubPage
@@ -480,7 +480,7 @@ export function FundingHub({ profile, navigate }: HubProps) {
       <SubPills
         ariaLabel={label}
         value={fundTool}
-        onChange={(id) => setFundTool(id as "plan" | "waivers" | "templates")}
+        onChange={(id) => setPane(id)}
         options={[
           { id: "plan", label: t("pillFundingPlan") },
           { id: "waivers", label: t("pillWaivers") },

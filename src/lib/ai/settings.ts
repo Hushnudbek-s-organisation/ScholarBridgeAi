@@ -273,7 +273,7 @@ export const TASK_DEFAULT_PROVIDER: Partial<Record<AITaskId, AIProviderId>> = {
 
 export function modelForTask(provider: AIProviderId, task: string, model: string): string {
   if (provider === "google" && model === GEMINI_MODELS.flash &&
-    (task === "faq" || task === "translation")) return GEMINI_MODELS.lite;
+    (task === "faq" || task === "translation" || task === "speaking-turn")) return GEMINI_MODELS.lite;
   return model;
 }
 

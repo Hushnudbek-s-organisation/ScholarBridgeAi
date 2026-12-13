@@ -4,6 +4,8 @@ import { useEffect, useRef, useState } from "react";
 import { useLocale } from "next-intl";
 import type { Map as LeafletMap } from "leaflet";
 import "leaflet/dist/leaflet.css";
+import dynamic from "next/dynamic";
+import {costShade,logo} from "@/lib/atlasTools";
 import { Layers, LocateFixed, Minus, Plus } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { useText } from "./common";
@@ -20,6 +22,7 @@ type Props = {
   camera?: Camera;
   onCamera?: (camera: Camera) => void;
 };
+const CampusLayer=dynamic(()=>import("./CampusLayer"),{ssr:false});
 const gibs = "https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/";
 const zoomLimit = 8;
 const campusZoom = 17;
@@ -47,17 +50,21 @@ export default function GeoMap({ points, selected, select, title, camera, onCame
   const locale = useLocale();
   const container = useRef<HTMLDivElement>(null);
   const [instance, ready] = useState<{ map: LeafletMap; L: typeof import("leaflet") }>();
-  const [saved] = useState(camera?.id === selected ? camera : undefined);
+  const [saved] = useState(camera);
   const [satellite, chooseLayer] = useState(saved?.satellite ?? !embedded);
   const [zoom, setZoom] = useState(saved?.zoom ?? (selected ? campusZoom : 2));
   const [failure, fail] = useState(false);
   const [retry, reset] = useState(0);
   const [loading, setLoading] = useState(true);
+  const focus=points.find(p=>p.id===selected);
+  const usa=!!focus && /^(United States( of America)?|US|USA)$/i.test(focus.country??"");
+  const aerial=usa&&satellite&&zoom>zoomLimit;
   const isSatellite = satellite && Math.round(zoom) <= zoomLimit;
   const overview = isSatellite && zoom < 3.5;
   const ref = useRef(select);
   const interacted = useRef(false);
   const hasPoints = useRef(false);
+  const positioned=useRef("");
   useEffect(() => {
     ref.current = select;
   }, [select]);
@@ -122,12 +129,21 @@ export default function GeoMap({ points, selected, select, title, camera, onCame
     const { map, L } = instance;
     // If the visitor has already moved the world while the catalogue was
     // loading, don't pull the camera away when the first pins arrive.
-    if (saved && saved.id === selected) {
+    const signature=(selected??0)+"|"+points.map(p=>p.id).sort((a,b)=>a-b).join(",");
+    if (positioned.current===signature) {
+      // Updating costs and logos should not interrupt the user.
+    } else if (saved && !hasPoints.current && saved.id === (selected??0)) {
       map.setView(saved.center, saved.zoom, { animate: false });
+    } else if (selected && hasPoints.current && !embedded && !window.matchMedia("(prefers-reduced-motion: reduce)").matches && points.some(p=>p.id===selected)){
+      const target=points.find(p=>p.id===selected)!;
+      map.flyTo([target.lat,target.lng],target.cityOnly?11:campusZoom,{duration:.75});
     } else if (!interacted.current || hasPoints.current || selected || !points.length) {
       position(map, points, selected);
     }
+    positioned.current=signature;
     hasPoints.current = points.length > 0;
+    const heat=L.layerGroup().addTo(map);
+    for(const p of points)if(p.cost!=null)L.circleMarker([p.lat,p.lng],{interactive:false,radius:32,stroke:false,fillColor:costShade(p.cost),fillOpacity:.32}).addTo(heat);
     interacted.current = false;
     const markers = new Map<string, import("leaflet").Marker>();
     function redraw() {
@@ -146,15 +162,23 @@ export default function GeoMap({ points, selected, select, title, camera, onCame
         stale.delete(key);
         if (markers.has(key)) continue;
         const center = map.unproject(L.point(x, y), scale);
+        const icon=scale>=6&&count===1?logo(first.site):null;
+        const badge=document.createElement("span");
+        badge.textContent=count>1?String(count):first.saved?"★":first.grant?"$":"";
+        if(icon){
+          const img=document.createElement("img");img.alt="";img.src=icon;img.referrerPolicy="no-referrer";
+          img.width=20;img.height=20;img.onerror=()=>{img.remove();badge.textContent=first.name[0]};
+          badge.replaceChildren(img);
+        }
         const marker = L.marker(center, {
           keyboard: false,
           title: label,
           interactive: !!ref.current,
           zIndexOffset: active ? 1000 : count,
           icon: L.divIcon({
-            className: "sb-map-pin" + (active ? " is-current" : "") + (count > 1 ? " is-group" : ""),
-            iconSize: count > 1 ? [36, 36] : [24, 24],
-            html: count > 1 ? String(count) : "",
+            className: "sb-map-pin"+(icon?" with-logo":"")+(group.some(p=>p.saved)?" saved":"")+(group.some(p=>p.grant)?" grant":"") + (active ? " is-current" : "") + (count > 1 ? " is-group" : ""),
+            iconSize: count > 1 ? [36, 36] : icon?[32,32]:[24,24],
+            html: badge,
           }),
         }).addTo(map);
         markers.set(key, marker);
@@ -188,24 +212,25 @@ export default function GeoMap({ points, selected, select, title, camera, onCame
     map.on("moveend resize", redraw);
     return () => {
       map.off("moveend resize", redraw);
+      heat.remove();
       markers.forEach((marker) => marker.remove());
     };
-  }, [instance, points, selected, saved]);
+  }, [instance, points, selected, saved,embedded]);
 
   // Carry the exact campus view between the inline and fullscreen maps.
   useEffect(() => {
-    if (!instance || !onCamera || !selected) return;
+    if (!instance || !onCamera || !points.length) return;
     const { map } = instance;
     const remember = () => {
       const { lat, lng } = map.getCenter();
-      onCamera({ id: selected, center: [lat, lng], zoom: map.getZoom(), satellite });
+      onCamera({ id: selected??0, center: [lat, lng], zoom: map.getZoom(), satellite });
     };
     remember();
     map.on("moveend", remember);
     return () => {
       map.off("moveend", remember);
     };
-  }, [instance, onCamera, selected, satellite]);
+  }, [instance, onCamera, selected, satellite,points.length]);
 
   useEffect(() => {
     if (!instance) return;
@@ -217,7 +242,9 @@ export default function GeoMap({ points, selected, select, title, camera, onCame
       updateWhenZooming: false,
       keepBuffer: 1,
     };
-    const base = isSatellite
+    const base = aerial?L.tileLayer("https://basemap.nationalmap.gov/arcgis/rest/services/USGSImageryOnly/MapServer/tile/{z}/{y}/{x}",{
+      ...standard,maxNativeZoom:16,maxZoom:19,attribution:'<a href="https://www.usgs.gov/the-national-map-data-delivery">USGS · The National Map</a>'
+    }):isSatellite
       ? L.tileLayer(
           gibs + "BlueMarble_ShadedRelief_Bathymetry/default/GoogleMapsCompatible_Level8/{z}/{y}/{x}.jpeg",
           {
@@ -236,7 +263,7 @@ export default function GeoMap({ points, selected, select, title, camera, onCame
     let timeout: number;
     function unavailable() {
       clearTimeout(timeout);
-      if (isSatellite) chooseLayer(false);
+      if (isSatellite||aerial) chooseLayer(false);
       else {
         fail(true);
         setLoading(false);
@@ -268,7 +295,7 @@ export default function GeoMap({ points, selected, select, title, camera, onCame
       base.remove();
       base.off();
     };
-  }, [instance, isSatellite, satellite, retry]);
+  }, [instance, isSatellite, satellite, retry,aerial]);
 
   useEffect(() => {
     if (!instance || !isSatellite) return;
@@ -318,17 +345,18 @@ export default function GeoMap({ points, selected, select, title, camera, onCame
 
   const control =
     "grid size-11 place-items-center rounded-control border border-slate-300 bg-surface text-ink-heading shadow-md dark:border-slate-600";
-  const layerName = isSatellite ? t("Ko‘chalar", "Streets", "Улицы") : t("Sun’iy yo‘ldosh", "Satellite", "Спутник");
+  const layerName = isSatellite||aerial ? t("Ko‘chalar", "Streets", "Улицы") : t("Sun’iy yo‘ldosh", "Satellite", "Спутник");
   return (
     <div className="relative isolate h-full min-h-0 overflow-hidden bg-well">
-      <div ref={container} role="region" aria-label={title} className="sb-map h-full w-full" />
+      <div ref={container} role="region" aria-label={title} className={"sb-map h-full w-full"+(!isSatellite&&!aerial?" sb-streets":"")} />
+      {instance&&focus&&!focus.cityOnly&&!embedded&&<CampusLayer key={focus.id} pin={focus} {...instance}/>}
       <div className="absolute start-2 top-2 z-[500]">
         <Button
           variant="unstyled"
           className="flex min-h-11 items-center gap-2 rounded-control border border-slate-300 bg-surface px-3 text-sm font-semibold text-ink-heading shadow-md dark:border-slate-600"
           onClick={() => {
-            chooseLayer(!isSatellite);
-            if (zoom > zoomLimit) instance?.map.setZoom(zoomLimit);
+            chooseLayer(!isSatellite&&!aerial);
+            if (zoom > zoomLimit && !usa) instance?.map.setZoom(zoomLimit);
           }}
         >
           <Layers size={16} aria-hidden />

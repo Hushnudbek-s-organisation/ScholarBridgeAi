@@ -45,6 +45,8 @@ export function AiChatMentor({ activeProfile }: AiChatMentorProps) {
     text: activeProfile?.name ? t("chatWelcomeNamed", { name: activeProfile.name }) : t("chatWelcome"),
   };
 
+  const [useProfile, setUseProfile] = useState(false);
+  const [contextFrom,resetContext]=useState(0);
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
   const [streamText, setStreamText] = useState("");
@@ -83,9 +85,9 @@ export function AiChatMentor({ activeProfile }: AiChatMentorProps) {
         headers: { "Content-Type": "application/json", Accept: "text/event-stream" },
         body: JSON.stringify({
           message: query,
-          profileId: activeProfile?.id,
+          profileId: activeProfile?.id, useProfile,
           uiLocale: locale,
-          chatHistory: messages.filter((message) => !message.error && !message.offline).map((m) => ({ sender: m.sender, text: m.text })),
+          chatHistory: messages.slice(contextFrom).filter((message) => !message.error && !message.offline).slice(-4).map((m) => ({ sender: m.sender, text: m.text })),
         }),
       });
 
@@ -250,6 +252,7 @@ export function AiChatMentor({ activeProfile }: AiChatMentorProps) {
         ))}
       </div>
 
+      {activeProfile && <label className="flex gap-2 px-4 py-2 text-sm items-center"><input type="checkbox" checked={useProfile} onChange={e=>{setUseProfile(e.target.checked);resetContext(messages.length)}} disabled={loading}/>{locale==="uz"?"Javobda profilimdan foydalanish":locale==="ru"?"Учитывать мой профиль":"Use my profile in answers"}</label>}
       {/* Input Box */}
       <form
         onSubmit={(e) => {

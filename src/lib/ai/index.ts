@@ -83,6 +83,8 @@ export interface AIRequest {
   /** Multi-turn history; when set it is sent instead of prompt/systemInstruction. */
   messages?: AIChatMessage[];
   taskType?: string;
+  /** Set by trusted handlers for brief conversational turns only. */
+  simpleDialogue?: boolean;
   temperature?: number;
   maxTokens?: number;
   /** Ask for a JSON object (only sent to providers with "structured"). */
@@ -604,7 +606,7 @@ async function callOnce(
   }
   const cred = await resolveProviderCredential(provider);
   const adapter = PROVIDERS[provider as AIProviderName];
-  const adapted = await adapter.call(req, { apiKey: cred.apiKey, model: modelForTask(provider, req.taskType ?? "general", cred.model) });
+  const adapted = await adapter.call(req, { apiKey: cred.apiKey, model: modelForTask(provider, req.simpleDialogue ? "speaking-turn" : (req.taskType ?? "general"), cred.model) });
   if (!adapted) {
     throw new AIProviderError(provider, "not_configured", `${AI_PROVIDERS[provider].label} is not configured`);
   }
@@ -664,7 +666,7 @@ async function callWithRetry(
       if (remainingBudgetMs(req) <= 0) throw new AIProviderError(provider, "timeout", "AI request deadline exceeded");
       // Budget is re-checked before EVERY paid attempt: a retry chain must not
       // keep spending after the platform has crossed its limit mid-request.
-      const budgetModel = modelForTask(provider, task, (await resolveProviderCredential(provider)).model);
+      const budgetModel = modelForTask(provider, req.simpleDialogue ? "speaking-turn" : task, (await resolveProviderCredential(provider)).model);
       const verdict = await evaluateAiBudget(provider, budgetModel);
       if (!verdict.allowed) throw budgetError(provider, "scope" in verdict ? verdict.scope : verdict.reason);
       const response = await callOnce(provider, req, cfg, require);

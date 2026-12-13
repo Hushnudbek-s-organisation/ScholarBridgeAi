@@ -1,5 +1,6 @@
 "use client";
 
+import {studentTools} from "@/lib/studentTools";
 import {Guidance} from "./tools/Guidance";
 import {tools, local, toolDestination} from "@/lib/toolIndex";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -602,9 +603,10 @@ export function Navbar({
         premium: i.premium,
       })),
       ...paneItems,
+      ...(activeProfile?.onboardingCompleted?studentTools.map(([id,u,e,r,terms])=>({id:"guide:"+id,label:local(locale,u,e,r),searchTerms:[u,e,r,terms].join(" "),group:"Scholly",icon:Activity})):[]),
       ...utilityItems.map((i) => ({ id: i.id, label: i.label, hint: i.hint, searchTerms: i.id === "notifications" ? "settings sozlamalar настройки Telegram Scholly language til mavzu theme sessiyalar устройства alerts" : undefined, icon: i.icon, isNew: i.isNew, premium: i.premium })),
     ],
-    [visibleDestinations, paneItems, utilityItems, hintFor, t]
+    [visibleDestinations, paneItems, utilityItems, hintFor, t,activeProfile?.onboardingCompleted,locale]
   );
 
   const guideTopics = useMemo(() => paletteItems.filter(item => !item.premium).map(item => ({
@@ -617,6 +619,7 @@ export function Navbar({
   const go = useCallback(
     (id: string) => {
       setDrawerOpen(false);
+      if(id.startsWith("guide:")){window.dispatchEvent(new CustomEvent("sb-student",{detail:id.slice(6)}));return}
       setActiveTab(toolDestination(id));
       // New destination → start at the top (especially on phones).
       try {

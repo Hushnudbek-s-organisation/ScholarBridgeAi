@@ -13,7 +13,7 @@ import { authenticate } from "@/lib/auth";
 import { calculateUniversityMatch, type MatchBreakdown, type ReasonDetail } from "@/lib/matching";
 import { localeFromRequest, translateReasons } from "@/lib/engineText";
 import { seedDatabase } from "@/db/seed";
-import { getUniversityAtlas, getCachedUniversitiesBundleForAssessment, getCachedProfileForMatching } from "@/lib/catalogCache";
+import { getCachedScholarshipsBundle, getUniversityAtlas, getCachedUniversitiesBundleForAssessment, getCachedProfileForMatching } from "@/lib/catalogCache";
 import { paginatedPayload } from "@/lib/pagination";
 import { supportsDegreeLevel } from "@/lib/degreeLevels";
 import { countriesMatch } from "@/lib/countries";
@@ -22,7 +22,8 @@ import { memoizeMatch } from "@/lib/matchMemo";
 import { profileMatchFingerprint } from "@/lib/profileMatchFingerprint";
 import { toUniversityData } from "@/lib/profileMapping";
 import { subjectAffinity } from "@/lib/subjectAffinity";
-import { selectUniversityCardSummary } from "@/lib/universityCardSummary";
+import {computeScholarshipStatus} from "@/lib/scholarshipStatus";
+import { safeAcademicLink, selectUniversityCardSummary } from "@/lib/universityCardSummary";
 import { universityProgrammeDiscovery } from "@/lib/universityProgrammeDiscovery";
 import { matchesUniversityType } from "@/lib/universityType";
 import { withResolvedUsdCosts } from "@/lib/usdCosts";
@@ -34,7 +35,11 @@ import { legacyEvidence } from "@/lib/factPresentation";
  * University discovery API (spec §16).
  * NULL values are never treated as zero — filters only match verified data.
  */
+import {measuredPage} from "@/db/performance";
 export async function GET(req: Request) {
+  return measuredPage("universities",()=>readPage(req));
+}
+async function readPage(req: Request) {
   try {
     await seedDatabase();
     // Match sentences are translated for the caller's language (cookie).
@@ -168,7 +173,7 @@ export async function GET(req: Request) {
     // visible without claiming verified compatibility or rewriting NULL.
     // The request filter is retained for visitors with no profile.
     const requestedDegree = profileData?.degreeLevel || degreeLevel;
-    if (requestedDegree && requestedDegree !== "All") {
+    if (requestedDegree && requestedDegree !== "All" && searchParams.get("view") !== "map-details") {
       allUnis = allUnis.filter((u) => supportsDegreeLevel(u.degreeLevel, requestedDegree));
     }
 
@@ -330,6 +335,44 @@ export async function GET(req: Request) {
         sourceLastVerifiedAt: src?.lastVerifiedAt ?? null,
       };
     });
+
+    // The first atlas request is intentionally tiny. Enrich in the background using
+    // the same evidence and permission-checked scores as discovery, without ranking.
+    if(searchParams.get("view")==="map-details"){
+      const grants=new Map<number,number>();
+      const funding=await getCachedScholarshipsBundle().catch(()=>null);
+      const includeAwards=searchParams.get("funding")==="1";
+      const awards = [];
+      const now = new Date();
+      for(const item of funding?.entries??[]){
+        if(item.verificationStatus!=="verified") continue;
+        const url = safeAcademicLink(funding?.sourceMap.get(item.id)?.sourceUrl) ?? safeAcademicLink(item.sourceUrl);
+        if(!url) continue;
+        const status=computeScholarshipStatus(item,now);
+        if(status==="closed")continue;
+        if(item.universityId) grants.set(item.universityId,(grants.get(item.universityId)??0)+1);
+        if(!includeAwards || item.coverageType!=="Full Funding" || (status!=="open" && status!=="rolling"))continue;
+        awards.push({ id:item.id, title:item.title, country:item.country, url,
+          eligibility:item.eligibleCountries?.slice(0,550), degree:item.degreeLevels.slice(0,220),
+          scope:item.tuitionCoverage?.slice(0,350), deadline:item.deadlineDate });
+      }
+      awards.sort((a,b)=>(a.deadline||"9999").localeCompare(b.deadline||"9999"));
+      return privateNoStoreJson({awards:includeAwards&&funding?awards:undefined,schools:results.map(u=>{
+        const indicative=tuitionFor(u);
+        const verified=u.verificationStatus==="verified";
+        return {id:u.id,name:u.name,city:u.city,country:u.country,shortName:u.shortName,
+          site:safeAcademicLink(u.officialWebsiteUrl)||safeAcademicLink(u.websiteUrl),address:u.address,
+          image:safeAcademicLink(u.imageUrl),rank:u.worldRanking,year:u.qsRankYear,fit:u.matchScore,
+          tuition:(verified?u.annualTuitionUsd:null)??indicative?.amount??null,
+          priceExample:u.annualTuitionUsd==null&&indicative?indicative.programme:null,
+          priceEstimated:u.annualTuitionUsd==null&&!!indicative?.estimated,
+          living:verified?u.annualLivingEstUsd:null,
+          fee:verified&&u.applicationFeeCurrency==="USD"?u.applicationFee:null,
+          grants:funding?grants.get(u.id)??0:null,
+          subjects:Array.from(new Set((bundle.cardEvidence.programmes.get(u.id)??[]).map(p=>p.field||p.name))).filter(Boolean)
+        };
+      })});
+    }
 
     // ---------- Sorting (explicit, deterministic, profile-independent) -------
     // The UI always sends the selected order. An explicit choice is applied as
