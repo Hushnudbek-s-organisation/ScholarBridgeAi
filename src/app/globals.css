@@ -1588,7 +1588,7 @@ html { scroll-padding-top: calc(var(--sb-header-height,56px) + 12px); scroll-pad
 .sbOverviewCalendar:only-child .sbOverviewCalendarBody { grid-template-columns: minmax(0, 420px) minmax(0, 1fr); }
 @media (max-width: 767px) {
   .sbOverviewCalendar:only-child .sbOverviewCalendarBody { grid-template-columns: minmax(0,1fr); }
-  html:has(input[name="navigation-layout"]) .sb-scholly { --scholly-size: 56px; }
+  [data-settings-active] .sb-scholly { --scholly-size: 56px; }
 }
 .sbOverviewDetail, .sbOverviewEmpty { color: var(--sb-ink-muted); }
 .sbOverviewStudyPlan, .sbOverviewMoreLink, .sbOverviewOpenCalendar, .sbOverviewRecommendationHeading > button {

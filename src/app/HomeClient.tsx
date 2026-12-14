@@ -1170,7 +1170,7 @@ export function Home({
   return (
     <LocaleProvider initialLocale={initialLocale} initialMessages={initialMessages} loadFullMessages={deferredMessages}>
       {/* Content responds to the current profile’s navigation preference. */}
-      <div className="min-h-screen bg-slate-50 flex flex-col font-sans">
+      <div data-settings-active={activeTab === "notifications" || undefined} className="min-h-screen bg-slate-50 flex flex-col font-sans">
       <Navbar
         activeTab={activeTab}
         activePane={activePane}

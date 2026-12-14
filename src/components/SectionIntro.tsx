@@ -180,7 +180,7 @@ export function SectionIntro({ section }: { section: string }) {
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
           transition={{ duration: reduceMotion ? 0 : 0.2 }}
-          className="mb-3 flex justify-end"
+          className="mb-3 flex justify-start [[data-sb-hand=left]_&]:justify-end"
         >
           <Button variant="unstyled"
             onClick={toggle}
