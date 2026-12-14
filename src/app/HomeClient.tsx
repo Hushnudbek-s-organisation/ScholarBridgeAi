@@ -1168,7 +1168,7 @@ export function Home({
 
   return (
     <LocaleProvider initialLocale={initialLocale} initialMessages={initialMessages} loadFullMessages={deferredMessages}>
-      {/* Full-width content below the top bar; grouped dock floats above the safe area. */}
+      {/* Content responds to the current profile’s navigation preference. */}
       <div className="min-h-screen bg-slate-50 flex flex-col font-sans">
       <Navbar
         activeTab={activeTab}
@@ -1191,7 +1191,7 @@ export function Home({
         hiddenNav={hiddenNav}
       />
 
-      <div className="flex-1 min-w-0 flex flex-col">
+      <div className="sb-shell-body flex-1 min-w-0 flex flex-col">
       <main id="main-content" tabIndex={-1} className="sb-dock-clearance flex-1 w-full px-3  pt-4 sm:px-6 sm:pt-6  lg:px-8 ">
         <div className="mx-auto w-full max-w-screen-2xl">
         {/*

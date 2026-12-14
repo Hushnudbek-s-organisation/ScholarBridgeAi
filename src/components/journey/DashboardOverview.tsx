@@ -19,13 +19,10 @@ import type { SchollyIeltsExercise } from "@/lib/scholly-ielts.server";
 import { SchollyIeltsMission } from "./SchollyIeltsMission";
 import type { SchollyMissionTheme, SchollyMissionType } from "@/lib/scholly-missions";
 import type { JourneyDashboard } from "./JourneyControlCenter";
-import SchollyDailyQuiz from "./SchollyDailyQuiz";
 import { SchollyWeeklyReport } from "./SchollyWeeklyReport";
 import { announceSchollyPointsChanged } from "@/lib/scholly-points-client";
 import { SchollyPointsBreakdown, SchollyPointsSummary, useSchollyPoints } from "./SchollyPointsSummary";
 import { SchollySprint, schollySprintStartLabel, type SchollySprintTiming } from "./SchollySprint";
-import { SchollyFriends } from "./SchollyFriends";
-import { SchollyRanking } from "./SchollyRanking";
 import "./scholly-points.css";
 
 function CampusPreview({ images, name }: { images: { url: string; logo: boolean }[]; name: string }) {
@@ -137,7 +134,6 @@ export function DashboardOverview({ onResume,data, primaryTitle, primaryDetail, 
   const [ieltsScore, setIeltsScore] = useState<number | null>(null);
   const [dismissedMission, setDismissedMission] = useState<number | null>(null);
   const missionHeading = useRef<HTMLHeadingElement>(null);
-  const quizPanel = useRef<HTMLDivElement>(null);
   const weeklyPanel = useRef<HTMLDivElement>(null);
   const [practiceRevision, setPracticeRevision] = useState(0);
   const profileId = data.profile.id;
@@ -190,7 +186,11 @@ export function DashboardOverview({ onResume,data, primaryTitle, primaryDetail, 
   }, [mission?.status, mission?.type, profileId]);
 
   function openWeekendMission(type: SchollyWeekendMission) {
-    const details = (type === "daily_quiz" ? quizPanel : weeklyPanel).current?.querySelector("details");
+    if (type === "daily_quiz") {
+      window.dispatchEvent(new CustomEvent("sb:daily-quiz", { detail: profileId }));
+      return;
+    }
+    const details = weeklyPanel.current?.querySelector("details");
     if (!details) return;
     details.open = true;
     details.scrollIntoView({ block: "nearest" });
@@ -476,9 +476,6 @@ export function DashboardOverview({ onResume,data, primaryTitle, primaryDetail, 
       <SourceTag url={dailyGrant.sourceUrl} lastVerified={dailyGrant.lastVerifiedAt} verificationStatus={dailyGrant.verificationStatus} />
     </section>}
 
-    <SchollyFriends key={profileId} profileId={profileId} locale={missionLocale} />
-    <SchollyRanking key={profileId} locale={missionLocale} />
-    <div ref={quizPanel}><SchollyDailyQuiz profileId={profileId} /></div>
     </div>
     <div ref={weeklyPanel}><SchollyWeeklyReport profileId={profileId} onNavigate={onNavigate} /></div>
   </>;

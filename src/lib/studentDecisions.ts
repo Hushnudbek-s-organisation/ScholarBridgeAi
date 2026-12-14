@@ -4,6 +4,33 @@ export function numberField(value: string) {
   return value.trim() !== "" && Number.isFinite(n) && n >= 0 ? n : null;
 }
 
+// Local calendar dates, no UTC conversion around midnight. Keep milestones
+// inside the student's window and move the last review ahead of submission.
+export function milestoneDates(today: Date, deadline: string, count: number) {
+  const start = new Date(today.getFullYear(), today.getMonth(), today.getDate(), 12);
+  if (!Number.isInteger(count) || count < 1 || count > 12) return [];
+  if (!deadline) return Array.from({length:count},(_,i) => i === 0 ? start :
+    new Date(start.getFullYear(), start.getMonth()+i, 1, 12));
+  if (!/^\d{4}-\d\d-\d\d$/.test(deadline)) return [];
+  const [year,month,day] = deadline.split("-").map(Number);
+  const end = new Date(year, month-1, day, 12);
+  if (end.getFullYear() !== year || end.getMonth() !== month-1 || end.getDate() !== day || end < start) return [];
+  const days = Math.round((+end - +start) / 86400000);
+  const available = Math.max(0, days - Math.min(7, Math.ceil(days/5)));
+  return Array.from({length:count}, (_,i) => {
+    const d = new Date(start);
+    d.setDate(start.getDate() + Math.floor(available*i/Math.max(1,count-1)));
+    return d;
+  });
+}
+
+export function costTotal(entries: string[]) {
+  const amounts = entries.map(numberField);
+  if (!amounts.length || amounts.some(n=>n===null)) return null;
+  const cents = amounts.reduce<number>((total,n)=>total + Math.round(n!*100),0);
+  return Number.isSafeInteger(cents) ? cents/100 : null;
+}
+
 // Only explicit grade equivalences. No proportional 5-to-4 conversion.
 export function policyGpa(scale: string, courses: string) {
   const table = new Map<string, number>();

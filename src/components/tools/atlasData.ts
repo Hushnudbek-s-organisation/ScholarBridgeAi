@@ -38,15 +38,19 @@ export function useMapData<T>(load: () => Promise<T>, active = true) {
   useEffect(() => {
     if (!active) return;
     let mounted = true;
-    load().then(
-      (value) => {
-        if (mounted) setData(value);
-      },
-      () => {
-        if (mounted) setData(null);
-      },
-    );
+    let failed = false;
+    const fetchMap = () => {
+      failed = false;
+      load().then(
+        (value) => { if (mounted) setData(value); },
+        () => { if (mounted) { failed = true; setData(null); } },
+      );
+    };
+    const recover = () => { if (failed) fetchMap(); };
+    window.addEventListener("online", recover);
+    fetchMap();
     return () => {
+      window.removeEventListener("online", recover);
       mounted = false;
     };
   }, [load, active]);

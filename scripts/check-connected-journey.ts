@@ -3,6 +3,8 @@ import {
   policyGpa,
   documentSignals,
   checklist,
+  milestoneDates,
+  costTotal,
   conflicts,
   flags,
   fundingGap,
@@ -158,3 +160,17 @@ assert.ok(
   ),
 );
 console.log("Connected journey tests passed");
+
+const today = new Date(2026,11,30);
+const planDates = milestoneDates(today,"2027-02-15",6);
+assert.equal(planDates.length,6);
+assert.equal(planDates[0].getDate(),30);
+assert.equal(planDates[5].getDate(),8);
+assert.ok(planDates.every((date,i)=>!i || date>=planDates[i-1]));
+assert.equal(milestoneDates(today,"2026-12-29",5).length,0);
+assert.equal(milestoneDates(today,"2027-02-29",5).length,0);
+assert.equal(milestoneDates(today,"2026-12-30",4)[3].getDate(),30);
+assert.equal(milestoneDates(today,"",5)[1].getMonth(),0);
+assert.equal(costTotal(["","25"]),null);
+assert.equal(costTotal(["-1","100"]),null);
+assert.equal(costTotal(["0.1","0.2","0"]),0.3);

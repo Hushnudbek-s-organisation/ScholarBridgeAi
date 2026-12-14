@@ -45,8 +45,7 @@ export function SchollyFriends({ locale, profileId }: { locale: keyof typeof cop
     }
   }
 
-  return <details className="sb-overview-panel">
-    <summary className="cursor-pointer py-2 font-semibold">{t[0]}</summary>
+  return <div>
     <p className="my-2 text-sm">{t[1]}</p>
     {state?.paired ? <>
       <p className="mb-3 text-sm">{t[6]}: {state.together}</p>
@@ -60,5 +59,5 @@ export function SchollyFriends({ locale, profileId }: { locale: keyof typeof cop
       </form>
     </div>}
     {error && <p role="alert" className="mt-2 text-sm">{t[7]}</p>}
-  </details>;
+  </div>;
 }

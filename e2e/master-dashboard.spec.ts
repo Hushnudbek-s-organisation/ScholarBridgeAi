@@ -138,6 +138,48 @@ test("light dashboard and original public catalogue layouts", async ({
   }
 });
 
+test("Navigation preferences survive reload and extras stay searchable", async ({page}) => {
+  const calls: string[] = [];
+  page.on("request", req => calls.push(new URL(req.url()).pathname));
+  await dashboard(page, "en", "dark", 1440);
+  expect(calls).not.toContain("/api/scholly/friends");
+  expect(calls).not.toContain("/api/scholly/ranking");
+  const dock = page.getByTestId("grouped-dock");
+  const side = page.getByTestId("side-navigation");
+  await dock.locator('[aria-controls="dock-panel-account"]').click();
+  await page.locator('[data-sb-destination="notifications"]').click();
+  const sidebar = page.locator('input[name="navigation-layout"][value="sidebar"]');
+  const bottom = page.locator('input[name="navigation-layout"][value="bottom"]');
+  await expect(bottom).toBeChecked();
+  await sidebar.check();
+  await expect(side).toBeVisible();
+  await expect(dock).toHaveCount(0);
+  await page.reload();
+  await expect(sidebar).toBeChecked();
+  await expect(side).toBeVisible();
+  const bounds = await side.boundingBox();
+  const main = await page.locator("#main-content").boundingBox();
+  expect(main!.x).toBeGreaterThanOrEqual(bounds!.width - 1);
+  await side.locator('[data-sb-group="help"]').click();
+  await expect(side.locator('[data-sb-destination="community"]')).toBeVisible();
+  await expect(side.locator('[data-sb-destination="rewards"]')).toBeVisible();
+  await page.keyboard.press("Control+k");
+  await page.getByRole("combobox").fill("Regional ranking");
+  await page.getByRole("option").filter({hasText:"Regional ranking"}).first().click();
+  await expect(page.getByRole("dialog", {name:"Regional ranking"})).toBeVisible();
+  await page.keyboard.press("Escape");
+  await page.setViewportSize({width:390,height:844});
+  await expect(side).toHaveCount(0);
+  await expect(dock).toHaveCount(0);
+  await page.locator(".sb-shell-menu").click();
+  await expect(page.locator('[data-sb-destination="notifications"]')).toBeVisible();
+  await page.keyboard.press("Escape");
+  await bottom.check();
+  await expect(dock).toBeVisible();
+  await expect(side).toHaveCount(0);
+  await expect(page).toHaveURL(/#notifications$/);
+});
+
 test("vault self-claims, expiry, ownership and atomic failed application links", async ({
   page,
 }) => {
@@ -275,9 +317,11 @@ test("Scholly quiz awards points once and the weekly report loads on demand", as
   const quizRequest = page.waitForResponse(response =>
     new URL(response.url()).pathname === "/api/scholly/quiz" && response.request().method() === "GET"
   );
-  const quizSummary = page.getByText("Daily mini quiz", { exact: true });
-  await quizSummary.click();
-  const quiz = quizSummary.locator("..");
+  await page.locator(".sb-shell-menu").click();
+  await page.locator('[data-sb-group="help"]').click();
+  await page.locator('[data-sb-destination="extra:quiz"]').click();
+  const quiz = page.getByRole("dialog", {name:"Daily mini quiz"});
+  await expect(quiz).toBeVisible();
   const quizResponse = await quizRequest;
   expect(quizResponse.ok()).toBe(true);
   const { day, questions, result: initialResult } = await quizResponse.json();
@@ -308,6 +352,8 @@ test("Scholly quiz awards points once and the weekly report loads on demand", as
   expect(after.ok()).toBe(true);
   expect((await after.json()).totalPoints).toBe(totalPoints + result.points);
 
+  await page.keyboard.press("Escape");
+  await expect(quiz).toBeHidden();
   const reportRequest = page.waitForResponse(response => new URL(response.url()).pathname === "/api/scholly/weekly-report");
   const reportSummary = page.getByText("Your week with Scholly", { exact: true });
   await reportSummary.click();

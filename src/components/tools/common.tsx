@@ -58,20 +58,33 @@ export async function request<T>(url: string, body?: unknown, signal?: AbortSign
   return res.json();
 }
 export function useData<T>(url: string) {
-  const [data, set] = useState<T | null>();
+  const [result, set] = useState<{url:string; data:T | null}>();
   useEffect(() => {
     if (!url) return;
     const c = new AbortController();
-    request<T>(url, undefined, c.signal)
-      .then((d) => {
-        if (!c.signal.aborted) set(d);
-      })
-      .catch(() => {
-        if (!c.signal.aborted) set(null);
-      });
-    return () => c.abort();
+    let failed = false;
+    function load() {
+      failed = false;
+      request<T>(url, undefined, c.signal)
+        .then((data) => {
+          if (!c.signal.aborted) set({url,data});
+        })
+        .catch(() => {
+          if (c.signal.aborted) return;
+          failed = true;
+          set({url,data:null});
+        });
+    }
+    // Retry failed reads only. Never replay a submission on reconnect.
+    const recover = () => { if (failed) load(); };
+    window.addEventListener("online", recover);
+    load();
+    return () => {
+      c.abort();
+      window.removeEventListener("online", recover);
+    };
   }, [url]);
-  return data;
+  return result?.url === url ? result.data : undefined;
 }
 export function download(name: string, blob: Blob) {
   const link = document.createElement("a");

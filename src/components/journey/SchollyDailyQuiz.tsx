@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useId, useState, type FormEvent } from "react";
-import { ClipboardList } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import { Button } from "@/components/ui/Button";
 import { isLocale, type Locale } from "@/i18n/config";
@@ -12,20 +11,7 @@ import { announceSchollyPointsChanged } from "@/lib/scholly-points-client";
 export default function SchollyDailyQuiz({ profileId }: { profileId: number }) {
   const language = useLocale();
   const locale = isLocale(language) ? language : "uz";
-  const t = useTranslations("schollyQuiz");
-  const [open, setOpen] = useState(false);
-
-  return (
-    <details
-      className="sb-overview-panel"
-      onToggle={(event) => setOpen(event.currentTarget.open)}
-    >
-      <summary className="flex min-h-11 cursor-pointer items-center gap-2 text-base font-semibold text-ink-heading">
-        <ClipboardList className="h-5 w-5" aria-hidden="true" />{t("title")}
-      </summary>
-      {open && <QuizForm key={`${profileId}:${locale}`} profileId={profileId} locale={locale} />}
-    </details>
-  );
+  return <QuizForm key={`${profileId}:${locale}`} profileId={profileId} locale={locale} />;
 }
 
 function QuizForm({ profileId, locale }: { profileId: number; locale: Locale }) {

@@ -89,7 +89,22 @@ async function readPage(req: Request) {
     // One cached read of the base catalogue (all universities + program fields
     // + source links) instead of 3 full joins per filter change. Treat the
     // cached snapshot as read-only; map into response-local rows below.
-    const bundle = await getCachedUniversitiesBundleForAssessment();
+    // Overlap independent reads. Personalised data never enters the shared catalogue.
+    const mapDetails = searchParams.get("view") === "map-details";
+    const [bundle, funding, owner] = await Promise.all([
+      getCachedUniversitiesBundleForAssessment(),
+      mapDetails ? getCachedScholarshipsBundle().catch(() => null) : null,
+      (async () => {
+        const pId = Number(profileIdStr);
+        if (!Number.isSafeInteger(pId) || pId <= 0) return null;
+        const auth = await authenticate(req);
+        if (!auth.ok || (auth.session.profile.id !== pId && !auth.session.isAdmin)) return null;
+        return getCachedProfileForMatching(pId);
+      })(),
+    ]);
+    const profileData = owner?.profileData ?? null;
+    const matchProfile = owner?.matchProfile ?? null;
+    const chancingProfile = owner?.chancingProfile ?? null;
     // Values on an unverified university row are not suitable for filters,
     // ordering, or chancing inputs. Preserve the database row; sanitize only
     // this response-local copy. Institution type is handled separately and
@@ -125,31 +140,6 @@ async function readPage(req: Request) {
         postStudyWorkVisaYears: null,
       };
     });
-
-    // Get profile for match calculation if provided. The same mapping is used
-    // by Explorer, Chancing and the dashboard, including the structured
-    // activity portfolio and every financial flag.
-    let profileData = null;
-    let matchProfile = null;
-    // The academic checks use the original score units and exam records.
-    let chancingProfile = null;
-    if (profileIdStr) {
-      const pId = Number(profileIdStr);
-      // Personalised matching reads private profile data (GPA, scores,
-      // degree), so only the owner — or an admin — gets it. Anyone else
-      // silently receives the public, unpersonalised list.
-      const auth = await authenticate(req);
-      if (Number.isSafeInteger(pId) && pId > 0 && auth.ok && (auth.session.profile.id === pId || auth.session.isAdmin)) {
-        // 15 s memo of the derived match inputs — the profile and its
-        // activity portfolio are edited far less often than they are read.
-        const cached = await getCachedProfileForMatching(pId);
-        if (cached) {
-          profileData = cached.profileData;
-          matchProfile = cached.matchProfile;
-          chancingProfile = cached.chancingProfile;
-        }
-      }
-    }
 
     // One fingerprint for the whole response: it changes the moment the student
     // edits a score-relevant field, which invalidates memoized fit.
@@ -196,7 +186,7 @@ async function readPage(req: Request) {
       allUnis = allUnis.filter((university) => { const tuition = tuitionFor(university); return tuition != null && tuition.amount <= maxT; });
     }
 
-    const compareAdmission = chancingProfile !== null && (parsedSort.sort === "chance_desc" || parsedSort.sort === "best_desc");
+    const compareAdmission = !mapDetails && chancingProfile !== null && (parsedSort.sort === "chance_desc" || parsedSort.sort === "best_desc");
     const academicProfile = compareAdmission ? originalAcademicRequirementInput(chancingProfile) : null;
     const asOfDate = new Date().toISOString().slice(0, 10);
     // Resolve scoped evidence once when filtering, sorting and rendering reuse it.
@@ -301,7 +291,7 @@ async function readPage(req: Request) {
         rawScore?: number;
         breakdown?: MatchBreakdown;
       } = { matchScore: null, reasons: [], potentialIssues: [] };
-      const academic = matchProfile && bundle.facts?.get(uni.id)?.length ? academicFor(uni.id) : null;
+      const academic = !mapDetails && matchProfile && bundle.facts?.get(uni.id)?.length ? academicFor(uni.id) : null;
       if (matchProfile) {
         const uniData = toUniversityData(uni, bundle.facts.get(uni.id), academicContext);
         // Memoized per profile and university inputs for repeated searches.
@@ -327,8 +317,8 @@ async function readPage(req: Request) {
         },
         fitVersion: CATALOGUE_FIT_VERSION,
         matchScore: hasFitEvidence ? matchInfo.matchScore : null,
-        matchReasons: translateReasons(locale, "university", matchInfo.reasonDetails, matchInfo.reasons),
-        matchIssues: translateReasons(locale, "university", matchInfo.issueDetails, matchInfo.potentialIssues),
+        matchReasons: mapDetails ? [] : translateReasons(locale, "university", matchInfo.reasonDetails, matchInfo.reasons),
+        matchIssues: mapDetails ? [] : translateReasons(locale, "university", matchInfo.issueDetails, matchInfo.potentialIssues),
         // The exact arithmetic behind the score (two-decimal points per
         // dimension) so the UI can show HOW the number was reached instead of
         // asking the student to trust it. Null when there is no profile.
@@ -342,9 +332,8 @@ async function readPage(req: Request) {
 
     // The first atlas request is intentionally tiny. Enrich in the background using
     // the same evidence and permission-checked scores as discovery, without ranking.
-    if(searchParams.get("view")==="map-details"){
+    if(mapDetails){
       const grants=new Map<number,number>();
-      const funding=await getCachedScholarshipsBundle().catch(()=>null);
       const includeAwards=searchParams.get("funding")==="1";
       const awards = [];
       const now = new Date();
