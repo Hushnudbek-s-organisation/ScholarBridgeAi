@@ -381,12 +381,12 @@ export function Navbar({
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchKey, setSearchKey] = useState(0);
+  const closeSearch = useCallback(() => setSearchOpen(false), []);
   // Groups start collapsed and the group holding the active destination opens
   // itself, so the sidebar always shows where the student is without a wall of
   // links. Collapsing another group is remembered for the session.
   const activeGroup = activeTab === "rewards" ? "help" : activeTab === "study-map" ? "plan" : groupOfSection(activeTab);
-  // Default: Home, Explore, My Plan and Applications are open — the core journey
-  // a new student needs. Only After and Help start collapsed to avoid a wall.
+  // Open Home, Explore and the current destination by default.
   const DEFAULT_EXPANDED = new Set<NavGroupId>(["home", "explore"]);
   const [collapsedGroups, setCollapsedGroups] = useState<Record<string, boolean>>(
     () => Object.fromEntries(NAV_GROUPS.map((group) => [group, !(DEFAULT_EXPANDED.has(group as NavGroupId) || group === activeGroup)]))
@@ -456,6 +456,7 @@ export function Navbar({
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+        if (e.defaultPrevented || e.repeat || document.querySelector('dialog[open], [aria-modal="true"]:not([data-sb-drawer])')) return;
         e.preventDefault();
         openSearch();
       } else if (e.key === "Escape") {
@@ -482,7 +483,7 @@ export function Navbar({
       [...(node?.querySelectorAll<HTMLElement>('button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])') ?? [])].filter(
         (el) => !el.hasAttribute("disabled") && el.offsetParent !== null
       );
-    window.setTimeout(() => focusables()[0]?.focus(), 20);
+    const frame = requestAnimationFrame(() => focusables()[0]?.focus());
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "Tab") return;
       const list = focusables();
@@ -499,6 +500,7 @@ export function Navbar({
     };
     document.addEventListener("keydown", onKey);
     return () => {
+      cancelAnimationFrame(frame);
       document.body.style.overflow = prevOverflow;
       document.removeEventListener("keydown", onKey);
       drawerTriggerRef.current?.focus?.();
@@ -670,7 +672,7 @@ export function Navbar({
         {isActive && (
           <Motion.span layoutId={layoutId} className={`absolute inset-0 rounded-control shadow-xs ${activeBg}`} transition={LAYOUT_SPRING} />
         )}
-        <Icon className={`relative h-4 w-4 shrink-0 ${isActive ? "" : item.premium ? "text-amber-600 dark:text-amber-400" : "text-slate-500 dark:text-slate-400"}`} />
+        <Icon aria-hidden className={`relative h-4 w-4 shrink-0 ${isActive ? "" : item.premium ? "text-amber-600 dark:text-amber-400" : "text-slate-500 dark:text-slate-400"}`} />
         <span className="relative min-w-0 flex-1 break-words whitespace-normal">{item.label}</span>
         {item.premium && (
           <span className={`relative rounded-full px-1.5 py-0.5 text-xs font-bold uppercase tracking-wide ${isActive ? "bg-white/20 text-white ring-1 ring-white/30" : "bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-200"}`}>
@@ -751,7 +753,7 @@ export function Navbar({
       onClick={openSearch}
       className="flex min-h-11 w-full items-center gap-2 rounded-control border border-slate-200 bg-slate-50 px-3 py-2 text-left text-xs text-slate-500 transition-colors hover:border-indigo-200 hover:bg-white dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300"
     >
-      <Search className="h-3.5 w-3.5 shrink-0" />
+      <Search aria-hidden className="h-3.5 w-3.5 shrink-0" />
       <span className="min-w-0 flex-1 break-words">{t("searchButton")}</span>
       <kbd className="hidden rounded-control border border-slate-200 bg-white px-1.5 py-0.5 font-sans text-xs text-slate-500 dark:border-slate-600 dark:bg-slate-900 xl:inline">Ctrl K</kbd>
     </Button>
@@ -782,7 +784,7 @@ export function Navbar({
           className="flex min-h-11 min-w-0 flex-col items-center justify-center gap-0.5 rounded-control border border-indigo-200 bg-indigo-50 px-0.5 py-1.5 text-xs font-bold leading-tight tracking-tight text-indigo-700 hover:bg-indigo-100 dark:border-indigo-500/40 dark:bg-indigo-500/10 dark:text-indigo-300"
           title={t("editProfile")}
         >
-          <Pencil className="h-3.5 w-3.5" /> <span className="max-w-full break-words whitespace-normal">{t("edit")}</span>
+          <Pencil aria-hidden className="h-3.5 w-3.5" /> <span className="max-w-full break-words whitespace-normal">{t("edit")}</span>
         </Button>
         {onSwitchProfile && (
           <Button variant="unstyled"
@@ -793,7 +795,7 @@ export function Navbar({
             className="flex min-h-11 min-w-0 flex-col items-center justify-center gap-0.5 rounded-control border border-slate-200 bg-white px-0.5 py-1.5 text-xs font-bold leading-tight tracking-tight text-slate-600 hover:bg-slate-100 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-200"
             title={t("switchAccountTitle")}
           >
-            <ArrowLeftRight className="h-3.5 w-3.5" /> <span className="max-w-full break-words whitespace-normal">{activeProfile ? t("switch") : t("signIn")}</span>
+            <ArrowLeftRight aria-hidden className="h-3.5 w-3.5" /> <span className="max-w-full break-words whitespace-normal">{activeProfile ? t("switch") : t("signIn")}</span>
           </Button>
         )}
         <Button variant="unstyled"
@@ -804,7 +806,7 @@ export function Navbar({
           className="flex min-h-11 min-w-0 flex-col items-center justify-center gap-0.5 rounded-control border border-slate-200 bg-white px-0.5 py-1.5 text-xs font-bold leading-tight tracking-tight text-slate-600 hover:bg-slate-100 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-200"
           title={t("addNewTitle")}
         >
-          <Plus className="h-3.5 w-3.5" /> <span className="max-w-full break-words whitespace-normal">{t("addShort")}</span>
+          <Plus aria-hidden className="h-3.5 w-3.5" /> <span className="max-w-full break-words whitespace-normal">{t("addShort")}</span>
         </Button>
       </div>
     </div>
@@ -813,7 +815,7 @@ export function Navbar({
   const SettingsRow = (
     <div className="space-y-2">
       {journeyHidden && <Button variant="outline" className="w-full" onClick={() => setGuidedJourneyHidden(false)}>{journey("restore")}</Button>}
-      <div className="flex items-center justify-between gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <LanguageSwitcher onLocaleChange={onLocaleChange} compact />
         <ThemeToggle />
         {onLogout && (
@@ -823,7 +825,7 @@ export function Navbar({
             title={t("logout")}
             aria-label={t("logout")}
           >
-            <LogOut className="h-3.5 w-3.5" />
+            <LogOut aria-hidden className="h-3.5 w-3.5" />
           </Button>
         )}
       </div>
@@ -835,28 +837,36 @@ export function Navbar({
     <>
       <a
         href="#main-content"
-        className="sr-only focus:not-sr-only focus:absolute focus:left-3 focus:top-3 focus:z-[70] focus:rounded-control focus:bg-indigo-600 focus:px-4 focus:py-2 focus:text-sm focus:font-semibold focus:text-white"
+        onClick={(event) => {
+          // The hash stores the current destination. Skipping navigation must preserve it.
+          if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+          event.preventDefault();
+          document.getElementById("main-content")?.focus({ preventScroll: true });
+          window.scrollTo({ top: 0, behavior: "instant" });
+        }
+        className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-[70] focus:rounded-control focus:bg-indigo-600 focus:px-4 focus:py-2 focus:text-sm focus:font-semibold focus:text-white"
       >
         {t("skipToContent")}
       </a>
 
       {/* ================= PHONE: TOP BAR ================= */}
       <header data-sb-shell-header className="sticky top-0 z-40 w-full border-b border-slate-200 bg-white shadow-xs dark:border-slate-800 dark:bg-slate-900">
-        <div className="sb-shell-bar flex h-14 items-center gap-1 px-2 sm:gap-2 sm:px-4">
+        <div className="sb-shell-bar flex min-h-14 items-center gap-1 px-2 sm:gap-2 sm:px-4">
           {!pinned && <Button variant="unstyled"
             onClick={() => setDrawerOpen(true)}
             className="sb-shell-menu flex h-11 w-11 shrink-0 items-center justify-center rounded-control text-slate-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800"
             aria-label={t("openMenu")}
+            aria-controls={drawerOpen ? "sb-navigation-drawer" : undefined}
             aria-expanded={drawerOpen}
             aria-haspopup="dialog"
           >
-            <Menu className="h-5 w-5" />
+            <Menu aria-hidden className="h-5 w-5" />
           </Button>}
-          <Button variant="unstyled" className="flex min-h-11 min-w-0 items-center gap-2" onClick={() => go("dashboard")}>
+          <Button variant="unstyled" className="sb-shell-brand flex min-h-11 min-w-0 items-center gap-2 rounded-control hover:bg-slate-100" aria-label={t("dashboard")} onClick={() => go("dashboard")}>
             <div className="sb-logo-well h-8 w-8 shrink-0 overflow-hidden rounded-control border border-slate-200 bg-white shadow-sm">
-              <BrandingImage alt={t("logoAlt")} className="h-8 w-8 object-cover" />
+              <BrandingImage alt="" className="h-8 w-8 object-cover" />
             </div>
-            <span className="break-words text-base font-bold tracking-tight text-slate-900 dark:text-white">{activeTab === "dashboard" ? "ScholarBridgeAI" : tm("appName")}</span>
+            <span translate="no" className="hidden text-base font-bold tracking-tight text-slate-900 min-[540px]:inline dark:text-white">{activeTab === "dashboard" ? "ScholarBridgeAI" : tm("appName")}</span>
           </Button>
           <div className="sb-shell-actions ml-auto flex shrink-0 items-center gap-1">
             <Button variant="unstyled"
@@ -865,15 +875,15 @@ export function Navbar({
               className="sb-shell-search-icon flex h-11 w-11 items-center justify-center rounded-control text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800"
               aria-label={t("searchButton")}
             >
-              <Search className="h-[18px] w-[18px]" />
+              <Search aria-hidden className="h-[18px] w-[18px]" />
             </Button>
             {activeTab === "dashboard" && <div className="sb-home-language"><LanguageSwitcher onLocaleChange={onLocaleChange} compact /></div>}
             {activeProfileId && <SchollyStreakChip key={activeProfileId} profileId={activeProfileId} />}
-            <NotificationBell profileId={activeProfileId ?? null} />
+            <NotificationBell key={activeProfileId ?? "guest"} profileId={activeProfileId ?? null} />
             {activeTab !== "notifications" && <span className="sb-shell-theme hidden sm:inline-flex">
               <ThemeSwitch />
             </span>}
-            {pinned && <Button variant="unstyled" className="inline-flex h-11 w-11 items-center justify-center rounded-full bg-indigo-600 text-sm font-bold text-white" onClick={() => setDrawerOpen(true)} aria-label={t("dockAccount")} aria-expanded={drawerOpen} aria-haspopup="dialog">{initials}</Button>}
+            {pinned && <Button variant="unstyled" className="inline-flex h-11 w-11 items-center justify-center rounded-full bg-indigo-600 text-sm font-bold text-white" onClick={() => setDrawerOpen(true)} aria-controls={drawerOpen ? "sb-navigation-drawer" : undefined} aria-label={t("dockAccount")} aria-expanded={drawerOpen} aria-haspopup="dialog">{initials}</Button>}
           </div>
         </div>
       </header>
@@ -888,7 +898,7 @@ export function Navbar({
         </div>}
       </aside>}
 
-      {layout==="bottom" && <GroupedDock dashboardShortLabel={t("tabHome")} dashboardLabel={labelFor("dashboard")} dashboardActive={activeTab === "dashboard"} onDashboard={() => go("dashboard")} moreLabel={t("tabMore")} onMore={() => setDrawerOpen(true)} groups={[
+      {layout==="bottom" && <GroupedDock dashboardShortLabel={t("tabHome")} dashboardLabel={labelFor("dashboard")} dashboardActive={activeTab === "dashboard"} onDashboard={() => go("dashboard")} moreLabel={t("tabMore")} drawerOpen={drawerOpen} onMore={() => setDrawerOpen(true)} groups={[
         ...groups.filter(({g})=>g!=="home").map(({g,items,label})=>{
           const Icon = GROUP_ICONS_LUCIDE[g];
           return {id:g,label,shortLabel:g==="help" ? moreLabel : t(`dockShort.${g}` as never),icon:<Icon aria-hidden className="h-5 w-5"/>,active:activeGroup===g,count:items.length,content:items.map(i=>renderItem(i,`dock-${g}`))};
@@ -921,10 +931,12 @@ export function Navbar({
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
           >
-            <div className="absolute inset-0 sb-overlay-shade backdrop-blur-[2px]" onClick={() => setDrawerOpen(false)} />
+            <div aria-hidden="true" className="absolute inset-0 sb-overlay-shade backdrop-blur-[2px]" onClick={() => setDrawerOpen(false)} />
             <Motion.aside
               ref={drawerRef}
-              className={`absolute inset-y-0 flex w-[88vw] max-w-sm flex-col overflow-y-auto bg-white shadow-2xl dark:bg-slate-900 ${pinned ? "right-0" : "left-0"}`}
+              data-sb-drawer
+              id="sb-navigation-drawer"
+              className={`absolute inset-y-0 flex w-[min(100vw,24rem)] max-w-full flex-col overflow-y-auto overscroll-contain bg-white pt-[env(safe-area-inset-top)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] shadow-2xl dark:bg-slate-900 ${pinned ? "right-0" : "left-0"}`}
               initial={{ x: pinned ? "100%" : "-100%" }}
               animate={{ x: 0 }}
               exit={{ x: pinned ? "100%" : "-100%" }}
@@ -933,25 +945,25 @@ export function Navbar({
               aria-modal="true"
               aria-label={pinned ? t("dockAccount") : t("mainNav")}
             >
-              <div className="flex items-center justify-between gap-2 border-b border-slate-100 px-4 py-3 dark:border-slate-800">
+              <div className="flex shrink-0 items-center justify-between gap-2 border-b border-slate-100 px-4 py-3 dark:border-slate-800">
                 {Logo}
                 <Button variant="unstyled"
                   onClick={() => setDrawerOpen(false)}
                   className="flex h-11 w-11 shrink-0 items-center justify-center rounded-control text-slate-500 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800"
                   aria-label={t("close")}
                 >
-                  <X className="h-5 w-5" />
+                  <X aria-hidden className="h-5 w-5" />
                 </Button>
               </div>
               <div className="shrink-0 space-y-2.5 px-3 py-3">
                 {renderProfileCard()}
                 {!pinned && SearchButton}
               </div>
-              {!pinned && <nav className="min-h-24 flex-1 overflow-y-auto overscroll-contain px-3 py-3" aria-label={t("mainNav")}>
+              {!pinned && <nav className="flex-1 px-3 py-3" aria-label={t("mainNav")}>
                 {renderGroups("nav-active-drawer")}
                 {renderUtility("nav-active-drawer")}
               </nav>}
-              <div className="border-t border-slate-100 px-3 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] dark:border-slate-800">{SettingsRow}</div>
+              <div className="shrink-0 border-t border-slate-100 px-3 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] dark:border-slate-800">{SettingsRow}</div>
             </Motion.aside>
           </Motion.div>
         )}
@@ -960,7 +972,7 @@ export function Navbar({
       <CommandPalette
         key={searchKey}
         open={searchOpen}
-        onClose={() => setSearchOpen(false)}
+        onClose={closeSearch}
         items={paletteItems}
         onSelect={go}
         profileId={activeProfileId}

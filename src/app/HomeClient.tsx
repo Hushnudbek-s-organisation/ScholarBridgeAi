@@ -344,6 +344,10 @@ export function Home({
   const [wizardEmail, setWizardEmail] = useState("");
   const [pickerMessage, setPickerMessage] = useState<"signInToOpenAccount"|"sessionVerifyFailed"|null>(null);
   const pickerRequest = useRef(0);
+  const closeProfilePicker = useCallback(() => {
+    pickerRequest.current++;
+    setIsPickerOpen(false);
+  }, []);
 
   const openProfileModal = useCallback((isNew = false) => {
     setIsNewProfile(isNew);
@@ -431,7 +435,7 @@ export function Home({
         ? `#${target.section}`
         : `#${target.section}/${target.pane}`;
       writeShellHash(want);
-      window.scrollTo({ top: 0, behavior: "smooth" });
+      window.scrollTo({ top: 0, behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth" });
     }
   }, [openProfileModal, prewarmSearch, writeShellHash]);
 
@@ -1080,7 +1084,21 @@ export function Home({
   };
 
   // "Start for free" → step-by-step onboarding wizard.
-  const startOnboarding = () => setView("wizard");
+  const startOnboarding = () => {
+    setWizardEmail("");
+    setView("wizard");
+  };
+
+  const leaveOnboarding = () => {
+    setWizardEmail("");
+    const url = new URL(window.location.href);
+    if (url.searchParams.has("start")) {
+      url.searchParams.delete("start");
+      window.history.replaceState(window.history.state, "", url);
+    }
+    setView(activeProfile ? "app" : "landing");
+    window.scrollTo({ top: 0, behavior: "instant" });
+  };
 
   const confirmCatalogueSave = async () => {
     if (!saveIntent || !activeProfile || saveState === "saving") return;
@@ -1115,7 +1133,7 @@ export function Home({
       open={isPickerOpen}
       deviceProfiles={deviceProfiles}
       currentId={activeProfile?.id ?? null}
-      onClose={() => {pickerRequest.current++;setIsPickerOpen(false);}}
+      onClose={closeProfilePicker}
       onSelect={handlePickProfile}
       onAuthenticated={commitAuthenticatedProfile}
       onAddNew={handleAddNewFromPicker}
@@ -1155,14 +1173,15 @@ export function Home({
   if (view === "wizard") {
     return (
       <LocaleProvider initialLocale={initialLocale} initialMessages={initialMessages} loadFullMessages={deferredMessages}>
-        <div className="min-h-screen bg-slate-50 px-4 pt-3 pb-[calc(1rem+env(safe-area-inset-bottom))] sm:py-10">
+        <main className="min-h-screen bg-slate-50 px-4 pt-3 pb-[calc(1rem+env(safe-area-inset-bottom))] sm:py-10">
           <OnboardingWizard
             profile={null}
             initialEmail={wizardEmail}
+            onExit={leaveOnboarding}
             onCreated={handleWizardCreated}
             onComplete={handleWizardComplete}
           />
-        </div>
+        </main>
       </LocaleProvider>
     );
   }

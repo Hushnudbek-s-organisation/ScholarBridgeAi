@@ -15,6 +15,7 @@ import { ShowMoreToggle } from "@/components/ui/hubs";import {
   GraduationCap,
   Globe2,
   ArrowRight,
+  Loader2,
   ArrowLeft,
   SkipForward,
   CheckCircle2,
@@ -60,6 +61,7 @@ interface OnboardingWizardProps {
    * already typed is not asked for again.
    */
   initialEmail?: string;
+  onExit?: () => void;
   onCreated?: (profile: StudentProfile) => void;
   onComplete: (updated: StudentProfile) => void;
 }
@@ -125,10 +127,14 @@ const STEPS = [
 
 // Field colours, hover and the indigo focus halo come from `.sb-field` (globals.css).
 const inputCls =
-  "sb-field min-h-11 w-full rounded-surface border px-4 py-3 text-sm text-slate-800 focus:outline-none motion-reduce:transition-none";
-const labelCls = "block text-xs font-bold text-slate-600 uppercase tracking-wide mb-1.5";
+  "sb-field min-h-11 w-full min-w-0 rounded-surface border px-4 py-3 text-base text-slate-800 focus:outline-none motion-reduce:transition-none";
+const labelCls = "block text-sm font-bold text-slate-600 uppercase tracking-wide mb-1.5";
 
-export function OnboardingWizard({ profile, initialEmail, onCreated, onComplete }: OnboardingWizardProps) {
+function isDraftChanged(initial: FormState, current: FormState) {
+  return (Object.keys(initial) as Array<keyof FormState>).some(key => initial[key] !== current[key]);
+}
+
+export function OnboardingWizard({ profile, initialEmail, onExit, onCreated, onComplete }: OnboardingWizardProps) {
   const { locale } = useLocaleContext();
   const newCopy = {
     en: ["Build your study plan", "GPA (out of 5)", "IELTS score", "Annual budget (USD)", "Explore universities", "Explore scholarships", "Sign in with Telegram", "Use a Telegram account already linked to ScholarBridgeAI."],
@@ -136,6 +142,7 @@ export function OnboardingWizard({ profile, initialEmail, onCreated, onComplete 
     ru: ["Составьте план поступления", "GPA (из 5)", "Балл IELTS", "Годовой бюджет (USD)", "Посмотреть университеты", "Посмотреть стипендии", "Войти через Telegram", "Используйте Telegram, уже привязанный к ScholarBridgeAI."],
   }[locale];
   const tCountry = useTranslations("countryNames");
+  const tNav = useTranslations("nav");
   const tCommon = useTranslations("common");
   const tOnboarding = useTranslations("onboarding");
   const tDisc = useTranslations("careerDiscovery");
@@ -158,6 +165,16 @@ export function OnboardingWizard({ profile, initialEmail, onCreated, onComplete 
   };
   const [onboardingPath, setOnboardingPath] = useState<OnboardingPath | null>(inferPath);
   const [step, setStep] = useState<number>(startStep);
+  const [attempted, setAttempted] = useState(false);
+  const heading = useRef<HTMLHeadingElement>(null);
+  const previousStep = useRef(profile ? startStep : null);
+  useEffect(() => {
+    // Enter each new step at its heading, even when the previous step was much longer.
+    if (previousStep.current === step) return;
+    previousStep.current = step;
+    heading.current?.focus({ preventScroll: true });
+    heading.current?.scrollIntoView({ block: "start", behavior: "instant" });
+  }, [step]);
   const fresh = profile == null;
   const phase = fresh ? (step + 1) % STEPS.length : step;
   const [createdId, setCreatedId] = useState<number | null>(profile?.id ?? null);
@@ -199,6 +216,18 @@ export function OnboardingWizard({ profile, initialEmail, onCreated, onComplete 
     researchPublications: profile?.researchPublications != null ? String(profile.researchPublications) : "",
     extracurriculars: profile?.extracurriculars || "",
   });
+
+  const [initialDraft] = useState(form);
+  const unsaved = fresh && isDraftChanged(initialDraft, form) && !finished && createdId == null;
+  useEffect(() => {
+    if (!unsaved) return;
+    const warn = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = true;
+    };
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [unsaved]);
 
   const set = <K extends keyof FormState>(key: K, value: FormState[K]) =>
     setForm((f) => ({ ...f, [key]: value }));
@@ -433,13 +462,14 @@ export function OnboardingWizard({ profile, initialEmail, onCreated, onComplete 
     const id = nameError ? "ob-name" : emailError ? "ob-email" : passwordError ? "ob-password" : null;
     if (!id) return;
     const element = document.getElementById(id);
-    element?.scrollIntoView({ block: "center", behavior: "smooth" });
+    element?.scrollIntoView({ block: "center", behavior: "instant" });
     element?.focus({ preventScroll: true });
   };
 
   const handleNext = async () => {
+    if (saving) return;
     if (phase === 0 && step0Invalid) {
-      setError(step0Problems.join(" · "));
+      setAttempted(true);
       focusFirstProblem();
       return;
     }
@@ -472,7 +502,17 @@ export function OnboardingWizard({ profile, initialEmail, onCreated, onComplete 
 
   const handleBack = () => {
     setError("");
-    setStep((s) => Math.max(0, s - 1));
+    setAttempted(false);
+    if (step === 0) {
+      const discard = {
+        en: "Leave setup? Your answers will be lost.",
+        uz: "Ro‘yxatdan o‘tishni tark etasizmi? Javoblaringiz saqlanmaydi.",
+        ru: "Выйти из регистрации? Ваши ответы не сохранятся.",
+      };
+      if (!unsaved || window.confirm(discard[locale])) onExit?.();
+      return;
+    }
+    setStep((s) => s - 1);
   };
 
   const countrySearching = countrySearch.trim() !== "";
@@ -516,7 +556,7 @@ export function OnboardingWizard({ profile, initialEmail, onCreated, onComplete 
           <p className="text-sm text-slate-500 leading-relaxed">{tOnboarding("doneBody")}</p>
           <Button variant="unstyled"
             onClick={() => onComplete(profile ?? ({} as StudentProfile))}
-            className="inline-flex items-center gap-2 px-6 py-3 bg-indigo-600 text-white font-bold rounded-surface shadow-md hover:bg-indigo-700 transition-all"
+            className="inline-flex items-center gap-2 px-6 py-3 bg-indigo-600 text-white font-bold rounded-surface shadow-md hover:bg-indigo-700 transition-colors"
           >
             <Sparkles className="h-4 w-4" /> {tOnboarding("goToDashboard")}
           </Button>
@@ -527,16 +567,16 @@ export function OnboardingWizard({ profile, initialEmail, onCreated, onComplete 
 
   const stepInfo = STEPS[phase];
   const StepIcon = stepInfo.icon;
-  const progressPct = Math.round((step / (STEPS.length - 1)) * 100);
+  const progressPct = Math.round(((step + 1) / STEPS.length) * 100);
   const isLast = step === STEPS.length - 1;
-  const nextDisabled = saving || (phase === 0 && step0Invalid);
+  const nextDisabled = saving;
 
   return (
     <div className="mx-auto w-full min-w-0 max-w-3xl">
       {/* Progress header */}
       <div className="mb-4 sm:mb-5">
-        <h1 className="mb-3 text-2xl font-extrabold text-slate-900 dark:text-slate-50">{newCopy[0]}</h1>
-        <div className="flex items-center justify-between mb-2">
+        <h1 ref={heading} tabIndex={-1} className="mb-3 scroll-mt-4 text-2xl font-extrabold text-slate-900 dark:text-slate-50">{newCopy[0]}</h1>
+        <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
           <p className="min-w-0 break-words text-sm font-bold uppercase tracking-wide text-slate-600">
             {createdId == null ? tOnboarding("createAccount") : tOnboarding("completeProfile")}
           </p>
@@ -544,8 +584,8 @@ export function OnboardingWizard({ profile, initialEmail, onCreated, onComplete 
             {tOnboarding("stepCount", { current: step + 1, total: STEPS.length })}
           </p>
         </div>
-        <div className="h-2.5 bg-slate-200 rounded-full overflow-hidden">
-          <ProgressFill value={Math.max(progressPct, 8)} className="h-full bg-indigo-600 rounded-full transition-all duration-500 ease-out" />
+        <div role="progressbar" aria-label={tOnboarding(`stepTitles.${stepInfo.titleKey}` as never)} aria-valuemin={1} aria-valuemax={STEPS.length} aria-valuenow={step + 1} className="h-2.5 bg-slate-200 rounded-full overflow-hidden">
+          <ProgressFill value={progressPct} className="h-full bg-indigo-600 rounded-full" />
         </div>
         <div className="flex items-center gap-2 mt-3">
           <div className="h-8 w-8 rounded-surface bg-indigo-600 text-white flex items-center justify-center shrink-0">
@@ -567,6 +607,9 @@ export function OnboardingWizard({ profile, initialEmail, onCreated, onComplete 
       <form
         onSubmit={(event) => { event.preventDefault(); void handleNext(); }}
         key={step}
+        noValidate={phase === 0}
+        aria-busy={saving}
+        onChange={() => { if (error) setError(""); }}
         className="relative min-w-0 rounded-overlay border border-slate-200 bg-white p-4 shadow-md animate-fadeIn sm:p-6 lg:p-8"
       >
         {error && (
@@ -577,8 +620,8 @@ export function OnboardingWizard({ profile, initialEmail, onCreated, onComplete 
             {error}
           </div>
         )}
-        {!error && phase === 0 && step0Invalid && (
-          <p className="mb-4 text-sm font-semibold text-slate-500 dark:text-slate-400">
+        {!error && attempted && phase === 0 && step0Invalid && (
+          <p role="alert" className="mb-4 text-sm font-semibold text-rose-700 dark:text-rose-300">
             {/* Only pre-existing accounts (no password step) get the short note. */}
             {isNewAccount ? step0Problems.join(" · ") : tOnboarding("identityRequired")}
           </p>
@@ -595,14 +638,15 @@ export function OnboardingWizard({ profile, initialEmail, onCreated, onComplete 
                 autoComplete="name"
                 required
                 aria-required="true"
-                aria-invalid={step0Invalid && !form.name.trim() ? true : undefined}
+                aria-invalid={(attempted && nameError) || undefined}
+                aria-describedby={attempted && nameError ? "ob-name-error" : undefined}
                 className={inputCls}
                 placeholder={tOnboarding("fullNamePlaceholder")}
                 value={form.name}
                 onChange={(e) => set("name", e.target.value)}
               />
-              {nameError && (
-                <p className="mt-1.5 text-sm font-semibold text-rose-600 dark:text-rose-300">
+              {attempted && nameError && (
+                <p id="ob-name-error" className="mt-1.5 text-sm font-semibold text-rose-600 dark:text-rose-300">
                   {tOnboarding("errorNameRequired")}
                 </p>
               )}
@@ -619,7 +663,10 @@ export function OnboardingWizard({ profile, initialEmail, onCreated, onComplete 
                 inputMode="email"
                 required={!placeholderEmail}
                 aria-required={!placeholderEmail}
-                aria-invalid={step0Invalid && !form.email.trim() && !placeholderEmail ? true : undefined}
+                autoCapitalize="off"
+                spellCheck={false}
+                aria-invalid={(attempted && emailError) || undefined}
+                aria-describedby={attempted && emailError ? "ob-email-error" : undefined}
                 className={inputCls}
                 placeholder={tOnboarding("emailPlaceholder")}
                 value={form.email}
@@ -628,8 +675,8 @@ export function OnboardingWizard({ profile, initialEmail, onCreated, onComplete 
                 // correct-looking address fails: normalise on blur.
                 onBlur={() => set("email", form.email.trim().toLowerCase())}
               />
-              {emailError && (
-                <p className="mt-1.5 text-sm font-semibold text-rose-600 dark:text-rose-300">
+              {attempted && emailError && (
+                <p id="ob-email-error" className="mt-1.5 text-sm font-semibold text-rose-600 dark:text-rose-300">
                   {!emailTrimmed ? tOnboarding("errorEmailRequired") : tOnboarding("errorEmailInvalid")}
                 </p>
               )}
@@ -649,7 +696,7 @@ export function OnboardingWizard({ profile, initialEmail, onCreated, onComplete 
                     type={showPassword ? "text" : "password"}
                     required
                     aria-required="true"
-                    aria-invalid={passwordError ? true : undefined}
+                    aria-invalid={(attempted && passwordError) || undefined}
                     aria-describedby="ob-password-help"
                     className={`${inputCls} pr-12`}
                     placeholder={tOnboarding("passwordPlaceholder", { minimum: MIN_PASSWORD_LENGTH })}
@@ -674,7 +721,7 @@ export function OnboardingWizard({ profile, initialEmail, onCreated, onComplete 
                   </Button>
                 </div>
                 <p id="ob-password-help" className="mt-2 text-sm text-slate-500 dark:text-slate-400">
-                  {passwordError
+                  {(attempted || form.password.length > 0) && passwordError
                     ? tOnboarding("weakPassword", { minimum: MIN_PASSWORD_LENGTH })
                     : tOnboarding("passwordHelp")}
                 </p>
@@ -742,15 +789,15 @@ export function OnboardingWizard({ profile, initialEmail, onCreated, onComplete 
         {fresh && phase === 1 && (
           <div className="my-4 grid gap-3 sm:grid-cols-3">
             <label className="text-sm font-semibold">{newCopy[1]}
-              <input className={inputCls} type="number" min="0" max="5" step="0.01" inputMode="decimal"
+              <input className={inputCls} type="number" name="gpa" autoComplete="off" min="0" max="5" step="0.01" inputMode="decimal"
                 value={form.gpa} onChange={(event) => setForm((current) => ({ ...current, gpa: event.target.value, gpaScale: "5" }))} />
             </label>
             <label className="text-sm font-semibold">{newCopy[2]}
-              <input className={inputCls} type="number" min="0" max="9" step="0.5" inputMode="decimal"
+              <input className={inputCls} type="number" name="ielts" autoComplete="off" min="0" max="9" step="0.5" inputMode="decimal"
                 value={form.ieltsScore} onChange={(event) => set("ieltsScore", event.target.value)} />
             </label>
             <label className="text-sm font-semibold">{newCopy[3]}
-              <input className={inputCls} type="number" min="0" max="10000000" step="1" inputMode="numeric"
+              <input className={inputCls} type="number" name="annual-budget" autoComplete="off" min="0" max="10000000" step="1" inputMode="numeric"
                 value={form.budgetAnnualUsd} onChange={(event) => set("budgetAnnualUsd", event.target.value)} />
             </label>
           </div>
@@ -902,11 +949,15 @@ export function OnboardingWizard({ profile, initialEmail, onCreated, onComplete 
         {phase === 2 && (
           <div className="space-y-4">
             <div>
-              <label className={labelCls}>{tOnboarding("annualBudgetLabel")}</label>
+              <label htmlFor="ob-annual-budget" className={labelCls}>{tOnboarding("annualBudgetLabel")}</label>
               <div className="relative">
                 <span className="absolute left-4 top-1/2 -translate-y-1/2 text-sm font-bold text-slate-500">$</span>
                 <input
+                  id="ob-annual-budget"
+                  name="annual-budget"
                   type="number"
+                  autoComplete="off"
+                  inputMode="numeric"
                   min="0"
                   className={`${inputCls} pl-8`}
                   placeholder="25000"
@@ -949,12 +1000,17 @@ export function OnboardingWizard({ profile, initialEmail, onCreated, onComplete 
           <div className="space-y-3">
             <input
               type="search"
+              name="country-search"
+              autoComplete="off"
               value={countrySearch}
               onChange={(e) => setCountrySearch(e.target.value)}
               placeholder={`🔍 ${tCommon("searchCountry")}`}
               aria-label={tCommon("searchCountry")}
-              className="min-h-11 w-full max-w-sm rounded-surface border border-slate-200 bg-white px-3 py-2 text-sm text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-100"
+              className="min-h-11 w-full max-w-sm rounded-surface border border-slate-200 bg-white px-3 py-2 text-base text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-100"
             />
+            {visibleWizardCountries.length === 0 && (
+              <p role="status" className="text-sm text-slate-600">{tNav("searchEmpty")}</p>
+            )}
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
             {visibleWizardCountries.map((c) => {
               const active = form.preferredCountries.some((value) => countriesMatch(value, c));
@@ -971,7 +1027,7 @@ export function OnboardingWizard({ profile, initialEmail, onCreated, onComplete 
                       : "border-slate-200 bg-white text-slate-600 hover:border-indigo-300"
                   }`}
                 >
-                  <span className="inline-flex items-center gap-1.5">
+                  <span className="inline-flex max-w-full items-center gap-1.5 [overflow-wrap:anywhere]">
                     <CountryFlag country={c} size="sm" />
                     {countryKey ? tCountry(countryKey) : c}
                   </span>
@@ -1002,9 +1058,8 @@ export function OnboardingWizard({ profile, initialEmail, onCreated, onComplete 
           </div>
         )}
 
-        {/* Legal copy and controls share the phone's sticky panel so the
-            consent note stays visible instead of slipping behind the actions. */}
-        <div className="sticky bottom-0 z-20 -mx-4 -mb-4 mt-3 flex flex-col rounded-b-3xl border-t border-slate-200 bg-white/95 px-3 pt-2.5 pb-[calc(0.75rem+env(safe-area-inset-bottom))] shadow-[0_-8px_24px_rgba(15,23,42,0.06)] backdrop-blur sm:static sm:mx-0 sm:mb-0 sm:mt-4 sm:rounded-none sm:border-0 sm:bg-transparent sm:px-0 sm:pt-0 sm:pb-0 sm:shadow-none sm:backdrop-blur-none">
+        {/* Keep the legal links and actions in flow so they never cover a focused field. */}
+        <div className="-mx-4 -mb-4 mt-3 flex flex-col rounded-b-3xl border-t border-slate-200 bg-white/95 px-3 pt-2.5 pb-[calc(0.75rem+env(safe-area-inset-bottom))] shadow-[0_-8px_24px_rgba(15,23,42,0.06)] backdrop-blur sm:static sm:mx-0 sm:mb-0 sm:mt-4 sm:rounded-none sm:border-0 sm:bg-transparent sm:px-0 sm:pt-0 sm:pb-0 sm:shadow-none sm:backdrop-blur-none">
           <p className="mb-2 text-center text-sm leading-relaxed text-slate-500 dark:text-slate-400 sm:mb-0">
             {tOnboarding("consentIntro")}{" "}
             <a href="/terms" target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-control px-1 align-middle underline text-indigo-700 hover:text-indigo-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500">
@@ -1015,11 +1070,11 @@ export function OnboardingWizard({ profile, initialEmail, onCreated, onComplete 
               {tOnboarding("privacyLabel")}
             </a>.
           </p>
-          <div className="flex w-full items-center gap-1.5 sm:mt-4 sm:gap-2 sm:border-t sm:border-slate-100 sm:pt-5">
+          <div className="flex w-full flex-wrap items-center gap-1.5 sm:mt-4 sm:gap-2 sm:border-t sm:border-slate-100 sm:pt-5">
             <Button variant="unstyled"
               type="button"
               onClick={handleBack}
-              disabled={step === 0}
+              disabled={saving || (step === 0 && !onExit)}
               className="inline-flex min-h-11 shrink-0 items-center justify-center gap-1.5 rounded-surface border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-2 focus-visible:ring-offset-white disabled:cursor-not-allowed disabled:bg-slate-50 disabled:text-slate-500 disabled:hover:bg-slate-50 dark:focus-visible:ring-offset-slate-100 motion-reduce:transition-none sm:px-4"
             >
               <ArrowLeft aria-hidden="true" className="h-3.5 w-3.5" /> {tOnboarding("back")}
@@ -1039,12 +1094,13 @@ export function OnboardingWizard({ profile, initialEmail, onCreated, onComplete 
             <Button variant="unstyled"
               type="submit"
               disabled={nextDisabled}
-              className={`ml-auto inline-flex min-h-12 shrink-0 items-center justify-center gap-2 rounded-surface px-4 py-3 text-sm font-bold transition-[background-color,box-shadow,color] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-2 focus-visible:ring-offset-white dark:focus-visible:ring-offset-slate-100 motion-reduce:transition-none ${
+              className={`ml-auto inline-flex min-h-12 min-w-0 max-w-full items-center justify-center gap-2 rounded-surface px-4 py-3 text-sm font-bold transition-[background-color,box-shadow,color] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-2 focus-visible:ring-offset-white dark:focus-visible:ring-offset-slate-100 motion-reduce:transition-none ${
                 nextDisabled
                   ? "cursor-not-allowed bg-slate-200 text-slate-600 shadow-none"
                   : "bg-gradient-to-r from-indigo-600 to-violet-600 text-white shadow-md shadow-indigo-600/20 hover:from-indigo-700 hover:to-violet-700"
               }`}
             >
+              {saving && <Loader2 aria-hidden className="h-4 w-4 animate-spin" />}
               {saving
                 ? tOnboarding("saving")
                 : isLast

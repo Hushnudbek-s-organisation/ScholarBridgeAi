@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect, useState, useRef, useCallback } from "react";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import { Bell, CheckCheck, Loader2, Settings2 } from "lucide-react";
 import { computePanelGeometry } from "@/lib/panelPlacement";
 import { Button } from "@/components/ui/Button";
@@ -28,6 +28,12 @@ interface NotificationBellProps {
 
 export function NotificationBell({ profileId, placement = "down" }: NotificationBellProps) {
   const t = useTranslations("bell");
+  const common = useTranslations("common");
+  const locale = useLocale();
+  const panelId = React.useId();
+  const trigger = useRef<HTMLButtonElement>(null);
+  const [marking, setMarking] = useState(false);
+  const [failure, setFailure] = useState<"load" | "mark" | null>(null);
   const [items, setItems] = useState<NotificationItem[]>([]);
   const [open, setOpen] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -74,14 +80,20 @@ export function NotificationBell({ profileId, placement = "down" }: Notification
 
   const load = useCallback(async (unreadOnly = false) => {
     if (!profileId) return;
+    setFailure(null);
     setLoading(true);
     try {
       const res = await fetch(
         `/api/notifications?profileId=${profileId}&limit=20${unreadOnly ? "&unreadOnly=true" : ""}`
       );
       const data = await res.json();
-      if (res.ok && data.notifications) setItems(data.notifications);
+      if (!res.ok || !Array.isArray(data.notifications)) {
+        setFailure("load");
+        return;
+      }
+      setItems(data.notifications);
     } catch (err) {
+      setFailure("load");
       console.error("Failed to load notifications:", err);
     } finally {
       setLoading(false);
@@ -92,26 +104,46 @@ export function NotificationBell({ profileId, placement = "down" }: Notification
     if (profileId) void Promise.resolve().then(() => load());
   }, [profileId, load]);
 
-  // Close on outside click.
   useEffect(() => {
-    const onClick = (e: MouseEvent) => {
-      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
+    if (!open) return;
+    const dismissOutside = (event: Event) => {
+      if (event.target instanceof Node && !ref.current?.contains(event.target)) setOpen(false);
     };
-    document.addEventListener("mousedown", onClick);
-    return () => document.removeEventListener("mousedown", onClick);
-  }, []);
+    const escape = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || event.defaultPrevented) return;
+      event.preventDefault();
+      setOpen(false);
+      trigger.current?.focus();
+    };
+    document.addEventListener("pointerdown", dismissOutside);
+    document.addEventListener("focusin", dismissOutside);
+    document.addEventListener("keydown", escape);
+    return () => {
+      document.removeEventListener("pointerdown", dismissOutside);
+      document.removeEventListener("focusin", dismissOutside);
+      document.removeEventListener("keydown", escape);
+    };
+  }, [open]);
 
   const markAllRead = async () => {
-    if (!profileId) return;
+    if (!profileId || marking) return;
+    setFailure(null);
+    setMarking(true);
     try {
-      await fetch("/api/notifications", {
+      const res = await fetch("/api/notifications", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ profileId, all: true }),
       });
+      if (!res.ok || (await res.json()).success !== true) {
+        setFailure("mark");
+        return;
+      }
       setItems((prev) => prev.map((n) => ({ ...n, isRead: true })));
-    } catch (err) {
-      console.error(err);
+    } catch {
+      setFailure("mark");
+    } finally {
+      setMarking(false);
     }
   };
 
@@ -129,12 +161,15 @@ export function NotificationBell({ profileId, placement = "down" }: Notification
   return (
     <div className="relative" ref={ref}>
       <Button variant="unstyled"
+        ref={trigger}
+        aria-expanded={open}
+        aria-controls={open ? panelId : undefined}
         onClick={toggle}
         className="relative grid min-h-11 min-w-11 place-items-center text-slate-600 hover:text-indigo-600 hover:bg-slate-100 rounded-control transition-colors"
         title={t("title")}
         aria-label={t("title")} data-scholly-help="notifications"
       >
-        <Bell className="h-4 w-4" />
+        <Bell aria-hidden className="h-4 w-4" />
         {unreadCount > 0 && (
           <span className="absolute -top-0.5 -right-0.5 h-4 min-w-4 px-0.5 rounded-full bg-rose-600 text-white text-xs font-bold flex items-center justify-center">
             {unreadCount > 9 ? "9+" : unreadCount}
@@ -144,6 +179,9 @@ export function NotificationBell({ profileId, placement = "down" }: Notification
 
       {open && (
         <div
+          id={panelId}
+          role="region"
+          aria-label={t("title")}
           // Vertical: opens above the bell when it sits near the bottom of the
           // screen (desktop sidebar footer) and below it in a top header —
           // `computePanel` picks the direction with enough room and clamps the
@@ -152,43 +190,53 @@ export function NotificationBell({ profileId, placement = "down" }: Notification
           // bell's viewport position, so the panel stays fully on screen.
           className={`absolute ${
             openUp ? "bottom-full mb-2" : "top-full mt-1"
-          } ${anchor === "left" ? "left-0" : "right-0"} w-80 max-h-96 overflow-y-auto bg-white rounded-overlay border border-slate-200 shadow-xl z-50`}
+          } ${anchor === "left" ? "left-0" : "right-0"} w-80 max-h-96 overflow-y-auto overscroll-contain [overflow-wrap:anywhere] bg-white rounded-overlay border border-slate-200 shadow-xl z-50`}
           style={{
             ...(panelWidth ? { width: panelWidth } : null),
             ...(maxHeight ? { maxHeight: maxHeight } : null),
           }}
         >
-          <div className="flex items-center justify-between px-4 py-3 border-b border-slate-100">
+          <div className="flex flex-wrap items-center justify-between gap-x-2 border-b border-slate-100 px-3 py-2">
             <p className="text-sm font-extrabold text-slate-800">{t("title")}</p>
-            <div className="flex items-center gap-3">
+            <div className="flex w-full flex-wrap items-center justify-between gap-x-2">
               {unreadCount > 0 && (
                 <Button variant="unstyled"
                   onClick={markAllRead}
-                  className="flex items-center gap-1 text-xs font-bold text-indigo-600 hover:text-indigo-800"
+                  disabled={marking}
+                  aria-busy={marking}
+                  className="inline-flex min-h-11 min-w-0 items-center gap-1 rounded-control px-1 text-sm font-semibold text-indigo-700 hover:text-indigo-800"
                 >
-                  <CheckCheck className="h-3 w-3" /> {t("markAll")}
+                  {marking ? <Loader2 aria-hidden className="h-4 w-4 shrink-0 animate-spin" /> : <CheckCheck aria-hidden className="h-4 w-4 shrink-0" />} {t("markAll")}
                 </Button>
               )}
               {/* Telegram & notification settings (hash deep-link → tab) */}
               <a
                 href="#notifications"
                 onClick={() => setOpen(false)}
-                className="flex items-center gap-1 text-xs font-bold text-sky-600 hover:text-sky-800"
+                className="inline-flex min-h-11 min-w-0 items-center gap-1 rounded-control px-1 text-sm font-semibold text-sky-700 hover:text-sky-800"
                 title={t("settings")}
               >
-                <Settings2 className="h-3 w-3" /> {t("settings")}
+                <Settings2 aria-hidden className="h-4 w-4 shrink-0" /> {t("settings")}
               </a>
             </div>
           </div>
 
+          {failure && (
+            <div role="alert" className="flex flex-wrap items-center justify-between gap-x-2 bg-rose-50 px-4 py-2 text-sm text-rose-800">
+              {common("error")}
+              <Button size="sm" variant="outline" onClick={() => void (failure === "load" ? load() : markAllRead())}>
+                {common("sectionError.retry")}
+              </Button>
+            </div>
+          )}
           {loading ? (
-            <div className="flex items-center justify-center gap-2 p-6 text-xs text-slate-500">
+            <div role="status" className="flex items-center justify-center gap-2 p-6 text-sm text-slate-500">
               <Loader2 className="h-4 w-4 animate-spin" /> {t("loading")}
             </div>
-          ) : items.length === 0 ? (
+          ) : failure === "load" ? null : items.length === 0 ? (
             <div className="p-6 text-center">
               <p className="text-sm text-slate-500">{t("empty")}</p>
-              <a href="#notifications" onClick={() => setOpen(false)} className="mt-2 inline-block text-xs font-bold text-sky-600 hover:text-sky-800">
+              <a href="#notifications" onClick={() => setOpen(false)} className="mt-2 inline-flex min-h-11 items-center text-sm font-semibold text-sky-700 hover:text-sky-800">
                 {t("emptyTelegram")}
               </a>
             </div>
@@ -201,7 +249,7 @@ export function NotificationBell({ profileId, placement = "down" }: Notification
                       <p className="text-sm font-bold text-slate-800">{n.title} {n.count>1&&<span className="ml-1 text-xs">×{n.count}</span>}</p>
                       <p className="text-sm text-slate-500 mt-0.5 leading-relaxed">{n.body}</p>
                       <p className="text-sm text-slate-500 mt-1">
-                        {new Date(n.createdAt).toLocaleString()}
+                        {new Date(n.createdAt).toLocaleString(locale)}
                       </p>
                     </div>
                     {!n.isRead && <span className="h-2 w-2 rounded-full bg-indigo-500 shrink-0 mt-1.5" />}

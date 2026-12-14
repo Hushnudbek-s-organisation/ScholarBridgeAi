@@ -6,6 +6,7 @@ import { ShieldCheck, X, LogIn, Loader2, Plus, Mail, Send, Eye, EyeOff } from "l
 import { StudentProfile } from "./Navbar";
 import { TelegramCodeFlow } from "./telegram/TelegramCodeFlow";
 import { isTelegramPlaceholderEmail } from "@/lib/telegram/placeholder";
+import { useDialogFocusTrap } from "@/hooks/useDialogFocusTrap";
 import { Button } from "@/components/ui/Button";
 import { profileFromSessionEnvelope } from "@/lib/authenticatedProfile";
 
@@ -58,52 +59,15 @@ export function ProfilePicker({ open, deviceProfiles, currentId, onClose, onSele
    * screen-reader user could tab into the page behind the overlay.
    */
   const dialogRef = useRef<HTMLDivElement | null>(null);
-  const triggerRef = useRef<HTMLElement | null>(null);
+  const emailRef = useRef<HTMLInputElement>(null);
+  const passwordRef = useRef<HTMLInputElement>(null);
   const close = useCallback(() => {
     alive.current=false;
     setSignInError("");
     onClose();
   }, [onClose]);
 
-  useEffect(() => {
-    if (!open) return;
-    triggerRef.current = document.activeElement as HTMLElement | null;
-    const prevOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    const node = dialogRef.current;
-    const focusables = () =>
-      [
-        ...(node?.querySelectorAll<HTMLElement>(
-          'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
-        ) ?? []),
-      ].filter((el) => el.offsetParent !== null);
-    window.setTimeout(() => focusables()[0]?.focus(), 20);
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        e.preventDefault();
-        close();
-        return;
-      }
-      if (e.key !== "Tab") return;
-      const list = focusables();
-      if (list.length === 0) return;
-      const first = list[0];
-      const last = list[list.length - 1];
-      if (e.shiftKey && document.activeElement === first) {
-        e.preventDefault();
-        last.focus();
-      } else if (!e.shiftKey && document.activeElement === last) {
-        e.preventDefault();
-        first.focus();
-      }
-    };
-    document.addEventListener("keydown", onKey);
-    return () => {
-      document.body.style.overflow = prevOverflow;
-      document.removeEventListener("keydown", onKey);
-      triggerRef.current?.focus?.();
-    };
-  }, [open, close]);
+  useDialogFocusTrap({ open, dialogRef, onEscape: close });
 
   useEffect(() => {
     if (!open) return;
@@ -124,10 +88,13 @@ export function ProfilePicker({ open, deviceProfiles, currentId, onClose, onSele
 
   const handleSignIn = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (signInBusy) return;
     if (!email.trim() || !password.trim()) {
+      (!email.trim() ? emailRef : passwordRef).current?.focus();
       setSignInError(t("bothRequired"));
       return;
     }
+    setMethod("email");
     setSignInBusy(true);
     setSignInError("");
     try {
@@ -145,7 +112,10 @@ export function ProfilePicker({ open, deviceProfiles, currentId, onClose, onSele
       setSignInError("");
       onAuthenticated(authenticated);
     } catch (err: unknown) {
-      if(alive.current)setSignInError(err instanceof Error ? err.message : t("failed"));
+      if (alive.current) {
+        setSignInError(err instanceof Error ? err.message : t("failed"));
+        passwordRef.current?.focus();
+      }
     } finally {
       if(alive.current)setSignInBusy(false);
     }
@@ -154,28 +124,28 @@ export function ProfilePicker({ open, deviceProfiles, currentId, onClose, onSele
   if (!open) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto sb-overlay-shade p-3 backdrop-blur-xs sm:p-4">
+    <div className="fixed inset-0 z-[65] flex items-start justify-center overflow-y-auto overscroll-contain sb-overlay-shade px-3 pt-[max(.75rem,env(safe-area-inset-top))] pb-[max(.75rem,env(safe-area-inset-bottom))] backdrop-blur-xs sm:px-4">
       <div
         ref={dialogRef}
         role="dialog"
         aria-modal="true"
         aria-labelledby="picker-title"
-        className="my-6 w-full max-w-md overflow-hidden rounded-overlay border border-slate-200 bg-white shadow-2xl dark:border-slate-700 dark:bg-slate-900"
+        className="my-auto flex max-h-full min-w-0 w-full max-w-md flex-col overflow-y-auto overscroll-contain [overflow-wrap:anywhere] rounded-overlay border border-slate-200 bg-white shadow-2xl dark:border-slate-700 dark:bg-slate-900"
       >
         {/* Header */}
-        <div className="flex items-center justify-between bg-gradient-to-r from-indigo-700 via-violet-700 to-indigo-800 px-5 py-4 text-white sm:px-6 sm:py-5">
+        <div className="flex shrink-0 items-center justify-between gap-2 bg-gradient-to-r from-indigo-700 via-violet-700 to-indigo-800 px-5 py-4 text-white sm:px-6 sm:py-5">
           <div>
             <h2 id="picker-title" className="text-lg font-extrabold">{t("title")}</h2>
             <p className="mt-0.5 text-sm text-indigo-100">{t("subtitle")}</p>
           </div>
           <Button variant="unstyled" onClick={close} aria-label={t("close")} className="grid h-11 w-11 shrink-0 place-items-center rounded-control text-white/80 hover:bg-white/10 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white">
-            <X className="h-5 w-5" />
+            <X aria-hidden className="h-5 w-5" />
           </Button>
         </div>
 
-        <div className="max-h-[75vh] space-y-5 overflow-y-auto p-4 sm:p-5">
+        <div className="min-h-24 space-y-5 overflow-y-auto overscroll-contain p-4 sm:p-5">
           {noticeKey && (
-            <div className="rounded-surface border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900">{t(noticeKey)}</div>
+            <div role="status" className="rounded-surface border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900">{t(noticeKey)}</div>
           )}
 
           {/* ===== Accounts used on THIS device ===== */}
@@ -193,8 +163,8 @@ export function ProfilePicker({ open, deviceProfiles, currentId, onClose, onSele
                     <Button variant="unstyled"
                       key={p.id}
                       onClick={() => onSelect(p)}
-                      disabled={isCurrent}
-                      className={`flex min-h-16 w-full items-center gap-3 rounded-overlay border px-4 py-3 text-left transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${
+                      disabled={isCurrent || signInBusy}
+                      className={`flex min-h-16 w-full items-center gap-3 rounded-overlay border px-4 py-3 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${
                         isCurrent ? "cursor-default border-indigo-300 bg-indigo-50" : "border-slate-200 bg-white hover:border-indigo-300 hover:bg-indigo-50"
                       }`}
                     >
@@ -214,14 +184,14 @@ export function ProfilePicker({ open, deviceProfiles, currentId, onClose, onSele
                         <div className="flex items-center gap-1.5">
                           <span className="min-w-0 break-words text-sm font-bold text-slate-800">{p.name}</span>
                           {isAdmin && (
-                            <span className="inline-flex shrink-0 items-center gap-0.5 rounded-full bg-slate-900 px-1.5 py-0.5 text-xs font-bold text-white">
-                              <ShieldCheck className="h-2.5 w-2.5 text-amber-300" /> ADMIN
+                            <span className="inline-flex shrink-0 items-center gap-0.5 rounded-full bg-slate-900 px-1.5 py-0.5 text-sm font-bold text-white">
+                              <ShieldCheck aria-hidden className="h-2.5 w-2.5 text-amber-300" /> ADMIN
                             </span>
                           )}
                         </div>
                         <p className="break-all text-sm text-slate-500">{tgOnly ? t("telegramAccount") : p.email}</p>
                       </div>
-                      {isCurrent && <span className="shrink-0 text-xs font-bold text-indigo-600">{t("active")}</span>}
+                      {isCurrent && <span className="shrink-0 text-sm font-bold text-indigo-600">{t("active")}</span>}
                     </Button>
                   );
                 })}
@@ -232,7 +202,14 @@ export function ProfilePicker({ open, deviceProfiles, currentId, onClose, onSele
           {/* ===== Ways to sign in ===== */}
           <div className="rounded-overlay border border-slate-200 bg-slate-50 p-3 sm:p-4">
             {telegramOn && (
-              <div role="tablist" aria-label={t("methodLabel")} className="mb-4 grid grid-cols-2 gap-1 rounded-surface bg-white p-1 shadow-xs">
+              <div role="tablist" aria-label={t("methodLabel")} className="mb-4 grid grid-cols-2 gap-1 rounded-surface bg-white p-1 shadow-xs"
+                onKeyDown={(event) => {
+                  if (signInBusy || !["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
+                  event.preventDefault();
+                  const next = event.key === "Home" ? "telegram" : event.key === "End" ? "email" : active === "email" ? "telegram" : "email";
+                  setMethod(next);
+                  event.currentTarget.querySelector<HTMLButtonElement>(`#picker-tab-${next}`)?.focus();
+                }}>
                 {(
                   [
                     { id: "telegram", label: t("tabTelegram"), icon: Send },
@@ -242,18 +219,24 @@ export function ProfilePicker({ open, deviceProfiles, currentId, onClose, onSele
                   <Button variant="unstyled"
                     key={id}
                     role="tab"
+                    id={`picker-tab-${id}`}
+                    aria-controls="picker-method"
+                    tabIndex={active === id ? 0 : -1}
+                    disabled={signInBusy}
                     aria-selected={active === id}
                     onClick={() => setMethod(id)}
-                    className={`flex min-h-11 items-center justify-center gap-1.5 rounded-control px-3 py-2 text-xs font-bold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${
+                    className={`flex min-h-11 min-w-0 flex-wrap items-center justify-center gap-1.5 rounded-control px-1 py-2 text-sm font-bold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${
                       active === id ? (id === "telegram" ? "bg-sky-500 text-white sb-ink-on-bright" : "bg-indigo-600 text-white") : "text-slate-500 hover:bg-slate-100"
                     }`}
                   >
-                    <Icon className="h-3.5 w-3.5" /> {label}
+                    <Icon aria-hidden className="h-3.5 w-3.5" /> {label}
                   </Button>
                 ))}
               </div>
             )}
 
+            <div id="picker-method" role={telegramOn ? "tabpanel" : undefined}
+              aria-labelledby={telegramOn ? `picker-tab-${active}` : undefined}>
             {active === "telegram" && telegramOn ? (
               <div>
                 <p className="text-sm font-extrabold text-slate-800">{tt("loginTitle")}</p>
@@ -264,18 +247,27 @@ export function ProfilePicker({ open, deviceProfiles, currentId, onClose, onSele
             ) : (
               <div>
                 <div className="mb-1 flex items-center gap-2">
-                  <LogIn className="h-3.5 w-3.5 text-indigo-500" />
+                  <LogIn aria-hidden className="h-3.5 w-3.5 text-indigo-500" />
                   <p className="text-sm font-extrabold text-slate-800">{t("emailTitle")}</p>
                 </div>
                 <p className="mb-3 text-sm text-slate-500">{t("emailHint")}</p>
-                <form onSubmit={handleSignIn} className="space-y-2.5">
+                <form onSubmit={handleSignIn} aria-busy={signInBusy} className="space-y-2.5"
+                  onFocus={() => setMethod("email")}
+                  onChange={() => setSignInError("")}>
+                  <label htmlFor="picker-email" className="block text-sm font-semibold text-slate-800">{t("email")}</label>
                   <input
+                    ref={emailRef}
+                    id="picker-email"
+                    name="email"
                     type="email"
+                    inputMode="email"
+                    readOnly={signInBusy}
+                    aria-describedby={signInError ? "picker-error" : undefined}
                     value={email}
                     onChange={(e) => {setMethod("email");setEmail(e.target.value);}}
-                    placeholder={t("email")}
+                    placeholder="name@example.com…"
                     aria-label={t("email")}
-                    className="w-full min-h-11 rounded-surface border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                    className="w-full min-h-11 rounded-surface border border-slate-200 bg-white px-3.5 py-2.5 text-base text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500"
                     autoComplete="email"
                     autoCapitalize="off"
                     autoCorrect="off"
@@ -283,14 +275,19 @@ export function ProfilePicker({ open, deviceProfiles, currentId, onClose, onSele
                     onBlur={() => setEmail((value) => value.trim().toLowerCase())}
                     required
                   />
+                  <label htmlFor="picker-password" className="block text-sm font-semibold text-slate-800">{t("password")}</label>
                   <div className="relative">
                     <input
+                      ref={passwordRef}
+                      id="picker-password"
+                      name="password"
+                      readOnly={signInBusy}
+                      aria-describedby={signInError ? "picker-error" : undefined}
                       type={showPassword ? "text" : "password"}
                       value={password}
                       onChange={(e) => {setMethod("email");setPassword(e.target.value);}}
-                      placeholder={t("password")}
                       aria-label={t("password")}
-                      className="w-full min-h-11 rounded-surface border border-slate-200 bg-white px-3.5 py-2.5 pr-12 text-sm text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                      className="w-full min-h-11 rounded-surface border border-slate-200 bg-white px-3.5 py-2.5 pr-12 text-base text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500"
                       autoComplete="current-password"
                       autoCapitalize="off"
                       autoCorrect="off"
@@ -309,7 +306,7 @@ export function ProfilePicker({ open, deviceProfiles, currentId, onClose, onSele
                   </div>
                   {signInError && (
                     <div role="alert" className="space-y-1.5 rounded-surface border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-700">
-                      <p>{signInError}</p>
+                      <p id="picker-error">{signInError}</p>
                       {/* The two realistic reasons an otherwise-correct pair
                           fails: the account was created elsewhere (the
                           desktop app keeps its own database), or it never
@@ -318,7 +315,7 @@ export function ProfilePicker({ open, deviceProfiles, currentId, onClose, onSele
                       <Button variant="unstyled"
                         type="button"
                         onClick={() => onAddNew(email.trim().toLowerCase() || undefined)}
-                        className="min-h-9 w-full rounded-control border border-rose-300 bg-white px-2 py-1.5 text-xs font-bold text-rose-700 hover:bg-rose-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-400"
+                        className="min-h-11 w-full rounded-control border border-rose-300 bg-white px-2 py-1.5 text-sm font-bold text-rose-700 hover:bg-rose-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-400"
                       >
                         {t("createWithThisEmail")}
                       </Button>
@@ -327,9 +324,9 @@ export function ProfilePicker({ open, deviceProfiles, currentId, onClose, onSele
                   <Button variant="unstyled"
                     type="submit"
                     disabled={signInBusy}
-                    className="flex min-h-11 w-full items-center justify-center gap-2 rounded-surface bg-indigo-600 px-4 py-2.5 text-xs font-bold text-white transition-colors hover:bg-indigo-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-2 disabled:opacity-60"
+                    className="flex min-h-11 w-full items-center justify-center gap-2 rounded-surface bg-indigo-600 px-4 py-2.5 text-sm font-bold text-white transition-colors hover:bg-indigo-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-2 disabled:opacity-60"
                   >
-                    {signInBusy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <LogIn className="h-3.5 w-3.5" />}
+                    {signInBusy ? <Loader2 aria-hidden className="h-3.5 w-3.5 animate-spin" /> : <LogIn aria-hidden className="h-3.5 w-3.5" />}
                     {signInBusy ? t("signingIn") : t("signIn")}
                   </Button>
                   {/* Phase AG: the only route out of a forgotten password. Plain
@@ -338,7 +335,7 @@ export function ProfilePicker({ open, deviceProfiles, currentId, onClose, onSele
                   <p className="pt-0.5 text-center">
                     <a
                       href="/forgot-password"
-                      className="text-xs font-semibold text-indigo-600 underline-offset-2 hover:text-indigo-800 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+                      className="inline-flex min-h-11 items-center rounded-control px-2 text-sm font-semibold text-indigo-700 underline-offset-2 hover:text-indigo-800 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
                     >
                       {t("forgotPassword")}
                     </a>
@@ -346,13 +343,15 @@ export function ProfilePicker({ open, deviceProfiles, currentId, onClose, onSele
                 </form>
               </div>
             )}
+            </div>
           </div>
 
           <Button variant="unstyled"
-            onClick={() => onAddNew()}
-            className="flex min-h-11 w-full items-center justify-center gap-2 rounded-overlay border-2 border-dashed border-indigo-200 px-4 py-2.5 text-xs font-bold text-indigo-600 transition-colors hover:bg-indigo-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+            disabled={signInBusy}
+            onClick={() => onAddNew(email.trim().toLowerCase() || undefined)}
+            className="flex min-h-11 w-full items-center justify-center gap-2 rounded-overlay border-2 border-dashed border-indigo-200 px-4 py-2.5 text-sm font-bold text-indigo-600 transition-colors hover:bg-indigo-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
           >
-            <Plus className="h-3.5 w-3.5" /> {t("createAccount")}
+            <Plus aria-hidden className="h-3.5 w-3.5" /> {t("createAccount")}
           </Button>
         </div>
       </div>

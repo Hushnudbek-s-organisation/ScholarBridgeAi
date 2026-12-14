@@ -207,7 +207,7 @@ export function CommandPalette({
         <Motion.div
           ref={dialogRef}
           tabIndex={-1}
-          className="fixed inset-0 z-[70] flex items-start justify-center sb-overlay-shade px-3 pt-[10vh] backdrop-blur-sm sm:pt-[14vh]"
+          className="fixed inset-0 z-[70] flex items-start justify-center overflow-y-auto overscroll-contain sb-overlay-shade px-3 pt-[max(4dvh,env(safe-area-inset-top))] pb-[max(1rem,env(safe-area-inset-bottom))] backdrop-blur-sm sm:pt-[10dvh]"
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
@@ -219,17 +219,21 @@ export function CommandPalette({
           aria-label={t("searchTitle")}
         >
           <Motion.div
-            className="w-full max-w-lg overflow-hidden rounded-overlay border border-slate-200 bg-white shadow-2xl"
+            className="flex max-h-[84dvh] w-full min-w-0 max-w-lg flex-col overflow-y-auto overscroll-contain rounded-overlay border border-slate-200 bg-white shadow-2xl"
             initial={{ opacity: 0, y: -12, scale: 0.98 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: -8, scale: 0.98 }}
             transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
-            onKeyDown={onKey}
           >
-            <div className="flex items-center gap-2 border-b border-slate-100 px-4">
-              <Search className="h-4 w-4 shrink-0 text-slate-500" />
+            <div className="flex shrink-0 items-center gap-2 border-b border-slate-100 pl-4 pr-1 focus-within:border-indigo-500">
+              <Search aria-hidden className="h-4 w-4 shrink-0 text-slate-500" />
               <input
                 ref={inputRef}
+                name="search"
+                autoComplete="off"
+                spellCheck={false}
+                enterKeyHint="search"
+                onKeyDown={onKey}
                 role="combobox"
                 aria-controls="command-results"
                 aria-expanded={open}
@@ -243,15 +247,15 @@ export function CommandPalette({
                   setActiveId(null);
                 }}
                 placeholder={t("searchPlaceholder")}
-                className="h-12 w-full bg-transparent text-sm text-slate-900 placeholder:text-slate-500 focus:outline-none"
+                className="h-12 min-w-0 flex-1 bg-transparent text-base text-slate-900 placeholder:text-slate-500 focus:outline-none"
                 aria-label={t("searchPlaceholder")}
               />
               <Button variant="unstyled"
                 onClick={onClose}
-                className="rounded-control p-1.5 text-slate-500 hover:bg-slate-100 hover:text-slate-700"
+                className="grid h-11 w-11 shrink-0 place-items-center rounded-control text-slate-500 hover:bg-slate-100 hover:text-slate-700"
                 aria-label={t("close")}
               >
-                <X className="h-4 w-4" />
+                <X aria-hidden className="h-4 w-4" />
               </Button>
             </div>
             {response?.failed && (
@@ -263,7 +267,7 @@ export function CommandPalette({
                 }}>{common("sectionError.retry")}</Button>
               </div>
             )}
-            <ul id="command-results" ref={listRef} aria-busy={searching} aria-label={t("searchTitle")} className="max-h-[55vh] overflow-y-auto p-2" role="listbox">
+            <ul id="command-results" ref={listRef} aria-busy={searching} aria-label={t("searchTitle")} className="min-h-16 max-h-[55dvh] overflow-y-auto overscroll-contain p-2" role="listbox">
               {results.length === 0 && !response?.failed && (
                 <li role="presentation" aria-live="polite" className="px-3 py-8 text-center text-sm text-slate-500">
                   {searching ? t("searchLoading") : t("searchEmpty")}
@@ -277,7 +281,7 @@ export function CommandPalette({
                     <Button variant="unstyled"
                       onClick={() => chooseItem(it)}
                       onMouseMove={() => setActiveId(it.id)}
-                      className={`flex w-full items-start gap-3 rounded-surface px-3 py-2.5 text-left transition-colors ${
+                      className={`flex min-h-11 w-full items-start gap-3 rounded-surface px-3 py-2.5 text-left transition-colors ${
                         active ? "bg-indigo-50" : "hover:bg-slate-50"
                       }`}
                     >
@@ -288,8 +292,8 @@ export function CommandPalette({
                       >
                         {it.entity?.kind==="university"?<SchoolMark name={it.label} site={it.entity.site}/>:<Icon className="h-4 w-4" />}
                       </span>
-                      <span className="min-w-0 flex-1">
-                        <span className="flex items-center gap-1.5 text-sm font-semibold text-slate-900">
+                      <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">
+                        <span className="flex flex-wrap items-center gap-1.5 text-sm font-semibold text-slate-900">
                           {it.label}
                           {it.premium && (
                             <span className="rounded-full bg-amber-100 px-1.5 py-0.5 text-xs font-bold uppercase text-amber-700">{t("proBadge")}</span>
@@ -302,13 +306,13 @@ export function CommandPalette({
                           </span>
                         )}
                       </span>
-                      {active && <CornerDownLeft className="mt-2 h-3.5 w-3.5 shrink-0 text-indigo-400" />}
+                      {active && <CornerDownLeft aria-hidden className="mt-2 h-3.5 w-3.5 shrink-0 text-indigo-400" />}
                     </Button>
                   </li>
                 );
               })}
             </ul>
-            <div className="hidden items-center justify-between border-t border-slate-100 px-4 py-2 text-xs text-slate-500 sm:flex">
+            <div className="hidden shrink-0 flex-wrap items-center justify-between gap-1 border-t border-slate-100 px-4 py-2 text-xs text-slate-500 sm:flex">
               <span>{t("searchKeys")}</span>
               <span>Ctrl / ⌘ + K</span>
             </div>

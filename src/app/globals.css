@@ -1478,6 +1478,30 @@ html.theme-transition :where(body, header, main, nav, aside, footer) {
     background-color: var(--sb-surface); }
 }
 
+/* Leave space for the camera cutout without shrinking the header controls. */
+[data-sb-shell-header] { padding-top: env(safe-area-inset-top, 0px); }
+.sb-shell-bar {
+  padding-left: max(.5rem, env(safe-area-inset-left, 0px));
+  padding-right: max(.5rem, env(safe-area-inset-right, 0px));
+}
+.sb-shell-brand { min-width: 44px; justify-content: center; }
+@media (min-width: 640px) {
+  .sb-shell-bar {
+    padding-left: max(1rem, env(safe-area-inset-left, 0px));
+    padding-right: max(1rem, env(safe-area-inset-right, 0px));
+  }
+}
+@media (max-width: 539px) {
+  .sb-home-language > div { padding-left: 0; }
+  .sb-home-language svg { display: none; }
+  .sb-home-language select { min-width: 44px; font-size: 1rem; }
+  .sb-shell-actions, .sb-shell-bar { gap: 0; }
+}
+@media (max-width: 359px) {
+  /* The drawer retains the full language selector at compact widths. */
+  .sb-home-language { display: none; }
+}
+
 /* Grouped disclosure dock: opaque content, translucent dock only. */
 :root { --sb-dock-height: 76px; --sb-dock-gap: 16px; }
 html[data-sb-navigation="sidebar"] { --sb-dock-height: 0px; --sb-dock-gap: 10px; --sb-side-width: clamp(230px, 19vw, 275px); }
@@ -1502,7 +1526,15 @@ html { scroll-padding-top: calc(var(--sb-header-height,56px) + 12px); scroll-pad
 .sb-dock-clearance { padding-bottom: calc(var(--sb-dock-clearance) + var(--scholly-size) / 2); }
 .sb-dock-clearance :where(button, a, input, textarea, select, [tabindex]) { scroll-margin-block: 24px var(--sb-dock-clearance); }
 .sb-grouped-dock { bottom: calc(var(--sb-dock-gap) + var(--sb-keyboard-offset) + env(safe-area-inset-bottom, 0px)); }
-.sb-dock-trigger { position: relative; overflow-wrap: normal; word-break: normal; hyphens: none; padding: 6px 8px; }
+.sb-dock-trigger { position: relative; overflow-wrap: anywhere; word-break: normal; hyphens: none; padding: 6px 4px; touch-action: manipulation; }
+.sb-dock-trigger > span:not(.sb-dock-count) { max-width: 100%; text-wrap: balance; }
+@media (max-width: 767px) {
+  .sb-grouped-dock { width: min(100%, 25rem); }
+}
+@media (min-width: 768px) and (max-width: 1099px) {
+  .sb-grouped-dock { width: 100%; }
+  .sb-dock-trigger { font-size: .8125rem; }
+}
 .sb-dock-trigger > svg { flex: none; }
 .sb-dock-count { position: absolute; top: 3px; left: calc(50% + 9px); display: grid; place-items: center; min-width: 17px; height: 17px; padding-inline: 3px; border-radius: 9px; background: var(--sb-well); color: var(--sb-ink-muted); font-size: 11px; line-height: 1; }
 .sb-dock-trigger:hover { background-color: var(--sb-well); }
@@ -1513,7 +1545,7 @@ html { scroll-padding-top: calc(var(--sb-header-height,56px) + 12px); scroll-pad
 }
 .sb-dock-popover { animation:sb-dock-in .18s ease-out both; transform-origin:bottom center; }
 @keyframes sb-dock-in { from { opacity:0; transform:translateY(8px) scale(.98); } }
-.sb-dock-trigger[aria-expanded="true"] { outline: 1px solid var(--color-indigo-500); outline-offset: -1px; }
+.sb-dock-trigger[aria-expanded="true"]:not(:focus-visible) { outline: 1px solid var(--color-indigo-500); outline-offset: -1px; }
 
 /* Opaque navy surfaces, readable content before any animation/observer settles. */
 .sb-overview-heading h1 { font-size: clamp(1.5rem, 2.5vw, 1.875rem); font-weight: 700; color: var(--sb-ink-heading); overflow-wrap: anywhere; }

@@ -40,6 +40,8 @@ export function BrandingImage({ className, alt }: { className?: string; alt: str
       ref={imgRef}
       src={src}
       alt={alt}
+      width={36}
+      height={36}
       decoding="async"
       // The logo is in the header, so it is never lazy — but it must not block
       // text rendering either, hence `async` and an explicit size above.

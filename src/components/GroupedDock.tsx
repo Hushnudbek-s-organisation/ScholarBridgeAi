@@ -32,6 +32,7 @@ export function GroupedDock({
   dashboardActive,
   onDashboard,
   moreLabel,
+  drawerOpen,
   onMore,
 }: {
   groups: DockGroup[];
@@ -40,6 +41,7 @@ export function GroupedDock({
   dashboardActive: boolean;
   onDashboard: () => void;
   moreLabel: string;
+  drawerOpen: boolean;
   onMore: () => void;
 }) {
   const [open, setOpen] = useState<string | null>(null);
@@ -90,10 +92,12 @@ export function GroupedDock({
     if(!element)return;
     let frame = 0;
     const measure=()=>{
-      if(header)root.style.setProperty("--sb-header-height",`${Math.ceil(header.getBoundingClientRect().height)}px`);
-      root.style.setProperty("--sb-dock-height",`${Math.ceil(element.getBoundingClientRect().height)}px`);
-      const right = element.getBoundingClientRect().right;
-      root.style.setProperty("--scholly-docked-right", `max(var(--scholly-edge), calc(${document.documentElement.clientWidth - Math.ceil(right)}px - var(--scholly-slot)))`);
+      const headerHeight = header?.getBoundingClientRect().height;
+      const { height, right } = element.getBoundingClientRect();
+      const viewportWidth = root.clientWidth;
+      if (headerHeight) root.style.setProperty("--sb-header-height", `${Math.ceil(headerHeight)}px`);
+      root.style.setProperty("--sb-dock-height", `${Math.ceil(height)}px`);
+      root.style.setProperty("--scholly-docked-right", `max(var(--scholly-edge), calc(${viewportWidth - Math.ceil(right)}px - var(--scholly-slot)))`);
       const viewport=window.visualViewport;
       root.style.setProperty("--sb-keyboard-offset",`${viewport?Math.max(0,innerHeight-viewport.height-viewport.offsetTop):0}px`);
     };
@@ -128,7 +132,11 @@ export function GroupedDock({
     if (!open) return;
     function update() {
       const rect = triggers.current.get(open!)?.getBoundingClientRect();
-      if (!rect) return;
+      if (!rect || !rect.width) {
+        // Rotation can move the active group into More.
+        setOpen(null);
+        return;
+      }
       const viewport=window.visualViewport;
       const leftEdge=viewport?.offsetLeft??0;
       const viewportWidth=viewport?.width??innerWidth;
@@ -209,6 +217,7 @@ export function GroupedDock({
         <a
           href="#dashboard"
           onClick={(event) => {
+            if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
             event.preventDefault();
             close();
             onDashboard();
@@ -251,6 +260,8 @@ export function GroupedDock({
             close();
             onMore();
           }}
+          aria-haspopup="dialog"
+          aria-controls={drawerOpen ? "sb-navigation-drawer" : undefined}
           className="sb-dock-trigger md:hidden"
         >
           <Menu aria-hidden className="h-5 w-5"/><span>{moreLabel}</span>
