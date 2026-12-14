@@ -870,9 +870,9 @@ export function Navbar({
             {activeTab === "dashboard" && <div className="sb-home-language"><LanguageSwitcher onLocaleChange={onLocaleChange} compact /></div>}
             {activeProfileId && <SchollyStreakChip key={activeProfileId} profileId={activeProfileId} />}
             <NotificationBell profileId={activeProfileId ?? null} />
-            <span className="sb-shell-theme hidden sm:inline-flex">
+            {activeTab !== "notifications" && <span className="sb-shell-theme hidden sm:inline-flex">
               <ThemeSwitch />
-            </span>
+            </span>}
             {pinned && <Button variant="unstyled" className="inline-flex h-11 w-11 items-center justify-center rounded-full bg-indigo-600 text-sm font-bold text-white" onClick={() => setDrawerOpen(true)} aria-label={t("dockAccount")} aria-expanded={drawerOpen} aria-haspopup="dialog">{initials}</Button>}
           </div>
         </div>
@@ -924,7 +924,7 @@ export function Navbar({
             <div className="absolute inset-0 sb-overlay-shade backdrop-blur-[2px]" onClick={() => setDrawerOpen(false)} />
             <Motion.aside
               ref={drawerRef}
-              className={`absolute inset-y-0 flex w-[88vw] max-w-sm flex-col bg-white shadow-2xl dark:bg-slate-900 ${pinned ? "right-0 overflow-y-auto" : "left-0"}`}
+              className={`absolute inset-y-0 flex w-[88vw] max-w-sm flex-col overflow-y-auto bg-white shadow-2xl dark:bg-slate-900 ${pinned ? "right-0" : "left-0"}`}
               initial={{ x: pinned ? "100%" : "-100%" }}
               animate={{ x: 0 }}
               exit={{ x: pinned ? "100%" : "-100%" }}
@@ -943,11 +943,11 @@ export function Navbar({
                   <X className="h-5 w-5" />
                 </Button>
               </div>
-              <div className="space-y-2.5 px-3 pt-3">
+              <div className="shrink-0 space-y-2.5 px-3 py-3">
                 {renderProfileCard()}
                 {!pinned && SearchButton}
               </div>
-              {!pinned && <nav className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 py-3" aria-label={t("mainNav")}>
+              {!pinned && <nav className="min-h-24 flex-1 overflow-y-auto overscroll-contain px-3 py-3" aria-label={t("mainNav")}>
                 {renderGroups("nav-active-drawer")}
                 {renderUtility("nav-active-drawer")}
               </nav>}

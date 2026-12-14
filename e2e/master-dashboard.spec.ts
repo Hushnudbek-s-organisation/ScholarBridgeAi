@@ -151,6 +151,7 @@ test("Navigation preferences survive reload and extras stay searchable", async (
   const sidebar = page.locator('input[name="navigation-layout"][value="sidebar"]');
   const bottom = page.locator('input[name="navigation-layout"][value="bottom"]');
   await expect(bottom).toBeChecked();
+  await expect(page.locator("[data-journey-bar]")).toHaveCount(0);
   await sidebar.check();
   await expect(side).toBeVisible();
   await expect(dock).toHaveCount(0);
@@ -164,7 +165,7 @@ test("Navigation preferences survive reload and extras stay searchable", async (
   await expect(side.locator('[data-sb-destination="community"]')).toBeVisible();
   await expect(side.locator('[data-sb-destination="rewards"]')).toBeVisible();
   await page.keyboard.press("Control+k");
-  await page.getByRole("combobox").fill("Regional ranking");
+  await page.getByRole("dialog").getByRole("combobox").fill("Regional ranking");
   await page.getByRole("option").filter({hasText:"Regional ranking"}).first().click();
   await expect(page.getByRole("dialog", {name:"Regional ranking"})).toBeVisible();
   await page.keyboard.press("Escape");

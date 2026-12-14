@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import {
   policyGpa,
   documentSignals,
-  checklist,
   milestoneDates,
   costTotal,
   conflicts,
@@ -123,7 +122,6 @@ assert.ok(
     (a) => a.length,
   ),
 );
-assert.equal(checklist(new Date(2026, 11, 31))[2].getMonth(), 1);
 
 const model = "gemini-3.8-flash-lite-tts";
 const tokens = { total_input_tokens: 100, total_output_tokens: 500 };
@@ -159,7 +157,6 @@ assert.ok(
     Boolean,
   ),
 );
-console.log("Connected journey tests passed");
 
 const today = new Date(2026,11,30);
 const planDates = milestoneDates(today,"2027-02-15",6);
@@ -174,3 +171,4 @@ assert.equal(milestoneDates(today,"",5)[1].getMonth(),0);
 assert.equal(costTotal(["","25"]),null);
 assert.equal(costTotal(["-1","100"]),null);
 assert.equal(costTotal(["0.1","0.2","0"]),0.3);
+console.log("Connected journey tests passed");

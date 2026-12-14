@@ -26,6 +26,7 @@ import { announceSchollyPointsChanged } from "@/lib/scholly-points-client";
 import { PageTransition } from "@/components/motion";
 import {
   DEFAULT_HIDDEN_NAV_ITEMS,
+  NAV_UTILITY_SECTIONS,
   isProfileEditorTarget,
   parseHiddenNav,
   resolveNavTarget,
@@ -1208,10 +1209,8 @@ export function Home({
           />
         )}
         {view==="app" && activeProfile?.onboardingCompleted && activeTab!=="admin" && <StudentPath key={activeProfile.id} profile={activeProfile} section={activeTab} pane={activePane} saved={savedUniversities.length} navigate={handleNavigateTab} hidden={hiddenNav}/>}
-        {/* Pillar 3 — the four-stage guided path, pinned above every screen so
-            a newcomer always knows where they are and what comes next. The
-            dashboard keeps its own richer journey control center instead. */}
-        {view === "app" && activeProfile && activeProfile.onboardingCompleted !== false && activeTab !== "dashboard" && (
+        {/* Keep the application guide on student workspaces. Account tools stand alone. */}
+        {view === "app" && activeProfile && activeProfile.onboardingCompleted !== false && activeTab !== "dashboard" && !NAV_UTILITY_SECTIONS.some(section=>section.id===activeTab) && (
           <div className="mb-3 empty:hidden">
             <GuidedJourneyBar
               activeProfile={activeProfile}

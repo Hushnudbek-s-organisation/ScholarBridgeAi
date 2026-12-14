@@ -176,11 +176,3 @@ export function offerLines(text: string) {
       .slice(0, 10),
   );
 }
-export function checklist(start: Date) {
-  return Array.from({ length: 4 }, (_, index) => {
-    const date = new Date(start);
-    date.setDate(1);
-    date.setMonth(date.getMonth() + index);
-    return date;
-  });
-}

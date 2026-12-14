@@ -110,13 +110,15 @@ const missionCopy = {
 } as const;
 
 /** Compact production dashboard. Every task, date, application count and recommendation comes from /api/dashboard. */
-export function DashboardOverview({ onResume,data, primaryTitle, primaryDetail, primaryLabel, primaryTab, currentStage, onNavigate, getStepTitle, getStepDetail }: {
+export function DashboardOverview({ onResume,data, primaryTitle, primaryDetail, primaryLabel, primaryTab, currentStage, stageLabel, remaining, onNavigate, getStepTitle, getStepDetail }: {
   data: JourneyDashboard;
   primaryTitle: string;
   primaryDetail: string;
   primaryLabel: string;
   primaryTab: string;
   currentStage: string;
+  remaining: JourneyDashboard["nextSteps"];
+  stageLabel: (id:string,fallback:string) => string;
   onResume?: (tab:string)=>void;
   onNavigate: (tab: string) => void;
   getStepTitle: (step: JourneyDashboard["nextSteps"][number]) => string;
@@ -238,8 +240,14 @@ export function DashboardOverview({ onResume,data, primaryTitle, primaryDetail, 
     const count = new Date(month.getFullYear(), month.getMonth() + 1, 0).getDate();
     return [...Array(offset).fill(null), ...Array.from({ length: count }, (_, i) => i + 1)];
   }, [month]);
-  const monthLabel = new Intl.DateTimeFormat(locale, { month: "long", year: "numeric" }).format(month);
-  const weekdays = Array.from({ length: 7 }, (_, i) => new Intl.DateTimeFormat(locale, { weekday: "short" }).format(new Date(2026, 0, 4 + i)));
+  const monthLabel = locale === "uz"
+    ? ["Yanvar","Fevral","Mart","Aprel","May","Iyun","Iyul","Avgust","Sentabr","Oktabr","Noyabr","Dekabr"][month.getMonth()] + " " + month.getFullYear()
+    : new Intl.DateTimeFormat(locale, { month: "long", year: "numeric" }).format(month);
+  const weekdays = useMemo(() => {
+    if (locale === "uz") return ["Yak","Du","Se","Cho","Pa","Ju","Sha"];
+    const format = new Intl.DateTimeFormat(locale, { weekday: "short" });
+    return Array.from({ length: 7 }, (_, i) => format.format(new Date(2026, 0, 4 + i)));
+  },[locale]);
   const deadlinesByDate = useMemo(() => {
     const grouped = new Map<string, JourneyDashboard["deadlines"]>();
     for (const item of data.deadlines) grouped.set(item.dueDate.slice(0, 10), [...(grouped.get(item.dueDate.slice(0, 10)) ?? []), item]);
@@ -300,7 +308,7 @@ export function DashboardOverview({ onResume,data, primaryTitle, primaryDetail, 
     : recommendationTab === "scholarships"
       ? data.recommended.scholarships.slice(0, 3).map((item) => ({ title: item.title, detail: item.provider, tab: "scholarships" }))
       : data.recommended.opportunities.slice(0, 3).map((item) => ({ title: item.title, detail: [item.provider, item.country].filter(Boolean).join(" · "), tab: "opportunities" }));
-  const tasks = data.nextSteps.slice(0, 3);
+  const tasks = remaining.slice(0, 3);
   const appCounts = data.applications;
   const statusTotal = Math.max(1, appCounts.preparing + appCounts.submitted + appCounts.decision);
   const moveMonth = (delta: number) => setMonth((current) => new Date(current.getFullYear(), current.getMonth() + delta, 1));
@@ -310,7 +318,6 @@ export function DashboardOverview({ onResume,data, primaryTitle, primaryDetail, 
   return <>
     <header className="sb-overview-heading">
       <h1>{greetingBefore}<span>{data.profile.name}</span>{greetingAfter}</h1>
-      <p>{t("overviewTitle")}</p>
     </header>
     <DashboardTools owner={profileId} go={onResume??onNavigate} hidden={hidden} change={change} order={order} reorder={reorder} sections={[t("ccApplications"),t("overviewRecommended"),locale==="uz"?"Kunlik vazifa":locale==="ru"?"Задание дня":"Daily mission"]}/>
     <div className="sbOverviewTopGrid">
@@ -334,7 +341,7 @@ export function DashboardOverview({ onResume,data, primaryTitle, primaryDetail, 
         <ol>
           {data.journey.stages.slice(0, 4).map((stage) => <li key={stage.id}>
             <span className={stage.done ? "sbOverviewDone" : "sbOverviewStageCircle"}>{stage.done ? <CheckCircle2 aria-hidden /> : <Circle aria-hidden />}</span>
-            <Button variant="unstyled" type="button" onClick={() => onNavigate(stage.tab)}>{stage.label}</Button>
+            <Button variant="unstyled" type="button" onClick={() => onNavigate(stage.tab)}>{stageLabel(stage.id,stage.label)}</Button>
             <ChevronRight aria-hidden className="sbOverviewChevron" />
           </li>)}
         </ol>
@@ -342,15 +349,15 @@ export function DashboardOverview({ onResume,data, primaryTitle, primaryDetail, 
     </div>
 
     <div className="sbOverviewMiddleGrid">
-      <section className="sb-overview-panel sbOverviewTasks">
+      {tasks.length > 0 && <section className="sb-overview-panel sbOverviewTasks">
         <h2><ListChecks aria-hidden />{locale==="uz"?"Bugungi qadamlar":locale==="ru"?"План на сегодня":"Today’s steps"} · {tasks.length}</h2>
-        {tasks.length ? <ul>{tasks.map((task,i) => <li key={task.id}>
+        <ul>{tasks.map((task,i) => <li key={task.id}>
           <span className="sbOverviewTaskDot">{i+1}</span>
           <Button variant="unstyled" type="button" onClick={() => onNavigate(task.tab)}><strong>{getStepTitle(task)}</strong><small>{getStepDetail(task)}</small></Button>
           <ArrowRight aria-hidden className="sbOverviewChevron" />
-        </li>)}</ul> : <p className="sbOverviewEmpty">{t("overviewNoTasks")}</p>}
+        </li>)}</ul>
         <Button variant="unstyled" type="button" className="sbOverviewMoreLink" onClick={() => onNavigate("tasks")}>{t("overviewAllTasks")} <ArrowRight aria-hidden /></Button>
-      </section>
+      </section>}
       <section className="sb-overview-panel sbOverviewCalendar">
         <h2><CalendarDays aria-hidden />{t("overviewDeadlines")}</h2>
         <div className="sbOverviewCalendarBody">
@@ -374,7 +381,8 @@ export function DashboardOverview({ onResume,data, primaryTitle, primaryDetail, 
               <strong>{deadline.kind === "departure" ? tDeparture("dateLabel") : deadline.title}</strong>
               <span className="sbOverviewDeadlineChip" data-urgent={deadline.daysRemaining != null && deadline.daysRemaining >= 0 && deadline.daysRemaining <= 3 || undefined}>{dayLabel(deadline.daysRemaining)}</span>
             </Button>) : <p>{t("overviewNoDeadlines")}</p>}
-            <Button variant="unstyled" className="sbOverviewOpenCalendar" type="button" onClick={() => onNavigate("tasks")}><CalendarDays aria-hidden />{t("overviewOpenCalendar")}</Button>
+            {!tasks.length && <Button variant="unstyled" type="button" className="sbOverviewMoreLink" onClick={() => onNavigate("tasks")}>{t("overviewAllTasks")} <ArrowRight aria-hidden /></Button>}
+            <Button variant="unstyled" className="sbOverviewOpenCalendar" type="button" onClick={() => onNavigate("tasks/deadlines")}><CalendarDays aria-hidden />{t("overviewOpenCalendar")}</Button>
           </div>
         </div>
       </section>

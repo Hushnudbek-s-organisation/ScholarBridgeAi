@@ -1584,6 +1584,12 @@ html { scroll-padding-top: calc(var(--sb-header-height,56px) + 12px); scroll-pad
 .sbOverviewTopGrid, .sbOverviewMiddleGrid { display: grid; gap: 16px; margin-block: 16px; }
 .sbOverviewTopGrid { grid-template-columns: minmax(0, 1.8fr) minmax(0, 1fr); }
 .sbOverviewMiddleGrid { grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); }
+.sbOverviewCalendar:only-child { grid-column: 1 / -1; }
+.sbOverviewCalendar:only-child .sbOverviewCalendarBody { grid-template-columns: minmax(0, 420px) minmax(0, 1fr); }
+@media (max-width: 767px) {
+  .sbOverviewCalendar:only-child .sbOverviewCalendarBody { grid-template-columns: minmax(0,1fr); }
+  html:has(input[name="navigation-layout"]) .sb-scholly { --scholly-size: 56px; }
+}
 .sbOverviewDetail, .sbOverviewEmpty { color: var(--sb-ink-muted); }
 .sbOverviewStudyPlan, .sbOverviewMoreLink, .sbOverviewOpenCalendar, .sbOverviewRecommendationHeading > button {
   display: inline-flex; align-items: center; gap: 8px; min-height: 36px; font-weight: 600; color: var(--sb-ink-heading);
