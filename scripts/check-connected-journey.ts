@@ -5,6 +5,7 @@ import {
   milestoneDates,
   costTotal,
   conflicts,
+  draftDifferences,
   flags,
   fundingGap,
   numberField,
@@ -171,4 +172,7 @@ assert.equal(milestoneDates(today,"",5)[1].getMonth(),0);
 assert.equal(costTotal(["","25"]),null);
 assert.equal(costTotal(["-1","100"]),null);
 assert.equal(costTotal(["0.1","0.2","0"]),0.3);
+assert.deepEqual(draftDifferences(["IELTS 6.5","IELTS: 7","SAT 1420"],{satScore:1430}).exams,["IELTS · 6.5 ↔ 7","SAT · 1420 ↔ 1430"]);
+assert.deepEqual(draftDifferences(["Full name: Lee  Kim\nDOB: 2006.2.2\nGPA 3.8","DOB: 2006-02-02\nGPA 3,8"],{name:"Lee Kim",gpa:3.8}),{name:false,birth:false,exams:[]});
+assert.ok(draftDifferences(["GPA 4.0","GPA 3.2"]).exams.length);
 console.log("Connected journey tests passed");

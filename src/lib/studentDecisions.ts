@@ -143,16 +143,16 @@ export function conflicts(body: string, student?: string | null) {
       body.matchAll(
         /^(?:full name|student name|fio|ism|фио)\s*[:=]\s*([^\n]{2,90})/gim,
       ),
-      (m) => m[1].trim().toLowerCase(),
+      (m) => m[1].trim().toLowerCase().replace(/\s+/g," "),
     ),
   );
-  if (student && names.size) names.add(student.trim().toLowerCase());
+  if (student && names.size) names.add(student.trim().toLowerCase().replace(/\s+/g," "));
   const dates = new Set(
     Array.from(
       body.matchAll(
         /(?:birth|dob|tug.ilgan sana|дата рождения)\s*[:=]\s*(\d{1,4}[-./]\d\d?[-./]\d{1,4})/gi,
       ),
-      (m) => m[1],
+      (m) => m[1].split(/[-./]/).map(Number).join("-"),
     ),
   );
   const grades = new Set(
@@ -162,6 +162,29 @@ export function conflicts(body: string, student?: string | null) {
   );
   return [names.size > 1, dates.size > 1, grades.size > 1];
 }
+// Compare explicitly labelled facts across documents, including when a
+// profile has no recorded score. Never guess a grade scale or parse prose as a name.
+export function draftDifferences(
+  sources: string[],
+  profile?: {name?:string|null; gpa?:number|null; ieltsScore?:number|null; satScore?:number|null},
+) {
+  const body = sources.join("\n");
+  const [name,birth] = conflicts(body, profile?.name);
+  const exams = ([
+    ["GPA",profile?.gpa],["IELTS",profile?.ieltsScore],["SAT",profile?.satScore],
+  ] as const).flatMap(([exam,score])=>{
+    const pattern = new RegExp("\\b"+exam+"(?:\\s+(?:band|score))?[ \\t]*[:=–-]?[ \\t]*(\\d+(?:[.,]\\d+)?)","gi");
+    const values = new Set<number>();
+    for (const match of body.matchAll(pattern)) {
+      const val = Number(match[1].replace(",","."));
+      if (Number.isFinite(val)) values.add(val);
+    }
+    if (score != null && values.size) values.add(score);
+    return values.size>1 ? [exam+" · "+[...values].join(" ↔ ")] : [];
+  });
+  return {name, birth, exams};
+}
+
 export function offerLines(text: string) {
   const checks = [
     /deadline|due (date|by)|by (jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)|muddat|срок/i,

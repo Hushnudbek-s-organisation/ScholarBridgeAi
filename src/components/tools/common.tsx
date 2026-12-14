@@ -6,6 +6,7 @@ export type Props = {
   profile?: {
     name?: string | null;
     targetMajor?: string | null;
+    gpa?: number | null;
     ieltsScore?: number | null;
     satScore?: number | null;
   };
