@@ -2,8 +2,10 @@ import assert from "node:assert/strict";
 import {
   policyGpa,
   documentSignals,
-  checklist,
+  milestoneDates,
+  costTotal,
   conflicts,
+  draftDifferences,
   flags,
   fundingGap,
   numberField,
@@ -121,7 +123,6 @@ assert.ok(
     (a) => a.length,
   ),
 );
-assert.equal(checklist(new Date(2026, 11, 31))[2].getMonth(), 1);
 
 const model = "gemini-3.8-flash-lite-tts";
 const tokens = { total_input_tokens: 100, total_output_tokens: 500 };
@@ -157,4 +158,21 @@ assert.ok(
     Boolean,
   ),
 );
+
+const today = new Date(2026,11,30);
+const planDates = milestoneDates(today,"2027-02-15",6);
+assert.equal(planDates.length,6);
+assert.equal(planDates[0].getDate(),30);
+assert.equal(planDates[5].getDate(),8);
+assert.ok(planDates.every((date,i)=>!i || date>=planDates[i-1]));
+assert.equal(milestoneDates(today,"2026-12-29",5).length,0);
+assert.equal(milestoneDates(today,"2027-02-29",5).length,0);
+assert.equal(milestoneDates(today,"2026-12-30",4)[3].getDate(),30);
+assert.equal(milestoneDates(today,"",5)[1].getMonth(),0);
+assert.equal(costTotal(["","25"]),null);
+assert.equal(costTotal(["-1","100"]),null);
+assert.equal(costTotal(["0.1","0.2","0"]),0.3);
+assert.deepEqual(draftDifferences(["IELTS 6.5","IELTS: 7","SAT 1420"],{satScore:1430}).exams,["IELTS · 6.5 ↔ 7","SAT · 1420 ↔ 1430"]);
+assert.deepEqual(draftDifferences(["Full name: Lee  Kim\nDOB: 2006.2.2\nGPA 3.8","DOB: 2006-02-02\nGPA 3,8"],{name:"Lee Kim",gpa:3.8}),{name:false,birth:false,exams:[]});
+assert.ok(draftDifferences(["GPA 4.0","GPA 3.2"]).exams.length);
 console.log("Connected journey tests passed");

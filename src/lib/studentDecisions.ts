@@ -4,6 +4,33 @@ export function numberField(value: string) {
   return value.trim() !== "" && Number.isFinite(n) && n >= 0 ? n : null;
 }
 
+// Local calendar dates, no UTC conversion around midnight. Keep milestones
+// inside the student's window and move the last review ahead of submission.
+export function milestoneDates(today: Date, deadline: string, count: number) {
+  const start = new Date(today.getFullYear(), today.getMonth(), today.getDate(), 12);
+  if (!Number.isInteger(count) || count < 1 || count > 12) return [];
+  if (!deadline) return Array.from({length:count},(_,i) => i === 0 ? start :
+    new Date(start.getFullYear(), start.getMonth()+i, 1, 12));
+  if (!/^\d{4}-\d\d-\d\d$/.test(deadline)) return [];
+  const [year,month,day] = deadline.split("-").map(Number);
+  const end = new Date(year, month-1, day, 12);
+  if (end.getFullYear() !== year || end.getMonth() !== month-1 || end.getDate() !== day || end < start) return [];
+  const days = Math.round((+end - +start) / 86400000);
+  const available = Math.max(0, days - Math.min(7, Math.ceil(days/5)));
+  return Array.from({length:count}, (_,i) => {
+    const d = new Date(start);
+    d.setDate(start.getDate() + Math.floor(available*i/Math.max(1,count-1)));
+    return d;
+  });
+}
+
+export function costTotal(entries: string[]) {
+  const amounts = entries.map(numberField);
+  if (!amounts.length || amounts.some(n=>n===null)) return null;
+  const cents = amounts.reduce<number>((total,n)=>total + Math.round(n!*100),0);
+  return Number.isSafeInteger(cents) ? cents/100 : null;
+}
+
 // Only explicit grade equivalences. No proportional 5-to-4 conversion.
 export function policyGpa(scale: string, courses: string) {
   const table = new Map<string, number>();
@@ -116,16 +143,16 @@ export function conflicts(body: string, student?: string | null) {
       body.matchAll(
         /^(?:full name|student name|fio|ism|фио)\s*[:=]\s*([^\n]{2,90})/gim,
       ),
-      (m) => m[1].trim().toLowerCase(),
+      (m) => m[1].trim().toLowerCase().replace(/\s+/g," "),
     ),
   );
-  if (student && names.size) names.add(student.trim().toLowerCase());
+  if (student && names.size) names.add(student.trim().toLowerCase().replace(/\s+/g," "));
   const dates = new Set(
     Array.from(
       body.matchAll(
         /(?:birth|dob|tug.ilgan sana|дата рождения)\s*[:=]\s*(\d{1,4}[-./]\d\d?[-./]\d{1,4})/gi,
       ),
-      (m) => m[1],
+      (m) => m[1].split(/[-./]/).map(Number).join("-"),
     ),
   );
   const grades = new Set(
@@ -135,6 +162,29 @@ export function conflicts(body: string, student?: string | null) {
   );
   return [names.size > 1, dates.size > 1, grades.size > 1];
 }
+// Compare explicitly labelled facts across documents, including when a
+// profile has no recorded score. Never guess a grade scale or parse prose as a name.
+export function draftDifferences(
+  sources: string[],
+  profile?: {name?:string|null; gpa?:number|null; ieltsScore?:number|null; satScore?:number|null},
+) {
+  const body = sources.join("\n");
+  const [name,birth] = conflicts(body, profile?.name);
+  const exams = ([
+    ["GPA",profile?.gpa],["IELTS",profile?.ieltsScore],["SAT",profile?.satScore],
+  ] as const).flatMap(([exam,score])=>{
+    const pattern = new RegExp("\\b"+exam+"(?:\\s+(?:band|score))?[ \\t]*[:=–-]?[ \\t]*(\\d+(?:[.,]\\d+)?)","gi");
+    const values = new Set<number>();
+    for (const match of body.matchAll(pattern)) {
+      const val = Number(match[1].replace(",","."));
+      if (Number.isFinite(val)) values.add(val);
+    }
+    if (score != null && values.size) values.add(score);
+    return values.size>1 ? [exam+" · "+[...values].join(" ↔ ")] : [];
+  });
+  return {name, birth, exams};
+}
+
 export function offerLines(text: string) {
   const checks = [
     /deadline|due (date|by)|by (jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)|muddat|срок/i,
@@ -148,12 +198,4 @@ export function offerLines(text: string) {
       .filter((line) => re.test(line))
       .slice(0, 10),
   );
-}
-export function checklist(start: Date) {
-  return Array.from({ length: 4 }, (_, index) => {
-    const date = new Date(start);
-    date.setDate(1);
-    date.setMonth(date.getMonth() + index);
-    return date;
-  });
 }

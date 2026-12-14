@@ -789,6 +789,8 @@ export function JourneyControlCenter({
         onNavigate={onNavigateTab}
         getStepTitle={nextStepTitle}
         getStepDetail={nextStepDetail}
+        stageLabel={translatedStageLabel}
+        remaining={remainingSteps}
       />
 
       <details className="sb-dashboard-disclosure">

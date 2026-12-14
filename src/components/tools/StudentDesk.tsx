@@ -7,7 +7,7 @@ import type { StudentProfile } from "../Navbar";
 import { Button } from "../ui/Button";
 import { card, field, useSaved, useText, download } from "./common";
 import { studentTools, type StudentTool } from "@/lib/studentTools";
-import { checklist, schoolProgress, flags } from "@/lib/studentDecisions";
+import { milestoneDates, schoolProgress, flags } from "@/lib/studentDecisions";
 const Money = dynamic(() => import("./StudentMoney"));
 const Reader = dynamic(() => import("./StudentReader"));
 type Args = {
@@ -49,6 +49,7 @@ export default function StudentDesk({
     "IELTS / TOEFL",
     t("Saqlangan universitet", "Saved university", "Сохранённый вуз"),
   ];
+  const [deadline, setDeadline, unsavedDate] = useSaved("sb:plan-date:v1:" + p.id, "");
   const plan = [
     t(
       "Maqsad va budjetni yozing",
@@ -71,24 +72,16 @@ export default function StudentDesk({
       "Проверьте эссе и заявку",
     ),
   ];
-  const first = progress.missing.indexOf(true),
-    priority = first < 0 ? 2 : first === 4 ? 1 : 0;
-  const roadmap = checklist(new Date())
-    .slice(0, 4 - priority)
-    .map(
-      (d, i) =>
-        d.toLocaleDateString(lang, { month: "long", year: "numeric" }) +
-        " · " +
-        plan[Math.min(i + priority, 3)],
-    );
-  const route = [
-    "profile/readiness",
-    "universities/search",
-    "tasks/deadlines",
-    "applications/tracker",
-    "materials/documents",
-    "offers",
-  ];
+  const aidFirst = p.requiresFullScholarship || p.needScholarship || p.needsFinancialAid || p.budgetAnnualUsd === 0;
+  const steps: [string,string][] = [];
+  if (progress.missing.slice(0,3).some(Boolean)) steps.push(["profile/readiness",plan[0]]);
+  if (aidFirst) steps.push(["scholarships", t("Grant qamrovi va muddatini tekshiring","Check scholarship coverage and dates","Сверьте покрытие и сроки гранта")]);
+  if (!saved) steps.push(["universities/search",plan[1]]);
+  if (progress.missing[3]) steps.push(["study-plan/tests", t("Til talabi va test sanasini tekshiring","Check language rules and test dates","Сверьте требования к языку и даты")]);
+  steps.push(["tasks/deadlines", plan[2]], ["applications/tracker",plan[3]]);
+  const dates = milestoneDates(new Date(),deadline,steps.length);
+  const roadmap = steps.map(([,label],i) =>
+    (dates[i] ? dates[i].toLocaleDateString(lang,{day:"numeric",month:"short",year:"numeric"}) + " · " : "") + label);
   const safety = flags(text);
   const tasks = [
     t(
@@ -184,13 +177,7 @@ export default function StudentDesk({
             ))}
             <div className="flex flex-wrap gap-2">
               {button(
-                first === 4
-                  ? "universities/search"
-                  : first === 3
-                    ? "study-plan/tests"
-                    : first < 0
-                      ? "applications/tracker"
-                      : "profile/readiness",
+                steps.find(([id])=>!id.split("/").some(s=>hidden.includes(s)))?.[0] ?? "dashboard",
                 t("Keyingi qadam", "Next step", "Следующий шаг"),
               )}
               <Button
@@ -206,9 +193,15 @@ export default function StudentDesk({
             <h3 className="font-bold">
               {t("Oyma-oy reja", "Suggested roadmap", "План по месяцам")}
             </h3>
+            <label className="block">
+              {t("Eng yaqin ariza yoki grant muddati (ixtiyoriy)", "Earliest application or scholarship deadline (optional)", "Ближайший срок заявки или гранта (необязательно)")}
+              <input type="date" className={field} value={deadline} onChange={event=>setDeadline(event.target.value)} />
+            </label>
+            {unsavedDate && <p role="status">{t("Sana saqlanmadi.","Date not saved.","Дата не сохранена.")}</p>}
+            {deadline && !dates.length && <p role="alert">{t("Muddatni tekshirib, yangi sana tanlang.","Check the deadline and choose a new date.","Проверьте срок и выберите новую дату.")}</p>}
             {roadmap.map((line, i) => (
               <div key={line}>
-                {button(route[Math.min(i + priority, 3)], line)}
+                {button(steps[i][0], line) ?? <span>{line}</span>}
               </div>
             ))}
             <p>
@@ -233,6 +226,7 @@ export default function StudentDesk({
                     new Blob(
                       [
                         [
+                          ...(deadline && dates.length ? [t("Muddat","Deadline","Срок") + " · " + deadline] : []),
                           ...roadmap,
                           ...items.filter((_, i) => progress.missing[i]),
                         ].join("\n"),

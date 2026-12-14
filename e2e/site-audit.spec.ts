@@ -181,6 +181,12 @@ test("mobile account utility buttons and logout work", async ({ page }, testInfo
     await page.getByRole("button", { name: en.nav.openMenu, exact: true }).filter({ visible: true }).first().click();
     const drawer = page.getByRole("dialog", { name: en.nav.mainNav, exact: true });
     await expect(drawer).toBeVisible();
+    if (id === "rewards") {
+      const more = drawer.getByRole("button", { name: "More", exact: true });
+      await expect(more).toHaveAttribute("aria-expanded", "false");
+      await more.click();
+      await expect(more).toHaveAttribute("aria-expanded", "true");
+    }
     const name = en.nav[id].replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
     await drawer.getByRole("button", { name: new RegExp(`^${name}(?: PRO)?$`, "i") }).click();
     await expect(drawer).toHaveCount(0);

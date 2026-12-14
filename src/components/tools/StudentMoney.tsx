@@ -4,7 +4,7 @@ import { Button } from "../ui/Button";
 import { useData, useText, field, grid, card, Status } from "./common";
 import type { StudentProfile } from "../Navbar";
 import type { School } from "./atlasData";
-import { numberField, fundingGap, options } from "@/lib/studentDecisions";
+import { costTotal, numberField, fundingGap, options } from "@/lib/studentDecisions";
 type Award = {
   id: number;
   title: string;
@@ -37,6 +37,15 @@ export default function StudentMoney({
     fees: "",
     possible: "0",
   });
+  const [itemized, split] = useState(false);
+  const parts = [
+    ["applicationFee",t("Ariza yig‘imi, $","Application fee, $","Сбор за заявку, $")],
+    ["visas",t("Viza va ruxsatnomalar, $","Visa and permits, $","Виза и разрешения, $")],
+    ["insurance",t("Sug‘urta, $","Insurance, $","Страховка, $")],
+    ["travel",t("Yo‘l, $","Travel, $","Дорога, $")],
+    ["documents",t("Test, tarjima va hujjatlar, $","Tests, translation and documents, $","Тесты, перевод и документы, $")],
+    ["misc",t("Boshqa xarajatlar, $","Other expenses, $","Прочие расходы, $")],
+  ];
   const [region, setRegion] = useState("");
   const awards = data?.awards?.filter(
     (a) =>
@@ -80,8 +89,9 @@ export default function StudentMoney({
     (currency !== "USD" && rate
       ? " · " + Math.round(usd * rate).toLocaleString() + " " + currency
       : "");
+  const expenses = itemized ? costTotal(parts.map(([key])=>v[key] ?? "")) : read("other");
   const calc = (award: number | null) =>
-      fundingGap(read("tuition"), read("living"), award, read("other"), budget),
+      fundingGap(read("tuition"), read("living"), award, expenses, budget),
     current = calc(aid),
     potential = calc(aid != null && possible != null ? aid + possible : null);
   return (
@@ -247,16 +257,20 @@ export default function StudentMoney({
               type="button"
               key={s.id}
               className="block w-full text-start rounded-control border border-slate-300 p-3 hover:bg-well dark:border-slate-600"
-              onClick={() =>
+              onClick={() => {
+                allow(false);
+                extend(false);
                 set({
                   ...v,
+                  applicationFee: String(s.fee),
+                  other: "",
                   school: s.name,
                   tuition: String(s.tuition),
                   living: String(s.living),
                   aid: "0",
                   possible: "0",
-                })
-              }
+                });
+              }}
             >
               <b>{s.name} ↘</b>
               {s.priceExample && (
@@ -312,7 +326,7 @@ export default function StudentMoney({
         <div className={grid}>
           {entry("tuition", t("Kontrakt, $", "Tuition, $", "Обучение, $"))}
           {entry("living", t("Yashash, $", "Living, $", "Проживание, $"))}
-          {entry(
+          {!itemized && entry(
             "other",
             t(
               "Viza, sug‘urta, safar va yig‘imlar, $",
@@ -329,6 +343,14 @@ export default function StudentMoney({
             ),
           )}
         </div>
+        <label className="flex min-h-11 items-center gap-2">
+          <input type="checkbox" checked={itemized} onChange={e=>split(e.target.checked)}/>
+          {t("Qo‘shimcha xarajatlarni alohida hisoblash","Itemize additional costs","Рассчитать расходы по статьям")}
+        </label>
+        {itemized && <div className={grid}>
+          {parts.map(([key,label])=>entry(key,label))}
+          {expenses!=null && <b>{t("Qo‘shimcha xarajatlar","Additional costs","Дополнительные расходы")} · {money(expenses)}</b>}
+        </div>}
         <div className={grid}>
           <label>
             {t("Valyuta", "Currency", "Валюта")}
@@ -419,6 +441,12 @@ export default function StudentMoney({
                 "Остаток при получении",
               )}{" "}
               · {money(potential.gap)}
+            </p>
+          )}
+          {aid != null && aid > 0 && current && (
+            <p className="mt-3 rounded-control bg-well p-3">
+              {t("Keyingi yili grant uzaymasa, faqat kontrakt va yashash uchun yetishmaydi", "If aid ends next year, shortfall for tuition and living alone", "Если помощь прекратится, дефицит на учёбу и проживание")} · {money(Math.max(0, read("tuition")! + read("living")! - budget!))}
+              <span className="block">{t("Narx va budjet o‘zgarmasa.","Assumes unchanged prices and budget.","При тех же ценах и бюджете.")}</span>
             </p>
           )}
           {!renew && (

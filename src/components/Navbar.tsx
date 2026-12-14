@@ -1,5 +1,7 @@
 "use client";
 
+import dynamic from "next/dynamic";
+import { useShellNavigation } from "@/lib/navigationLayout";
 import {studentTools} from "@/lib/studentTools";
 import {Guidance} from "./tools/Guidance";
 import {tools, local, toolDestination} from "@/lib/toolIndex";
@@ -41,6 +43,7 @@ import {
   Calculator,
   ClipboardCheck,
   FileText,
+  Ellipsis,
   Headset,
   Home,
   Mic,
@@ -323,49 +326,16 @@ const PANE_KEYWORDS: Record<string, string> = {
 
 const LAYOUT_SPRING = { type: "spring" as const, stiffness: 420, damping: 34 };
 
-/**
- * The phone/tablet bottom bar: FOUR destinations plus "More".
- *
- * The four are the groups a student moves between all day (Home, Explore,
- * My Plan, Applications). Everything else — After Admission, Help & Learning
- * and the account cluster — lives behind More, which opens the same list the
- * desktop sidebar shows. No horizontal scrolling strip: every destination is
- * either one tap away or one tap + one tap away.
- */
-const BOTTOM_BAR_GROUPS: { group: NavGroupId; section: string; icon: React.ComponentType<{ className?: string }>; labelKey: string }[] = [
-  { group: "home", section: "dashboard", icon: LayoutDashboard, labelKey: "tabHome" },
-  { group: "explore", section: "universities", icon: Search, labelKey: "tabExplore" },
-  { group: "plan", section: "study-plan", icon: Route, labelKey: "tabPlan" },
-  { group: "applications", section: "applications", icon: CheckSquare, labelKey: "tabApps" },
-];
-
 const GROUP_ICONS_LUCIDE: Record<NavGroupId, React.ComponentType<{ className?: string }>> = {
   home: Home,
   explore: Compass,
   plan: Route,
   applications: FileText,
   after: GraduationCap,
-  help: Headset,
+  help: Ellipsis,
 };
 
-/**
- * The tablet icon rail (768px – 1023px) shows the destinations a student
- * moves between all day, one tap away. The full list stays in the drawer.
- */
-const TABLET_RAIL_IDS = [
-  "dashboard",
-  "universities",
-  "scholarships",
-  "study-plan",
-  "tasks",
-  "profile",
-  "funding",
-  "applications",
-  "materials",
-  "visa",
-  "guidance",
-  "community",
-];
+const ExtraPanel = dynamic(() => import("./journey/ExtraPanel"));
 
 export function Navbar({
   activeTab,
@@ -383,6 +353,19 @@ export function Navbar({
   hiddenNav,
 }: NavbarProps) {
   const locale = useLocale();
+  const {layout,pinned} = useShellNavigation(activeProfileId);
+  const [extra, setExtra] = useState<{owner:number; id:string} | null>(null);
+  const moreLabel = local(locale, "Qo‘shimcha", "More", "Ещё");
+  const quizText = useTranslations("schollyQuiz");
+  useEffect(() => {
+    function startQuiz(event: Event) {
+      if (activeProfileId && (event as CustomEvent).detail === activeProfileId) {
+        setExtra({owner:activeProfileId, id:"extra:quiz"});
+      }
+    }
+    window.addEventListener("sb:daily-quiz", startQuiz);
+    return () => window.removeEventListener("sb:daily-quiz", startQuiz);
+  }, [activeProfileId]);
   const t = useTranslations("nav");
   const tm = useTranslations("meta");
   const journey = useTranslations("guidedJourney");
@@ -401,10 +384,10 @@ export function Navbar({
   // Groups start collapsed and the group holding the active destination opens
   // itself, so the sidebar always shows where the student is without a wall of
   // links. Collapsing another group is remembered for the session.
-  const activeGroup = useMemo(() => groupOfSection(activeTab), [activeTab]);
+  const activeGroup = activeTab === "rewards" ? "help" : activeTab === "study-map" ? "plan" : groupOfSection(activeTab);
   // Default: Home, Explore, My Plan and Applications are open — the core journey
   // a new student needs. Only After and Help start collapsed to avoid a wall.
-  const DEFAULT_EXPANDED = new Set<NavGroupId>(["home", "explore", "plan", "applications"]);
+  const DEFAULT_EXPANDED = new Set<NavGroupId>(["home", "explore"]);
   const [collapsedGroups, setCollapsedGroups] = useState<Record<string, boolean>>(
     () => Object.fromEntries(NAV_GROUPS.map((group) => [group, !(DEFAULT_EXPANDED.has(group as NavGroupId) || group === activeGroup)]))
   );
@@ -467,7 +450,7 @@ export function Navbar({
     setDrawerOpen(false);
     setSearchKey((k) => k + 1);
     setSearchOpen(true);
-  }, []);
+  }, [setDrawerOpen, setSearchKey, setSearchOpen]);
 
   // Ctrl/⌘ + K opens the section finder from anywhere; Esc closes the drawer.
   useEffect(() => {
@@ -570,6 +553,20 @@ export function Navbar({
     return list;
   }, [hiddenItems, isAdmin, labelFor, hintFor]);
 
+  const extras = useMemo<NavItem[]>(() => !activeProfile?.onboardingCompleted ? [] : [
+    {id:"extra:quiz", label:quizText("title"), icon:ClipboardCheck, group:"help", hint:"mini quiz game mini o‘yin viktorina викторина мини игра"},
+    {id:"extra:ranking", label:local(locale,"Hududiy reyting","Regional ranking","Региональный рейтинг"), icon:Trophy, group:"help", hint:"reyting leaderboard рейтинг weekly haftalik"},
+    {id:"extra:friends", label:local(locale,"Do‘st bilan mashq","Friend streak","Серия с другом"), icon:Users, group:"help", hint:"friends do‘stlar do'st hamkor друзья"},
+  ], [locale, quizText, activeProfile?.onboardingCompleted]);
+  const openExtra = activeProfileId && extra?.owner === activeProfileId ? extras.find(item=>item.id===extra.id) : undefined;
+  const accountItems = utilityItems.filter(item => item.id !== "study-map" && item.id !== "rewards");
+  const groups = NAV_GROUPS.map(g => {
+    const items = visibleDestinations.filter(item => item.group === g);
+    if (g === "plan") items.push(...utilityItems.filter(item => item.id === "study-map"));
+    if (g === "help") items.push(...extras, ...utilityItems.filter(item => item.id === "rewards"));
+    return {g, items, label:g==="help" ? moreLabel : t(NAV_GROUP_I18N[g])};
+  }).filter(group => group.items.length > 0);
+
   /* Populated on demand — panes are searchable so "Answer Vault" still lands
      on Application Materials → Documents & saved answers. */
   const paneItems: PaletteItem[] = useMemo(() => {
@@ -602,11 +599,12 @@ export function Navbar({
         isNew: i.isNew,
         premium: i.premium,
       })),
+      ...extras.map(i => ({id:i.id,label:i.label,searchTerms:i.hint,group:local(locale, "Qo‘shimcha","More","Ещё"),icon:i.icon})),
       ...paneItems,
       ...(activeProfile?.onboardingCompleted?studentTools.map(([id,u,e,r,terms])=>({id:"guide:"+id,label:local(locale,u,e,r),searchTerms:[u,e,r,terms].join(" "),group:"Scholly",icon:Activity})):[]),
-      ...utilityItems.map((i) => ({ id: i.id, label: i.label, hint: i.hint, searchTerms: i.id === "notifications" ? "settings sozlamalar настройки Telegram Scholly language til mavzu theme sessiyalar устройства alerts" : undefined, icon: i.icon, isNew: i.isNew, premium: i.premium })),
+      ...utilityItems.map((i) => ({ id: i.id, label: i.label, hint: i.hint, searchTerms: i.id === "notifications" ? "settings sozlamalar настройки sidebar yon menyu pastki panel bottom bar taskbar боковое меню Telegram Scholly language til mavzu theme sessiyalar устройства alerts" : undefined, icon: i.icon, isNew: i.isNew, premium: i.premium })),
     ],
-    [visibleDestinations, paneItems, utilityItems, hintFor, t,activeProfile?.onboardingCompleted,locale]
+    [extras, visibleDestinations, paneItems, utilityItems, hintFor, t,activeProfile?.onboardingCompleted,locale]
   );
 
   const guideTopics = useMemo(() => paletteItems.filter(item => !item.premium).map(item => ({
@@ -619,6 +617,10 @@ export function Navbar({
   const go = useCallback(
     (id: string) => {
       setDrawerOpen(false);
+      if(id.startsWith("extra:") && activeProfileId) {
+        setExtra({owner:activeProfileId,id});
+        return;
+      }
       if(id.startsWith("guide:")){window.dispatchEvent(new CustomEvent("sb-student",{detail:id.slice(6)}));return}
       setActiveTab(toolDestination(id));
       // New destination → start at the top (especially on phones).
@@ -628,7 +630,7 @@ export function Navbar({
         window.scrollTo(0, 0);
       }
     },
-    [setActiveTab]
+    [setActiveTab, activeProfileId]
   );
 
   const initials = (activeProfile?.name || "?")
@@ -660,6 +662,7 @@ export function Navbar({
     return (
       <Button variant="unstyled"
         key={item.id}
+        data-sb-destination={item.id}
         onClick={() => go(item.id)}
         aria-current={isActive ? "page" : undefined}
         className={`relative flex min-h-11 w-full min-w-0 items-center gap-2.5 rounded-control px-3 py-2 text-left text-sm font-medium transition-colors duration-150 ${stateCls}`}
@@ -698,10 +701,11 @@ export function Navbar({
           type="button"
           onClick={() => setCollapsedGroups((prev) => ({ ...prev, [g]: !prev[g] }))}
           aria-expanded={open}
+          data-sb-group={g}
           className="mb-1 flex min-h-11 w-full items-center gap-1.5 rounded-control px-3 py-1.5 text-left text-xs font-bold uppercase tracking-wider text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-700 dark:text-slate-400 dark:hover:bg-slate-800"
         >
           {(() => { const GIcon = GROUP_ICONS_LUCIDE[g]; return <GIcon className="h-3.5 w-3.5 shrink-0" aria-hidden />; })()}
-          {t(NAV_GROUP_I18N[g])}
+          {g === "help" ? moreLabel : t(NAV_GROUP_I18N[g])}
           {!open && items.length > 0 && (
             // The badge is a visual hint; the accessible name of the group
             // button stays just the group name ("Explore"), so a screen reader
@@ -719,16 +723,14 @@ export function Navbar({
 
   const renderGroups = (layoutId: string) => (
     <div className="space-y-3">
-      {NAV_GROUPS.map((g) => ({ g, items: visibleDestinations.filter((i) => i.group === g) }))
-        .filter((x) => x.items.length > 0)
-        .map(({ g, items }) => renderGroup(g, items, layoutId))}
+      {groups.map(({ g, items }) => renderGroup(g, items, layoutId))}
     </div>
   );
 
-  const renderUtility = (layoutId: string) => (
+  const renderUtility = (layoutId: string, items = accountItems) => items.length > 0 && (
     <div className="mt-4 border-t border-slate-100 pt-3 dark:border-slate-800">
       <p className="mb-1 px-3 text-sm font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">{t("accountCluster")}</p>
-      <div className="space-y-0.5">{utilityItems.map((item) => renderItem(item, `${layoutId}-utility`))}</div>
+      <div className="space-y-0.5">{items.map((item) => renderItem(item, `${layoutId}-utility`))}</div>
     </div>
   );
 
@@ -755,7 +757,7 @@ export function Navbar({
     </Button>
   );
 
-  const renderProfileCard = (inDrawer = false) => (
+  const renderProfileCard = () => (
     <div className="rounded-surface border border-slate-200 bg-slate-50 p-2.5 dark:border-slate-700 dark:bg-slate-800/60">
       <div className="flex items-center gap-2.5">
         <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-indigo-600 text-xs font-bold text-white">
@@ -770,12 +772,6 @@ export function Navbar({
             {activeProfile?.email && !isTelegramPlaceholderEmail(activeProfile.email) ? activeProfile.email : activeProfile?.email ? "Telegram" : t("studentProfile")}
           </p>
         </div>
-        {/* The bell only renders in the non-drawer card, and that card is only
-            ever used in the FOOTER of the full-height desktop sidebar (see
-            renderProfileCard() below the nav). So the panel must open UPWARD —
-            with the default "down" it rendered below the fold and its bottom
-            was cut off by the viewport. The drawer gets no bell at all. */}
-        {!inDrawer && <NotificationBell profileId={activeProfileId ?? null} placement="up" />}
       </div>
       <div className="mt-2 grid grid-cols-3 gap-1.5">
         <Button variant="unstyled"
@@ -847,7 +843,7 @@ export function Navbar({
       {/* ================= PHONE: TOP BAR ================= */}
       <header data-sb-shell-header className="sticky top-0 z-40 w-full border-b border-slate-200 bg-white shadow-xs dark:border-slate-800 dark:bg-slate-900">
         <div className="sb-shell-bar flex h-14 items-center gap-1 px-2 sm:gap-2 sm:px-4">
-          <Button variant="unstyled"
+          {!pinned && <Button variant="unstyled"
             onClick={() => setDrawerOpen(true)}
             className="sb-shell-menu flex h-11 w-11 shrink-0 items-center justify-center rounded-control text-slate-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800"
             aria-label={t("openMenu")}
@@ -855,19 +851,13 @@ export function Navbar({
             aria-haspopup="dialog"
           >
             <Menu className="h-5 w-5" />
-          </Button>
+          </Button>}
           <Button variant="unstyled" className="flex min-h-11 min-w-0 items-center gap-2" onClick={() => go("dashboard")}>
             <div className="sb-logo-well h-8 w-8 shrink-0 overflow-hidden rounded-control border border-slate-200 bg-white shadow-sm">
               <BrandingImage alt={t("logoAlt")} className="h-8 w-8 object-cover" />
             </div>
             <span className="break-words text-base font-bold tracking-tight text-slate-900 dark:text-white">{activeTab === "dashboard" ? "ScholarBridgeAI" : tm("appName")}</span>
           </Button>
-          {activeTab === "dashboard" && (
-            <Button variant="unstyled" className="sb-home-search hidden md:inline-flex" onClick={openSearch} aria-label={t("searchButton")} data-scholly-help="searchSite">
-              <Search className="h-4 w-4 shrink-0" aria-hidden />
-              <span>{t("searchButton")}</span>
-            </Button>
-          )}
           <div className="sb-shell-actions ml-auto flex shrink-0 items-center gap-1">
             <Button variant="unstyled"
               onClick={openSearch}
@@ -880,24 +870,32 @@ export function Navbar({
             {activeTab === "dashboard" && <div className="sb-home-language"><LanguageSwitcher onLocaleChange={onLocaleChange} compact /></div>}
             {activeProfileId && <SchollyStreakChip key={activeProfileId} profileId={activeProfileId} />}
             <NotificationBell profileId={activeProfileId ?? null} />
-            <span className="sb-shell-theme hidden sm:inline-flex">
+            {activeTab !== "notifications" && <span className="sb-shell-theme hidden sm:inline-flex">
               <ThemeSwitch />
-            </span>
-            {activeTab === "dashboard" && <Button variant="unstyled" className="sb-home-avatar hidden min-[400px]:inline-flex" onClick={() => setDrawerOpen(true)} aria-label={t("openMenu")} aria-expanded={drawerOpen} aria-haspopup="dialog">{initials}</Button>}
+            </span>}
+            {pinned && <Button variant="unstyled" className="inline-flex h-11 w-11 items-center justify-center rounded-full bg-indigo-600 text-sm font-bold text-white" onClick={() => setDrawerOpen(true)} aria-label={t("dockAccount")} aria-expanded={drawerOpen} aria-haspopup="dialog">{initials}</Button>}
           </div>
         </div>
       </header>
 
-      <GroupedDock dashboardShortLabel={t("tabHome")} dashboardLabel={labelFor("dashboard")} dashboardActive={activeTab === "dashboard"} onDashboard={() => go("dashboard")} moreLabel={t("tabMore")} onMore={() => setDrawerOpen(true)} groups={[
-        ...NAV_GROUPS.filter(g=>g!=="home").map(g=>{
-          const items = visibleDestinations.filter(i => i.group === g);
-          const studyMap = utilityItems.find(i => i.id === "study-map");
-          if (g === "plan" && studyMap) items.unshift(studyMap);
+      {pinned && <aside className="sb-side-navigation fixed inset-y-0 left-0 z-30 flex flex-col border-r border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900 print:hidden" data-testid="side-navigation">
+        <nav className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-3" aria-label={t("mainNav")}>
+          {renderGroups("nav-active-side")}
+          {renderUtility("nav-active-side",accountItems.filter(item=>item.id!=="notifications"))}
+        </nav>
+        {accountItems.some(item=>item.id==="notifications") && <div className="border-t border-slate-200 p-3 dark:border-slate-800">
+          {accountItems.filter(item=>item.id==="notifications").map(item=>renderItem(item,"side-settings"))}
+        </div>}
+      </aside>}
+
+      {layout==="bottom" && <GroupedDock dashboardShortLabel={t("tabHome")} dashboardLabel={labelFor("dashboard")} dashboardActive={activeTab === "dashboard"} onDashboard={() => go("dashboard")} moreLabel={t("tabMore")} onMore={() => setDrawerOpen(true)} groups={[
+        ...groups.filter(({g})=>g!=="home").map(({g,items,label})=>{
           const Icon = GROUP_ICONS_LUCIDE[g];
-          return {id:g,label:t(NAV_GROUP_I18N[g]),shortLabel:t(`dockShort.${g}` as never),icon:<Icon aria-hidden className="h-5 w-5"/>,active:activeGroup===g || (g === "plan" && activeTab === "study-map"),count:items.length,content:items.map(i=>renderItem(i,`dock-${g}`))};
-        }).filter(g=>g.count>0),
-        {id:"account",label:t("dockAccount"),shortLabel:t("dockShort.account"),icon:<Users aria-hidden className="h-5 w-5"/>,active:utilityItems.some(i=>i.id !== "study-map" && isDestinationActive(i.id)),count:utilityItems.filter(i => i.id !== "study-map").length,content:<div className="space-y-3">{utilityItems.filter(i => i.id !== "study-map").map(i=>renderItem(i,"dock-account"))}{renderProfileCard()}{SettingsRow}</div>}
-      ]}/>
+          return {id:g,label,shortLabel:g==="help" ? moreLabel : t(`dockShort.${g}` as never),icon:<Icon aria-hidden className="h-5 w-5"/>,active:activeGroup===g,count:items.length,content:items.map(i=>renderItem(i,`dock-${g}`))};
+        }),
+        {id:"account",label:t("dockAccount"),shortLabel:t("dockShort.account"),icon:<Users aria-hidden className="h-5 w-5"/>,active:accountItems.some(i=>isDestinationActive(i.id)),count:accountItems.length,content:<div className="space-y-3">{accountItems.map(i=>renderItem(i,"dock-account"))}{renderProfileCard()}{SettingsRow}</div>}
+      ]}/>}
+      {openExtra && activeProfileId && <ExtraPanel key={activeProfileId} owner={activeProfileId} id={openExtra.id} title={openExtra.label} close={()=>setExtra(null)} />}
 
       {activeProfile?.id&&<Guidance key={activeProfile.id} routes={paneItems.map(p=>p.id)} owner={activeProfile.id} go={go}/>}
       <SchollyCompanion
@@ -926,14 +924,14 @@ export function Navbar({
             <div className="absolute inset-0 sb-overlay-shade backdrop-blur-[2px]" onClick={() => setDrawerOpen(false)} />
             <Motion.aside
               ref={drawerRef}
-              className="absolute inset-y-0 left-0 flex w-[88vw] max-w-sm flex-col bg-white shadow-2xl dark:bg-slate-900"
-              initial={{ x: "-100%" }}
+              className={`absolute inset-y-0 flex w-[88vw] max-w-sm flex-col overflow-y-auto bg-white shadow-2xl dark:bg-slate-900 ${pinned ? "right-0" : "left-0"}`}
+              initial={{ x: pinned ? "100%" : "-100%" }}
               animate={{ x: 0 }}
-              exit={{ x: "-100%" }}
+              exit={{ x: pinned ? "100%" : "-100%" }}
               transition={{ type: "spring", stiffness: 380, damping: 38 }}
               role="dialog"
               aria-modal="true"
-              aria-label={t("mainNav")}
+              aria-label={pinned ? t("dockAccount") : t("mainNav")}
             >
               <div className="flex items-center justify-between gap-2 border-b border-slate-100 px-4 py-3 dark:border-slate-800">
                 {Logo}
@@ -945,14 +943,14 @@ export function Navbar({
                   <X className="h-5 w-5" />
                 </Button>
               </div>
-              <div className="space-y-2.5 px-3 pt-3">
-                {renderProfileCard(true)}
-                {SearchButton}
+              <div className="shrink-0 space-y-2.5 px-3 py-3">
+                {renderProfileCard()}
+                {!pinned && SearchButton}
               </div>
-              <nav className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 py-3" aria-label={t("mainNav")}>
+              {!pinned && <nav className="min-h-24 flex-1 overflow-y-auto overscroll-contain px-3 py-3" aria-label={t("mainNav")}>
                 {renderGroups("nav-active-drawer")}
                 {renderUtility("nav-active-drawer")}
-              </nav>
+              </nav>}
               <div className="border-t border-slate-100 px-3 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] dark:border-slate-800">{SettingsRow}</div>
             </Motion.aside>
           </Motion.div>

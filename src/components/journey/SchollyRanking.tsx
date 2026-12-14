@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { Button } from "@/components/ui/Button";
 import type { SchollyRanking as Ranking } from "@/lib/scholly-ranking.server";
 
@@ -29,28 +29,30 @@ export function SchollyRanking({ locale }: { locale: keyof typeof copy }) {
   const t = copy[locale];
   const [ranking, setRanking] = useState<Ranking | null>(null);
   const [error, setError] = useState(false);
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState(true);
 
-  async function fetchRanking(joined?: boolean) {
+  function loadRanking(joined?: boolean, signal?: AbortSignal) {
+    return fetch("/api/scholly/ranking", joined === undefined ? {signal} : {
+      method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ joined }),
+    }).then(async response => {
+      if (!response.ok) throw new Error();
+      const data: Ranking = await response.json();
+      if (!signal?.aborted) setRanking(data);
+    }).catch(() => { if (!signal?.aborted) setError(true); })
+      .finally(() => { if (!signal?.aborted) setBusy(false); });
+  }
+  function fetchRanking(joined?: boolean) {
     setBusy(true);
     setError(false);
-    try {
-      const response = await fetch("/api/scholly/ranking", joined === undefined ? undefined : {
-        method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ joined }),
-      });
-      if (!response.ok) throw new Error();
-      setRanking(await response.json());
-    } catch {
-      setError(true);
-    } finally {
-      setBusy(false);
-    }
+    return loadRanking(joined);
   }
   const regionNames = new Intl.DisplayNames([locale], { type: "region" });
-  return <details className="sb-overview-panel" onToggle={event => {
-    if (event.currentTarget.open && !ranking && !busy) void fetchRanking();
-  }}>
-    <summary className="cursor-pointer py-2 font-semibold">{t.title}</summary>
+  useEffect(() => {
+    const controller = new AbortController();
+    void loadRanking(undefined, controller.signal);
+    return () => controller.abort();
+  }, []);
+  return <div>
     <p className="my-2 text-sm">{t.description}</p>
     {busy && <p role="status" className="text-sm">{t.loading}</p>}
     {error && <p role="alert" className="mb-2 text-sm">{t.error}</p>}
@@ -67,5 +69,5 @@ export function SchollyRanking({ locale }: { locale: keyof typeof copy }) {
         </ol>
       </>)}
     </>}
-  </details>;
+  </div>;
 }
