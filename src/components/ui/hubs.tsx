@@ -11,17 +11,14 @@
  *   5. existing feature components and data underneath
  *   6. clear loading / empty / error / success states (the panels bring those)
  *
- * Tabs WRAP on phones instead of scrolling sideways: a student on a 320px
- * screen sees every section of the page without discovering a hidden strip.
- * The same markup is a `tablist` for assistive tech, with arrow-key support.
+ * Scroll compact tabs horizontally on small screens and keep the active tab
+ * visible for keyboard, deep links and browser history.
  */
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { m as Motion, useReducedMotion } from "framer-motion";
 import { ChunkErrorBoundary } from "@/components/ChunkErrorBoundary";
-import { ArrowRight, ChevronDown, ChevronRight, ChevronUp, TriangleAlert } from "lucide-react";
-import { JourneyCard } from "@/components/ui/journey";
+import { ArrowRight, ChevronDown, ChevronUp, TriangleAlert } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 
 export interface HubPaneDef {
@@ -60,6 +57,16 @@ export function HubTabs({
   const list = panes.filter((p) => !hidden.includes(p.id));
   const refs = useRef<Record<string, HTMLButtonElement | null>>({});
 
+  useEffect(() => {
+    const tab = refs.current[active];
+    const strip = tab?.parentElement;
+    if (!tab || !strip || strip.scrollWidth <= strip.clientWidth) return;
+    const rect = tab.getBoundingClientRect();
+    const bounds = strip.getBoundingClientRect();
+    if (rect.left < bounds.left) strip.scrollLeft += rect.left - bounds.left - 4;
+    else if (rect.right > bounds.right) strip.scrollLeft += rect.right - bounds.right + 4;
+  }, [active]);
+
   const onKeyDown = useCallback(
     (e: React.KeyboardEvent<HTMLButtonElement>, id: string) => {
       const ids = list.map((p) => p.id);
@@ -83,7 +90,7 @@ export function HubTabs({
   const cards = list.some((pane) => pane.description);
 
   return (
-    <div role="tablist" aria-label={ariaLabel} className={cards ? "grid grid-cols-1 gap-2 min-[400px]:grid-cols-2 lg:grid-cols-4" : "flex flex-wrap gap-1.5"}>
+    <div role="tablist" aria-label={ariaLabel} className={cards ? "grid grid-cols-1 gap-2 min-[400px]:grid-cols-2 lg:grid-cols-4" : "sb-pane-strip flex flex-wrap gap-1.5"}>
       {list.map((pane) => {
         const isActive = pane.id === active;
         return (
@@ -213,7 +220,6 @@ export function HubPanel({
 export function HubPage({
   title,
   intro,
-  compactHeader = false,
   hideBanner = false,
   primaryLabel,
   onPrimary,
@@ -242,7 +248,6 @@ export function HubPage({
   children: React.ReactNode;
 }) {
   const t = useTranslations("hubs");
-  const nav = useTranslations("nav");
   const reduceMotion = useReducedMotion();
   const visibleTabPanes = panes?.filter((pane) => !hiddenPanes.includes(pane.id)) ?? [];
   const hasTabPanels = visibleTabPanes.length > 1 && Boolean(activePane);
@@ -269,45 +274,20 @@ export function HubPage({
   );
   return (
     <div className="sb-hub-shell space-y-4">
-      <nav aria-label={t("breadcrumbLabel")} className="print:hidden px-1">
-        <ol className="flex min-w-0 flex-wrap items-center gap-1 text-sm">
-          <li>
-            <Link href="/" className="rounded-control font-semibold text-slate-600 underline-offset-2 hover:text-indigo-700 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 dark:text-slate-300 dark:hover:text-indigo-300">
-              {nav("dashboard")}
-            </Link>
-          </li>
-          <li aria-hidden="true"><ChevronRight className="h-3.5 w-3.5 text-slate-500" /></li>
-          <li aria-current="page" className="min-w-0 break-words font-bold text-slate-900 dark:text-white">{title}</li>
-        </ol>
-      </nav>
-      {!hideBanner && <div className={hasTabPanels ? "sb-hub-banner sb-hub-tabbed" : "sb-hub-banner"}>
-      <JourneyCard tone={compactHeader ? "plain" : "hero"}>
-        <div className="flex flex-wrap items-start justify-between gap-4">
-          <div className="min-w-0 flex-1">
-            <h1 className="sb-type-h1 text-slate-900 dark:text-white">{title}</h1>
-            <p className="sb-hub-intro mt-1.5 max-w-3xl text-sm leading-relaxed text-slate-600 dark:text-slate-300">{intro}</p>
-          </div>
+      <div className="sr-only"><h1>{title}</h1><p>{intro}</p></div>
+      {!hideBanner && (headerContent || hasTabPanels || (primaryLabel && onPrimary)) && (
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
+          {headerContent}
+          {hasTabPanels && panes && activePane && onPaneChange && (
+            <div className="min-w-0 flex-1 basis-80">
+              <HubTabs panes={panes} active={activePane} onChange={onPaneChange} hidden={hiddenPanes} ariaLabel={tabListLabel ?? t("tabListLabel")} />
+            </div>
+          )}
           {primaryLabel && onPrimary && (
-            <Button variant="unstyled"
-              type="button"
-              onClick={onPrimary}
-              className="sb-btn-primary inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-surface bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-indigo-700 sm:w-auto"
-            >
-              {primaryLabel}
-              <ArrowRight className="h-4 w-4" aria-hidden />
-            </Button>
+            <Button onClick={onPrimary} className="ml-auto">{primaryLabel}<ArrowRight className="h-4 w-4" aria-hidden /></Button>
           )}
         </div>
-
-        {headerContent && <div className="mt-4">{headerContent}</div>}
-
-        {panes && panes.length > 1 && activePane && onPaneChange && (
-          <div className="mt-2 border-t border-slate-200/70 pt-2 dark:border-slate-700/60">
-            <HubTabs panes={panes} active={activePane} onChange={onPaneChange} hidden={hiddenPanes} ariaLabel={tabListLabel ?? t("tabListLabel")} />
-          </div>
-        )}
-      </JourneyCard>
-      </div>}
+      )}
 
       {hasTabPanels ? (
         <div className="space-y-4">

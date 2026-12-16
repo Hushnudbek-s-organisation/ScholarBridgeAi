@@ -1,5 +1,6 @@
 "use client";
 
+import { SpeakingShortcut } from "../visa/SpeakingShortcut";
 import {DashboardTools} from "./DashboardTools";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
@@ -110,7 +111,7 @@ const missionCopy = {
 } as const;
 
 /** Compact production dashboard. Every task, date, application count and recommendation comes from /api/dashboard. */
-export function DashboardOverview({ onResume,data, primaryTitle, primaryDetail, primaryLabel, primaryTab, currentStage, stageLabel, remaining, onNavigate, getStepTitle, getStepDetail }: {
+export function DashboardOverview({ showSpeaking, onResume,data, primaryTitle, primaryDetail, primaryLabel, primaryTab, currentStage, stageLabel, remaining, onNavigate, getStepTitle, getStepDetail }: {
   data: JourneyDashboard;
   primaryTitle: string;
   primaryDetail: string;
@@ -119,6 +120,7 @@ export function DashboardOverview({ onResume,data, primaryTitle, primaryDetail, 
   currentStage: string;
   remaining: JourneyDashboard["nextSteps"];
   stageLabel: (id:string,fallback:string) => string;
+  showSpeaking?: boolean;
   onResume?: (tab:string)=>void;
   onNavigate: (tab: string) => void;
   getStepTitle: (step: JourneyDashboard["nextSteps"][number]) => string;
@@ -319,6 +321,7 @@ export function DashboardOverview({ onResume,data, primaryTitle, primaryDetail, 
     <header className="sb-overview-heading">
       <h1>{greetingBefore}<span>{data.profile.name}</span>{greetingAfter}</h1>
     </header>
+    {showSpeaking && <div className="sb-speech-frame"><SpeakingShortcut onOpen={() => onNavigate("visa/speaking")} /></div>}
     <DashboardTools owner={profileId} go={onResume??onNavigate} hidden={hidden} change={change} order={order} reorder={reorder} sections={[t("ccApplications"),t("overviewRecommended"),locale==="uz"?"Kunlik vazifa":locale==="ru"?"Задание дня":"Daily mission"]}/>
     <div className="sbOverviewTopGrid">
       <section className="sb-overview-panel sb-overview-hero sbOverviewNextStep" data-testid="dashboard-next-action">

@@ -1,6 +1,5 @@
 import {test,expect} from '@playwright/test';
 import {readFileSync} from 'node:fs';
-import en from '../src/i18n/messages/en.json';
 const f=JSON.parse(readFileSync(process.env.E2E_FIXTURE_FILE!,'utf8'));
 
 test('a superseded real catalogue body cannot replace newer cards or loading state',async({page})=>{
@@ -37,10 +36,16 @@ test('a superseded real catalogue body cannot replace newer cards or loading sta
   await page.goto('/#universities/search');
   const card=page.locator(`[data-university-id="${f.verifiedUniversityId}"]`);
   await expect(card).toBeVisible();
-  const search=page.getByRole('textbox',{name:en.university.exSearchPlaceholder,exact:true});
+  const search=async(value:string)=>{
+    await page.keyboard.press("Control+k");
+    const input=page.getByRole("dialog").getByRole("combobox");
+    await input.fill(value);
+    await input.press("Enter");
+    await expect(input).toBeHidden();
+  };
   const ready=async(label:string)=>page.waitForFunction(value=>(window as Window & {heldUniversityBodies?:string[]}).heldUniversityBodies?.includes(value),label);
-  await search.fill(searches.old);await ready('old');
-  await search.fill(searches.latest);await ready('latest');
+  await search(searches.old);await ready('old');
+  await search(searches.latest);await ready('latest');
   const grid=page.locator('div[aria-busy]').filter({has:card});
   await expect(grid).toHaveAttribute('aria-busy','true');
   await release('old');

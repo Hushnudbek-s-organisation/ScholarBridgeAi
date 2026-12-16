@@ -3,7 +3,6 @@ function compareTone(values:(number|null|undefined)[],cost?:number|null){
  const known=values.filter((x):x is number=>x!=null);
  return cost==null||new Set(known).size<2?"text-slate-900 dark:text-slate-100":cost===Math.min(...known)?"bg-emerald-50 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-200":"bg-amber-50 text-amber-800 dark:bg-amber-950 dark:text-amber-200";
 }
-import {UniversitySuggest,type SchoolHit} from "./UniversitySuggest";
 import {EvidenceNote} from "./EvidenceNote";
 import type {ResolvedAcademicDecisionInput} from "@/lib/academicDecision";
 
@@ -144,17 +143,14 @@ const UNIVERSITY_FILTER_COUNTRIES = withQsTop200Countries([
   "Israel",
 ]);
 
+export type UniversityFocus = { id: number | null; programId?: number; query?: string; requestId: number };
+
 interface UniversityExplorerProps {
   activeProfile: StudentProfile | null;
   savedUniIds: Set<number>;
   onSaveUniversity: (uniId: number) => Promise<void>;
   onUnsaveUniversity: (uniId: number) => Promise<void>;
-  /**
-   * Spec §34 — the global search (Ctrl+K) can ask the explorer to open one
-   * specific university. It broadcasts a window event rather than threading a
-   * prop through the page, so the palette and the explorer stay decoupled.
-   */
-  autoOpenUniversityId?: number | null;
+  universityFocus?: UniversityFocus | null;
   detailRef?: (element: HTMLDivElement | null) => void;
   /**
    * Priority 4.1 — "Start Application" posts to /api/applications and then
@@ -176,7 +172,7 @@ export function UniversityExplorer({
   savedUniIds,
   onSaveUniversity,
   onUnsaveUniversity,
-  autoOpenUniversityId,
+  universityFocus,
   detailRef,
   onNavigate,
   onApplicationStarted,
@@ -222,11 +218,9 @@ export function UniversityExplorer({
     return ()=>{ob.disconnect();cancelAnimationFrame(frame)};
   },[]);
   const restoreY=useRef<number|null>(null);
-  const [search, setSearch] = useState(initial?.q??"");
   // Only the text box is debounced (220 ms). Dropdowns, chips, page clicks and
   // the committed slider value fire immediately — the old 300 ms setTimeout on
   // EVERY fetch was a constant, needless lag on initial open and pagination.
-  const [suggestions,setSuggestions]=useState<{key:string;rows:SchoolHit[]}>();
   const [debouncedSearch, setDebouncedSearch] = useState(initial?.q??"");
   const [selectedCountry, setSelectedCountry] = useState(initial?.country??"All");
   const [selectedType, setSelectedType] = useState(initial?.type??"All");
@@ -246,15 +240,14 @@ export function UniversityExplorer({
   // Detail view + sorting
   const [selectedUniId, setSelectedUniId] = useState<number | null>(null);
 
-  // Global search → deep-open this university. The prop changes, so the
-  // selection is adjusted during render (React's documented "derive state from
-  // a prop" pattern) rather than in an effect, which would cost an extra
-  // render pass for every keystroke of the command palette.
-  const [lastAutoOpenId, setLastAutoOpenId] = useState<number | null>(null);
+  const [lastRequestId, setLastRequestId] = useState(0);
+  const [programId, setProgramId] = useState<number | null>(null);
   useEffect(()=>{const show=(event:Event)=>{const id=(event as CustomEvent<number>).detail;if(Number.isSafeInteger(id)&&id>0)setSelectedUniId(id)};window.addEventListener("sb-atlas-school",show);return()=>window.removeEventListener("sb-atlas-school",show)},[]);
-  if (autoOpenUniversityId != null && autoOpenUniversityId !== lastAutoOpenId) {
-    setLastAutoOpenId(autoOpenUniversityId);
-    setSelectedUniId(autoOpenUniversityId);
+  if (universityFocus && universityFocus.requestId !== lastRequestId) {
+    setLastRequestId(universityFocus.requestId);
+    setSelectedUniId(universityFocus.id);
+    setProgramId(universityFocus.programId ?? null);
+    if (universityFocus.query != null) setDebouncedSearch(universityFocus.query);
   }
   const [sortBy, setSortBy] = useState<PersonalUniversitySort>(initial?.order??DEFAULT_PERSONAL_UNIVERSITY_SORT);
   const [admissionDataUnavailable, setAdmissionDataUnavailable] = useState(false);
@@ -280,35 +273,15 @@ export function UniversityExplorer({
   const [comparePool, setComparePool] = useState<University[] | null>(null);
   const [compareLoading, setCompareLoading] = useState(false);
 
-  // Debouncing lives in the INPUT HANDLERS, not in an effect: typing schedules
-  // one commit 220 ms later, dragging the slider schedules one 200 ms later,
-  // and releasing the handle commits immediately. The state writes therefore
-  // happen in response to a user action (React's own rule for effects), while
-  // the network request still fires exactly once per settled value.
-  const searchDebounceRef = useRef<number | null>(null);
+  // Only slider changes need debouncing. The palette commits a complete query.
   const tuitionDebounceRef = useRef<number | null>(null);
 
   useEffect(
     () => () => {
-      if (searchDebounceRef.current !== null) window.clearTimeout(searchDebounceRef.current);
       if (tuitionDebounceRef.current !== null) window.clearTimeout(tuitionDebounceRef.current);
     },
     [],
   );
-
-  const onSearchInput = (value: string, immediate = false) => {
-    setSearch(value);
-    if (searchDebounceRef.current !== null) window.clearTimeout(searchDebounceRef.current);
-    if (immediate || !value.trim()) {
-      searchDebounceRef.current = null;
-      setDebouncedSearch(value);
-      return;
-    }
-    searchDebounceRef.current = window.setTimeout(() => {
-      searchDebounceRef.current = null;
-      setDebouncedSearch(value);
-    }, 220);
-  };
 
   const onTuitionInput = (value: number) => {
     // The label follows the handle immediately; only the request waits.
@@ -371,7 +344,6 @@ export function UniversityExplorer({
     if (committedMaxTuition < MAX_ANNUAL_TUITION_USD) params.set("maxTuition", committedMaxTuition.toString());
     if (debouncedSearch.trim()){
       params.set("search",debouncedSearch.trim());
-      params.set("includeSuggestions","1");
     }
     // ALWAYS send the selected order. Omitting the default let the API apply
     // "personal match" whenever a profile existed, which silently overrode QS.
@@ -413,7 +385,7 @@ export function UniversityExplorer({
     const queryKey = params.toString();
 
     const cached = getCatalogSwr<{
-      universities: University[]; suggestions?:SchoolHit[];
+      universities: University[];
       total: number;
       totalPages: number;
       page?: number;
@@ -423,7 +395,6 @@ export function UniversityExplorer({
     if (cached) {
       hasLoadedRef.current = true;
       setUniversities(cached.data.universities);
-      setSuggestions({key:debouncedSearch.trim(),rows:cached.data.suggestions??[]});
       setAdmissionDataUnavailable(cached.data.admissionDataUnavailable === true);
       setTotalCount(cached.data.total);
       setTotalPages(cached.data.totalPages);
@@ -452,7 +423,6 @@ export function UniversityExplorer({
           setFetchError(data?.error || t("exLoadError"));
         }
         setUniversities([]);
-        setSuggestions(undefined);
         return;
       }
       if (data.universities) {
@@ -462,12 +432,11 @@ export function UniversityExplorer({
           typeof data.totalPages === "number" ? Math.max(1, data.totalPages) : 1;
         const missingAdmissionData = data.admissionDataUnavailable === true;
         setUniversities(data.universities);
-        setSuggestions({key:debouncedSearch.trim(),rows:data.suggestions??[]});
         setAdmissionDataUnavailable(missingAdmissionData);
         setTotalCount(nextTotal);
         setTotalPages(nextTotalPages);
         setCatalogSwr("universities", queryKey, {
-          universities: data.universities, suggestions:data.suggestions,
+          universities: data.universities,
           total: nextTotal,
           totalPages: nextTotalPages,
           page: data.page,
@@ -607,12 +576,6 @@ export function UniversityExplorer({
     debouncedSearch.trim() !== "" ||
     sortBy !== DEFAULT_PERSONAL_UNIVERSITY_SORT;
 
-  /**
-   * Phone (< 640px): the six filter controls used to stack above the first
-   * university card, pushing it ~550px down the screen. The search box and
-   * the quick chips stay visible; the secondary controls collapse behind one
-   * button that reports how many filters are active.
-   */
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
   const activeFilterCount =
     (selectedCountry !== "All" ? 1 : 0) +
@@ -623,12 +586,7 @@ export function UniversityExplorer({
     (ieltsMax != null ? 1 : 0);
 
   const resetFilters = () => {
-    if (searchDebounceRef.current !== null) {
-      window.clearTimeout(searchDebounceRef.current);
-      searchDebounceRef.current = null;
-    }
     commitTuition(MAX_ANNUAL_TUITION_USD);
-    setSearch("");
     setDebouncedSearch("");
     setSelectedCountry("All");
     setSelectedType("All");
@@ -775,13 +733,14 @@ export function UniversityExplorer({
       <div ref={detailRef} data-university-detail="">
       {activeProfile && <Shelf route="universities/search" savedIds={savedUniIds} profileId={activeProfile.id} quiet />}
       <UniversityDetail
-        key={selectedUniId}
+        key={selectedUniId + "-" + lastRequestId}
+        initialProgramId={programId}
         universityId={selectedUniId}
         activeProfile={activeProfile}
         saved={savedUniIds.has(selectedUniId)}
         onToggleSave={() => savedUniIds.has(selectedUniId) ? onUnsaveUniversity(selectedUniId) : onSaveUniversity(selectedUniId)}
         onEditProfile={onOpenProfileModal}
-        onBack={() => setSelectedUniId(null)}
+        onBack={() => {setSelectedUniId(null); setProgramId(null);}}
         onNavigate={onNavigate}
         onApplicationStarted={onApplicationStarted}
       />
@@ -791,17 +750,13 @@ export function UniversityExplorer({
 
   return (
     <div className="space-y-6">
-      {/* Search & Filter toolbar — ONE compact card. The hub header above
-          already owns this screen's <h1> + intro paragraph, so the explorer
-          no longer repeats them as a giant title block: the localized
-          section name lives inline in the toolbar (still an <h2> for the
-          outline, still rendered for SSR and screen readers). */}
       <div className="space-y-3 rounded-overlay border border-slate-200 bg-white p-3 shadow-xs sm:p-4">
         <div className="flex min-w-0 flex-wrap items-center gap-2">
-          <h2 className="flex min-w-0 items-center gap-1.5 text-sm font-extrabold text-slate-900 dark:text-slate-100">
-            <Search className="h-4 w-4 shrink-0 text-indigo-600" aria-hidden />
-            <span className="min-w-0 break-words">{t("exTitle")}</span>
-          </h2>
+          {debouncedSearch && <Button variant="outline" className="sb-query-chip"
+            aria-label={(locale === "uz" ? "Qidiruvni tozalash" : locale === "ru" ? "Очистить поиск" : "Clear search") + " · " + debouncedSearch}
+            onClick={() => setDebouncedSearch("")}>
+            <Search size={15} aria-hidden />{debouncedSearch}<X size={15} aria-hidden />
+          </Button>}
           {activeProfile ? (
             <span className="hidden min-w-0 break-words text-xs text-slate-500 lg:inline">
               {t("exFilteredBy", { profile: activeProfile.name || t("exProfileFallback") })}
@@ -826,15 +781,7 @@ export function UniversityExplorer({
 
         {activeProfile && <Shelf route="universities/search" savedIds={savedUniIds} profileId={activeProfile.id} />}
 
-        {/* Search and ordering stay visible on phones. The remaining filters
-            use the mobile sheet and share the same state with the desktop controls. */}
-        <div className="grid grid-cols-1 items-start gap-3 pt-2 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-6">
-          {/* Text Search — always visible, on every screen size. */}
-          <div className="relative">
-            <Search className="pointer-events-none absolute left-3 top-3 z-10 h-4 w-4 text-slate-500" />
-            <UniversitySuggest matches={suggestions} value={search} label={t("exSearchPlaceholder")} open={setSelectedUniId} change={onSearchInput} style="min-h-11 w-full rounded-surface border border-slate-200 py-2 pl-9 pr-3 text-sm focus:ring-2 focus:ring-indigo-500"/>
-          </div>
-
+        <div className="grid grid-cols-1 items-start gap-3 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-5">
           <select
             value={activeProfile ? sortBy : "rank_asc"}
             onChange={(e) => setSortBy(e.target.value as PersonalUniversitySort)}

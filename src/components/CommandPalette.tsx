@@ -40,7 +40,7 @@ export interface PaletteItem {
    * for it, and the requirements — not just a sidebar label.
    */
   entity?: {
-    kind: string; site?:string;
+    kind: string; site?:string; universityId?: number; query?: string;
     /** The tab to open, e.g. "universities". */
     tab: string;
     /** A row inside that tab to focus, when there is one. */
@@ -49,6 +49,8 @@ export interface PaletteItem {
 }
 
 interface CommandPaletteProps {
+  activeTab?: string;
+  searchLabel?: string;
   open: boolean;
   onClose: () => void;
   items: PaletteItem[];
@@ -59,6 +61,7 @@ interface CommandPaletteProps {
 const ENTITY_ICONS: Record<string, React.ComponentType<{ className?: string }>> = {
   feature: Sparkles,
   university: GraduationCap,
+  program: BookOpen,
   scholarship: Award,
   application: CheckSquare,
   document: FileText,
@@ -79,6 +82,8 @@ const ENTITY_ICONS: Record<string, React.ComponentType<{ className?: string }>> 
  * records first, sections second.
  */
 export function CommandPalette({
+  activeTab,
+  searchLabel,
   open,
   onClose,
   items,
@@ -117,8 +122,23 @@ export function CommandPalette({
       .sort((a, b) => a.score - b.score)
       .map(({ it }) => it);
     // A record may match a short name or an untranslated field absent from its label.
-    return response?.items.length ? [...response.items, ...local] : local;
-  }, [items, index, response, q]);
+    const matches = [...(response?.items ?? []), ...local];
+    // Enter in a catalogue applies the full query without losing the other filters.
+    const catalogues: PaletteItem[] = [
+      { id: "filter-universities", icon: GraduationCap,
+        label: (locale === "uz" ? "Universitetlarda qidirish" : locale === "ru" ? "Поиск по вузам" : "Search all universities") + " · " + q,
+        entity: { kind: "university-filter", tab: "universities/search", query: q } },
+      { id: "filter-scholarships", icon: Award,
+        label: (locale === "uz" ? "Grantlarda qidirish" : locale === "ru" ? "Поиск по стипендиям" : "Search all scholarships") + " · " + q,
+        entity: { kind: "scholarship-filter", tab: "scholarships/browse", query: q } },
+    ];
+    for (const option of catalogues) {
+      if (!items.some(item => item.id === option.entity?.tab)) continue;
+      if (option.id === "filter-" + activeTab) matches.unshift(option);
+      else matches.push(option);
+    }
+    return matches;
+  }, [items, index, response, q, activeTab, locale]);
   const cursor = Math.max(0, results.findIndex(item => item.id === activeId));
 
   useEffect(() => {
@@ -139,7 +159,7 @@ export function CommandPalette({
         if (!Array.isArray(json.results)) throw new Error("Invalid search response");
         const list: PaletteItem[] = json.results
           .filter((r: { kind: string }) => r.kind !== "feature")
-          .map((r: { site?:string; kind: string; id: string | number; title: string; subtitle: string; group: string; tab: string }) => ({
+          .map((r: { site?:string; universityId?:number; kind: string; id: string | number; title: string; subtitle: string; group: string; tab: string }) => ({
             id: `${r.kind}-${r.id}`,
             label: r.title,
             hint: r.subtitle,
@@ -147,7 +167,7 @@ export function CommandPalette({
               ? t(NAV_GROUP_I18N[r.group as NavGroupId] as never)
               : undefined,
             icon: ENTITY_ICONS[r.kind] ?? Search,
-            entity: { site:r.site, kind: r.kind, tab: r.tab, id: r.id },
+            entity: { site:r.site, universityId:r.universityId, kind: r.kind, tab: r.tab, id: r.id },
           }));
         if (!controller.signal.aborted) setRemote({ key: requestKey, items: list });
       } catch {
@@ -179,7 +199,7 @@ export function CommandPalette({
     if (it.entity) {
       window.dispatchEvent(
         new CustomEvent("scholarbridge:focus-record", {
-          detail: { kind: it.entity.kind, id: it.entity.id, title: it.label },
+          detail: { ...it.entity, title: it.label },
         })
       );
     }
@@ -242,9 +262,9 @@ export function CommandPalette({
                   setQuery(e.target.value);
                   setActiveId(null);
                 }}
-                placeholder={t("searchPlaceholder")}
+                placeholder={searchLabel ?? t("searchPlaceholder")}
                 className="h-12 w-full bg-transparent text-sm text-slate-900 placeholder:text-slate-500 focus:outline-none"
-                aria-label={t("searchPlaceholder")}
+                aria-label={searchLabel ?? t("searchPlaceholder")}
               />
               <Button variant="unstyled"
                 onClick={onClose}
