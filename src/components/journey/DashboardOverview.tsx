@@ -321,7 +321,7 @@ export function DashboardOverview({ showSpeaking, onResume,data, primaryTitle, p
     <header className="sb-overview-heading">
       <h1>{greetingBefore}<span>{data.profile.name}</span>{greetingAfter}</h1>
     </header>
-    {showSpeaking && <SpeakingShortcut onOpen={() => onNavigate("visa/speaking")} />}
+    {showSpeaking && <div className="sb-speech-frame"><SpeakingShortcut onOpen={() => onNavigate("visa/speaking")} /></div>}
     <DashboardTools owner={profileId} go={onResume??onNavigate} hidden={hidden} change={change} order={order} reorder={reorder} sections={[t("ccApplications"),t("overviewRecommended"),locale==="uz"?"Kunlik vazifa":locale==="ru"?"Задание дня":"Daily mission"]}/>
     <div className="sbOverviewTopGrid">
       <section className="sb-overview-panel sb-overview-hero sbOverviewNextStep" data-testid="dashboard-next-action">

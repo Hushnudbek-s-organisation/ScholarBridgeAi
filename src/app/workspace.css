@@ -57,8 +57,8 @@
 /* Keep the supplied artwork at full brightness independently of the waveform. */
 .sb-speech-card {
   --speech-accent:#5446ba;
-  display:grid; grid-template-columns:auto minmax(160px,1fr) minmax(190px,1.5fr) auto;
-  width:100%; align-items:center; gap:clamp(14px,2.5vw,42px);
+  display:grid; grid-template-columns:auto minmax(110px,1fr) minmax(140px,1.5fr) auto;
+  width:100%; align-items:center; gap:clamp(14px,2.5cqi,42px);
   padding:13px clamp(16px,2.2vw,30px); min-height:100px; border:1px solid #c4c9eb;
   border-radius:18px; text-align:left; color:var(--sb-ink-heading);
   background:radial-gradient(ellipse at 70% 0%,#dcdffe99,transparent 75%),var(--sb-surface);
@@ -89,15 +89,6 @@
   .sb-speech-card:is(:hover,:focus-visible) i { animation-name:sb-speech-pulse; animation-duration:.82s; animation-iteration-count:infinite; animation-direction:alternate; }
 }
 @keyframes sb-speech-pulse { from {transform:scaleY(.45)} to {transform:scaleY(1.18)} }
-@media (max-width:760px) {
-  .sb-speech-card { grid-template-columns:minmax(0,1fr) auto; gap:6px 12px; padding:10px 16px 15px; }
-  .sb-speech-label { font-size:17px; gap:6px; }
-  .sb-speech-art { width:min(42vw,230px); justify-self:end; }
-  .sb-speech-photo { width:61px; }
-  .sb-speech-copy { grid-row:2; grid-column:1/3; padding-right:99px; }
-  .sb-speech-copy > span { font-size:12px; }
-  .sb-speech-open { grid-row:2; grid-column:2; justify-self:end; font-size:12px; padding:9px; gap:5px; }
-}
 .sb-query-chip { max-width:100%; overflow-wrap:anywhere; white-space:normal; }
 .sb-query-chip svg { flex:none; }
 
@@ -119,4 +110,20 @@
 @media (max-width:767px) {
   [data-guide="universities/search"]:not([hidden]) > div { display:flex; overflow-x:auto; scrollbar-width:thin; scroll-snap-type:x proximity; }
   [data-guide="universities/search"] .sb-discover-tool { flex:none; scroll-snap-align:start; font-size:12px; }
+}
+
+/* A zoomed page or a pinned sidebar can leave much less room than the viewport. */
+.sb-shell-bar { container: shell / inline-size; }
+.sb-speech-frame { container: speech / inline-size; }
+@container shell (max-width:850px) {
+  .sb-shell-actions .sb-shell-settings, .sb-global-search kbd { display:none; }
+}
+@container speech (max-width:760px) {
+  .sb-speech-card { grid-template-columns:minmax(0,1fr) auto; gap:6px 12px; padding:10px 16px 15px; }
+  .sb-speech-label { font-size:17px; gap:6px; }
+  .sb-speech-art { width:min(42cqi,230px); justify-self:end; }
+  .sb-speech-photo { width:61px; }
+  .sb-speech-copy { grid-row:2; grid-column:1/3; padding-right:99px; }
+  .sb-speech-copy > span { font-size:12px; }
+  .sb-speech-open { grid-row:2; grid-column:2; justify-self:end; font-size:12px; padding:9px; gap:5px; }
 }
