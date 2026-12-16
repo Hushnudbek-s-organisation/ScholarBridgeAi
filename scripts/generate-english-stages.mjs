@@ -1,7 +1,11 @@
 import {readFileSync,writeFileSync,mkdirSync} from "node:fs";
 // Two bounded tiers, not a runtime translation loader/DSL. Synchronous helper
 // namespaces and the complete front door/dashboard remain in the first tier.
-const deferred=new Set(["ai","adminChannel","samples","growthSeed","university","careers","careerDiscovery","visa","studyInterest","scholarshipHub","feeWaiver","twin","apostille","timeline","recommend","adminAccounts","adminDiagnostics","adminReviewQueue","admin","adminRefresh","countryCompare","outreach","recLetter","scholarshipDetail","universityDetail","chancing"]);
+const deferred=new Set(["ai","adminChannel","samples","growthSeed","university","careers","careerDiscovery","visa","studyInterest","scholarshipHub","feeWaiver","twin","apostille","timeline","recommend","adminAccounts","adminDiagnostics","adminReviewQueue","admin","adminRefresh","countryCompare","outreach","recLetter","scholarshipDetail","universityDetail","chancing",
+  // These modules sit behind withFeatureMessages in HomeClient.
+  "adminTelegram", "adminOwnership", "adminGrowth", "faq", "costPlanner",
+  "mentorMarketplace", "stories", "autopilot", "profileReport", "forum", "arrival", "consultingPanel",
+]);
 const en=JSON.parse(readFileSync("src/i18n/messages/en.json","utf8")),bootstrap={},features={};
 for(const [key,value] of Object.entries(en))(deferred.has(key)?features:bootstrap)[key]=value;
 mkdirSync("src/i18n/staged",{recursive:true});

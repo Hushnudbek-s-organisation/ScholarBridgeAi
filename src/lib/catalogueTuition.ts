@@ -12,12 +12,6 @@ export function catalogueTuition(
 ): { amount: number; estimated: boolean; source: string | null; programme: string | null } | null {
   const hasDegree = Boolean(degree && degree !== "All");
   const hasMajor = Boolean(major && major !== "All");
-  const options = programmes.filter((program) => (
-    program.tuition &&
-    (!hasDegree || (program.degreeLevel && supportsDegreeLevel(program.degreeLevel, degree))) &&
-    (!hasMajor || subjectAffinity([major!], program.field ?? program.name).score > 0)
-  ));
-
   const annualAmount = (amount: number | string | null | undefined, currency: string | null | undefined, period: string | null | undefined) => {
     const currencyCode = normalizeCurrency(currency);
     if (!currencyCode) return null;
@@ -25,8 +19,13 @@ export function catalogueTuition(
     const usd = annualUsdAmount({ value: estimate, currency: "USD", period });
     return usd == null ? null : { amount: usd, estimated: currencyCode !== "USD" };
   };
-  for (const program of options) {
-    const tuition = program.tuition!;
+  // Preserve catalogue order, stopping at the first eligible annual price.
+  // A university may have hundreds of subjects requiring affinity checks.
+  for (const program of programmes) {
+    const tuition = program.tuition;
+    if (!tuition) continue;
+    if (hasDegree && (!program.degreeLevel || !supportsDegreeLevel(program.degreeLevel, degree))) continue;
+    if (hasMajor && !(subjectAffinity([major!], program.field ?? program.name).score > 0)) continue;
     const annual = annualAmount(tuition.amount, tuition.currency, tuition.period);
     if (annual) return { ...annual, source: tuition.sourceUrl, programme: program.name };
   }

@@ -44,6 +44,7 @@ export function LocaleProvider({
   initialLocale = defaultLocale,
   initialMessages = null,
   loadFullMessages = false,
+  loadingFallback,
 }: {
   children: React.ReactNode;
   /**
@@ -62,6 +63,7 @@ export function LocaleProvider({
    */
   initialMessages?: Messages | null;
   loadFullMessages?: boolean;
+  loadingFallback?: React.ReactNode;
 }) {
   const [locale, setLocaleState] = useState<Locale>(initialLocale);
   const localeRequest = useRef(0);
@@ -72,6 +74,7 @@ export function LocaleProvider({
 
   useEffect(()=>subscribeMessages((changedLocale,loaded)=>{if(changedLocale===locale)setMessages(loaded);}),[locale]);
 
+  const [failedLocale, setFailedLocale] = useState<Locale | null>(null);
   useEffect(() => {
     if (!loadFullMessages) return;
     let live = true;
@@ -79,7 +82,10 @@ export function LocaleProvider({
       if (!live) return;
       registerMessages(locale, loaded);
       setMessages(loaded);
-    }).catch(() => {});
+      setFailedLocale(null);
+    }).catch(() => {
+      if (live) setFailedLocale(locale);
+    });
     return () => { live = false; };
   }, [loadFullMessages, locale]);
 
@@ -106,11 +112,10 @@ export function LocaleProvider({
   const setLocale = useCallback((next: Locale) => {
     const request = ++localeRequest.current;
     setLocaleCookie(next);
-    // English is already in the bundle; the other two arrive as one chunk, and
-    // the switch happens only once that chunk is here — otherwise the UI would
-    // show the new language's KEYS for a frame while the messages catch up.
+    // A screen that was opened in Uzbek or Russian may already need the
+    // deferred English namespaces. Switch only when those are ready too.
     const ready = dictionaries[next];
-    if (ready) {
+    if (ready && ready !== englishMessages) {
       setLocaleState(next);
       setMessages(ready);
       return;
@@ -158,7 +163,9 @@ export function LocaleProvider({
           return typeof node === "string" ? node : (path[path.length - 1] ?? key);
         }}
       >
-        {children}
+        {loadFullMessages && !messages.journey && failedLocale !== locale && loadingFallback
+          ? loadingFallback
+          : children}
       </NextIntlClientProvider>
     </LocaleContext.Provider>
   );

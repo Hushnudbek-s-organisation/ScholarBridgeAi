@@ -8,7 +8,21 @@ export const dictionaries:Record<string,Messages>={en:englishMessages};
 export const MESSAGE_LOCALES=["en","uz","ru"] as const;
 const listeners=new Set<(locale:string,messages:Messages)=>void>();
 export function subscribeMessages(listener:(locale:string,messages:Messages)=>void){listeners.add(listener);return ()=>{listeners.delete(listener);};}
-export async function loadMessages(locale:string):Promise<Messages>{
+// Share the import and the merged dictionary across intent, locale changes
+// and lazy screens. Keep rejected imports retryable and the cache bounded.
+const pending = new Map<string, Promise<Messages>>();
+export function loadMessages(locale: string): Promise<Messages> {
+  const key = locale === "uz" || locale === "ru" ? locale : "en";
+  const cached = pending.get(key);
+  if (cached) return cached;
+  const request = importMessages(key).catch(error => {
+    pending.delete(key);
+    throw error;
+  });
+  pending.set(key, request);
+  return request;
+}
+async function importMessages(locale:string):Promise<Messages>{
  if(locale==="uz")return(await import("./messages/uz.json")).default as unknown as Messages;
  if(locale==="ru")return(await import("./messages/ru.json")).default as unknown as Messages;
  return {...bootstrap,...(await import("./staged/en-features.json")).default} as Messages;
