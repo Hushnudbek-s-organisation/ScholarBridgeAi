@@ -1,3 +1,4 @@
+import { isLocale, type Locale } from "./config";
 import type en from "./messages/en.json";
 import bootstrap from "./staged/en-bootstrap.json";
 export type Messages=typeof en;
@@ -22,18 +23,52 @@ export function loadMessages(locale: string): Promise<Messages> {
   pending.set(key, request);
   return request;
 }
-async function importMessages(locale:string):Promise<Messages>{
- if(locale==="uz")return(await import("./messages/uz.json")).default as unknown as Messages;
- if(locale==="ru")return(await import("./messages/ru.json")).default as unknown as Messages;
- return {...bootstrap,...(await import("./staged/en-features.json")).default} as Messages;
+async function loadBootstrap(locale: Locale): Promise<Messages> {
+  if (locale === "en") return englishMessages;
+  const coreModule = locale === "uz"
+    ? await import("./staged/uz-bootstrap.json")
+    : await import("./staged/ru-bootstrap.json");
+  return coreModule.default as unknown as Messages;
 }
+
+async function importMessages(locale: Locale): Promise<Messages> {
+  if (locale === "en") return { ...bootstrap, ...(await import("./staged/en-features.json")).default } as Messages;
+  const [core, features] = await Promise.all([
+    loadBootstrap(locale),
+    locale === "uz" ? import("./staged/uz-features.json") : import("./staged/ru-features.json"),
+  ]);
+  return { ...core, ...features.default } as unknown as Messages;
+}
+
 export function registerMessages(locale:string,messages:Messages|null|undefined){
  if(!messages||dictionaries[locale]===messages)return;
  dictionaries[locale]=messages;
 }
-let englishFeatures:Promise<void>|null=null;
-export function ensureEnglishFeatures():Promise<void>{
- return englishFeatures??(englishFeatures=loadMessages("en").then(messages=>{registerMessages("en",messages);for(const listener of listeners)listener("en",messages);}).catch(error=>{englishFeatures=null;throw error;}));
+// The dashboard needs only the synchronous namespaces. A direct link to
+// another screen should start its complete dictionary immediately.
+export async function loadShellMessages(locale: Locale): Promise<Messages> {
+  if (dictionaries[locale]?.university) return dictionaries[locale];
+  if (pending.has(locale) || (location.hash && location.hash !== "#dashboard")) return loadMessages(locale);
+  const core = await loadBootstrap(locale);
+  // A quick navigation can finish a full language request in the meantime.
+  return dictionaries[locale]?.university ? dictionaries[locale] : core;
 }
+
+async function ensureFeatures(locale: Locale): Promise<void> {
+  if (dictionaries[locale]?.university) return;
+  const messages = await loadMessages(locale);
+  if (dictionaries[locale] === messages) return;
+  registerMessages(locale, messages);
+  for (const listener of listeners) listener(locale, messages);
+}
+
+export function ensureEnglishFeatures() {
+  return ensureFeatures("en");
+}
+
 /** Resolve translations before the existing lazy feature can render. */
-export async function withFeatureMessages<T>(module:Promise<T>):Promise<T>{if(typeof document!=="undefined"&&document.documentElement.lang!=="en")return module;const [loaded]=await Promise.all([module,ensureEnglishFeatures()]);return loaded;}
+export async function withFeatureMessages<T>(module: Promise<T>): Promise<T> {
+  const lang = typeof document === "undefined" ? "en" : document.documentElement.lang;
+  const [loaded] = await Promise.all([module, ensureFeatures(isLocale(lang) ? lang : "en")]);
+  return loaded;
+}

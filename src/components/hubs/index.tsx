@@ -13,6 +13,7 @@
 import {Shelf} from "../tools/Shelf";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import dynamic from "next/dynamic";
+import { loadUniversityExplorer, loadScholarshipHub, loadVisaSpeakingAssistant } from "./loadScreens";
 import { useLocale, useTranslations } from "next-intl";
 import { ArrowRight, BookOpen, CircleHelp, Files, Globe, LayoutList, Plane, Users, ClipboardList, FileText, Folder, GraduationCap, Mail, MessageSquare, Mic, PenLine, type LucideIcon } from "lucide-react";
 import { Empty } from "@/components/ui/journey";
@@ -50,8 +51,8 @@ const panelLoading = () => <PanelSkeleton rows={3} />;
  * opened, and `PanelSkeleton` covers the gap (the panes already had their own
  * loading states, so nothing new is shown).
  */
-const UniversityExplorer = dynamic(() => import("@/components/UniversityExplorer").then((m) => m.UniversityExplorer), { loading: panelLoading });
-const ScholarshipHub = dynamic(() => import("@/components/ScholarshipHub").then((m) => m.ScholarshipHub), { loading: panelLoading });
+const UniversityExplorer = dynamic(loadUniversityExplorer, { loading: panelLoading });
+const ScholarshipHub = dynamic(loadScholarshipHub, { loading: panelLoading });
 const OpportunitiesPanel = dynamic(() => import("@/components/OpportunitiesPanel").then((m) => m.OpportunitiesPanel), { loading: panelLoading });
 const TaskRoadmap = dynamic(() => import("@/components/TaskRoadmap").then((m) => m.TaskRoadmap), { loading: panelLoading });
 const DeadlineCenter = dynamic(() => import("@/components/DeadlineCenter").then((m) => m.DeadlineCenter), { loading: panelLoading });
@@ -92,7 +93,7 @@ const AiSopStudio = dynamic(() => import("@/components/AiSopStudio").then((m) =>
 const EssayRubricStudio = dynamic(() => import("@/components/EssayRubricStudio").then((m) => m.EssayRubricStudio), { loading: panelLoading });
 const ProfessorOutreachStudio = dynamic(() => import("@/components/ProfessorOutreachStudio").then((m) => m.ProfessorOutreachStudio), { loading: panelLoading });
 const SpeakingPractice = dynamic(() => import("@/components/visa/SpeakingPractice"), { loading: panelLoading });
-const VisaSpeakingAssistant = dynamic(() => import("@/components/VisaSpeakingAssistant").then((m) => m.VisaSpeakingAssistant), { loading: panelLoading });
+const VisaSpeakingAssistant = dynamic(loadVisaSpeakingAssistant, { loading: panelLoading });
 const AiChatMentor = dynamic(() => import("@/components/AiChatMentor").then((m) => m.AiChatMentor), { loading: panelLoading });
 const AdmissionsAdvisor = dynamic(() => import("@/components/AdmissionsAdvisor").then((m) => m.AdmissionsAdvisor), { loading: panelLoading });
 const ConsultingSection = dynamic(() => import("@/components/ConsultingSection").then((m) => m.ConsultingSection), { loading: panelLoading });

@@ -11,7 +11,7 @@ import React, {
 } from "react";
 import { NextIntlClientProvider } from "next-intl";
 import { defaultLocale, isLocale, type Locale } from "./config";
-import { dictionaries, englishMessages, loadMessages, registerMessages, subscribeMessages, type Messages } from "./messages";
+import { dictionaries, englishMessages, loadMessages, loadShellMessages, registerMessages, subscribeMessages, type Messages } from "./messages";
 import { getLocaleCookie, setLocaleCookie } from "./locale";
 
 interface LocaleContextValue {
@@ -78,7 +78,7 @@ export function LocaleProvider({
   useEffect(() => {
     if (!loadFullMessages) return;
     let live = true;
-    void loadMessages(locale).then((loaded) => {
+    void loadShellMessages(locale).catch(() => loadMessages(locale)).then((loaded) => {
       if (!live) return;
       registerMessages(locale, loaded);
       setMessages(loaded);
@@ -115,7 +115,7 @@ export function LocaleProvider({
     // A screen that was opened in Uzbek or Russian may already need the
     // deferred English namespaces. Switch only when those are ready too.
     const ready = dictionaries[next];
-    if (ready && ready !== englishMessages) {
+    if (ready?.university) {
       setLocaleState(next);
       setMessages(ready);
       return;

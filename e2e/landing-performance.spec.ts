@@ -66,8 +66,10 @@ test("returning students get their localized search controls on cold and repeat 
   expect(response.ok()).toBeTruthy();
   for (const [locale, messages] of [["uz", uz], ["ru", ru]] as const) {
     await page.context().addCookies([{ name: LOCALE_COOKIE, value: locale, url: baseURL! }]);
-    // A hash-only navigation would reuse the previous document and locale.
-    await page.goto(`/?visit=${locale}#universities/search`);
+    // Check both paths: dashboard -> lazy catalogue and direct deep link.
+    await page.goto(`/?visit=${locale}#dashboard`);
+    await expect(page.getByTestId("journey-dashboard")).toBeVisible();
+    await page.evaluate(() => { location.hash = "#universities/search"; });
     await expect(page.locator("html")).toHaveAttribute("lang", locale);
     const sort = page.getByRole("combobox", { name: messages.university.exSortLabel, exact: true });
     await expect(sort).toBeVisible();

@@ -46,8 +46,19 @@ check("only English is bundled; the other locales load one at a time", () => {
   assert.deepEqual({...bootstrap,...features},JSON.parse(read("src/i18n/messages/en.json")),"stages must equal canonical English, without dropped strings");
   assert.match(messages,/englishMessages\s*=\s*bootstrap/,"the synchronous fallback must be bootstrap, not all features");
   assert.ok(!/^import\s+\w+\s+from\s+"\.\/messages\/(uz|ru)\.json"/m.test(messages), "uz/ru must NOT be static imports");
-  assert.ok(messages.includes('await import("./messages/uz.json")'), "uz must be a dynamic import");
-  assert.ok(messages.includes('await import("./messages/ru.json")'), "ru must be a dynamic import");
+  for (const locale of ["uz", "ru"]) {
+    const shell = JSON.parse(read(`src/i18n/staged/${locale}-bootstrap.json`));
+    const panels = JSON.parse(read(`src/i18n/staged/${locale}-features.json`));
+    for (const tier of ["bootstrap", "features"]) {
+      const path = `./staged/${locale}-${tier}.json`;
+      assert.ok(messages.includes(`import("${path}")`), `${path} must be a dynamic import`);
+      assert.equal(messages.split(path).length, 2, `${path} needs a single lazy import site`);
+    }
+    assert.ok(!messages.includes(`./messages/${locale}.json`), "do not download the full dictionary as well");
+    assert.deepEqual(Object.keys(shell).sort(), Object.keys(bootstrap).sort());
+    assert.deepEqual(Object.keys(panels).sort(), Object.keys(features).sort());
+    assert.deepEqual({ ...shell, ...panels }, JSON.parse(read(`src/i18n/messages/${locale}.json`)));
+  }
 });
 
 check("no client module imports the all-locales dictionary", () => {

@@ -3,6 +3,7 @@
 import {rememberPlace,lastPlace} from "@/lib/returnPath";
 import React, { useState, useEffect, useCallback, useRef } from "react";
 import dynamic from "next/dynamic";
+import { loadUniversityExplorer, loadScholarshipHub, loadVisaSpeakingAssistant } from "@/components/hubs/loadScreens";
 import { useTranslations } from "next-intl";
 import type { StudentProfile } from "@/components/Navbar";
 import type { SavedUniversityItem, SavedScholarshipItem } from "@/components/ApplicationTracker";
@@ -13,7 +14,7 @@ import { FlightLanding } from "@/components/landing/FlightLanding";
 import { ProfilePicker } from "@/components/ProfilePicker";
 import { LocaleProvider, useLocaleContext } from "@/i18n/LocaleProvider";
 import { defaultLocale, type Locale } from "@/i18n/config";
-import { loadMessages, withFeatureMessages, type Messages } from "@/i18n/messages";
+import { loadMessages, loadShellMessages, withFeatureMessages, type Messages } from "@/i18n/messages";
 import { getLocaleCookie } from "@/i18n/locale";
 import { trackScreen } from "@/lib/tracker";
 import { scheduleWhenIdle } from "@/lib/idle";
@@ -317,9 +318,9 @@ export function Home({
     const hidden = hiddenNavRef.current;
     if (!pane || hidden.includes(section) || !visiblePanes(section, hidden).some(item => item.id === pane)) return;
     let screen: Promise<unknown>;
-    if (section === "universities" && pane === "search") screen = import("@/components/UniversityExplorer");
-    else if (section === "scholarships" && pane === "browse") screen = import("@/components/ScholarshipHub");
-    else if (section === "visa" && pane === "speaking") screen = import("@/components/VisaSpeakingAssistant");
+    if (section === "universities" && pane === "search") screen = loadUniversityExplorer();
+    else if (section === "scholarships" && pane === "browse") screen = loadScholarshipHub();
+    else if (section === "visa" && pane === "speaking") screen = loadVisaSpeakingAssistant();
     else return;
     void screen.catch(() => {});
     void withFeatureMessages(import("@/components/hubs")).catch(() => {});
@@ -831,10 +832,14 @@ export function Home({
     // Give the form the first paint. Only request a dictionary needed for
     // the dashboard. English already has all of its dashboard copy.
     return scheduleWhenIdle(() => {
-      void loadNavbar().catch(() => {});
-      void loadDashboard().catch(() => {});
+      const shell = Promise.all([loadNavbar(), loadDashboard()]);
       const locale = getLocaleCookie();
-      if (deferredMessages && locale !== "en") void loadMessages(locale).catch(() => {});
+      if (deferredMessages && (locale === "uz" || locale === "ru")) void loadShellMessages(locale).catch(() => {});
+      // Translations for secondary panels can follow the critical shell
+      // instead of competing with the sign-in request or first dashboard.
+      void shell.then(() => {
+        if (locale === "en") return loadMessages(locale);
+      }).catch(() => {});
     }, 100);
   }, [activeProfile, deferredMessages, isPickerOpen]);
 

@@ -6,13 +6,20 @@ const deferred=new Set(["ai","adminChannel","samples","growthSeed","university",
   "adminTelegram", "adminOwnership", "adminGrowth", "faq", "costPlanner",
   "mentorMarketplace", "stories", "autopilot", "profileReport", "forum", "arrival", "consultingPanel",
 ]);
-const en=JSON.parse(readFileSync("src/i18n/messages/en.json","utf8")),bootstrap={},features={};
-for(const [key,value] of Object.entries(en))(deferred.has(key)?features:bootstrap)[key]=value;
-mkdirSync("src/i18n/staged",{recursive:true});
-for(const [name,data] of Object.entries({bootstrap,features})){
- const file=`src/i18n/staged/en-${name}.json`,content=JSON.stringify(data,null,2)+"\n";
- if(process.argv.includes("--check")){if(readFileSync(file,"utf8")!==content)throw new Error(`Stale ${file}: run node scripts/generate-english-stages.mjs`);}
- else writeFileSync(file,content);
+mkdirSync("src/i18n/staged", { recursive: true });
+for (const locale of ["en", "uz", "ru"]) {
+  const canonical = JSON.parse(readFileSync(`src/i18n/messages/${locale}.json`, "utf8"));
+  const bootstrap = {}, features = {};
+  for (const [key, value] of Object.entries(canonical)) {
+    (deferred.has(key) ? features : bootstrap)[key] = value;
+  }
+  for (const [name, data] of Object.entries({ bootstrap, features })) {
+    const file = `src/i18n/staged/${locale}-${name}.json`;
+    const content = JSON.stringify(data, null, 2) + "\n";
+    if (process.argv.includes("--check")) {
+      if (readFileSync(file, "utf8") !== content) throw new Error(`Stale ${file}: run node scripts/generate-english-stages.mjs`);
+    } else writeFileSync(file, content);
+  }
 }
 // Country identity helpers are shared by server and client. Importing the
 // server dictionary registry there pulled ALL three complete languages into
@@ -21,4 +28,4 @@ const countries=Object.fromEntries(["en","uz","ru"].map(locale=>[locale,JSON.par
 const file="src/i18n/staged/country-names.json",content=JSON.stringify(countries,null,2)+"\n";
 if(process.argv.includes("--check")){if(readFileSync(file,"utf8")!==content)throw new Error(`Stale ${file}: run node scripts/generate-english-stages.mjs`);}
 else writeFileSync(file,content);
-console.log("English bootstrap/deferred and country-label projection parity verified");
+console.log("EN, UZ, RU bootstrap/deferred and country-label projection parity verified");
