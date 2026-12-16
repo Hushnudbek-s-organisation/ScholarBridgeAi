@@ -629,6 +629,7 @@ export function JourneyControlCenter({
   onResolved,
   onNavigateTab,
   onOpenWorkspace,
+  showSpeaking,
   afterOverview,
 }: {
   profileId: number | null;
@@ -638,6 +639,7 @@ export function JourneyControlCenter({
   onNavigateTab: (tab: string) => void;
   onOpenWorkspace: (applicationId: number) => void;
   onResume?: (tab:string)=>void;
+  showSpeaking?: boolean;
   afterOverview?: React.ReactNode;
 }) {
   const reduceMotion = useReducedMotion();
@@ -778,6 +780,7 @@ export function JourneyControlCenter({
   return (
     <div className="space-y-5" data-testid="journey-dashboard">
       <DashboardOverview
+        showSpeaking={showSpeaking}
         onResume={onResume}
         key={data.profile.id}
         data={data}

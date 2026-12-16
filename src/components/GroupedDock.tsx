@@ -26,6 +26,7 @@ const focusable = 'a[href],button:not([disabled]),[tabindex="0"]';
 
 /** Anchored disclosure navigation (not a menu). Bridge portal focus into dock order. */
 export function GroupedDock({
+  sidebarSwitch,
   groups,
   dashboardLabel,
   dashboardShortLabel,
@@ -34,6 +35,7 @@ export function GroupedDock({
   moreLabel,
   onMore,
 }: {
+  sidebarSwitch?: ReactNode;
   groups: DockGroup[];
   dashboardLabel: string;
   dashboardShortLabel?: string;
@@ -206,6 +208,7 @@ export function GroupedDock({
         aria-label={dashboardLabel}
         className="sb-grouped-dock print:hidden"
       >
+        {sidebarSwitch}
         <a
           href="#dashboard"
           onClick={(event) => {

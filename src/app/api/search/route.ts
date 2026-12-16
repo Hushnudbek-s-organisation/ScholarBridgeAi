@@ -13,6 +13,7 @@ import {
   studentActivities,
   successStories,
   universities,
+  universityPrograms,
   userDocuments,
 } from "@/db/schema";
 import { guardStudent, serverError } from "@/lib/journey/api";
@@ -31,7 +32,7 @@ function hits<T extends Record<string, Column>>(columns: T) {
   });
 }
 
-// One pool checkout and one consistent snapshot across the nine bounded lists.
+// One pool checkout and one consistent snapshot across the bounded lists.
 // Keep predicates, per-list limits and types on the individual query builders.
 async function searchGroups<T extends Record<string, SQLWrapper & PromiseLike<unknown[]>>>(queries: T) {
   type Groups = { [K in keyof T]: Awaited<T[K]> };
@@ -46,7 +47,7 @@ async function searchGroups<T extends Record<string, SQLWrapper & PromiseLike<un
  * GET /api/search?q=&profileId= — the global command search (spec §34).
  *
  * Finds the things a student actually has, not just the sidebar:
- *   Features · Universities · Scholarships · Applications · Tasks ·
+ *   Features · Universities · Programs · Scholarships · Applications · Tasks ·
  *   Documents · Stories · Courses
  *
  * EVERY result is scoped to the caller. The id in the query is checked against
@@ -108,7 +109,7 @@ async function readPage(req: Request) {
       : ilike(column, like);
     const matchFeature = textFilter(q);
     const found: {
-      kind: string; site?:string;
+      kind: string; site?:string; universityId?: number;
       id: string | number;
       title: string;
       subtitle: string;
@@ -121,15 +122,24 @@ async function readPage(req: Request) {
     );
     found.push(...featureHits);
 
-    const { unis: matchedUnis, schs, apps, docs, stories, courseRows, tasks, activities, essays } = await searchGroups({
+    const { unis: matchedUnis, programs, schs, apps, docs, stories, courseRows, tasks, activities, essays } = await searchGroups({
       unis: hits({ site:universities.websiteUrl, id: universities.id, name: universities.name, shortName: universities.shortName, country: universities.country, city: universities.city })
         .from(universities)
-        .where(and(eq(universities.isActive, true), or(matches(universities.name), matches(universities.shortName), matches(universities.city))))
+        .where(and(eq(universities.isActive, true), or(matches(universities.name), matches(universities.shortName), matches(universities.city), matches(universities.country))))
         .orderBy(sql`case when ${ilike(universities.shortName, literal)} then 0 when ${ilike(universities.name, literal + "%")} then 1 else 2 end`, universities.worldRanking, universities.id)
         .limit(6),
+      programs: hits({
+        id: universityPrograms.id, name: universityPrograms.name,
+        universityId: universityPrograms.universityId, school: universities.name, degree: universityPrograms.degree,
+      }).from(universityPrograms)
+        .innerJoin(universities, eq(universities.id, universityPrograms.universityId))
+        .where(and(eq(universities.isActive, true), eq(universityPrograms.isActive, true),
+          or(matches(universityPrograms.name), matches(universityPrograms.field))))
+        .orderBy(sql`case when ${ilike(universityPrograms.name, literal)} then 0 else 1 end`, universities.worldRanking, universityPrograms.id)
+        .limit(5),
       schs: hits({ id: scholarships.id, title: scholarships.title, provider: scholarships.provider, country: scholarships.country })
         .from(scholarships)
-        .where(and(eq(scholarships.isActive, true), or(matches(scholarships.title), matches(scholarships.provider))))
+        .where(and(eq(scholarships.isActive, true), or(matches(scholarships.title), matches(scholarships.provider), matches(scholarships.country))))
         .limit(6),
       apps: hits({ id: applications.id, universityName: applications.universityName, programName: applications.programName })
         .from(applications)
@@ -186,6 +196,9 @@ async function readPage(req: Request) {
       // The row id travels on the `scholarbridge:focus-record` event, so the
       // tab stays a real section id the sidebar already understands.
       found.push({ kind: "university", site:u.site, id: u.id, title: u.name, subtitle: `${localizeCity(u.city, locale)}, ${localizeCountry(u.country, locale)}`, group: "explore", tab: "universities/search" });
+    for (const p of programs)
+      found.push({ kind: "program", id: p.id, universityId: p.universityId, title: p.name,
+        subtitle: [p.school, p.degree].filter(Boolean).join(" · "), group: "explore", tab: "universities/search" });
     for (const s of schs)
       found.push({ kind: "scholarship", id: s.id, title: s.title, subtitle: `${localizeScholarshipProvider(s.provider, locale)} · ${localizeCountry(s.country, locale)}`, group: "explore", tab: "scholarships/browse" });
     for (const a of apps)
@@ -210,6 +223,7 @@ async function readPage(req: Request) {
       counts: {
         features: featureHits.length,
         universities: unis.length,
+        programs: programs.length,
         scholarships: schs.length,
         applications: apps.length,
         documents: docs.length,

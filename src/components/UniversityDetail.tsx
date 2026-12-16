@@ -268,6 +268,7 @@ interface SourceData {
 }
 
 interface UniversityDetailProps {
+  initialProgramId?: number | null;
   experimentalChancing?: boolean;
   universityId: number;
   /**
@@ -406,6 +407,7 @@ const detailSections = [
 type DetailSection = (typeof detailSections)[number]["id"];
 
 export function UniversityDetail({
+  initialProgramId = null,
   universityId,
   activeProfile,
   onBack,
@@ -456,7 +458,7 @@ export function UniversityDetail({
   const [programLevel, setProgramLevel] = useState<ProgrammeGroup | "all">("all");
   const [otherType, setOtherType] = useState("");
   const [programLimits, setProgramLimits] = useState<Partial<Record<ProgrammeGroup, number>>>({});
-  const [openedProgramId, setOpenedProgramId] = useState<number | null>(null);
+  const [openedProgramId, setOpenedProgramId] = useState<number | null>(initialProgramId);
   const [upcomingOnly, setUpcomingOnly] = useState(false);
   const [savingUniversity, setSavingUniversity] = useState(false);
   const [shortlistError, setShortlistError] = useState(false);

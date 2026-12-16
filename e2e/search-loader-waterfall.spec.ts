@@ -23,6 +23,6 @@ test("university search chunk starts on navigation intent without waiting for th
   await page.goto("/#dashboard");await expect(page.locator("#main-content")).toBeVisible();expect(explorerRequested).toBe(false);
   await page.evaluate(()=>{location.hash="#universities/search";});await ready;
   await expect.poll(()=>explorerRequested,{message:"search JS starts before the delayed hub response, rather than after its render"}).toBe(true);
-  release();await expect(page.getByRole("textbox",{name:en.university.exSearchPlaceholder,exact:true})).toBeVisible();
+  release();await expect(page.getByRole("combobox",{name:en.university.exSortLabel,exact:true})).toBeVisible();
  }finally{release();await page.unroute(routePattern);}
 });

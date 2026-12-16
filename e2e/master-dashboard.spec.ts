@@ -49,7 +49,7 @@ for (const locale of ["en", "uz", "ru"]) {
     test.setTimeout(120_000);
     await dashboard(page, locale, "dark", 1440);
     const dock = page.getByTestId("grouped-dock");
-    await expect(dock.getByRole("button")).toHaveCount(6); // Six visible disclosures; mobile-only More stays hidden.
+    await expect(dock.getByRole("button")).toHaveCount(7); // Sidebar switch and six visible disclosures.
     const disclosures = dock.locator("button[aria-expanded]");
     await expect(disclosures).toHaveCount(6);
     await page.screenshot({
@@ -366,5 +366,73 @@ test("Scholly quiz awards points once and the weekly report loads on demand", as
     await expect(reportSummary.locator("..").getByText("Missions completed", { exact: true })).toBeVisible();
   } else {
     await expect(reportSummary.locator("..").getByText("Your first report will be ready", { exact: false })).toBeVisible();
+  }
+});
+
+test("compact header, dock switch, speaking and shared catalogue search", async ({page}) => {
+  test.setTimeout(90000);
+  await dashboard(page, "uz", "dark", 1366);
+  const side = page.getByTestId("side-navigation");
+  const dock = page.getByTestId("grouped-dock");
+  const title = page.locator(".sb-shell-title");
+  const openSearch = page.locator(".sb-global-search");
+  const input = page.getByRole("dialog").getByRole("combobox");
+  const screenshot = async (name: string) => page.screenshot({ path: output + "/" + name + ".png", animations: "disabled" });
+  await expect(title).toHaveText("ScholarBridgeAI");
+  await expect(page.locator(".sb-speech-photo")).toHaveCSS("background-image", /speaking-scholly.webp/);
+  await dock.locator(".sb-dock-switch").click();
+  await expect(side).toBeVisible();
+  await expect(dock).toBeHidden();
+  await screenshot("new-side");
+  await side.locator(".sb-return-dock").click();
+  await expect(dock).toBeVisible();
+  await page.locator(".sb-shell-menu").click();
+  await expect(side).toBeVisible();
+  await page.locator(".sb-shell-menu").click();
+  await page.getByTestId("speaking-shortcut").click();
+  await expect(title).toHaveText("Speaking");
+  await page.getByRole("button", {name:"Speaking mashqlari", exact:true}).click();
+  await expect(page.getByRole("button", {name:"Speaking mashqlari", exact:true})).toHaveAttribute("aria-pressed","true");
+  await screenshot("new-speaking");
+  await openSearch.click();
+  await input.fill(fixtures.verifiedUniversityName);
+  await page.getByRole("option").filter({hasText:fixtures.verifiedUniversityName}).filter({hasText:"Berlin"}).first().click();
+  await expect(page.locator("[data-university-detail]")).toBeVisible();
+  await expect(title).toContainText("Universitet");
+  await openSearch.click();
+  await input.fill("Germany");
+  await input.press("Enter");
+  await expect(page.locator(".sb-query-chip")).toHaveText("Germany");
+  const card = page.locator('[data-university-id="' + fixtures.verifiedUniversityId + '"]');
+  await expect(card).toBeVisible();
+  await expect(page.locator(".sb-hub-banner")).toHaveCount(0);
+  await expect(page.locator('[data-journey-bar="compact"]')).toBeVisible();
+  await screenshot("new-catalog");
+  await page.locator(".sb-query-chip").click();
+  await expect(page.locator(".sb-query-chip")).toHaveCount(0);
+  for (const width of [390, 320, 768, 1024]) {
+    await page.setViewportSize({width,height:844});
+    await expect(title).toBeVisible();
+    await screenshot("new-catalog-" + width);
+    expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width+1);
+  }
+  await page.setViewportSize({width:390,height:844});
+  await dock.locator(".sb-dock-switch").click();
+  await page.getByRole("dialog").locator(".sb-return-dock").click();
+  await expect(dock).toBeVisible();
+  await openSearch.click();
+  await input.fill(fixtures.scholarshipTitle);
+  await page.getByRole("option").filter({hasText:fixtures.scholarshipTitle}).filter({hasText:"E2E Test Provider"}).first().click();
+  await expect(page.locator('[data-scholarship-id="' + fixtures.scholarshipId + '"]')).toBeVisible();
+  await expect(page.locator(".sb-query-chip")).toHaveText(fixtures.scholarshipTitle);
+  if (fixtures.fixtureProgramId) {
+    await openSearch.click();
+    await input.fill("Computer Science");
+    const program = page.getByRole("option").filter({hasText:"browser Computer Science programme"});
+    await expect(program).toBeVisible();
+    await screenshot("new-search");
+    await program.click();
+    await expect(input).toBeHidden();
+    await expect(page.getByRole("dialog", {name:/browser Computer Science programme/})).toBeVisible();
   }
 });

@@ -31,6 +31,8 @@ import {
   Route,
   Search,
   Settings,
+  PanelBottom,
+  PanelLeft,
   ShieldCheck,
   Target,
   Trophy,
@@ -353,7 +355,7 @@ export function Navbar({
   hiddenNav,
 }: NavbarProps) {
   const locale = useLocale();
-  const {layout,pinned} = useShellNavigation(activeProfileId);
+  const {layout, pinned, choose, wide} = useShellNavigation(activeProfileId);
   const [extra, setExtra] = useState<{owner:number; id:string} | null>(null);
   const moreLabel = local(locale, "Qo‘shimcha", "More", "Ещё");
   const quizText = useTranslations("schollyQuiz");
@@ -384,7 +386,8 @@ export function Navbar({
   // Groups start collapsed and the group holding the active destination opens
   // itself, so the sidebar always shows where the student is without a wall of
   // links. Collapsing another group is remembered for the session.
-  const activeGroup = activeTab === "rewards" ? "help" : activeTab === "study-map" ? "plan" : groupOfSection(activeTab);
+  const speakingActive = activeTab === "visa" && activePane === "speaking";
+  const activeGroup = speakingActive ? "plan" : activeTab === "rewards" ? "help" : activeTab === "study-map" ? "plan" : groupOfSection(activeTab);
   // Default: Home, Explore, My Plan and Applications are open — the core journey
   // a new student needs. Only After and Help start collapsed to avoid a wall.
   const DEFAULT_EXPANDED = new Set<NavGroupId>(["home", "explore"]);
@@ -562,6 +565,9 @@ export function Navbar({
   const accountItems = utilityItems.filter(item => item.id !== "study-map" && item.id !== "rewards");
   const groups = NAV_GROUPS.map(g => {
     const items = visibleDestinations.filter(item => item.group === g);
+    if (g === "plan" && !hiddenItems.includes("visa") && visiblePanes("visa", hiddenItems).some(p => p.id === "speaking")) {
+      items.push({ id: "visa/speaking", label: "Speaking", icon: Mic, group: g });
+    }
     if (g === "plan") items.push(...utilityItems.filter(item => item.id === "study-map"));
     if (g === "help") items.push(...extras, ...utilityItems.filter(item => item.id === "rewards"));
     return {g, items, label:g==="help" ? moreLabel : t(NAV_GROUP_I18N[g])};
@@ -640,7 +646,7 @@ export function Navbar({
     .slice(0, 2)
     .toUpperCase();
 
-  const isDestinationActive = (id: string) => activeTab === id;
+  const isDestinationActive = (id: string) => speakingActive ? id === "visa/speaking" : activeTab === id;
 
   // ---- One nav row (sidebar + drawer) -------------------------------------
   const renderItem = (item: NavItem, layoutId: string) => {
@@ -831,6 +837,26 @@ export function Navbar({
   );
 
 
+  const sideLabel = local(locale, "Yon menyuga o‘tish", "Switch to sidebar", "Открыть боковое меню");
+  const dockLabel = local(locale, "Dock’ga qaytish", "Switch back to the Dock", "Вернуть нижнюю панель");
+  const searchLabel = local(locale, "Universitet, dastur, grant yoki bo‘lim qidiring", "Search universities, programs, grants or sections", "Поиск вузов, программ, стипендий и разделов");
+  const heading = activeTab === "dashboard" ? "ScholarBridgeAI" : speakingActive ? "Speaking" : labelFor(activeTab);
+  const showSidebar = () => {
+    choose("sidebar");
+    if (!wide || !activeProfileId) setDrawerOpen(true);
+    else document.querySelector<HTMLElement>(".sb-shell-menu")?.focus({ preventScroll: true });
+  };
+  const showDock = () => {
+    setDrawerOpen(false);
+    choose("bottom");
+    document.querySelector<HTMLElement>(".sb-shell-menu")?.focus({ preventScroll: true });
+  };
+  const backToDock = (
+    <Button variant="unstyled" className="sb-return-dock" onClick={showDock}>
+      <PanelBottom size={19} aria-hidden /> {dockLabel}
+    </Button>
+  );
+
   return (
     <>
       <a
@@ -840,40 +866,34 @@ export function Navbar({
         {t("skipToContent")}
       </a>
 
-      {/* ================= PHONE: TOP BAR ================= */}
       <header data-sb-shell-header className="sticky top-0 z-40 w-full border-b border-slate-200 bg-white shadow-xs dark:border-slate-800 dark:bg-slate-900">
-        <div className="sb-shell-bar flex h-14 items-center gap-1 px-2 sm:gap-2 sm:px-4">
-          {!pinned && <Button variant="unstyled"
-            onClick={() => setDrawerOpen(true)}
-            className="sb-shell-menu flex h-11 w-11 shrink-0 items-center justify-center rounded-control text-slate-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800"
-            aria-label={t("openMenu")}
-            aria-expanded={drawerOpen}
-            aria-haspopup="dialog"
-          >
-            <Menu className="h-5 w-5" />
-          </Button>}
-          <Button variant="unstyled" className="flex min-h-11 min-w-0 items-center gap-2" onClick={() => go("dashboard")}>
-            <div className="sb-logo-well h-8 w-8 shrink-0 overflow-hidden rounded-control border border-slate-200 bg-white shadow-sm">
-              <BrandingImage alt={t("logoAlt")} className="h-8 w-8 object-cover" />
-            </div>
-            <span className="break-words text-base font-bold tracking-tight text-slate-900 dark:text-white">{activeTab === "dashboard" ? "ScholarBridgeAI" : tm("appName")}</span>
+        <div className="sb-shell-bar">
+          <Button variant="unstyled" onClick={pinned ? showDock : showSidebar}
+            className="sb-shell-menu sb-shell-icon"
+            aria-label={pinned ? dockLabel : wide ? sideLabel : t("openMenu")}
+            title={pinned ? dockLabel : sideLabel}
+            aria-expanded={wide ? pinned : drawerOpen}
+            aria-haspopup={wide ? undefined : "dialog"}>
+            <Menu size={20} aria-hidden />
           </Button>
-          <div className="sb-shell-actions ml-auto flex shrink-0 items-center gap-1">
-            <Button variant="unstyled"
-              onClick={openSearch}
-              data-scholly-help="searchSite"
-              className="sb-shell-search-icon flex h-11 w-11 items-center justify-center rounded-control text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800"
-              aria-label={t("searchButton")}
-            >
-              <Search className="h-[18px] w-[18px]" />
-            </Button>
-            {activeTab === "dashboard" && <div className="sb-home-language"><LanguageSwitcher onLocaleChange={onLocaleChange} compact /></div>}
+          <Button variant="unstyled" className="sb-shell-brand" onClick={() => go("dashboard")} aria-label={labelFor("dashboard")}>
+            <span className="sb-logo-well h-8 w-8 shrink-0 overflow-hidden rounded-control border border-slate-200 bg-white shadow-sm">
+              <BrandingImage alt={t("logoAlt")} className="h-8 w-8 object-cover" />
+            </span>
+            <span className="sb-shell-title">{heading}</span>
+          </Button>
+          <Button variant="unstyled" onClick={openSearch} data-scholly-help="searchSite"
+            className="sb-global-search" aria-haspopup="dialog" aria-label={searchLabel}>
+            <Search size={19} aria-hidden />
+            <span>{searchLabel}</span><kbd>Ctrl K</kbd>
+          </Button>
+          <div className="sb-shell-actions">
+            <div className="sb-home-language"><LanguageSwitcher onLocaleChange={onLocaleChange} compact /></div>
             {activeProfileId && <SchollyStreakChip key={activeProfileId} profileId={activeProfileId} />}
             <NotificationBell profileId={activeProfileId ?? null} />
-            {activeTab !== "notifications" && <span className="sb-shell-theme hidden sm:inline-flex">
-              <ThemeSwitch />
-            </span>}
-            {pinned && <Button variant="unstyled" className="inline-flex h-11 w-11 items-center justify-center rounded-full bg-indigo-600 text-sm font-bold text-white" onClick={() => setDrawerOpen(true)} aria-label={t("dockAccount")} aria-expanded={drawerOpen} aria-haspopup="dialog">{initials}</Button>}
+            {activeTab !== "notifications" && <span className="sb-shell-theme hidden sm:inline-flex"><ThemeSwitch /></span>}
+            {!hiddenItems.includes("notifications") && <Button variant="unstyled" className="sb-shell-settings sb-shell-icon" onClick={() => go("notifications")} aria-label={labelFor("notifications")}><Settings size={19} aria-hidden /></Button>}
+            <Button variant="unstyled" className="sb-shell-avatar h-9 w-9 rounded-full bg-indigo-600 text-sm font-bold text-white" onClick={() => setDrawerOpen(true)} aria-label={t("dockAccount")} aria-expanded={drawerOpen} aria-haspopup="dialog">{initials}</Button>
           </div>
         </div>
       </header>
@@ -886,9 +906,12 @@ export function Navbar({
         {accountItems.some(item=>item.id==="notifications") && <div className="border-t border-slate-200 p-3 dark:border-slate-800">
           {accountItems.filter(item=>item.id==="notifications").map(item=>renderItem(item,"side-settings"))}
         </div>}
+        <div className="shrink-0 p-3 pt-1">{backToDock}</div>
       </aside>}
 
-      {layout==="bottom" && <GroupedDock dashboardShortLabel={t("tabHome")} dashboardLabel={labelFor("dashboard")} dashboardActive={activeTab === "dashboard"} onDashboard={() => go("dashboard")} moreLabel={t("tabMore")} onMore={() => setDrawerOpen(true)} groups={[
+      {layout==="bottom" && <GroupedDock
+        sidebarSwitch={<Button variant="unstyled" className="sb-dock-switch" onClick={showSidebar} title={sideLabel} aria-label={sideLabel}><PanelLeft size={20} aria-hidden /></Button>}
+        dashboardShortLabel={t("tabHome")} dashboardLabel={labelFor("dashboard")} dashboardActive={activeTab === "dashboard"} onDashboard={() => go("dashboard")} moreLabel={t("tabMore")} onMore={() => setDrawerOpen(true)} groups={[
         ...groups.filter(({g})=>g!=="home").map(({g,items,label})=>{
           const Icon = GROUP_ICONS_LUCIDE[g];
           return {id:g,label,shortLabel:g==="help" ? moreLabel : t(`dockShort.${g}` as never),icon:<Icon aria-hidden className="h-5 w-5"/>,active:activeGroup===g,count:items.length,content:items.map(i=>renderItem(i,`dock-${g}`))};
@@ -951,6 +974,7 @@ export function Navbar({
                 {renderGroups("nav-active-drawer")}
                 {renderUtility("nav-active-drawer")}
               </nav>}
+              {!pinned && layout === "sidebar" && <div className="shrink-0 px-3 pb-2">{backToDock}</div>}
               <div className="border-t border-slate-100 px-3 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] dark:border-slate-800">{SettingsRow}</div>
             </Motion.aside>
           </Motion.div>
@@ -959,6 +983,8 @@ export function Navbar({
 
       <CommandPalette
         key={searchKey}
+        activeTab={activeTab}
+        searchLabel={searchLabel}
         open={searchOpen}
         onClose={() => setSearchOpen(false)}
         items={paletteItems}

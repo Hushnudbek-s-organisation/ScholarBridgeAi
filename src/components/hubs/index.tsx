@@ -119,7 +119,7 @@ export interface HubProps {
   onUnsaveUniversity?: (uniId: number) => Promise<void>;
   onSaveScholarship?: (scholarshipId: number) => Promise<void>;
   onUnsaveScholarship?: (scholarshipId: number) => Promise<void>;
-  autoOpenUniversityId?: number | null;
+  universityFocus?: import("@/components/UniversityExplorer").UniversityFocus | null;
   /** Record selected in global search; the catalogue applies its own title filter. */
   autoFocusScholarship?: { id: number; title: string; requestId: number; country?: string | null } | null;
   onProfileSaved?: (profile: StudentProfile) => void;
@@ -136,6 +136,7 @@ function usePanes(sectionId: string): { panes: HubPaneDef[]; visible: { id: stri
   const tn = useTranslations("nav");
   const tp = useTranslations("navPanes");
   const th = useTranslations("hubs");
+  const locale = useLocale();
   const section = NAV_SECTIONS.find((s) => s.id === sectionId);
   const interior = section?.group === "applications" || section?.group === "after" || section?.group === "help";
   const panes = useMemo(
@@ -145,7 +146,9 @@ function usePanes(sectionId: string): { panes: HubPaneDef[]; visible: { id: stri
       // (belt and braces next to the provider-level getMessageFallback).
       (section?.panes ?? []).map((p) => ({
         id: p.id,
-        label: (interior && p.id === "speaking") ? th("speakingPane")
+        label: (sectionId === "universities" && p.id === "search")
+          ? (locale === "uz" ? "Katalog" : locale === "ru" ? "Каталог" : "Catalogue")
+          : (interior && p.id === "speaking") ? th("speakingPane")
           : (interior && p.id === "consulting") ? th("consultingPane")
           : tp.has(p.id as never) ? tp(p.id as never) : p.label,
         icon: interior ? interiorPaneIcons[p.id] : undefined,
@@ -154,7 +157,7 @@ function usePanes(sectionId: string): { panes: HubPaneDef[]; visible: { id: stri
         // with the tab into whichever destination the feature now lives in.
         isNew: p.isNew,
       })),
-    [section, tp, th, interior]
+    [section, tp, th, interior, sectionId, locale]
   );
   const label = section
     ? tn.has(NAV_SECTION_LABEL_KEYS[section.id] as never)
@@ -260,7 +263,7 @@ export function UniversitiesHub({
   savedUniIds,
   onSaveUniversity,
   onUnsaveUniversity,
-  autoOpenUniversityId,
+  universityFocus,
   onProfileSaved,
   onOpenProfileModal,
   setWorkspaceId,
@@ -293,7 +296,7 @@ export function UniversitiesHub({
           savedUniIds={savedUniIds ?? new Set<number>()}
           onSaveUniversity={onSaveUniversity ?? (async () => undefined)}
           onUnsaveUniversity={onUnsaveUniversity ?? (async () => undefined)}
-          autoOpenUniversityId={autoOpenUniversityId ?? null}
+          universityFocus={universityFocus ?? null}
           onNavigate={navigate}
           onOpenProfileModal={() => onOpenProfileModal?.(false)}
           // Priority 4.1 — "Start Application" on a card opens that university's

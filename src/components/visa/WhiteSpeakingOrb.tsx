@@ -120,6 +120,7 @@ export function WhiteSpeakingOrb({
       ref={host}
       data-temperament={temperament}
       className="sb-speaking-orb"
+      data-preview={preview || undefined}
       data-speaking-orb
       aria-hidden="true"
     >

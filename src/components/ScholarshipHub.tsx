@@ -38,7 +38,7 @@ import {
 } from "@/lib/scholarshipFilters";
 import { 
   Award, 
-  Search, 
+  Search,
   DollarSign, 
   Calendar, 
   CheckCircle2,
@@ -316,14 +316,14 @@ export function ScholarshipHub({
   const effectiveSort = activeProfile || sortBy === "deadline" ? sortBy : "relevance";
   if (autoFocusScholarship && autoFocusScholarship.requestId !== lastFocusRequestId) {
     setLastFocusRequestId(autoFocusScholarship.requestId);
-    setSavedOnly(false);
+    if (!autoFocusScholarship.title || autoFocusScholarship.id) setSavedOnly(false);
     setSearch(autoFocusScholarship.title);
     // Deep link from global search: commit the term at once — there is nothing
     // to debounce, the student already chose the record.
     setDebouncedSearch(autoFocusScholarship.title);
     // A university detail page can deep-link here with just a country: the
     // catalogue opens pre-filtered to that country's awards.
-    setFilters({
+    if (!autoFocusScholarship.title || autoFocusScholarship.id) setFilters({
       ...EMPTY_SCHOLARSHIP_FILTERS,
       country: autoFocusScholarship.country && !autoFocusScholarship.title ? autoFocusScholarship.country : "All",
     });
@@ -418,7 +418,7 @@ export function ScholarshipHub({
     if (groupBy !== "none") params.set("groupBy", groupBy);
     if (debouncedSearch.trim()) params.set("search", debouncedSearch.trim());
     if (
-      autoFocusScholarship &&
+      autoFocusScholarship && autoFocusScholarship.id > 0 &&
       debouncedSearch.trim().toLocaleLowerCase() === autoFocusScholarship.title.trim().toLocaleLowerCase()
     ) {
       params.set("focusId", String(autoFocusScholarship.id));
@@ -555,7 +555,7 @@ export function ScholarshipHub({
     }
   };
 
-  const focusScholarshipId = autoFocusScholarship?.id ?? null;
+  const focusScholarshipId = autoFocusScholarship?.id || null;
   const focusRequestId = autoFocusScholarship?.requestId ?? null;
   useEffect(() => {
     if (focusScholarshipId === null || loading) return;
@@ -617,32 +617,13 @@ export function ScholarshipHub({
 
   return (
     <div className="space-y-6">
-      {/* Search & Filter toolbar — ONE compact card. The hub header already
-          shows the title and intro, so the catalogue repeats neither: the
-          localized <h2> stays inline (outline + SSR), the paragraph goes. */}
       <div className="bg-white rounded-overlay p-3 border border-slate-200 shadow-xs space-y-3 sm:p-4">
-        <h2 className="flex min-w-0 items-center gap-1.5 text-sm font-extrabold text-slate-900 dark:text-slate-100">
-          <Award className="h-4 w-4 shrink-0 text-amber-500" aria-hidden />
-          <span className="min-w-0 break-words">{t("title")}</span>
-        </h2>
-
-        <div className="grid grid-cols-1 items-end gap-3 pt-2 sm:grid-cols-[minmax(0,1fr)_minmax(12rem,18rem)]">
-          <div className="relative min-w-0">
-            <Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-500" />
-            <input
-              type="text"
-              placeholder={t("searchPlaceholder")}
-              aria-label={t("searchPlaceholder")}
-              value={search}
-              onChange={(e) => onSearchInput(e.target.value)}
-              enterKeyHint="search"
-              onKeyDown={(e) => {
-                if (e.key === "Enter" && !e.nativeEvent.isComposing) onSearchInput(e.currentTarget.value, true);
-              }}
-              className="min-h-11 w-full rounded-surface border border-slate-200 bg-white py-2 pr-3 pl-9 text-sm focus:ring-2 focus:ring-indigo-500 focus:outline-none dark:border-slate-700 dark:bg-surface"
-            />
-          </div>
-
+        <div className="flex flex-wrap items-end gap-3">
+          {search && <Button variant="outline" className="sb-query-chip"
+            aria-label={(locale === "uz" ? "Qidiruvni tozalash" : locale === "ru" ? "Очистить поиск" : "Clear search") + " · " + search}
+            onClick={() => onSearchInput("", true)}>
+            <Search size={15} aria-hidden />{search}<X size={15} aria-hidden />
+          </Button>}
           {/* Ordering */}
           <div>
             <label htmlFor="scholarship-sort" className="mb-1 block text-sm font-bold uppercase tracking-wide text-slate-500">

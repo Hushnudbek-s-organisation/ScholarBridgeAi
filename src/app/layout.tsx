@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import localFont from "next/font/local";
 import { cookies, headers } from "next/headers";
 import "./globals.css";
+import "./workspace.css";
 import { SiteTracker } from "@/components/SiteTracker";
 import { getBranding } from "@/lib/branding";
 import { siteUrlForRequest } from "@/lib/requestAppUrl";

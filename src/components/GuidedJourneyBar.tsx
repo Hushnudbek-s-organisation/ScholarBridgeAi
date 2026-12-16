@@ -53,11 +53,6 @@ function readCollapsed(): boolean | null {
   }
 }
 
-function isMobileViewport(): boolean {
-  if (typeof window === "undefined") return false;
-  return window.matchMedia("(max-width: 640px)").matches;
-}
-
 export function GuidedJourneyBar({
   activeProfile,
   savedUniversityCount,
@@ -67,9 +62,8 @@ export function GuidedJourneyBar({
 }: GuidedJourneyBarProps) {
   const t = useTranslations("guidedJourney");
   const hidden = useGuidedJourneyHidden();
-  // Deferred to an effect (not a lazy useState initializer): reading storage
-  // during render would flash the expanded bar on mobile (spec render rules).
-  const [collapsed, setCollapsed] = useState(false);
+  // Start compact at every width. Keep an explicit preference to expand the guide.
+  const [collapsed, setCollapsed] = useState(true);
   const [applicationCount, setApplicationCount] = useState<number | null>(null);
   const [taskCount, setTaskCount] = useState<{ profileId: number; count: number } | null>(null);
 
@@ -77,7 +71,6 @@ export function GuidedJourneyBar({
     void Promise.resolve().then(() => {
       const stored = readCollapsed();
       if (stored !== null) setCollapsed(stored);
-      else if (isMobileViewport()) setCollapsed(true);
     });
   }, []);
 
@@ -208,6 +201,7 @@ export function GuidedJourneyBar({
   return (
     <section
       aria-label={t("title")}
+      data-journey-bar={collapsed ? "compact" : "expanded"}
       className="rounded-overlay border border-indigo-200/80 bg-white shadow-xs dark:border-indigo-500/30 dark:bg-surface"
     >
       <div className={`flex flex-wrap items-center gap-x-3 gap-y-2 px-3 ${collapsed ? "py-2" : "pt-2.5 pb-1"} sm:px-4`}>

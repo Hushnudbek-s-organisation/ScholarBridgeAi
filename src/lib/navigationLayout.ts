@@ -23,7 +23,7 @@ function observeWidth(listener: () => void) {
 }
 
 export function useShellNavigation(owner?: number | null) {
-  const { layout } = useNavigationLayout(owner);
+  const { layout, choose } = useNavigationLayout(owner);
   const wide = useSyncExternalStore(observeWidth, () => matchMedia(query).matches, () => false);
   useLayoutEffect(() => {
     const root = document.documentElement;
@@ -47,7 +47,7 @@ export function useShellNavigation(owner?: number | null) {
       delete root.dataset.sbNavigation;
     };
   }, [layout]);
-  return { pinned: layout === "sidebar" && wide, layout };
+  return { pinned: layout === "sidebar" && wide, layout, choose, wide };
 }
 
 function read(key: string): Layout {

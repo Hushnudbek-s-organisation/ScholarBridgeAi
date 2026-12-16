@@ -480,7 +480,8 @@ export function Home({
     if(activeProfile?.id&&view==="app")rememberPlace(activeProfile.id,activePane?activeTab+"/"+activePane:activeTab,workspaceId);
   },[activeProfile?.id,view,activeTab,activePane,workspaceId]);
   // Which university the Explorer should open (set by the global search, §34).
-  const [focusUniversityId, setFocusUniversityId] = useState<number | null>(null);
+  const [universityFocus, setUniversityFocus] = useState<import("@/components/UniversityExplorer").UniversityFocus | null>(null);
+  const universityFocusSequence = useRef(0);
   // A scholarship result opens the existing catalogue search and highlights its exact record.
   const [focusScholarship, setFocusScholarship] = useState<{
     id: number;
@@ -490,6 +491,13 @@ export function Home({
     country?: string | null;
   } | null>(null);
   const scholarshipFocusSequence = useRef(0);
+  // Catalogue filters have their own memory. Do not reopen a previous detail on return.
+  if (universityFocus && (activeTab !== "universities" || (activePane && activePane !== "search"))) {
+    setUniversityFocus(null);
+  }
+  if (focusScholarship && (activeTab !== "scholarships" || (activePane && activePane !== "browse"))) {
+    setFocusScholarship(null);
+  }
 
   // Referral system: capture ?ref=CODE from the URL and keep it for up to
   // 48h so a visitor who browses first and registers later is still credited.
@@ -704,14 +712,24 @@ export function Home({
   // Global search (spec §34) asks the page to focus a record it found.
   useEffect(() => {
     const onFocus = (e: Event) => {
-      const detail = (e as CustomEvent<{ kind: string; id?: string | number; title?: string }>).detail;
+      const detail = (e as CustomEvent<{ kind: string; id?: string | number; title?: string; universityId?: number; query?: string }>).detail;
       if (!detail) return;
-      if (detail.kind === "university") {
-        setFocusUniversityId(Number(detail.id) || null);
+      if (detail.kind === "university" || detail.kind === "program" || detail.kind === "university-filter") {
+        const filter = detail.kind === "university-filter";
+        const id = Number(detail.kind === "program" ? detail.universityId : detail.id);
+        if (!filter && (!Number.isSafeInteger(id) || id <= 0)) return;
+        setUniversityFocus({
+          id: filter ? null : id, query: filter ? detail.query : undefined,
+          programId: detail.kind === "program" ? Number(detail.id) : undefined,
+          requestId: ++universityFocusSequence.current,
+        });
         handleNavigateTab("universities/search");
       } else if (detail.kind === "application") {
         setWorkspaceId(Number(detail.id) || null);
         handleNavigateTab("applications/workspace");
+      } else if (detail.kind === "scholarship-filter") {
+        setFocusScholarship({ id: 0, title: detail.query ?? "", requestId: ++scholarshipFocusSequence.current });
+        handleNavigateTab("scholarships/browse");
       } else if (detail.kind === "scholarship") {
         const id = Number(detail.id);
         if (!Number.isSafeInteger(id) || id <= 0) return;
@@ -1193,7 +1211,7 @@ export function Home({
       />
 
       <div className="sb-shell-body flex-1 min-w-0 flex flex-col">
-      <main id="main-content" tabIndex={-1} className="sb-dock-clearance flex-1 w-full px-3  pt-4 sm:px-6 sm:pt-6  lg:px-8 ">
+      <main id="main-content" tabIndex={-1} className="sb-dock-clearance flex-1 w-full px-3 pt-3 sm:px-6 sm:pt-4 lg:px-8">
         <div className="mx-auto w-full max-w-screen-2xl">
         {/*
           The new-account reminder lives in the shell, not in one tab: in the
@@ -1263,6 +1281,7 @@ export function Home({
                   deadlines, application progress, readiness, recommendations
                   and the ten study-plan phases, in that order. */}
               <JourneyControlCenter
+                showSpeaking={!hiddenNav.includes("visa") && visiblePanes("visa", hiddenNav).some(p => p.id === "speaking")}
                 afterOverview={<DailyStreakCard profileId={activeProfile?.id ?? null} compact />}
                 profileId={activeProfile?.id ?? null}
                 profileVersion={activeProfile ? profileMatchFingerprint(activeProfile) : null}
@@ -1292,7 +1311,7 @@ export function Home({
               savedUniIds={savedUniIds}
               onSaveUniversity={handleSaveUniversity}
               onUnsaveUniversity={handleUnsaveUniversity}
-              autoOpenUniversityId={focusUniversityId}
+              universityFocus={universityFocus}
               onProfileSaved={handleProfileUpdated}
               onOpenProfileModal={openProfileModal}
               workspaceId={workspaceId}
