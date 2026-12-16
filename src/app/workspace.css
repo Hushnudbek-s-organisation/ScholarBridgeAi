@@ -135,7 +135,9 @@
 .sb-compact-directory p { color:var(--sb-ink-body); margin:0 0 7px 29px; font-size:13px; }
 @media(max-width:799px) { .sb-compact-directory { grid-template-columns:minmax(0,1fr); } }
 /* Cover the gap to the trigger even when the list has to scroll. */
-.sb-dock-anchor { z-index:55; }
+/* Only the inner menu animates. The global reduced-motion duration can
+   otherwise start a transition from the previous trigger's coordinates. */
+.sb-dock-anchor { z-index:55; transition-property:none; }
 .sb-dock-anchor::after { content:""; position:absolute; top:100%; left:0; right:0; height:11px; }
 .sb-dock-anchor .sb-dock-popover {
   display:flex; flex-direction:column; position:relative; padding:0; max-height:inherit;

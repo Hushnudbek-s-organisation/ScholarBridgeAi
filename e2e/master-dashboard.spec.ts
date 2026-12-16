@@ -583,6 +583,7 @@ test("dock cancels stale previews, restores focus and handles a narrow mouse vie
   await groups.nth(1).hover();
   await expect(page.locator("#dock-panel-plan")).toBeVisible();
   const bounds=(await panel.boundingBox())!, trigger=(await groups.nth(1).boundingBox())!;
+  await expect(panel).toHaveCSS("transition-property", "none");
   expect(Math.abs(bounds.x+bounds.width/2-trigger.x-trigger.width/2)).toBeLessThan(2);
   expect(Math.abs(bounds.y+bounds.height-trigger.y+12.5)).toBeLessThan(2);
   await page.screenshot({path:output+"/zoom-dock.png",animations:"disabled"});
