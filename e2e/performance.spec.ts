@@ -126,21 +126,16 @@ for (const profile of ["desktop", "mobile"] as const) {
       for (const target of ["universities/search", "scholarships/browse", "universities/search"]) {
         const start = await page.evaluate((hash) => { const now = performance.now(); location.hash = hash; return now; }, `#${target}`);
         const pane = target.split("/")[1];
-        // A hash change is asynchronous (hashchange -> React state -> panel
-        // mount). Assert the tab selection first, then the panel, with a
-        // benchmark-appropriate timeout instead of the 12s default: a cold
-        // browser cache with CDP cache disabled can legitimately take longer.
+        // The direct catalogue route is ready when its own filters mount.
+        const panel = page.locator('[data-sb-pane="'+pane+'"]');
         try{
-          await expect(page.locator(`#hub-tab-${pane}`))
-            .toHaveAttribute("aria-selected", "true", { timeout: 20_000 });
+          await expect(panel).toBeVisible({timeout:20_000});
         }catch(error){
           const context=await page.evaluate(()=>({hash:location.hash,events:window.__routeTrace}));
           await testInfo.attach(`route-failure-${profile}-${run+1}`,{body:JSON.stringify(context),contentType:"application/json"});
           throw error;
         }
-        const panel = page.locator(`#hub-panel-${pane}`);
-        await expect(panel).toBeVisible({ timeout: 20_000 });
-        await expect(panel.locator("input").first()).toBeVisible({ timeout: 20_000 });
+        await expect(panel.locator("select:visible").first()).toBeVisible({ timeout: 20_000 });
         await twoFrames(page);
         transitions.push({ target, readyMs: await page.evaluate(() => performance.now()) - start });
       }

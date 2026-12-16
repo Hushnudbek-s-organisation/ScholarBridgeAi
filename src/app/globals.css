@@ -1662,7 +1662,7 @@ html { scroll-padding-top: calc(var(--sb-header-height,56px) + 12px); scroll-pad
 
 /* The dock and companion share the same reserved space on every dashboard view. */
 :root {
-  --scholly-size: 128px;
+  --scholly-size: 84px;
   --scholly-slot: calc(var(--scholly-size) + 8px);
   --scholly-edge: 12px;
   --scholly-free-top: calc(var(--sb-header-height, 48px) + 12px);
@@ -1689,6 +1689,10 @@ html { scroll-padding-top: calc(var(--sb-header-height,56px) + 12px); scroll-pad
   touch-action: none;
   user-select: none;
   cursor: grab;
+}
+:root[data-wide-dock-margin] :is(.sb-scholly-launcher, .sb-scholly-queue-anchor):not([data-placement]) {
+  bottom: calc(7px + env(safe-area-inset-bottom, 0px));
+  right: 18px;
 }
 .sb-scholly-launcher { padding: 0; }
 .sb-scholly-queue-anchor { pointer-events: none; }
@@ -1863,7 +1867,7 @@ html[data-scholly-inspecting] body :where(*:not(.sb-scholly-inspector-bar, .sb-s
 .sb-scholly-form button { background: #5145d7; color: white; }
 .sb-scholly-form button:disabled { opacity: .55; }
 @media (max-width: 767px) {
-  :root { --scholly-size: 112px; }
+  :root { --scholly-size: 44px; --sb-dock-gap: 9px; }
   :root[data-scholly-docked] .sb-grouped-dock {
     left: 50%;
     max-width: calc(100% - 24px);
@@ -1871,6 +1875,15 @@ html[data-scholly-inspecting] body :where(*:not(.sb-scholly-inspector-bar, .sb-s
   .sb-scholly-launcher[data-placement="dock"], .sb-scholly-queue-anchor[data-placement="dock"] {
     right: var(--scholly-edge);
     bottom: var(--scholly-above);
+  }
+  /* Explicit size preferences stay above the dock. Reserve the last slot for the default launcher. */
+  :root[data-scholly-docked]:not([data-sb-size="small"], [data-sb-size="large"]) .sb-grouped-dock {
+    padding-right: 54px;
+  }
+  :root:not([data-sb-size="small"], [data-sb-size="large"]) :is(.sb-scholly-launcher, .sb-scholly-queue-anchor)[data-placement="dock"] {
+    --scholly-size: 44px;
+    right: max(18px, calc((100% - 520px) / 2 + 6px));
+    bottom: calc(var(--scholly-dock-bottom) + (var(--sb-dock-height) - var(--scholly-size)) / 2);
   }
 }
 

@@ -262,8 +262,14 @@ export function SchollyCompanion({ onSaveChoice, activeTab, activePane, topics =
   const engine = useRef<BrowserModel | null>(null);
 
   useLayoutEffect(() => {
-    const frame = requestAnimationFrame(() => setPlacement(savedPlacement(hasDock)));
-    return () => cancelAnimationFrame(frame);
+    const mobile = window.matchMedia("(max-width: 767px)");
+    const restore = () => setPlacement(savedPlacement(hasDock));
+    const frame = requestAnimationFrame(restore);
+    mobile.addEventListener("change", restore);
+    return () => {
+      cancelAnimationFrame(frame);
+      mobile.removeEventListener("change", restore);
+    };
   }, [hasDock]);
 
   useEffect(() => {
@@ -349,7 +355,7 @@ export function SchollyCompanion({ onSaveChoice, activeTab, activePane, topics =
     return () => clearTimeout(greeting);
   }, [quiet, playMotion]);
 
-  const reserveDockSlot = hasDock && !speakingStudio && !keyboardOpen && (dockPreview || (placement === "dock" && !drag));
+  const reserveDockSlot = hasDock && !keyboardOpen && (dockPreview || (placement === "dock" && !drag));
   useLayoutEffect(() => {
     const root = document.documentElement;
     root.toggleAttribute("data-scholly-docked", reserveDockSlot);
@@ -651,8 +657,6 @@ export function SchollyCompanion({ onSaveChoice, activeTab, activePane, topics =
   const onboardingQuestion = schollyProfile?.onboardingStep === "reminder" ? 1
     : schollyProfile?.onboardingStep === "tone" ? 2
       : schollyProfile?.onboardingStep === "challenge" ? 3 : 0;
-
-  if (speakingStudio) return null;
 
   return (
     <div className="sb-scholly print:hidden" data-no-dock={!hasDock || undefined} data-paused={hidden || undefined} data-quiet={quiet || undefined} data-keyboard={keyboardOpen || undefined} onKeyDown={event => { if (event.key === "Escape" && open) { event.stopPropagation(); close(); } }}>

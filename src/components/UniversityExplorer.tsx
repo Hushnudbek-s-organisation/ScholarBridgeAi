@@ -30,6 +30,7 @@ const UniversityDetail = dynamic(
     ),
   },
 );
+import { ALL_MAJORS } from "@/lib/journey/careers";
 import { DegreeLevelLabel } from "./DegreeLevelLabel";
 import { formatDegreeLevel } from "@/lib/degreeLevels";
 import { MatchBreakdownStrip } from "./MatchBreakdownStrip";
@@ -59,7 +60,7 @@ import {
   Columns,
   ExternalLink,
   Briefcase,
-  Star,
+  Bookmark, RotateCcw, Star,
   BookOpen,
   Sparkles,
   Languages,
@@ -143,7 +144,7 @@ const UNIVERSITY_FILTER_COUNTRIES = withQsTop200Countries([
   "Israel",
 ]);
 
-export type UniversityFocus = { id: number | null; programId?: number; query?: string; requestId: number };
+export type UniversityFocus = { id: number | null; programId?: number; query?: string; savedOnly?: boolean; requestId: number };
 
 interface UniversityExplorerProps {
   activeProfile: StudentProfile | null;
@@ -182,6 +183,7 @@ export function UniversityExplorer({
   const tCommon = useTranslations("common");
   const tDegrees = useTranslations("degrees");
   const tCountry = useTranslations("countryNames");
+  const countryLabel = useTranslations("scholarshipDetail")("allCountries");
   const { locale } = useLocaleContext();
 
   const [universities, setUniversities] = useState<University[]>([]);
@@ -222,6 +224,9 @@ export function UniversityExplorer({
   // the committed slider value fire immediately — the old 300 ms setTimeout on
   // EVERY fetch was a constant, needless lag on initial open and pagination.
   const [debouncedSearch, setDebouncedSearch] = useState(initial?.q??"");
+  const [major, setMajor] = useState("All");
+  const [savedOnly, setSavedOnly] = useState(false);
+  const savedKey = savedOnly ? [...savedUniIds].sort((a,b)=>a-b).join(",") : "";
   const [selectedCountry, setSelectedCountry] = useState(initial?.country??"All");
   const [selectedType, setSelectedType] = useState(initial?.type??"All");
   const [selectedLevel, setSelectedLevel] = useState(initial?.level??"All");
@@ -247,14 +252,26 @@ export function UniversityExplorer({
     setLastRequestId(universityFocus.requestId);
     setSelectedUniId(universityFocus.id);
     setProgramId(universityFocus.programId ?? null);
-    if (universityFocus.query != null) setDebouncedSearch(universityFocus.query);
+    if (universityFocus.query != null) {
+      setDebouncedSearch(universityFocus.query);
+      setSavedOnly(Boolean(universityFocus.savedOnly));
+      if (universityFocus.savedOnly) {
+        setSelectedCountry("All");
+        setSelectedType("All");
+        setMaxTuition(MAX_ANNUAL_TUITION_USD);
+        setCommittedMaxTuition(MAX_ANNUAL_TUITION_USD);
+        setMaxRank(null);
+        setIeltsMax(null);
+        setMajor("All");
+      }
+    }
   }
   const [sortBy, setSortBy] = useState<PersonalUniversitySort>(initial?.order??DEFAULT_PERSONAL_UNIVERSITY_SORT);
   const [admissionDataUnavailable, setAdmissionDataUnavailable] = useState(false);
 
   // Pagination: exactly 8 rows per page on every screen. The grid below is
-  // `grid-cols-1 lg:grid-cols-2 2xl:grid-cols-3`, so 8 / 16 / 24 cards.
-  const perPage = useResponsivePerPage({ base: 1, lg: 2, "2xl": 3 });
+  // `grid-cols-1 lg:grid-cols-2 xl:grid-cols-3`, so 8 / 16 / 24 cards.
+  const perPage = useResponsivePerPage({ base: 1, lg: 2, xl: 3 });
   const [page, setPage] = useState(initial?.page??1);
   useEffect(()=>{
     try{sessionStorage.setItem(memoryKey,JSON.stringify({q:debouncedSearch,country:selectedCountry,type:selectedType,level:selectedLevel,cap:committedMaxTuition,rank:maxRank,ielts:ieltsMax,order:sortBy,page,time:Date.now()}))}catch{}
@@ -309,6 +326,7 @@ export function UniversityExplorer({
   const resultKey = [
     activeProfile?.id,
     activeProfile?.degreeLevel,
+    major, savedOnly, savedKey,
     selectedCountry,
     selectedType,
     selectedLevel,
@@ -335,6 +353,8 @@ export function UniversityExplorer({
   const buildFilterParams = () => {
     const params = new URLSearchParams({ view: "expanded" });
     if (activeProfile?.id) params.set("profileId", activeProfile.id.toString());
+    if (savedOnly) params.set("saved", "1");
+    if (major !== "All") params.set("major", major);
     if (selectedCountry !== "All") params.set("country", selectedCountry);
     if (selectedType !== "All") params.set("type", selectedType);
     // For an active student, the catalogue is always locked to the degree
@@ -382,7 +402,8 @@ export function UniversityExplorer({
     const params = buildFilterParams();
     params.set("page", page.toString());
     params.set("perPage", perPage.toString());
-    const queryKey = params.toString();
+    const query = params.toString();
+    const queryKey = savedOnly ? query + "|" + savedKey : query;
 
     const cached = getCatalogSwr<{
       universities: University[];
@@ -411,7 +432,7 @@ export function UniversityExplorer({
     }
     setFetchError("");
     try {
-      const res = await fetch(`/api/universities?${queryKey}`, { signal });
+      const res = await fetch(`/api/universities?${query}`, { signal });
       const data = await res.json();
       if (!isCurrent()) return;
       hasLoadedRef.current = true;
@@ -482,6 +503,7 @@ export function UniversityExplorer({
   }, [
     activeProfile?.id,
     activeProfile?.degreeLevel,
+    major, savedOnly, savedKey,
     selectedCountry,
     selectedType,
     selectedLevel,
@@ -566,7 +588,7 @@ export function UniversityExplorer({
   };
 
   // Quick-filter chips -------------------------------------------------------
-  const quickFiltersActive =
+  const quickFiltersActive = savedOnly || major !== "All" ||
     maxRank != null ||
     ieltsMax != null ||
     committedMaxTuition !== MAX_ANNUAL_TUITION_USD ||
@@ -577,7 +599,7 @@ export function UniversityExplorer({
     sortBy !== DEFAULT_PERSONAL_UNIVERSITY_SORT;
 
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
-  const activeFilterCount =
+  const activeFilterCount = Number(major !== "All") + Number(savedOnly) +
     (selectedCountry !== "All" ? 1 : 0) +
     (selectedType !== "All" ? 1 : 0) +
     (selectedLevel !== "All" ? 1 : 0) +
@@ -586,6 +608,8 @@ export function UniversityExplorer({
     (ieltsMax != null ? 1 : 0);
 
   const resetFilters = () => {
+    setMajor("All");
+    setSavedOnly(false);
     commitTuition(MAX_ANNUAL_TUITION_USD);
     setDebouncedSearch("");
     setSelectedCountry("All");
@@ -643,16 +667,22 @@ export function UniversityExplorer({
   function renderUniversityFilters(idPrefix: string) {
     return (
       <>
-{/* Country Filter */}
+        <select className="min-h-11 w-full min-w-0 rounded-surface border border-slate-200 bg-white px-3 py-2 text-sm"
+          value={major} onChange={event => setMajor(event.target.value)}
+          aria-label={locale==="uz"?"Yo‘nalish":locale==="ru"?"Направление":"Field of study"}>
+          <option value="All">{locale==="uz"?"Yo‘nalish":locale==="ru"?"Направление":"Field of study"}</option>
+          {ALL_MAJORS.map(name => <option value={name} key={name}>{localizeMajorOrField(name, locale)}</option>)}
+        </select>
+        {/* Country Filter */}
           <div>
             <select
               value={selectedCountry}
               onChange={(e) => setSelectedCountry(e.target.value)}
-              aria-label={t("exCountryAll")}
+              aria-label={countryLabel}
               data-scholly-help="country"
               className="min-h-11 w-full rounded-surface border border-slate-200 bg-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 sm:text-sm"
             >
-              <option value="All">{t("exCountryAll")}</option>
+              <option value="All">{countryLabel}</option>
               {UNIVERSITY_FILTER_COUNTRIES.map((country) => {
                 const countryKey = countryTranslationKey(country);
                 const countryOption = qsCountryOption(country);
@@ -691,10 +721,10 @@ export function UniversityExplorer({
               className="min-h-11 w-full rounded-surface border border-slate-200 bg-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 disabled:cursor-not-allowed disabled:bg-slate-100 disabled:text-slate-600 sm:text-sm"
             >
               {(!lockedLevel || lockedLevel === "All") && <option value="All">{t("exLevelAll")}</option>}
-              <option value="Bachelor">🎓 <DegreeLevelLabel value="Bachelor" /></option>
-              <option value="Master">🎓 <DegreeLevelLabel value="Master" /></option>
-              <option value="PhD">🎓 <DegreeLevelLabel value="PhD" /></option>
-              {lockedLevel === "Diploma" && <option value="Diploma">🎓 <DegreeLevelLabel value="Diploma" /></option>}
+              <option value="Bachelor"><DegreeLevelLabel value="Bachelor" /></option>
+              <option value="Master"><DegreeLevelLabel value="Master" /></option>
+              <option value="PhD"><DegreeLevelLabel value="PhD" /></option>
+              {lockedLevel === "Diploma" && <option value="Diploma"><DegreeLevelLabel value="Diploma" /></option>}
               {lockedLevel && !normalizeDegreeLevel(lockedLevel) && (
                 <option value={lockedLevel}><DegreeLevelLabel value={lockedLevel} /></option>
               )}
@@ -749,19 +779,14 @@ export function UniversityExplorer({
   }
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-3 sb-compact-catalogue">
       <div className="space-y-3 rounded-overlay border border-slate-200 bg-white p-3 shadow-xs sm:p-4">
-        <div className="flex min-w-0 flex-wrap items-center gap-2">
+        <div className="flex min-w-0 flex-wrap items-center gap-2 empty:hidden">
           {debouncedSearch && <Button variant="outline" className="sb-query-chip"
             aria-label={(locale === "uz" ? "Qidiruvni tozalash" : locale === "ru" ? "Очистить поиск" : "Clear search") + " · " + debouncedSearch}
             onClick={() => setDebouncedSearch("")}>
             <Search size={15} aria-hidden />{debouncedSearch}<X size={15} aria-hidden />
           </Button>}
-          {activeProfile ? (
-            <span className="hidden min-w-0 break-words text-xs text-slate-500 lg:inline">
-              {t("exFilteredBy", { profile: activeProfile.name || t("exProfileFallback") })}
-            </span>
-          ) : null}
           {refreshing && (
             <span className="flex items-center gap-1.5 text-xs font-semibold text-indigo-600 dark:text-indigo-300">
               <RefreshCw className="h-3.5 w-3.5 animate-spin" />
@@ -779,9 +804,9 @@ export function UniversityExplorer({
           )}
         </div>
 
-        {activeProfile && <Shelf route="universities/search" savedIds={savedUniIds} profileId={activeProfile.id} />}
+        {activeProfile && <Shelf route="universities/search" savedIds={savedUniIds} profileId={activeProfile.id} quiet />}
 
-        <div className="grid grid-cols-1 items-start gap-3 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-5">
+        <div className="grid grid-cols-1 items-center gap-2 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-6">
           <select
             value={activeProfile ? sortBy : "rank_asc"}
             onChange={(e) => setSortBy(e.target.value as PersonalUniversitySort)}
@@ -825,7 +850,7 @@ export function UniversityExplorer({
           </div>
         </div>
 
-        <small id="university-sort-description" className="block text-xs leading-relaxed text-slate-600 dark:text-slate-300">
+        <small id="university-sort-description" className="sr-only text-xs leading-relaxed text-slate-600 dark:text-slate-300">
           {activeProfile ? t(`exSortDescription.${sortBy}`) : t("exSortProfileRequired")}
         </small>
         {activeProfile && sortBy !== "match_desc" && admissionDataUnavailable && !loading && !refreshing && !fetchError && (
@@ -866,7 +891,7 @@ export function UniversityExplorer({
                 : "border-slate-200 bg-slate-50 text-slate-700 hover:border-indigo-300 hover:text-indigo-700"
             }`}
           >
-            🏆 {t("exQuickTop50")}
+            <Star size={14} className="mr-1 inline" aria-hidden /> {t("exQuickTop50")}
           </Button>
           <Button variant="unstyled"
             type="button"
@@ -880,7 +905,7 @@ export function UniversityExplorer({
                 : "border-slate-200 bg-slate-50 text-slate-700 hover:border-emerald-300 hover:text-emerald-700"
             }`}
           >
-            💰 {t("exQuickLowTuition")}
+            {t("exQuickLowTuition")}
           </Button>
           <Button variant="unstyled"
             type="button"
@@ -895,18 +920,16 @@ export function UniversityExplorer({
                 : "border-slate-200 bg-slate-50 text-slate-700 hover:border-sky-300 hover:text-sky-700"
             }`}
           >
-            🗣️ {t("exQuickIelts")}
+            {t("exQuickIelts")}
           </Button>
-          {quickFiltersActive && (
-            <Button variant="unstyled"
-              type="button"
-              onClick={resetFilters}
-              className="flex min-h-9 items-center gap-1 rounded-full border border-rose-200 bg-rose-50 px-3 py-1 text-xs font-bold text-rose-700 transition-colors hover:bg-rose-100"
-            >
-              <X className="h-3.5 w-3.5" />
-              {t("exResetFilters")}
-            </Button>
-          )}
+          {activeProfile && <Button variant="unstyled" type="button" aria-pressed={savedOnly}
+            className="sb-show-saved flex min-h-9 items-center gap-2 rounded-full border px-3 text-xs font-bold"
+            onClick={() => setSavedOnly(value=>!value)}>
+            <Bookmark size={15} aria-hidden />{locale==="uz"?"Saqlanganlar":locale==="ru"?"Сохранённые":"Saved"} ({savedUniIds.size})
+          </Button>}
+          <Button variant="ghost" type="button" className="ml-auto text-xs" onClick={resetFilters}>
+            <RotateCcw size={14} aria-hidden/>{t("exResetFilters")}
+          </Button>
         </div>
 
         {/* Inline, dismissible replacement for alert() — comparing more than
@@ -954,57 +977,27 @@ export function UniversityExplorer({
         )}
       </div>
 
-      {/* Pillar 3.2 — the shortlist is never a dead end: once universities
-          are saved, the next logical steps are one click away right here. */}
-      {savedUniIds.size > 0 && (
-        <div className="flex flex-wrap items-center gap-2 rounded-overlay border border-indigo-200/80 bg-indigo-50/60 px-3 py-2.5 dark:border-indigo-400/30 dark:bg-indigo-500/10">
-          <p className="min-w-0 flex-1 break-words text-sm font-extrabold text-indigo-800 dark:text-indigo-200">
-            {t("exShortlistBanner", { count: savedUniIds.size })}
-          </p>
-          <div className="flex flex-wrap items-center gap-1.5">
-            <Button variant="unstyled"
-              type="button"
-              onClick={() => onNavigate?.("universities/outlook")}
-              className="inline-flex min-h-11 items-center rounded-surface border border-indigo-200 bg-white px-3 py-1.5 text-xs font-bold text-indigo-700 transition-colors hover:bg-indigo-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-indigo-500 dark:border-indigo-400/40 dark:bg-slate-900 dark:text-indigo-200 dark:hover:bg-slate-800"
-            >
-              <span className="min-w-0 break-words">{t("exCompareOutlook")}</span>
-            </Button>
-            <Button variant="unstyled"
-              type="button"
-              onClick={() => onNavigate?.("scholarships/browse")}
-              className="inline-flex min-h-11 items-center rounded-surface border border-indigo-200 bg-white px-3 py-1.5 text-xs font-bold text-indigo-700 transition-colors hover:bg-indigo-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-indigo-500 dark:border-indigo-400/40 dark:bg-slate-900 dark:text-indigo-200 dark:hover:bg-slate-800"
-            >
-              <span className="min-w-0 break-words">{t("exFindScholarships")}</span>
-            </Button>
-            <Button variant="unstyled"
-              type="button"
-              onClick={() => onNavigate?.("applications/tracker")}
-              className="inline-flex min-h-11 items-center rounded-surface border border-indigo-200 bg-white px-3 py-1.5 text-xs font-bold text-indigo-700 transition-colors hover:bg-indigo-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-indigo-500 dark:border-indigo-400/40 dark:bg-slate-900 dark:text-indigo-200 dark:hover:bg-slate-800"
-            >
-              <span className="min-w-0 break-words">{t("exManageApplications")}</span>
-            </Button>
-          </div>
-        </div>
-      )}
-
-      {/* Results Count & Active Info */}
-      <div ref={resultsTopRef} className="flex items-center justify-between gap-2 text-xs text-slate-500 px-1 scroll-mt-4">
-        <span>
-          {activeLevel ? <b><DegreeLevelLabel value={activeLevel} /> — </b> : null}
-          {t("exResultsCount", {
-            from: totalCount === 0 ? 0 : (page - 1) * perPage + 1,
-            to: (page - 1) * perPage + filteredUniversities.length,
-            total: totalCount,
-          })}
-        </span>
-        <span className="shrink-0">{t("exPageOf", { page, totalPages })}</span>
+      <div ref={resultsTopRef} className="sb-catalogue-summary">
+        <strong>{formatNumber(totalCount)} {locale==="uz"?"ta universitet":locale==="ru"?"вузов":totalCount===1?"university":"universities"}</strong>
+        <details>
+          <summary className="cursor-pointer text-sm">{activeLevel ? <DegreeLevelLabel value={activeLevel} /> : t("exSortLabel")}</summary>
+          <small>{activeProfile ? t(`exSortDescription.${sortBy}`) : t("exSortProfileRequired")}</small>
+        </details>
+        {onNavigate && <>
+          <Button variant="outline" className="ml-auto" onClick={() => onNavigate("universities/outlook")}>
+            <Columns size={15} aria-hidden />{locale==="uz"?"Taqqoslash":locale==="ru"?"Сравнение":"Compare"}
+          </Button>
+          <Button variant="outline" onClick={() => onNavigate("scholarships/browse")}>
+            {locale==="uz"?"Mos grantlar":locale==="ru"?"Подходящие стипендии":"Matching grants"}
+          </Button>
+        </>}
       </div>
 
       {/* University Cards Grid */}
       {loading ? (
         // First load: a skeleton grid that matches the real card footprint, so
         // the page never jumps when the data lands.
-        <div className="grid auto-rows-fr grid-cols-1 gap-4 sm:gap-5 lg:grid-cols-2 2xl:grid-cols-3" aria-busy="true">
+        <div className="grid auto-rows-fr grid-cols-1 gap-4 sm:gap-5 lg:grid-cols-2 xl:grid-cols-3" aria-busy="true">
           {Array.from({ length: 6 }).map((_, i) => (
             <div
               key={i}
@@ -1041,12 +1034,14 @@ export function UniversityExplorer({
         // Refreshing keeps the current cards mounted (dimmed + inert) instead
         // of collapsing the page into a placeholder box.
         <div
-          className={`grid auto-rows-fr grid-cols-1 gap-4 sm:gap-5 lg:grid-cols-2 2xl:grid-cols-3 transition-opacity duration-150 ${
+          className={`grid auto-rows-fr grid-cols-1 gap-4 sm:gap-5 lg:grid-cols-2 xl:grid-cols-3 transition-opacity duration-150 ${
             refreshing ? "pointer-events-none opacity-60" : ""
           }`}
           aria-busy={refreshing}
         >
           {filteredUniversities.map((uni) => {
+            const fee = uni.cardSummary?.programme?.tuition;
+            const deadline = uni.cardSummary?.deadline;
             const isSaved = savedUniIds.has(uni.id);
             const isCompared = compareIds.includes(uni.id);
 
@@ -1214,6 +1209,35 @@ export function UniversityExplorer({
                       );
                     })()}
 
+                    <dl className="sb-card-facts">
+                      <div>
+                        <dt>{fee ? t("exProgrammeTuition") : t("exAnnualTuition")}</dt>
+                        <dd>{fee ? <a href={fee.sourceUrl} target="_blank" rel="noopener noreferrer">
+                          {t("exFeeValue", {amount:formatMoney(fee.amount,fee.currency), period:t(fee.period==="year"?"exFeeYear":fee.period==="semester"?"exFeeSemester":"exFeeTotal")})}
+                        </a> : formatMoney(uni.annualTuitionUsd, "USD", {placeholder:t("notSpecified")})}</dd>
+                      </div>
+                      <div>
+                        <dt>IELTS</dt>
+                        <dd>{uni.academicRequirements?.summary.ielts?.single ?? t("notSpecified")}</dd>
+                      </div>
+                      <div>
+                        <dt>{t("exPublishedDeadline")}</dt>
+                        <dd>{deadline ? <a href={deadline.sourceUrl} target="_blank" rel="noopener noreferrer">
+                          {new Intl.DateTimeFormat(locale, {dateStyle:"medium",timeZone:"UTC"}).format(new Date(deadline.date+"T12:00:00Z"))}
+                        </a> : t("notSpecified")}</dd>
+                      </div>
+                    </dl>
+                    {/* Secondary diagnostics, collapsed by default. A NATIVE
+                        <details> is used (not a state toggle) on purpose: the
+                        children stay in the static SSR markup that the render
+                        checks assert, while the browser shows only the summary
+                        row until the student asks for the arithmetic. */}
+                    <details className="group mt-0 rounded-surface border border-slate-200 bg-slate-50 px-3 py-2 dark:border-slate-700 dark:bg-slate-800/60">
+                      <summary className="flex min-h-9 cursor-pointer list-none items-center justify-between gap-2 rounded-control text-xs font-semibold text-slate-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-indigo-500 dark:text-slate-200 [&::-webkit-details-marker]:hidden">
+                        <span className="min-w-0 break-words">{t("exCardDetails")}</span>
+                        <ChevronDown className="h-3.5 w-3.5 shrink-0 text-slate-500 transition-transform group-open:rotate-180" aria-hidden />
+                      </summary>
+                      <div className="mt-2 space-y-2 border-t border-slate-200/70 pt-2 text-slate-600 dark:border-slate-800/60">
                     {/* Pillar 5.1 — the % is only as sharp as the profile.
                         A logged-in student missing score data gets a one-click
                         route to fixing it, plus the exact recovery a
@@ -1311,17 +1335,6 @@ export function UniversityExplorer({
                         ? t("exChanceSignIn") : t("exChanceInsufficientEvidence")}</span>
                     </div>
 
-                    {/* Secondary diagnostics, collapsed by default. A NATIVE
-                        <details> is used (not a state toggle) on purpose: the
-                        children stay in the static SSR markup that the render
-                        checks assert, while the browser shows only the summary
-                        row until the student asks for the arithmetic. */}
-                    <details className="group mt-0 rounded-surface border border-slate-200 bg-slate-50 px-3 py-2 dark:border-slate-700 dark:bg-slate-800/60">
-                      <summary className="flex min-h-9 cursor-pointer list-none items-center justify-between gap-2 rounded-control text-xs font-semibold text-slate-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-indigo-500 dark:text-slate-200 [&::-webkit-details-marker]:hidden">
-                        <span className="min-w-0 break-words">{t("exCardDetails")}</span>
-                        <ChevronDown className="h-3.5 w-3.5 shrink-0 text-slate-500 transition-transform group-open:rotate-180" aria-hidden />
-                      </summary>
-                      <div className="mt-2 space-y-2 border-t border-slate-200/70 pt-2 text-slate-600 dark:border-slate-800/60">
                         <dl className="grid grid-cols-2 gap-2 text-sm">
                           <div><dt>{t("exAnnualTuition")}</dt><dd className="font-semibold">{formatMoney(uni.annualTuitionUsd, "USD", { placeholder: t("notSpecified") })}</dd></div>
                           <div><dt>{t("exLivingEst")}</dt><dd className="font-semibold">{formatMoney(uni.annualLivingEstUsd, "USD", { placeholder: t("notSpecified") })}</dd></div>
@@ -1455,13 +1468,14 @@ export function UniversityExplorer({
                   {/* Footer — ONE row, one primary CTA. Shortlist, compare and
                       the official site are compact icon/pill actions; nothing
                       wraps into a second line of competing buttons. */}
-                  <div className="flex shrink-0 items-center gap-1.5 border-t border-slate-200/80 pt-3 dark:border-slate-700/80">
+                  <div className="flex flex-wrap shrink-0 items-center gap-1.5 border-t border-slate-200/80 pt-3 dark:border-slate-700/80">
                     <Button variant="unstyled"
                       onClick={() => {restoreY.current=window.scrollY;setSelectedUniId(uni.id)}}
-                      className="flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-surface bg-indigo-600 px-3 py-2 text-xs font-bold text-white shadow-xs transition-colors hover:bg-indigo-700"
+                      className="flex min-h-11 min-w-20 flex-1 items-center justify-center gap-1.5 rounded-surface bg-indigo-600 px-2 py-2 text-xs font-bold text-white shadow-xs transition-colors hover:bg-indigo-700"
                     >
                       <Eye className="h-3.5 w-3.5" />
-                      {t("exViewUniversity")}
+                      <span aria-hidden>{locale==="uz"?"Batafsil":locale==="ru"?"Подробнее":"Details"}</span>
+                      <span className="sr-only">{t("exViewUniversity")}</span>
                     </Button>
 
                     {isSaved ? (

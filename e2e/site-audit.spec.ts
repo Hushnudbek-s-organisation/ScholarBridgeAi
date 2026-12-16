@@ -69,11 +69,19 @@ for (const viewport of [{ width: 1440, height: 1000 }, { width: 390, height: 844
       await page.evaluate((hash) => { window.location.hash = hash; }, `#${section.id}`);
       if (section.panes.length) {
         for (const pane of section.panes) {
-          const tab = page.locator(`#hub-tab-${pane.id}`);
-          await expect(tab, `${section.id}/${pane.id} navigation button is reachable`).toBeVisible();
-          await tab.click();
-          await expect(tab).toHaveAttribute("aria-selected", "true");
-          const panel = page.locator(`#hub-panel-${pane.id}`);
+          // The compact pages are direct destinations. Secondary tools remain
+          // addressable through the same URLs used in global search.
+          const direct = ["search","browse","tracker","tests","speaking","stories","faq"].includes(pane.id)
+            || pane === section.panes[0] || ["universities","scholarships","applications","study-plan","visa"].includes(section.id);
+          if (direct) {
+            await page.evaluate(hash=>{window.location.hash=hash}, "#"+section.id+"/"+pane.id);
+          } else {
+            const tab = page.locator("#hub-tab-"+pane.id);
+            await expect(tab).toBeVisible();
+            await tab.click();
+            await expect(tab).toHaveAttribute("aria-selected", "true");
+          }
+          const panel = page.locator(pane.id==="speaking"?".sb-practice":'[data-sb-pane="'+pane.id+'"]');
           await expect(panel).toBeVisible();
           await expect(panel).not.toBeEmpty();
           await expect(panel.getByText(en.hubs.sectionFailed, { exact: true })).toHaveCount(0);
@@ -178,15 +186,10 @@ test("mobile account utility buttons and logout work", async ({ page }, testInfo
   await signIn(page);
   const coverage = [];
   for (const id of ["payments", "notifications", "rewards", "parent"] as const) {
-    await page.getByRole("button", { name: en.nav.openMenu, exact: true }).filter({ visible: true }).first().click();
-    const drawer = page.getByRole("dialog", { name: en.nav.mainNav, exact: true });
+    await page.getByRole("button", { name: en.nav.dockAccount, exact: true }).filter({ visible: true }).first().click();
+    const drawer = page.getByRole("dialog", { name: en.nav.dockAccount, exact: true });
     await expect(drawer).toBeVisible();
-    if (id === "rewards") {
-      const more = drawer.getByRole("button", { name: "More", exact: true });
-      await expect(more).toHaveAttribute("aria-expanded", "false");
-      await more.click();
-      await expect(more).toHaveAttribute("aria-expanded", "true");
-    }
+    if (id !== "notifications") await drawer.locator(".sb-account-extras summary").click();
     const name = en.nav[id].replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
     await drawer.getByRole("button", { name: new RegExp(`^${name}(?: PRO)?$`, "i") }).click();
     await expect(drawer).toHaveCount(0);
@@ -194,8 +197,8 @@ test("mobile account utility buttons and logout work", async ({ page }, testInfo
     await expect(page.locator("#main-content")).not.toBeEmpty();
     coverage.push(id);
   }
-  await page.getByRole("button", { name: en.nav.openMenu, exact: true }).filter({ visible: true }).first().click();
-  await page.getByRole("dialog", { name: en.nav.mainNav, exact: true }).getByRole("button", { name: en.nav.logout, exact: true }).click();
+  await page.getByRole("button", { name: en.nav.dockAccount, exact: true }).filter({ visible: true }).first().click();
+  await page.getByRole("dialog", { name: en.nav.dockAccount, exact: true }).getByRole("button", { name: en.nav.logout, exact: true }).click();
   await expect(page.getByRole("button", { name: en.landing.navAria, exact: true })).toBeVisible();
   expect((await page.request.get("/api/auth/session")).status()).toBe(401);
   expect(errors).toEqual([]);

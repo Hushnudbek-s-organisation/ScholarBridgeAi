@@ -273,7 +273,7 @@ export function HubPage({
     </ChunkErrorBoundary>
   );
   return (
-    <div className="sb-hub-shell space-y-4">
+    <div className="sb-hub-shell space-y-4" data-sb-pane={activePane}>
       <div className="sr-only"><h1>{title}</h1><p>{intro}</p></div>
       {!hideBanner && (headerContent || hasTabPanels || (primaryLabel && onPrimary)) && (
         <div className="flex min-w-0 flex-wrap items-center gap-2">

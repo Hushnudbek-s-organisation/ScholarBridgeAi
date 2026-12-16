@@ -1,3 +1,6 @@
+import { db } from "@/db";
+import { savedUniversities } from "@/db/schema";
+import { eq } from "drizzle-orm";
 import {observeSearch} from "@/lib/searchMetrics";
 import { CATALOGUE_FIT_VERSION, hasUniversityMatchEvidence } from "@/lib/matching";
 import { evaluateResolvedAcademicCriteria, originalAcademicRequirementInput } from "@/lib/academicDecision";
@@ -111,9 +114,17 @@ async function readPage(req: Request) {
     // remains unknown unless its own evidence says otherwise.
     const idsParam = searchParams.get("ids");
     const ids = new Set((idsParam ?? "").slice(0, 120).split(",").slice(0, 4).map(Number).filter((id) => Number.isSafeInteger(id) && id > 0));
+    // Filter the authenticated student's shortlist before scoring and pagination.
+    let savedIds: Set<number> | undefined;
+    if (searchParams.get("saved") === "1") {
+      if (!owner) return privateNoStoreJson(paginatedPayload("universities", [], searchParams));
+      const saved = await db.select({ id: savedUniversities.universityId }).from(savedUniversities)
+        .where(eq(savedUniversities.profileId, Number(profileIdStr)));
+      savedIds = new Set(saved.map(row => row.id));
+    }
     // Resolve names against the full snapshot before pricing, scoring or pagination.
     const candidates = search ? searchUniversities(bundle.unis, search, bundle) : bundle.unis;
-    let allUnis = candidates.filter((uni) => uni.isActive !== false && (idsParam == null || ids.has(uni.id))).map((uni) => {
+    let allUnis = candidates.filter((uni) => uni.isActive !== false && (!savedIds || savedIds.has(uni.id)) && (idsParam == null || ids.has(uni.id))).map((uni) => {
       const qsRanking = bundle.qsRankings.get(uni.id) ?? null;
       const ranking = {
         qsRanking,

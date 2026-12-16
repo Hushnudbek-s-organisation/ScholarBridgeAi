@@ -27,7 +27,7 @@ test("Scholly keeps its reference appearance even with a saved legacy outfit", a
     await expect(model).toHaveAttribute("data-rendering", "3d");
     await expect(model.locator("canvas")).toBeVisible();
     await expect(model.locator('img[src="/scholly.webp"]')).toBeHidden();
-    await expect(launcher).toHaveCSS("width","128px");
+    await expect(launcher).toHaveCSS("width","84px");
     await launcher.screenshot({ path: testInfo.outputPath("scholly-companion.png"), animations: "disabled" });
     const dock = page.getByTestId("grouped-dock");
     expect((await dock.boundingBox())!.width).toBeLessThan(950);
@@ -46,7 +46,7 @@ test("Scholly keeps its reference appearance even with a saved legacy outfit", a
     expect(await reward()).toBe(false);
     await chat.getByRole("button",{name:"Close chat"}).click();
     await page.setViewportSize({width:390,height:820});
-    await expect(launcher).toHaveCSS("width","112px");
+    await expect(launcher).toHaveCSS("width","44px");
     await expect(model.locator("canvas")).toBeVisible();
     await expect(dock).toBeVisible();
     expect((await dock.boundingBox())!.width).toBeLessThan(390);

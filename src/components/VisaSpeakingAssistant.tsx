@@ -82,19 +82,17 @@ import {
 } from "@/lib/visa-interview";
 import {
   AlertCircle,
-  CheckCircle2,
   Globe,
   Loader2,
   Mic,
   MicOff,
   PhoneOff,
-  Radio,
+  Search,
   RotateCcw,
   Send,
   Square,
   Volume2,
   VolumeX,
-  Waves,
 } from "lucide-react";
 import { AppNote } from "@/components/AppNote";
 import { VisaModelAnswers } from "@/components/samples/VisaModelAnswers";
@@ -526,33 +524,9 @@ function Steps({ current }: { current: 0 | 1 | 2 }) {
   const t = (key: string, values?: SafeTranslationValues) => safeT(rawT as unknown as SafeTranslator, key, safeKeyFallback(key), values);
   const labels = [t("stepSetup"), t("stepInterview"), t("stepResult")];
   return (
-    <div className="flex items-center gap-2">
-      {labels.map((label, i) => (
-        <React.Fragment key={label}>
-          {i > 0 && <div className="h-px w-5 bg-white/25 sm:w-8" />}
-          <div className="flex items-center gap-1.5">
-            <span
-              className={`flex h-6 w-6 items-center justify-center rounded-full text-xs font-bold ${
-                i === current
-                  ? "bg-white text-blue-700"
-                  : i < current
-                    ? "bg-emerald-400 text-slate-950 sb-ink-on-bright"
-                    : "bg-white/15 text-white/60"
-              }`}
-            >
-              {i + 1}
-            </span>
-            <span
-              className={`hidden text-xs font-semibold sm:inline ${
-                i === current ? "text-white" : "text-white/60"
-              }`}
-            >
-              {label}
-            </span>
-          </div>
-        </React.Fragment>
-      ))}
-    </div>
+    <ol className="sb-practice-steps">
+      {labels.map((label, i) => <li key={label} aria-current={i === current ? "step" : undefined}>{i+1}　{label}</li>)}
+    </ol>
   );
 }
 
@@ -1039,7 +1013,7 @@ export function VisaSpeakingAssistant({
     const preferred = normalizePreferredCountries(activeProfile?.preferredCountries);
     const ranked = rankCountryPicks(VISA_COUNTRIES, {
       isSelected: (c) => c.code === (countryCode ?? "") || matchesAnyCountry(c.name, preferred),
-      priorityCodes: ["us", "gb", "de", "ca", "kr", "au", "sg", "jp"],
+      priorityCodes: ["us", "gb", "ca", "de", "kr", "au", "sg", "jp"],
       codeOf: (c) => c.code.toLowerCase(),
     });
     const filtered = ranked.filter((c) =>
@@ -2593,52 +2567,30 @@ export function VisaSpeakingAssistant({
   });
 
   return (
-    <div className="space-y-5">
-      {/* Theme-adaptive hero: alabaster-indigo in light mode, obsidian-indigo
-          in dark. The old hardcoded slate-950 banner stayed black in Light
-          Mode, which read as a rendering fault. */}
-      <div className="sb-journey-hero overflow-hidden rounded-overlay border border-slate-200 p-5 shadow-sm sm:p-6 dark:border-slate-700/80">
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <div className="inline-flex items-center gap-2 rounded-full border border-indigo-300/50 bg-indigo-100/70 px-3 py-1 text-xs font-black tracking-[0.2em] text-indigo-700 uppercase dark:border-indigo-400/30 dark:bg-indigo-400/15 dark:text-indigo-200">
-              <Radio className="h-3.5 w-3.5" />
-              {t("aiSimulatorBadge")}
-            </div>
-            {/* h2: the hub shell that hosts this panel already renders the
-                screen's single <h1>. */}
-            <h2 className="mt-3 text-xl font-extrabold tracking-tight sm:text-2xl">
-              🎙️ {t("title")}
-            </h2>
-            <p className="mt-1 max-w-2xl text-sm leading-relaxed text-slate-600 sm:text-sm dark:text-slate-300">
-              {t("subtitle")}
-            </p>
-          </div>
-          <div className="rounded-overlay bg-white/60 px-3 py-2 backdrop-blur-sm dark:bg-white/10">
-            <Steps current={screen === "setup" ? 0 : screen === "result" ? 2 : 1} />
-          </div>
-        </div>
+    <div className="space-y-4">
+      <div className="sb-practice-intro">
+        <h2><Mic size={19} aria-hidden /> {t("title")}</h2>
+        <Steps current={screen === "setup" ? 0 : screen === "result" ? 2 : 1} />
+        <p>{t("subtitle")}</p>
       </div>
-
       {screen === "setup" && (
-        <div className="space-y-5">
-          <div className="rounded-overlay border border-slate-200 bg-white p-5 shadow-xs dark:border-slate-700 dark:bg-surface">
-            <div className="flex flex-wrap items-start justify-between gap-3">
-              <div className="min-w-0">
-                <h2 className="text-base font-bold text-slate-900 dark:text-slate-100">
-                  {t("countryTitle")}
-                </h2>
-                <p className="mt-0.5 text-sm text-slate-500 dark:text-slate-400">{t("countryHint")}</p>
-              </div>
-              <input
+        <div className="space-y-4">
+          <div className="sb-practice-options">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <h2>{t("countryTitle")}</h2>
+              <label className="sb-country-query">
+                {locale === "uz" ? "Qidiruv" : locale === "ru" ? "Поиск" : "Search"}
+                <Search size={16} aria-hidden />
+                <input
                 type="search"
                 value={countrySearch}
                 onChange={(e) => setCountrySearch(e.target.value)}
                 placeholder={t("searchCountryPlaceholder")}
                 aria-label={t("searchCountryPlaceholder")}
-                className="min-h-11 w-full rounded-surface border border-slate-200 bg-white px-3 py-2 text-sm text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500 sm:w-56 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-100"
-              />
+                />
+              </label>
             </div>
-            <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
+            <div className="sb-practice-countries">
               {visibleVisaCountries.map((c) => {
                 const selected = countryCode === c.code;
                 return (
@@ -2647,33 +2599,10 @@ export function VisaSpeakingAssistant({
                     type="button"
                     onClick={() => setCountryCode(c.code)}
                     aria-pressed={selected}
-                    className={`relative rounded-surface border-2 p-3 text-left transition-all ${
-                      selected
-                        ? "border-blue-600 bg-blue-50 shadow-md dark:border-blue-400 dark:bg-blue-500/10"
-                        : "border-slate-200 bg-white hover:border-blue-300 hover:shadow-sm dark:border-slate-600 dark:bg-canvas dark:hover:border-blue-500"
-                    }`}
                   >
-                    {selected && (
-                      <CheckCircle2 className="absolute top-2 right-2 h-4 w-4 text-blue-600" />
-                    )}
-                    <CountryFlag country={c.name} flagEmoji={c.flag} size="lg" />
-                    <div
-                      className={`mt-2 break-words text-xs font-bold ${
-                        selected ? "text-blue-900 dark:text-blue-100" : "text-slate-800 dark:text-slate-200"
-                      }`}
-                    >
-                      {localizedCountryName(c.name)}
-                    </div>
-                    <div
-                      className={`mt-1 inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-semibold ${
-                        selected
-                          ? "bg-blue-600 text-white"
-                          : "bg-slate-100 text-slate-600 dark:bg-slate-700 dark:text-slate-200"
-                      }`}
-                    >
-                      <Globe className="h-2.5 w-2.5" />
-                      {languageLabel(c.language)}
-                    </div>
+                    <CountryFlag country={c.name} flagEmoji={c.flag} size="sm" />
+                    <strong>{localizedCountryName(c.name)}</strong>
+                    <small>{languageLabel(c.language)}</small>
                   </Button>
                 );
               })}
@@ -2683,7 +2612,7 @@ export function VisaSpeakingAssistant({
                 {t("countryNoMatches")}
               </p>
             )}
-            {!countryPickerSearching && VISA_COUNTRIES.length > visibleVisaCountries.length && (
+            {!countryPickerSearching && (showAllCountries || VISA_COUNTRIES.length > visibleVisaCountries.length) && (
               <div className="mt-3 flex justify-center">
                 <Button variant="unstyled"
                   type="button"
@@ -2702,16 +2631,15 @@ export function VisaSpeakingAssistant({
             )}
           </div>
 
-          <div className="rounded-overlay border border-slate-200 bg-white p-5 shadow-xs dark:border-slate-700 dark:bg-surface">
-            <h2 className="text-base font-bold text-slate-900 dark:text-slate-100">
-              {t("liveVoiceTitle")}
+          <div className="sb-practice-options">
+            <h2 className="border-b border-slate-200 pb-3 dark:border-slate-700">
+              <Volume2 size={19} aria-hidden /> {t("liveVoiceTitle")}
             </h2>
-            <p className="mt-0.5 text-sm text-slate-600 dark:text-slate-300">{t("liveVoiceHint")}</p>
-            <label className="mt-4 flex cursor-pointer gap-3 rounded-surface bg-indigo-50 p-3 text-sm dark:bg-indigo-950">
+            <label className="mt-3 flex cursor-pointer gap-2 text-sm">
              <input type="checkbox" checked={pressure} onChange={e=>setPressure(e.target.checked)}/>
              {locale==="uz"?"Jiddiy suhbat · AI javoblardagi tafovutlarni tekshiradi va qo‘shimcha savol beradi":locale==="ru"?"Строгий режим · ИИ уточняет противоречия":"Pressure mode · AI probes inconsistencies and asks follow-ups"}
             </label>
-            <div className="mt-4 grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-5">
+            <div className="mt-5 flex flex-wrap gap-2">
               {VISA_LIVE_VOICES.map((v) => {
                 const selected = liveVoiceSelected && voice === v;
                 return (
@@ -2729,8 +2657,7 @@ export function VisaSpeakingAssistant({
                         : "border-slate-200 bg-white text-slate-700 hover:border-indigo-400 dark:border-slate-600 dark:bg-slate-950 dark:text-slate-200"
                     }`}
                   >
-                    <span className="flex items-center gap-2 text-sm font-bold">
-                      <Waves className="h-4 w-4 shrink-0" aria-hidden="true" />
+                    <span className="text-xs font-bold">
                       {t(`voiceTones.${v}`)}
                     </span>
                   </Button>

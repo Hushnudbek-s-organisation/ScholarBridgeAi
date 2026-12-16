@@ -49,9 +49,9 @@ for (const locale of ["en", "uz", "ru"]) {
     test.setTimeout(120_000);
     await dashboard(page, locale, "dark", 1440);
     const dock = page.getByTestId("grouped-dock");
-    await expect(dock.getByRole("button")).toHaveCount(7); // Sidebar switch and six visible disclosures.
+    await expect(dock.getByRole("button")).toHaveCount(5); // Sidebar switch + four disclosures. Home is a link.
     const disclosures = dock.locator("button[aria-expanded]");
-    await expect(disclosures).toHaveCount(6);
+    await expect(disclosures).toHaveCount(4);
     await page.screenshot({
       path: `${output}/dashboard-first-${locale}.png`,
       animations: "disabled",
@@ -103,14 +103,19 @@ for (const locale of ["en", "uz", "ru"]) {
       path: `${output}/dashboard-mobile-${locale}.png`,
       animations: "disabled",
     });
-    await dock.getByRole("button").last().click();
-    await expect(page.getByRole("dialog")).toBeVisible();
+    const more = dock.getByRole("button").last();
+    await more.click();
+    const menu = page.locator("#dock-panel-more");
+    await expect(menu).toBeVisible();
+    await expect(menu.locator("[data-sb-destination]")).toHaveCount(5);
+    await expect(menu.locator("[data-sb-group]")).toHaveCount(2);
     await page.screenshot({
       path: `${output}/mobile-sheet-${locale}.png`,
       animations: "disabled",
     });
     await page.keyboard.press("Escape");
-    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(menu).toBeHidden();
+    await expect(more).toBeFocused();
   });
 }
 
@@ -146,7 +151,7 @@ test("Navigation preferences survive reload and extras stay searchable", async (
   expect(calls).not.toContain("/api/scholly/ranking");
   const dock = page.getByTestId("grouped-dock");
   const side = page.getByTestId("side-navigation");
-  await dock.locator('[aria-controls="dock-panel-account"]').click();
+  await page.locator(".sb-shell-avatar").click();
   await page.locator('[data-sb-destination="notifications"]').click();
   const sidebar = page.locator('input[name="navigation-layout"][value="sidebar"]');
   const bottom = page.locator('input[name="navigation-layout"][value="bottom"]');
@@ -161,9 +166,16 @@ test("Navigation preferences survive reload and extras stay searchable", async (
   const bounds = await side.boundingBox();
   const main = await page.locator("#main-content").boundingBox();
   expect(main!.x).toBeGreaterThanOrEqual(bounds!.width - 1);
-  await side.locator('[data-sb-group="help"]').click();
+  await expect(side.locator('[data-sb-group]')).toHaveCount(4);
   await expect(side.locator('[data-sb-destination="community"]')).toBeVisible();
-  await expect(side.locator('[data-sb-destination="rewards"]')).toBeVisible();
+  await expect(side.locator('[data-sb-destination="rewards"]')).toHaveCount(0);
+  await page.locator(".sb-shell-avatar").click();
+  const services = page.getByRole("dialog").locator(".sb-account-extras");
+  await expect(services.locator('[data-sb-destination="rewards"]')).toBeHidden();
+  await services.locator("summary").click();
+  await expect(services.locator('[data-sb-destination="rewards"]')).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
   await page.keyboard.press("Control+k");
   await page.getByRole("dialog").getByRole("combobox").fill("Regional ranking");
   await page.getByRole("option").filter({hasText:"Regional ranking"}).first().click();
@@ -284,15 +296,15 @@ test("Scholly mission only shows the end-of-day summary after completion", async
   await expect(mission.getByRole("heading", { name: "You’re done for today!" })).toHaveCount(0);
 });
 
-test("Scholly streak opens an accessible calendar next to the notification bell", async ({ page }) => {
+test("Scholly streak opens an accessible calendar from the account menu", async ({ page }) => {
   test.setTimeout(120_000);
   const snapshot = page.waitForResponse(response => new URL(response.url()).pathname === "/api/scholly/streak");
   await dashboard(page, "en", "dark", 390);
+  await page.locator(".sb-shell-avatar").click();
   const response = await snapshot;
   expect(response.ok()).toBe(true);
   const { streak } = await response.json();
-  const header = page.getByRole("banner");
-  const chip = header.getByRole("button", { name: new RegExp(`^Daily streak · ${streak.current} day`) });
+  const chip = page.getByRole("dialog").getByRole("button", { name: new RegExp(`^Daily streak · ${streak.current} day`) });
   await expect(chip).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
   await chip.click();
@@ -318,9 +330,9 @@ test("Scholly quiz awards points once and the weekly report loads on demand", as
   const quizRequest = page.waitForResponse(response =>
     new URL(response.url()).pathname === "/api/scholly/quiz" && response.request().method() === "GET"
   );
-  await page.locator(".sb-shell-menu").click();
-  await page.locator('[data-sb-group="help"]').click();
-  await page.locator('[data-sb-destination="extra:quiz"]').click();
+  await page.keyboard.press("Control+k");
+  await page.getByRole("dialog").getByRole("combobox").fill("Daily mini quiz");
+  await page.getByRole("option").filter({hasText:"Daily mini quiz"}).first().click();
   const quiz = page.getByRole("dialog", {name:"Daily mini quiz"});
   await expect(quiz).toBeVisible();
   const quizResponse = await quizRequest;
@@ -391,10 +403,29 @@ test("compact header, dock switch, speaking and shared catalogue search", async 
   await expect(side).toBeVisible();
   await page.locator(".sb-shell-menu").click();
   await page.getByTestId("speaking-shortcut").click();
-  await expect(title).toHaveText("Speaking");
-  await page.getByRole("button", {name:"Speaking mashqlari", exact:true}).click();
-  await expect(page.getByRole("button", {name:"Speaking mashqlari", exact:true})).toHaveAttribute("aria-pressed","true");
+  await expect(title).toHaveText("Suhbat mashqlari");
+  await expect(page.locator("[data-path-tools],[data-journey-bar],#hub-tab-speaking")).toHaveCount(0);
+  await expect(page.locator(".sb-practice-menu button")).toHaveCount(8);
+  await expect(page.locator(".sb-practice-countries button")).toHaveCount(8);
   await screenshot("new-speaking");
+  await page.getByRole("button", {name:"IELTS · Part 2", exact:true}).click();
+  await expect(page.getByRole("button", {name:"IELTS · Part 2", exact:true})).toHaveAttribute("aria-pressed","true");
+  const start = page.getByRole("button", {name:"Mashqni boshlash",exact:true});
+  const launcher = page.locator(".sb-scholly-launcher");
+  await expect(launcher).toBeVisible();
+  await start.click();
+  await expect(page.locator("dialog[data-speaking-room][open]")).toBeVisible();
+  await expect(launcher).toBeHidden();
+  await page.keyboard.press("Escape");
+  await expect(start).toBeVisible();
+  await expect(launcher).toBeVisible();
+  await page.setViewportSize({width:390,height:844});
+  await page.locator(".sb-practice-menu button").first().click();
+  await expect(page.locator(".sb-practice-countries button")).toHaveCount(8);
+  await expect(launcher).toHaveAttribute("data-placement", "dock");
+  await screenshot("new-speaking-phone");
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(391);
+  await page.setViewportSize({width:1366,height:820});
   await openSearch.click();
   await input.fill(fixtures.verifiedUniversityName);
   await page.getByRole("option").filter({hasText:fixtures.verifiedUniversityName}).filter({hasText:"Berlin"}).first().click();
@@ -407,7 +438,12 @@ test("compact header, dock switch, speaking and shared catalogue search", async 
   const card = page.locator('[data-university-id="' + fixtures.verifiedUniversityId + '"]');
   await expect(card).toBeVisible();
   await expect(page.locator(".sb-hub-banner")).toHaveCount(0);
-  await expect(page.locator('[data-journey-bar="compact"]')).toBeVisible();
+  await expect(page.locator("[data-journey-bar],#hub-tab-search")).toHaveCount(0);
+  await expect(page.getByRole("combobox", {name:"Barcha davlatlar"})).toBeVisible();
+  await expect(page.getByRole("combobox", {name:"Yo‘nalish"})).toBeVisible();
+  // Search and the two profile widgets used to share numeric React keys.
+  // Opening search twice could strand old WebGL launchers above the mobile dock.
+  await expect(page.locator(".sb-scholly")).toHaveCount(1);
   await screenshot("new-catalog");
   await page.locator(".sb-query-chip").click();
   await expect(page.locator(".sb-query-chip")).toHaveCount(0);
@@ -423,6 +459,8 @@ test("compact header, dock switch, speaking and shared catalogue search", async 
         expect(box?.height).toBeGreaterThanOrEqual(44);
       }
     }
+    await expect(launcher).toHaveCount(1);
+    if (width < 768) await expect(launcher).toHaveAttribute("data-placement", "dock");
     await screenshot("new-catalog-" + width);
     expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width+1);
   }
@@ -445,4 +483,133 @@ test("compact header, dock switch, speaking and shared catalogue search", async 
     await expect(input).toBeHidden();
     await expect(page.getByRole("dialog", {name:/browser Computer Science programme/})).toBeVisible();
   }
+});
+
+test("dock previews on mouse hover, crosses the portal gap, switches groups and pins on click",async({page})=>{
+  await dashboard(page,"uz","dark",1366);
+  const dock=page.getByTestId("grouped-dock");
+  const groups=dock.locator("button[aria-expanded]");
+  await expect(groups.locator(".sb-dock-count")).toHaveText(["2","4","3","2"]);
+  await expect(groups.locator("span:not(.sb-dock-count)")).toHaveText(["Izlanish","Reja","Arizalar","Yordam"]);
+  const plan = page.locator("#dock-panel-plan");
+  await groups.nth(1).hover();
+  await expect(plan).toBeVisible();
+  await expect(plan.locator("[data-sb-destination]")).toHaveText(["Vazifalar va taqvim","Imtihonlar","Speaking","Moliya"]);
+  // Pause on the gap longer than the leave delay. Slow crossings should work.
+  const trigger = (await groups.nth(1).boundingBox())!;
+  await page.mouse.move(trigger.x + trigger.width/2,trigger.y - 5);
+  await expect(plan).toHaveCSS("position","fixed");
+  await page.waitForTimeout(300);
+  await expect(plan).toBeVisible();
+  await plan.getByText("Speaking").hover();
+  await expect(plan).toBeVisible();
+  await groups.last().hover();
+  await expect(page.locator("#dock-panel-help")).toBeVisible();
+  await page.mouse.move(10,10);
+  await expect(page.locator("#dock-panel-help")).toBeHidden();
+  await groups.nth(1).hover();
+  await expect(plan).toBeVisible();
+  await groups.nth(1).click();
+  await page.mouse.move(10,10);
+  await expect(plan).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(plan).toBeHidden();
+  await groups.nth(1).hover();
+  await plan.getByText("Speaking").click();
+  await expect(page.locator(".sb-practice-menu")).toBeVisible();
+  await expect(plan).toBeHidden();
+  await page.locator(".sb-practice-docs").click();
+  await expect(page).toHaveURL(/#visa\/visa$/);
+  await expect(page.locator("#hub-tab-visa")).toHaveAttribute("aria-selected","true");
+});
+
+test("the compact directory and sidebar expose the same 11 shortcuts",async({page})=>{
+  await dashboard(page,"uz","dark",1366);
+  const expected=["universities","scholarships","tasks","study-plan","visa/speaking","funding","applications","materials","visa","guidance","community"];
+  const shortcuts='[data-sb-group]:not([data-sb-group="account"]) [data-sb-destination]';
+  await page.getByRole("button",{name:"Barcha bo‘limlar",exact:true}).click();
+  const directory=page.getByRole("navigation",{name:"Barcha bo‘limlar"});
+  await expect(page).toHaveURL(/#directory$/);
+  await expect(directory.locator('[data-sb-group="account"] button')).toHaveCount(2);
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await page.reload();
+  await expect(directory).toBeVisible();
+  await page.screenshot({path: output + "/directory.png", animations:"disabled"});
+  await expect(directory.locator(shortcuts)).toHaveCount(11);
+  expect(await directory.locator(shortcuts).evaluateAll(rows=>rows.map(row=>row.getAttribute("data-sb-destination")))).toEqual(expected);
+  await directory.locator('[data-sb-destination="materials"]').click();
+  await expect(page.locator("#hub-tab-documents")).toHaveAttribute("aria-selected","true");
+  await expect(page.locator(".sb-pane-strip [role=tab]")).toHaveCount(4);
+  await page.locator("#hub-tab-cv").click();
+  await expect(page.locator("#hub-panel-cv")).toBeVisible();
+  await page.locator(".sb-dock-switch").click();
+  const side=page.getByTestId("side-navigation");
+  await expect(side.locator(shortcuts)).toHaveCount(11);
+  expect(await side.locator(shortcuts).evaluateAll(rows=>rows.map(row=>row.getAttribute("data-sb-destination")))).toEqual(expected);
+  await side.locator('[data-sb-destination="study-plan"]').click();
+  await expect(page).toHaveURL(/#study-plan\/tests$/);
+  await expect(page.locator('[data-sb-pane="tests"]')).toBeVisible();
+  await expect(page.locator("#hub-tab-plan")).toHaveCount(0);
+});
+
+
+test("dock cancels stale previews, restores focus and handles a narrow mouse viewport", async ({page}) => {
+  await dashboard(page,"uz","dark",1366);
+  await page.emulateMedia({reducedMotion:"reduce"});
+  const dock=page.getByTestId("grouped-dock");
+  const groups=dock.locator("button[aria-expanded]");
+  const panel=page.locator(".sb-dock-anchor");
+  const search=page.locator(".sb-global-search");
+  await search.focus();
+  await groups.first().hover();
+  await expect(page.locator("#dock-panel-explore")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(panel).toBeHidden();
+  await expect(search).toBeFocused();
+  await groups.nth(1).hover();
+  await expect(page.locator("#dock-panel-plan")).toBeVisible();
+  await page.evaluate(()=>window.dispatchEvent(new Event("blur")));
+  await expect(panel).toBeHidden();
+  await groups.nth(2).hover();
+  await expect(page.locator("#dock-panel-applications")).toBeVisible();
+  await page.setViewportSize({width:768,height:640});
+  await expect(panel).toBeHidden();
+  await groups.last().hover();
+  await expect(page.locator("#dock-panel-more")).toBeVisible();
+  await expect(panel.locator("[data-sb-destination]")).toHaveText(["Arizalarim","Hujjatlar va insholar","Viza va safar","Scholly va maslahat","Hamjamiyat va kurslar"]);
+  await page.setViewportSize({width:1366,height:820});
+  await expect(panel).toBeHidden();
+  await page.evaluate(()=>{document.body.style.zoom="1.25"});
+  await groups.nth(1).hover();
+  await expect(page.locator("#dock-panel-plan")).toBeVisible();
+  const bounds=(await panel.boundingBox())!, trigger=(await groups.nth(1).boundingBox())!;
+  expect(Math.abs(bounds.x+bounds.width/2-trigger.x-trigger.width/2)).toBeLessThan(2);
+  expect(Math.abs(bounds.y+bounds.height-trigger.y+12.5)).toBeLessThan(2);
+  await page.screenshot({path:output+"/zoom-dock.png",animations:"disabled"});
+});
+
+test.describe("physical touch events", () => {
+  test.use({hasTouch:true, isMobile:true});
+  test("a tap opens More once and each destination navigates without a duplicate menu",async({page})=>{
+    await dashboard(page,"uz","dark",390);
+    const dock=page.getByTestId("grouped-dock");
+    const more=dock.locator('[aria-controls="dock-panel-more"]');
+    await more.tap();
+    const menu=page.locator("#dock-panel-more");
+    await expect(menu).toBeVisible();
+    await menu.getByText("Barcha bo‘limlar").tap();
+    await expect(menu).toBeHidden();
+    await expect(page.locator(".sb-compact-directory")).toBeVisible();
+    await dock.locator('[aria-controls="dock-panel-plan"]').tap();
+    await page.locator('#dock-panel-plan [data-sb-destination="visa/speaking"]').tap();
+    await expect(page.locator(".sb-practice-countries button")).toHaveCount(8);
+    await expect(page.locator(".sb-practice-menu button")).toHaveCount(8);
+    await expect(page.locator(".sb-practice-menu h2")).toBeHidden();
+    await more.tap();
+    await expect(menu).toBeVisible();
+    await page.screenshot({path:output+"/touch-more.png",animations:"disabled"});
+    await menu.locator('[data-sb-destination="visa"]').tap();
+    await expect(page).toHaveURL(/#visa\/visa$/);
+    await expect(menu).toBeHidden();
+  });
 });
