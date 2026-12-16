@@ -3,6 +3,7 @@
 import {rememberPlace,lastPlace} from "@/lib/returnPath";
 import React, { useState, useEffect, useCallback, useRef } from "react";
 import dynamic from "next/dynamic";
+import { loadUniversityExplorer, loadScholarshipHub, loadVisaSpeakingAssistant } from "@/components/hubs/loadScreens";
 import { useTranslations } from "next-intl";
 import type { StudentProfile } from "@/components/Navbar";
 import type { SavedUniversityItem, SavedScholarshipItem } from "@/components/ApplicationTracker";
@@ -13,7 +14,8 @@ import { FlightLanding } from "@/components/landing/FlightLanding";
 import { ProfilePicker } from "@/components/ProfilePicker";
 import { LocaleProvider, useLocaleContext } from "@/i18n/LocaleProvider";
 import { defaultLocale, type Locale } from "@/i18n/config";
-import {withFeatureMessages,type Messages} from "@/i18n/messages";
+import { loadMessages, loadShellMessages, withFeatureMessages, type Messages } from "@/i18n/messages";
+import { getLocaleCookie } from "@/i18n/locale";
 import { trackScreen } from "@/lib/tracker";
 import { scheduleWhenIdle } from "@/lib/idle";
 import { invalidateCatalogSwr } from "@/lib/clientCatalogSwr";
@@ -56,13 +58,19 @@ const StudentPath = dynamic(() => import("@/components/tools/StudentPath").then(
 const SettingsPanel = dynamic(() => import("@/components/SettingsPanel").then((m) => m.SettingsPanel), { loading: panelLoading });
 const ProfileModal = dynamic(() => import("@/components/ProfileModal").then((m) => m.ProfileModal), { loading: panelLoading });
 const OnboardingWizard = dynamic(() => import("@/components/OnboardingWizard").then((m) => m.OnboardingWizard), { loading: panelLoading });
-const JourneyControlCenter = dynamic(() => import("@/components/journey/JourneyControlCenter").then((m) => m.JourneyControlCenter), { loading: panelLoading });
+const loadDashboard = () => import("@/components/journey/JourneyControlCenter").then((m) => m.JourneyControlCenter);
+const JourneyControlCenter = dynamic(loadDashboard, { loading: panelLoading });
 const PaymentsSection = dynamic(() => withFeatureMessages(import("@/components/PaymentsSection").then((m) => m.PaymentsSection)), { loading: panelLoading });
 const RewardsSection = dynamic(() => withFeatureMessages(import("@/components/RewardsSection").then((m) => m.RewardsSection)), { loading: panelLoading });
 const StudyMap = dynamic(() => import("@/components/StudyMap").then((m) => m.StudyMap), { loading: panelLoading });
 const ParentDashboard = dynamic(() => withFeatureMessages(import("@/components/ParentDashboard").then((m) => m.ParentDashboard)), { loading: panelLoading });
 const loadNavbar = () => import("@/components/Navbar").then((module) => module.Navbar);
 const Navbar = dynamic(loadNavbar);
+
+function canSpeculate() {
+  const connection = (navigator as Navigator & { connection?: { saveData?: boolean; effectiveType?: string } }).connection;
+  return !connection?.saveData && !["slow-2g", "2g"].includes(connection?.effectiveType ?? "");
+}
 const SectionDirectory = dynamic(() => import("@/components/Navbar").then(m => m.SectionDirectory));
 const AdminPanel = dynamic(() => withFeatureMessages(import("@/components/AdminPanel").then((m) => m.AdminPanel)), { loading: panelLoading });
 const TelegramSettings = dynamic(() => withFeatureMessages(import("@/components/telegram/TelegramSettings").then((m) => m.TelegramSettings)), { loading: panelLoading });
@@ -303,16 +311,25 @@ export function Home({
   const [hiddenNav, setHiddenNav] = useState<string[]>([...DEFAULT_HIDDEN_NAV_ITEMS]);
   const hiddenNavRef=useRef(hiddenNav);
   useEffect(()=>{hiddenNavRef.current=hiddenNav;},[hiddenNav]);
-  // Start only the intended, visible search pane in parallel with its thin
-  // hub, rather than waiting for hub download/render to discover this chunk.
-  // No eager landing/recommendation fetch, no await, no API or permission change.
-  const prewarmSearch=useCallback((target:{section:string;pane:string|null})=>{
-    if(target.section!=="universities"||target.pane!=="search"||!visiblePanes("universities",hiddenNavRef.current).some(pane=>pane.id==="search"))return;
-    void import("@/components/UniversityExplorer").catch(()=>{
-      // Speculation is not navigation success. The existing dynamic mount and
-      // ChunkErrorBoundary still report/recover a real failed screen load.
-    });
-  },[]);
+  // Fetch only public code for a visible destination. The mounted screen
+  // still owns authentication, API calls, permissions and error recovery.
+  const prewarmSearch = useCallback((target: { section: string; pane: string | null }) => {
+    const { section, pane } = target;
+    const hidden = hiddenNavRef.current;
+    if (!pane || hidden.includes(section) || !visiblePanes(section, hidden).some(item => item.id === pane)) return;
+    let screen: Promise<unknown>;
+    if (section === "universities" && pane === "search") screen = loadUniversityExplorer();
+    else if (section === "scholarships" && pane === "browse") screen = loadScholarshipHub();
+    else if (section === "visa" && pane === "speaking") screen = loadVisaSpeakingAssistant();
+    else return;
+    void screen.catch(() => {});
+    void withFeatureMessages(import("@/components/hubs")).catch(() => {});
+  }, []);
+  const onNavigationIntent = useCallback((id: string) => {
+    if (!canSpeculate()) return;
+    const target = resolveNavTarget(id);
+    if (target) prewarmSearch(target);
+  }, [prewarmSearch]);
   // "restoring" = checking the HttpOnly session before choosing a screen,
   // "landing"   = visitor with no active session,
   // "wizard"    = step-by-step onboarding for a brand-new user,
@@ -790,11 +807,14 @@ export function Home({
     // who was never signed in.
     if (!hasSessionCookie) return;
     void loadNavbar().catch(() => {});
+    const linked = targetFromHash();
+    if (!linked || linked.section === "dashboard") void loadDashboard().catch(() => {});
+    else prewarmSearch(linked);
     const timer = window.setTimeout(() => {
       void loadStoredProfile();
     }, 0);
     return () => window.clearTimeout(timer);
-  }, [hasSessionCookie, loadStoredProfile]);
+  }, [hasSessionCookie, loadStoredProfile, prewarmSearch]);
 
   /** Open the profile picker for sign-in or switching accounts. */
   const openProfilePicker = useCallback(async () => {
@@ -806,6 +826,22 @@ export function Home({
     setIsPickerOpen(true);
     if (activeProfile) void loadAllProfiles();
   }, [activeProfile, loadAllProfiles]);
+
+  useEffect(() => {
+    if (!isPickerOpen || activeProfile || !canSpeculate()) return;
+    // Give the form the first paint. Only request a dictionary needed for
+    // the dashboard. English already has all of its dashboard copy.
+    return scheduleWhenIdle(() => {
+      const shell = Promise.all([loadNavbar(), loadDashboard()]);
+      const locale = getLocaleCookie();
+      if (deferredMessages && (locale === "uz" || locale === "ru")) void loadShellMessages(locale).catch(() => {});
+      // Translations for secondary panels can follow the critical shell
+      // instead of competing with the sign-in request or first dashboard.
+      void shell.then(() => {
+        if (locale === "en") return loadMessages(locale);
+      }).catch(() => {});
+    }, 100);
+  }, [activeProfile, deferredMessages, isPickerOpen]);
 
   /** Only fresh, successful same-origin auth responses enter this path.
    * Device-history selections must use handlePickProfile below instead. */
@@ -1170,7 +1206,7 @@ export function Home({
   // ---- Brand-new visitor: explore before creating a profile ----
   if (view === "wizard") {
     return (
-      <LocaleProvider initialLocale={initialLocale} initialMessages={initialMessages} loadFullMessages={deferredMessages}>
+      <LocaleProvider initialLocale={initialLocale} initialMessages={initialMessages} loadFullMessages={deferredMessages} loadingFallback={<SessionRestoreLoader />}>
         <div className="min-h-screen bg-slate-50 px-4 pt-3 pb-[calc(1rem+env(safe-area-inset-bottom))] sm:py-10">
           <OnboardingWizard
             profile={null}
@@ -1184,7 +1220,7 @@ export function Home({
   }
 
   return (
-    <LocaleProvider initialLocale={initialLocale} initialMessages={initialMessages} loadFullMessages={deferredMessages}>
+    <LocaleProvider initialLocale={initialLocale} initialMessages={initialMessages} loadFullMessages={deferredMessages} loadingFallback={<SessionRestoreLoader />}>
       {/* Content responds to the current profile’s navigation preference. */}
       <div data-settings-active={activeTab === "notifications" || undefined} className="min-h-screen bg-slate-50 flex flex-col font-sans">
       <Navbar
@@ -1201,6 +1237,7 @@ export function Home({
           return true;
         }}
         onOpenProfileModal={openProfileModal}
+        onNavigationIntent={onNavigationIntent}
         onSwitchProfile={openProfilePicker}
         onStartOnboarding={startOnboarding}
         onLocaleChange={handleLocaleChange}

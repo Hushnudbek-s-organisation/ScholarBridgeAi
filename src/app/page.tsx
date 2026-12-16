@@ -34,14 +34,17 @@ export default async function Page({
   const hasSessionCookie = Boolean(jar.get(SESSION_COOKIE)?.value);
   const stored = jar.get(LOCALE_COOKIE)?.value;
   const initialLocale = stored && isLocale(stored) ? stored : defaultLocale;
+  // Session restore needs only the loading copy. Fetch non-English dictionaries
+  // alongside the session as immutable chunks reusable on subsequent visits.
+  const deferLocale = !startNow && initialLocale !== "en";
   return (
     <Home
       hasSessionCookie={hasSessionCookie}
       startNow={startNow}
       saveIntent={saveIntent}
       initialLocale={initialLocale}
-      initialMessages={hasSessionCookie || startNow ? shellMessagesFor(initialLocale) : landingMessagesFor(initialLocale)}
-      deferredMessages={!hasSessionCookie && !startNow}
+      initialMessages={deferLocale ? landingMessagesFor(initialLocale) : shellMessagesFor(initialLocale)}
+      deferredMessages={deferLocale}
       flightMarkup={localizedFlightMarkup(initialLocale)}
     />
   );

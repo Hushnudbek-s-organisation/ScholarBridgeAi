@@ -124,7 +124,29 @@ async function readPage(req: Request) {
     }
     // Resolve names against the full snapshot before pricing, scoring or pagination.
     const candidates = search ? searchUniversities(bundle.unis, search, bundle) : bundle.unis;
-    let allUnis = candidates.filter((uni) => uni.isActive !== false && (!savedIds || savedIds.has(uni.id)) && (idsParam == null || ids.has(uni.id))).map((uni) => {
+    let eligible = candidates.filter((uni) => uni.isActive !== false && (!savedIds || savedIds.has(uni.id)) && (idsParam == null || ids.has(uni.id)));
+    // These filters only use fields unchanged by cost and ranking enrichment.
+    if (country && country !== "All") {
+      eligible = eligible.filter((u) => countriesMatch(u.country, country));
+    }
+
+    // Type is a published catalogue filter; an unpublished type stays unknown
+    // and is not silently treated as either Public or Private.
+    if (uniType && ["Public", "Private"].includes(uniType)) {
+      eligible = eligible.filter((u) => matchesUniversityType(u.universityType, uniType));
+    }
+
+    // Keep the owner's target degree authoritative and recognise equivalent
+    // labels (e.g. Undergraduate/Bachelor, Graduate/Master, Doctoral/PhD).
+    // Only explicit conflicting levels are excluded; unspecified levels stay
+    // visible without claiming verified compatibility or rewriting NULL.
+    // The request filter is retained for visitors with no profile.
+    const requestedDegree = profileData?.degreeLevel || degreeLevel;
+    if (requestedDegree && requestedDegree !== "All" && searchParams.get("view") !== "map-details") {
+      eligible = eligible.filter((u) => supportsDegreeLevel(u.degreeLevel, requestedDegree));
+    }
+
+    let allUnis = eligible.map((uni) => {
       const qsRanking = bundle.qsRankings.get(uni.id) ?? null;
       const ranking = {
         qsRanking,
@@ -162,29 +184,27 @@ async function readPage(req: Request) {
     const programFieldsByUni = bundle.programFieldsByUni;
 
     // ---------- Filtering (NULL values excluded from numeric filters) ----------
-    if (country && country !== "All") {
-      allUnis = allUnis.filter((u) => countriesMatch(u.country, country));
-    }
+    // Reuse the same evidence calculation for the tuition cap and the
+    // displayed card. Degree and major are constant only within this request.
+    const major = searchParams.get("major")?.slice(0, 120);
+    const tuitionById = new Map<number, ReturnType<typeof catalogueTuition>>();
+    const tuitionFor = (row: (typeof allUnis)[number]) => {
+      if (tuitionById.has(row.id)) return tuitionById.get(row.id) ?? null;
+      const tuition = catalogueTuition(row, bundle.cardEvidence.programmes.get(row.id) ?? [], requestedDegree, major);
+      tuitionById.set(row.id, tuition);
+      return tuition;
+    };
 
-    // Type is a published catalogue filter; an unpublished type stays unknown
-    // and is not silently treated as either Public or Private.
-    if (uniType && ["Public", "Private"].includes(uniType)) {
-      allUnis = allUnis.filter((u) => matchesUniversityType(u.universityType, uniType));
-    }
+    // Limit the work of tuition and academic evidence resolution to the
+    // requested rank range and exact programme, independent of profile score.
+    if (qsYear) allUnis = allUnis.filter((university) => university.qsRankYear === qsYear);
+    if (minRank) allUnis = allUnis.filter(u => u.worldRanking != null && (u.qsRanking?.upperRank ?? u.worldRanking) >= minRank);
+    if (maxRank) allUnis = allUnis.filter(u => u.worldRanking != null && u.worldRanking <= maxRank);
 
-    // Keep the owner's target degree authoritative and recognise equivalent
-    // labels (e.g. Undergraduate/Bachelor, Graduate/Master, Doctoral/PhD).
-    // Only explicit conflicting levels are excluded; unspecified levels stay
-    // visible without claiming verified compatibility or rewriting NULL.
-    // The request filter is retained for visitors with no profile.
-    const requestedDegree = profileData?.degreeLevel || degreeLevel;
-    if (requestedDegree && requestedDegree !== "All" && searchParams.get("view") !== "map-details") {
-      allUnis = allUnis.filter((u) => supportsDegreeLevel(u.degreeLevel, requestedDegree));
+    const programFilter = searchParams.get("program")?.trim().slice(0, 120);
+    if (programFilter && programFilter !== "All") {
+      allUnis = allUnis.filter(u => programFieldsByUni.get(u.id)?.includes(programFilter));
     }
-
-    const tuitionFor = (row: (typeof allUnis)[number]) => catalogueTuition(
-      row, bundle.cardEvidence.programmes.get(row.id) ?? [], requestedDegree, searchParams.get("major")?.slice(0, 120),
-    );
 
     // Tuition filter: only universities with VERIFIED tuition (NULL excluded, spec §16).
     if (maxTuition != null && maxTuition !== "") {
@@ -224,20 +244,6 @@ async function readPage(req: Request) {
           return published != null && published <= minI;
         });
       }
-    }
-
-    if (qsYear) allUnis = allUnis.filter((university) => university.qsRankYear === qsYear);
-    if (minRank) allUnis = allUnis.filter(u => u.worldRanking != null && (u.qsRanking?.upperRank ?? u.worldRanking) >= minRank);
-    if (maxRank) allUnis = allUnis.filter(u => u.worldRanking != null && u.worldRanking <= maxRank);
-
-    // Program search: universities offering a program in the searched field (exact).
-    const programFilter = searchParams.get("program")?.trim().slice(0, 120);
-    if (programFilter && programFilter !== "All") {
-      const uniIds = new Set<number>();
-      for (const [uniId, fields] of programFieldsByUni) {
-        if (fields.includes(programFilter)) uniIds.add(uniId);
-      }
-      allUnis = allUnis.filter(u => uniIds.has(u.id));
     }
 
     // Career & major explorer: filter by selected major using synonym-aware affinity.

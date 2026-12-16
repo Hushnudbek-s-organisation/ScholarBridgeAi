@@ -115,6 +115,17 @@ export function FlightLanding({ markup, onStart, onSignIn }: {
     };
   }, []);
 
+  // Sign-in and onboarding use Inter. Request it on intent without delaying
+  // the public page's own fonts or loading protected data.
+  const requestedFont = useRef(false);
+  function prepareForm(target: EventTarget) {
+    if (requestedFont.current || !document.fonts || !(target instanceof Element)) return;
+    if (!target.closest("[data-flight-start],[data-flight-sign-in],[data-flight-menu]")) return;
+    requestedFont.current = true;
+    const family = getComputedStyle(document.body).fontFamily;
+    void document.fonts.load("500 14px " + family).catch(() => { requestedFont.current = false; });
+  }
+
   function activate(event: MouseEvent<HTMLDivElement>) {
     if (!(event.target instanceof Element)) return;
     const language = event.target.closest("[data-lang]")?.getAttribute("data-lang");
@@ -142,6 +153,8 @@ export function FlightLanding({ markup, onStart, onSignIn }: {
   // Build-owned markup from the supplied design. Incoming content never enters this HTML.
   return <>
     <div ref={root} className="sb-flight-landing" data-flight-actions={menuOpen}
+      onFocus={event => prepareForm(event.target)}
+      onPointerOver={event => prepareForm(event.target)}
       onClick={activate} dangerouslySetInnerHTML={html} />
     {mascot && createPortal(
       <Button variant="unstyled" type="button" className="flight-scholly-wave" onClick={wave} onFocus={() => setShowModel(true)}

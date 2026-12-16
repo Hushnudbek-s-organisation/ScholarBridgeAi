@@ -161,6 +161,7 @@ interface NavbarProps {
   loadSchollyModel?: boolean;
   onSchollySave?: import("./SchollyChoices").SchollySave;
   onOpenProfileModal: (isNew?: boolean) => void;
+  onNavigationIntent?: (id: string) => void;
   onSwitchProfile?: () => void;
   onStartOnboarding?: () => void;
   onLogout?: () => void;
@@ -434,6 +435,7 @@ export function Navbar({
   loadSchollyModel,
   onSchollySave,
   onOpenProfileModal,
+  onNavigationIntent,
   onSwitchProfile,
   onStartOnboarding,
   onLogout,
@@ -734,6 +736,10 @@ export function Navbar({
       <Button variant="unstyled"
         key={item.id}
         data-sb-destination={item.id}
+        onPointerEnter={event => {
+          if (event.pointerType === "mouse") onNavigationIntent?.(item.target ?? item.id);
+        }}
+        onFocus={() => onNavigationIntent?.(item.target ?? item.id)}
         onClick={() => go(item.target ?? item.id)}
         aria-current={isActive ? "page" : undefined}
         className={`relative flex min-h-11 w-full min-w-0 items-center gap-2.5 rounded-control px-3 py-2 text-left text-sm font-medium transition-colors duration-150 ${stateCls}`}
