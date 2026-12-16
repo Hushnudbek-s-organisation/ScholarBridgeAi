@@ -29,9 +29,9 @@ export function useShellNavigation(owner?: number | null) {
     const root = document.documentElement;
     root.dataset.sbNavigation = layout;
     if (layout !== "sidebar") return () => {delete root.dataset.sbNavigation};
-    const header = document.querySelector("[data-sb-shell-header]");
+    const header = document.querySelector<HTMLElement>("[data-sb-shell-header]");
     const measure = () => {
-      if (header) root.style.setProperty("--sb-header-height", Math.ceil(header.getBoundingClientRect().height) + "px");
+      if (header) root.style.setProperty("--sb-header-height", header.offsetHeight + "px");
       const view = window.visualViewport;
       root.style.setProperty("--sb-keyboard-offset", (view ? Math.max(0, innerHeight - view.height - view.offsetTop) : 0) + "px");
     };

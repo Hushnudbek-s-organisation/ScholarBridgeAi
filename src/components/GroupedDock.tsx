@@ -24,6 +24,11 @@ export interface DockGroup {
 }
 const focusable = 'a[href],button:not([disabled]),[tabindex="0"]';
 
+// Bounding boxes include CSS zoom, fixed offsets inside the page do not.
+function pageScale() {
+  return parseFloat(getComputedStyle(document.body).zoom) || 1;
+}
+
 /** Anchored disclosure navigation (not a menu). Bridge portal focus into dock order. */
 export function GroupedDock({
   sidebarSwitch,
@@ -92,12 +97,13 @@ export function GroupedDock({
     if(!element)return;
     let frame = 0;
     const measure=()=>{
-      if(header)root.style.setProperty("--sb-header-height",`${Math.ceil(header.getBoundingClientRect().height)}px`);
-      root.style.setProperty("--sb-dock-height",`${Math.ceil(element.getBoundingClientRect().height)}px`);
+      const scale = pageScale();
+      if(header)root.style.setProperty("--sb-header-height",`${Math.ceil(header.getBoundingClientRect().height / scale)}px`);
+      root.style.setProperty("--sb-dock-height",`${Math.ceil(element.getBoundingClientRect().height / scale)}px`);
       const right = element.getBoundingClientRect().right;
-      root.style.setProperty("--scholly-docked-right", `max(var(--scholly-edge), calc(${document.documentElement.clientWidth - Math.ceil(right)}px - var(--scholly-slot)))`);
+      root.style.setProperty("--scholly-docked-right", `max(var(--scholly-edge), calc(${Math.floor((root.clientWidth - right) / scale)}px - var(--scholly-slot)))`);
       const viewport=window.visualViewport;
-      root.style.setProperty("--sb-keyboard-offset",`${viewport?Math.max(0,innerHeight-viewport.height-viewport.offsetTop):0}px`);
+      root.style.setProperty("--sb-keyboard-offset",`${viewport?Math.max(0,innerHeight-viewport.height-viewport.offsetTop)/scale:0}px`);
     };
     const schedule = () => {
       cancelAnimationFrame(frame);
@@ -132,21 +138,22 @@ export function GroupedDock({
       const rect = triggers.current.get(open!)?.getBoundingClientRect();
       if (!rect) return;
       const viewport=window.visualViewport;
-      const leftEdge=viewport?.offsetLeft??0;
-      const viewportWidth=viewport?.width??innerWidth;
+      const scale = pageScale();
+      const leftEdge = (viewport?.offsetLeft ?? 0) / scale;
+      const viewportWidth = (viewport?.width ?? innerWidth) / scale;
       const width = Math.min(360, viewportWidth - 24);
-      const bottom = innerHeight - rect.top + 12;
+      const bottom = (innerHeight - rect.top) / scale + 12;
       setBox({
         left: Math.max(
           leftEdge + 12,
           Math.min(
             leftEdge + viewportWidth - width - 12,
-            rect.left + rect.width / 2 - width / 2,
+            (rect.left + rect.width / 2) / scale - width / 2,
           ),
         ),
         bottom,
         width,
-        maxHeight: Math.max(44, rect.top - (viewport?.offsetTop??0) - 24),
+        maxHeight: Math.max(44, (rect.top - (viewport?.offsetTop??0)) / scale - 24),
       });
     }
     update();

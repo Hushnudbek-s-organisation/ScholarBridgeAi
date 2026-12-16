@@ -383,6 +383,7 @@ test("compact header, dock switch, speaking and shared catalogue search", async 
   await dock.locator(".sb-dock-switch").click();
   await expect(side).toBeVisible();
   await expect(dock).toBeHidden();
+  await expect(page.locator(".sb-scholly")).toHaveAttribute("data-no-dock", "true");
   await screenshot("new-side");
   await side.locator(".sb-return-dock").click();
   await expect(dock).toBeVisible();

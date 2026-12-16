@@ -922,6 +922,7 @@ export function Navbar({
 
       {activeProfile?.id&&<Guidance key={activeProfile.id} routes={paneItems.map(p=>p.id)} owner={activeProfile.id} go={go}/>}
       <SchollyCompanion
+        hasDock={layout === "bottom"}
         key={activeProfileId ?? activeProfile?.id ?? "guest"}
         loadModel={loadSchollyModel}
         onSaveChoice={onSchollySave}
