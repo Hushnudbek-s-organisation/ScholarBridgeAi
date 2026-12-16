@@ -2,11 +2,11 @@
 import {Replay} from "./Replay";
 import { useLocale } from "next-intl";
 import { useEffect, useRef, useState } from "react";
-import { Mic, Send, Square, Volume2, AudioLines } from "lucide-react";
+import { Mic, Send, Square, Volume2, AudioLines, ArrowRight, ChevronRight, MessageSquareText, BookOpen, Clock, GraduationCap } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { WhiteSpeakingOrb } from "./WhiteSpeakingOrb";
 import { SpeakingRoom } from "./SpeakingRoom";
-import { activities, allowsPersona, languageFor, scriptedPractice, styleFor, type Activity } from "@/lib/speakingPractice";
+import { allowsPersona, languageFor, scriptedPractice, styleFor, type Activity } from "@/lib/speakingPractice";
 import { speakerProfiles, type SpeakerStyle } from "@/lib/daily-speaking";
 import { VISA_COUNTRIES, type VisaMessage } from "@/lib/visa-interview";
 
@@ -14,7 +14,8 @@ type Recognition = {onspeechstart?:()=>void;onspeechend?:()=>void; lang: string;
   onresult(event: { results:{0:{0:{transcript:string}}} }):void };
 const field = "sb-field mt-1 min-h-11 w-full rounded-control border px-3 py-2";
 
-export default function SpeakingPractice() {
+export default function SpeakingPractice({visa, onDocuments}: {visa: React.ReactNode; onDocuments?: () => void}) {
+  const [visaMode, setVisaMode] = useState(true);
   const locale = useLocale();
   const t = (uz:string,en:string,ru:string) => locale==="uz" ? uz : locale==="ru" ? ru : en;
   const [mode,setMode] = useState<Activity>("daily");
@@ -129,10 +130,36 @@ export default function SpeakingPractice() {
   }
   const own=turns.filter(x=>x.role==="user");
   const last=turns.filter(x=>x.role==="officer").at(-1)?.text;
-  return <section className="space-y-4 rounded-overlay border border-slate-200 bg-white p-4 text-sm dark:border-slate-700 dark:bg-surface">
-    <div className="flex flex-wrap gap-2">
-      {activities.map(id=><Button type="button" key={id} aria-pressed={id===mode} variant={id===mode?"primary":"outline"} onClick={()=>setMode(id)}>{titles[id]}</Button>)}
-    </div>
+  const options = [
+    ["visa", Send], ["daily", MessageSquareText], ["part1", BookOpen], ["part2", Clock],
+    ["part3", MessageSquareText], ["admission", GraduationCap], ["teacher", BookOpen], ["free", Mic],
+  ] as const;
+  const heading = t("Mashq turi", "Practice type", "Тип практики");
+  return <>
+    {onDocuments && <Button variant="unstyled" type="button" onClick={onDocuments} className="sb-practice-docs">
+      {t("Viza hujjatlari", "Visa documents", "Документы на визу")} <ArrowRight size={16}/>
+    </Button>}
+    <div className="sb-practice">
+      <aside className="sb-practice-menu" aria-label={heading}>
+        <h2>{heading}</h2>
+        <div>{options.map(([id, Icon]) => (
+          <Button type="button" variant="unstyled" key={id} aria-pressed={visaMode ? id === "visa" : id === mode}
+            onClick={() => {
+              setVisaMode(id === "visa");
+              if (id !== "visa") setMode(id);
+            }}>
+            <span><Icon size={17} aria-hidden /></span>
+            {id === "visa" ? t("Viza suhbati","Visa interview","Визовое интервью") : titles[id]}
+            <ChevronRight className="ml-auto opacity-60" size={16} aria-hidden />
+          </Button>
+        ))}</div>
+      </aside>
+      <div className="min-w-0">
+      {visaMode ? visa : <section className="sb-practice-options space-y-4 text-sm">
+        <div className="flex items-center gap-3">
+          <span className="sb-speech-photo" aria-hidden />
+          <h2>{titles[mode]}</h2>
+        </div>
     <div className="grid items-end gap-3 sm:grid-cols-3">
       {mode.startsWith("part")||mode==="teacher"?<strong>English · UK</strong>:<label>{t("Davlat va til","Country and language","Страна и язык")}
         <select className={field} value={destination} onChange={e=>setDestination(e.target.value)}>
@@ -194,5 +221,8 @@ export default function SpeakingPractice() {
         </>}
       </div>
     </SpeakingRoom>
-  </section>;
+      </section>}
+      </div>
+    </div>
+  </>;
 }

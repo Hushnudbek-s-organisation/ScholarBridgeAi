@@ -6,7 +6,7 @@ const fixtures = JSON.parse(readFileSync(process.env.E2E_FIXTURE_FILE!, "utf8"))
   studentId: number; studentPassword: string;
 };
 
-test("the restored My Plan dock opens Study Map and saved notes remain private", async ({ page }) => {
+test("site search opens Study Map and saved notes remain private", async ({ page }) => {
   test.setTimeout(150_000);
   const pool = new Pool({ connectionString: process.env.E2E_DATABASE_URL });
   const email = "e2e-study-map@example.test";
@@ -70,10 +70,14 @@ test("the restored My Plan dock opens Study Map and saved notes remain private",
     await page.goto("/#dashboard");
     const dock = page.getByTestId("grouped-dock");
     await expect(dock).toBeVisible();
-    const plan = dock.getByRole("button", { name: /my plan/i });
+    const plan = dock.getByRole("button", { name: /^Plan$/i });
     await plan.click();
     await expect(plan).toHaveAttribute("aria-expanded", "true");
-    await page.getByRole("button", { name: /study map/i }).click();
+    await expect(page.locator("#dock-panel-plan").getByText("Study map")).toHaveCount(0);
+    await page.keyboard.press("Escape");
+    await page.keyboard.press("Control+k");
+    await page.getByRole("combobox", { name: /Search universities, programs/i }).fill("Study map");
+    await page.getByRole("option").filter({hasText:/Study map/i}).first().click();
     await expect(page.getByRole("heading", { name: "Study map Premium" })).toBeVisible();
     const graph = page.locator(".sb-study-map-svg");
     await expect(graph).toBeVisible();
@@ -89,7 +93,7 @@ test("the restored My Plan dock opens Study Map and saved notes remain private",
     await expect(page).toHaveURL(/#study-map$/);
     await page.setViewportSize({ width: 390, height: 820 });
     await plan.click();
-    await expect(page.getByRole("button", { name: /financial plan/i })).toBeVisible();
+    await expect(page.getByRole("button", { name: /^Finances$/i })).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(plan).toHaveAttribute("aria-expanded", "false");
     expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(1);

@@ -32,8 +32,8 @@ test("a held real saved-university response from A cannot mark B's catalogue sav
  },{times:1});
  try{
   await page.goto("/");await ready;await expect(page.locator("#main-content")).toBeVisible();
-  await page.getByRole("button",{name:en.nav.openMenu,exact:true}).filter({visible:true}).first().click();
-  await page.getByRole("dialog",{name:en.nav.mainNav,exact:true}).getByTitle(en.nav.switchAccountTitle,{exact:true}).click();
+  await page.getByRole("button",{name:en.nav.dockAccount,exact:true}).filter({visible:true}).first().click();
+  await page.getByRole("dialog",{name:en.nav.dockAccount,exact:true}).getByTitle(en.nav.switchAccountTitle,{exact:true}).click();
   const dialog=page.getByRole("dialog");await dialog.locator('input[type="email"]').fill("phase12-e2e-other@example.test");await dialog.locator('input[type="password"]').fill("Different-E2E-Password-Only-2026!");
   await dialog.locator('button[type="submit"]').click();await expect(dialog).toHaveCount(0);
   const session=await page.request.get("/api/auth/session");expect(session.status()).toBe(200);expect((await session.json()).session.profileId).toBe(f.otherProfileId);
@@ -61,4 +61,26 @@ test("a failed saved-university DELETE cannot falsely remove the saved marker",a
   await expect(card.getByTitle(en.university.exSaved,{exact:true})).toBeVisible();
   const actual=await page.request.get(`/api/saved-universities?profileId=${f.studentId}`);expect(actual.status()).toBe(200);expect((await actual.json()).savedUniversities.some((item:{id:number})=>item.id===saved.id)).toBe(true);
  }finally{await page.unroute(path);await cleanupCreatedSaved(saved.created);}
+});
+
+test("dashboard shortlist filters the signed-in profile before pagination",async({page})=>{
+ const saved=await ensureSaved(page);
+ try {
+  await page.goto("/#dashboard");
+  const request=page.waitForResponse(r=>{
+    const url=new URL(r.url());
+    return url.pathname==="/api/universities" && url.searchParams.get("saved")==="1";
+  });
+  await page.locator(".sb-overview-heading button").first().click();
+  const response=await request;
+  expect(response.ok()).toBe(true);
+  const body=await response.json();
+  expect(body.universities.map((row:{id:number})=>row.id)).toContain(f.verifiedUniversityId);
+  await expect(page.locator(".sb-show-saved")).toHaveAttribute("aria-pressed","true");
+  await expect(page.locator('[data-university-id="'+f.verifiedUniversityId+'"]')).toBeVisible();
+  await page.locator(".sb-show-saved").click();
+  await expect(page.locator(".sb-show-saved")).toHaveAttribute("aria-pressed","false");
+  const foreign=await page.request.get("/api/universities?view=expanded&saved=1&profileId="+f.otherProfileId);
+  expect((await foreign.json()).universities).toEqual([]);
+ } finally {await cleanupCreatedSaved(saved.created);}
 });

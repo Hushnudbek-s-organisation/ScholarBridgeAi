@@ -132,6 +132,9 @@ const interiorPaneIcons: Record<string, LucideIcon> = {
 };
 
 /** Resolve a destination's panes with their translated labels. */
+const compactText = (locale: string, uz: string, en: string, ru: string) =>
+  locale === "uz" ? uz : locale === "ru" ? ru : en;
+
 function usePanes(sectionId: string): { panes: HubPaneDef[]; visible: { id: string }[]; label: string } {
   const tn = useTranslations("nav");
   const tp = useTranslations("navPanes");
@@ -284,7 +287,7 @@ export function UniversitiesHub({
       // button that does nothing, so it is not rendered there.
       primaryLabel={active !== "search" ? t("primaryUniversities") : undefined}
       onPrimary={active !== "search" ? () => setPane("search") : undefined}
-      panes={panes}
+      panes={active === "search" ? undefined : panes}
       activePane={active || undefined}
       onPaneChange={setPane}
       hiddenPanes={hidden}
@@ -345,12 +348,12 @@ export function ScholarshipsHub({
       intro={t("introScholarships")}
       primaryLabel={active !== "browse" ? t("primaryScholarships") : undefined}
       onPrimary={active !== "browse" ? () => setPane("browse") : undefined}
-      panes={panes}
+      panes={active === "browse" ? undefined : panes}
       activePane={active || undefined}
       onPaneChange={setPane}
       hiddenPanes={hidden}
     >
-      {profile && active === "browse" && <Shelf route="scholarships/browse" profileId={profile.id} />}
+      {profile && active === "browse" && <Shelf quiet route="scholarships/browse" profileId={profile.id} />}
       {active === "browse" && (
         <ScholarshipHub
           activeProfile={profile}
@@ -382,7 +385,7 @@ export function StudyPlanHub({ profile, pane, setPane, navigate, hidden }: HubPr
     <HubPage
       title={label}
       intro={t("introStudyPlan")}
-      panes={panes}
+      panes={active === "tests" ? undefined : panes}
       activePane={active || undefined}
       onPaneChange={setPane}
       hiddenPanes={hidden}
@@ -391,7 +394,7 @@ export function StudyPlanHub({ profile, pane, setPane, navigate, hidden }: HubPr
       {active === "plan" && (
         <StudyPlanPanel key={profile.id} profileId={profile.id} onNavigateTab={navigate} profile={profile} />
       )}
-      {active === "tests" && <Shelf route="study-plan/tests" profileId={profile.id} />}
+      {active === "tests" && <Shelf quiet route="study-plan/tests" profileId={profile.id} />}
       {active === "tests" && <TestPlannerPanel key={profile.id} profileId={profile.id} />}
       {active === "tools" && <PlanningStudio activeProfile={profile} />}
     </HubPage>
@@ -403,6 +406,7 @@ export function StudyPlanHub({ profile, pane, setPane, navigate, hidden }: HubPr
  * ====================================================================== */
 export function TasksHub({ profile, pane, setPane, navigate, hidden }: HubProps) {
   const t = useTranslations("hubs");
+  const locale = useLocale();
   const { panes, visible, label } = usePanes("tasks");
   const active = useActivePane(pane, visible, hidden);
   if (!profile) return <MissingProfile />;
@@ -411,7 +415,9 @@ export function TasksHub({ profile, pane, setPane, navigate, hidden }: HubProps)
     <HubPage
       title={label}
       intro={t("introTasks")}
-      panes={panes}
+      panes={panes.map(item => ({...item, label:item.id === "tasks"
+        ? compactText(locale,"Vazifalar va reja","Tasks & plan","Задачи и план")
+        : compactText(locale,"Taqvim","Calendar","Календарь")}))}
       activePane={active || undefined}
       onPaneChange={setPane}
       hiddenPanes={hidden}
@@ -442,7 +448,7 @@ export function ProfileHub({
     <HubPage
       title={label}
       intro={t("introProfile")}
-      panes={panes}
+      panes={active === "stories" ? panes : panes.filter(p=>p.id !== "stories")}
       activePane={active || undefined}
       onPaneChange={setPane}
       hiddenPanes={hidden}
@@ -464,13 +470,15 @@ export function ProfileHub({
 /* =========================================================================
  * MY PLAN → Financial Plan
  * ====================================================================== */
-export function FundingHub({ profile, navigate, pane, setPane }: HubProps) {
+export function FundingHub({ profile, navigate, pane, setPane, hidden }: HubProps) {
+  const locale = useLocale();
   const t = useTranslations("hubs");
   const td = useTranslations("disclaimers");
   const { label } = usePanes("funding");
   // The three funding tools used to stack into one ~2,500 px wall; one is
   // mounted at a time now, and the plan (the reason the tab exists) leads.
-  const fundTool = pane === "waivers" || pane === "templates" ? pane : "plan";
+  const deposits = !hidden.includes("post-admission-funding");
+  const fundTool = pane === "deposits" && deposits ? "deposits" : pane === "waivers" || pane === "templates" ? "waivers" : "plan";
   if (!profile) return <MissingProfile />;
   return (
     <HubPage
@@ -486,17 +494,18 @@ export function FundingHub({ profile, navigate, pane, setPane }: HubProps) {
         onChange={(id) => setPane(id)}
         options={[
           { id: "plan", label: t("pillFundingPlan") },
-          { id: "waivers", label: t("pillWaivers") },
-          { id: "templates", label: t("pillTemplates") },
+          ...(deposits ? [{id:"deposits",label:compactText(locale,"Taklif va depozitlar","Offers & deposits","Предложения и депозиты")}] : []),
+          { id: "waivers", label: compactText(locale,"Imtiyoz va shablonlar","Waivers & templates","Льготы и шаблоны") },
         ]}
       />
+      {fundTool === "deposits" && <PostAdmissionOfferMatrix profileId={profile.id} onNavigateTab={navigate} />}
       {fundTool === "plan" && <FinancialPlanPanel profileId={profile.id} onNavigateTab={navigate} />}
       {/* Priority 5.1 — which of the student's universities are free to apply
           to, whether they have a recorded reason to ask for a waiver, and the
           two letters that actually get one granted. */}
       {fundTool === "waivers" && <FeeWaiverStudio profile={profile} />}
       {/* Sponsor affidavit (Homiylik xati) and the funding cover note. */}
-      {fundTool === "templates" && <DocumentTemplatesCard kinds={["affidavit", "coverNote"]} />}
+      {fundTool === "waivers" && <DocumentTemplatesCard kinds={["affidavit", "coverNote"]} />}
     </HubPage>
   );
 }
@@ -523,13 +532,13 @@ export function ApplicationsHub({ profile, pane, setPane, navigate, hidden, work
       intro={t("introApplications")}
       primaryLabel={active !== "tracker" ? t("primaryApplications") : undefined}
       onPrimary={active !== "tracker" ? () => setPane("tracker") : undefined}
-      panes={panes}
+      panes={active === "tracker" ? undefined : panes}
       activePane={active || undefined}
       onPaneChange={setPane}
       hiddenPanes={hidden}
       note={{ tone: "info", text: td("planning") }}
     >
-      {active === "tracker" && <Shelf profile={profile} route="applications/tracker" profileId={profile.id} />}
+      {active === "tracker" && <Shelf quiet profile={profile} route="applications/tracker" profileId={profile.id} />}
       {active === "tracker" && (
         <div className="space-y-4">
           <ApplicationCenter key={profile.id} activeProfile={profile} onOpenWorkspace={openWorkspace} />
@@ -561,12 +570,6 @@ export function ApplicationsHub({ profile, pane, setPane, navigate, hidden, work
 /* =========================================================================
  * APPLICATIONS → Application Materials
  * ====================================================================== */
-const MATERIALS_PANES: Record<string, { icon: LucideIcon; hint: string }> = {
-  requirements: { icon: ClipboardList, hint: "requirementsHint" },
-  documents: { icon: Folder, hint: "documentsHint" },
-  essays: { icon: BookOpen, hint: "essaysHint" },
-  interviews: { icon: Mic, hint: "interviewsHint" },
-};
 
 function MaterialToolPicker<T extends string>({ label, value, onChange, tools }: {
   label: string;
@@ -611,12 +614,17 @@ export function MaterialsHub({ profile, pane, setPane, navigate, hidden, workspa
   const locale = useLocale();
   const td = useTranslations("disclaimers");
   const { panes, visible, label } = usePanes("materials");
-  const active = useActivePane(pane, visible, hidden);
+  const cvAvailable = !hidden.some(id => ["cv","tools","study-plan"].includes(id));
+  const activeMaterial = useActivePane(pane, visible, hidden);
+  const active = pane === "cv" && cvAvailable ? "cv" : activeMaterial;
   const canOpenPane = (id: string) => visible.some((item) => item.id === id) && !hidden.includes(id);
-  const materialsPanes = panes.map((item) => {
-    const presentation = MATERIALS_PANES[item.id];
-    return presentation ? { ...item, icon: presentation.icon, description: tm(presentation.hint) } : item;
-  });
+  const materialsPanes: HubPaneDef[] = [
+    ...(active === "requirements" ? panes.filter(p=>p.id==="requirements") : []),
+    {id:"documents",label:compactText(locale,"Fayllar","Files","Файлы")},
+    {id:"essays",label:compactText(locale,"Xat va tavsiyanomalar","Essays & letters","Эссе и письма")},
+    ...(cvAvailable ? [{id:"cv",label:"CV"}] : []),
+    {id:"interviews",label:compactText(locale,"Suhbat","Interview","Собеседование")},
+  ];
   const profileId = profile?.id ?? null;
 
   // The list of applications the student can attach materials to is a VIEW of
@@ -796,10 +804,11 @@ export function MaterialsHub({ profile, pane, setPane, navigate, hidden, workspa
       activePane={active || undefined}
       onPaneChange={setPane}
       hiddenPanes={hidden}
-      headerContent={context}
+      headerContent={active === "cv" ? undefined : context}
       note={{ tone: "warn", text: td("ai"), compact: true }}
     >
-      {!scopeReady && active && active !== "interviews" && (
+      {active === "cv" && <PlanningStudio activeProfile={profile} cvOnly />}
+      {!scopeReady && active && active !== "cv" && active !== "interviews" && (
         current.state === "loading" ? <PanelSkeleton rows={3} /> : <HubEmpty title={tm("scopeUnavailable")} />
       )}
       {active === "requirements" && scopeReady && (
@@ -813,7 +822,7 @@ export function MaterialsHub({ profile, pane, setPane, navigate, hidden, workspa
           canOpenMaterial={(tool) => canOpenPane(tool === "vault" ? "documents" : "essays")}
         />
       )}
-      {active === "documents" && <Shelf route="materials/documents" profileId={profile.id} />}
+      {active === "documents" && <Shelf quiet route="materials/documents" profileId={profile.id} />}
       {active === "documents" && scopeReady && (
         <div className="space-y-4">
           <MaterialToolPicker
@@ -979,38 +988,26 @@ export function VisaHub({ profile, pane, setPane, navigate, hidden }: HubProps) 
   const { panes, visible, label } = usePanes("visa");
   const active = useActivePane(pane, visible, hidden);
   // The departure pane's two planners switch instead of stacking.
-  const locale = useLocale();
-  const [practice, setPractice] = useState(false);
   const [departureView, setDepartureView] = useState<"pre" | "arrival">("pre");
   if (!profile) return <MissingProfile />;
 
+  if (active === "speaking") return (
+    <SpeakingPractice
+      visa={<VisaSpeakingAssistant activeProfile={profile} />}
+      onDocuments={visible.some(p => p.id === "visa") && !hidden.includes("visa") ? () => setPane("visa") : undefined}
+    />
+  );
   return (
     <HubPage
       compactHeader
       title={label}
       intro={t("introVisa")}
-      primaryLabel={active !== "visa" ? t("primaryVisa") : undefined}
-      onPrimary={active !== "visa" ? () => setPane("visa") : undefined}
       panes={panes}
       activePane={active || undefined}
       onPaneChange={setPane}
       hiddenPanes={hidden}
-      note={active === "speaking" ? undefined : { tone: "warn", text: td("visa"), compact: true }}
+      note={{ tone: "warn", text: td("visa"), compact: true }}
     >
-      {/* The simulator used to render 1,500 px BELOW the requirements wall in
-          one shared "visa" tab. Now every tool owns its pane and the
-          simulator IS the default landing pane of this hub. */}
-      {active === "speaking" && <>
-        <div className="flex flex-wrap gap-2">
-          <Button variant={!practice ? "primary" : "outline"} type="button" aria-pressed={!practice} onClick={()=>setPractice(false)}>
-            {locale==="uz"?"Viza suhbati":locale==="ru"?"Визовое интервью":"Visa interview"}
-          </Button>
-          <Button variant={practice ? "primary" : "outline"} type="button" aria-pressed={practice} onClick={()=>setPractice(true)}>
-            {locale==="uz"?"Speaking mashqlari":locale==="ru"?"Разговорная практика":"Speaking practice"}
-          </Button>
-        </div>
-        {practice ? <SpeakingPractice /> : <VisaSpeakingAssistant activeProfile={profile} />}
-      </>}
       {active === "visa" && (
         <VisaCenterPanel profileId={profile.id} onNavigateTab={navigate} hideApostille />
       )}
@@ -1057,9 +1054,7 @@ export function GuidanceHub({ profile, pane, setPane, navigate, hidden }: HubPro
       compactHeader
       title={label}
       intro={t("introGuidance")}
-      primaryLabel={active !== "mentor" ? t("primaryGuidance") : undefined}
-      onPrimary={active !== "mentor" ? () => setPane("mentor") : undefined}
-      panes={panes}
+      panes={active === "faq" ? panes : panes.filter(p=>p.id !== "faq")}
       activePane={active || undefined}
       onPaneChange={setPane}
       hiddenPanes={hidden}
@@ -1114,8 +1109,11 @@ export function GuidanceHub({ profile, pane, setPane, navigate, hidden }: HubPro
 export function CommunityHub({ profile, pane, setPane, hidden }: HubProps) {
   const t = useTranslations("hubs");
   const td = useTranslations("disclaimers");
+  const locale = useLocale();
   const { panes, visible, label } = usePanes("community");
-  const active = useActivePane(pane, visible, hidden);
+  const storyAvailable = !hidden.includes("stories") && !hidden.includes("profile");
+  const requested = useActivePane(pane, visible, hidden);
+  const active = storyAvailable && pane === "stories" ? "stories" : requested;
   const [courseTool, setCourseTool] = useState<"courses" | "providers">("courses");
   if (!profile) return <MissingProfile />;
 
@@ -1124,14 +1122,13 @@ export function CommunityHub({ profile, pane, setPane, hidden }: HubProps) {
       compactHeader
       title={label}
       intro={t("introCommunity")}
-      primaryLabel={active !== "forum" ? t("primaryCommunity") : undefined}
-      onPrimary={active !== "forum" ? () => setPane("forum") : undefined}
-      panes={panes}
+      panes={storyAvailable ? [...panes,{id:"stories",label:compactText(locale,"Talabalar tajribasi","Student stories","Истории студентов")}] : panes}
       activePane={active || undefined}
       onPaneChange={setPane}
       hiddenPanes={hidden}
       note={{ tone: "info", text: td("community") }}
     >
+      {active === "stories" && <SuccessStories key={profile.id} activeProfile={profile} />}
       {active === "forum" && <ForumSection activeProfile={profile} isModerator={profile.isAdmin ?? false} />}
       {active === "courses" && (
         <div className="space-y-4">

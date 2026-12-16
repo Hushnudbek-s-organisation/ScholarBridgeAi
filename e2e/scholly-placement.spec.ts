@@ -22,12 +22,13 @@ test("Scholly clears the measured dock on desktop", async ({ page }) => {
   test.setTimeout(120_000);
   await openDashboard(page, 1440);
   const launcher = page.getByRole("button", { name: "Open Scholly chat" });
-  await expect(launcher).toHaveCSS("width", "128px");
-  await expect(launcher).toHaveCSS("height", "128px");
+  await expect(launcher).toHaveCSS("width", "84px");
+  await expect(launcher).toHaveCSS("height", "84px");
   const dock = await page.getByTestId("grouped-dock").boundingBox();
   const companion = await launcher.boundingBox();
-  expect(dock!.y - companion!.y - companion!.height).toBeCloseTo(12, 0);
-  expect(1440 - companion!.x - companion!.width).toBeCloseTo(12, 0);
+  expect(dock!.x + dock!.width).toBeLessThan(companion!.x);
+  expect(844 - companion!.y - companion!.height).toBeCloseTo(7, 0);
+  expect(1440 - companion!.x - companion!.width).toBeCloseTo(18, 0);
 });
 
 test("Scholly docks on mobile, keeps a dragged position, and yields to the keyboard", async ({ page }) => {
@@ -35,12 +36,16 @@ test("Scholly docks on mobile, keeps a dragged position, and yields to the keybo
   await openDashboard(page, 390);
   const launcher = page.locator(".sb-scholly-launcher");
   const dock = page.getByTestId("grouped-dock");
-  await expect(launcher).toHaveCSS("width", "112px");
-  await expect(launcher).toHaveCSS("height", "112px");
+  await expect(launcher).toHaveCSS("width", "44px");
+  await expect(launcher).toHaveCSS("height", "44px");
   await expect(launcher).toHaveAttribute("data-placement", "dock");
   await expect(page.locator("html")).toHaveAttribute("data-scholly-docked", "");
   const initial = (await launcher.boundingBox())!;
-  expect(initial.y + initial.height).toBeLessThan((await dock.boundingBox())!.y);
+  const bar = (await dock.boundingBox())!;
+  expect(initial.y + initial.height / 2).toBeCloseTo(bar.y + bar.height / 2, 0);
+  expect(bar.x + bar.width - initial.x - initial.width).toBeCloseTo(6, 0);
+  const more = (await dock.locator(".sb-dock-trigger").last().boundingBox())!;
+  expect(more.x + more.width).toBeLessThanOrEqual(initial.x);
 
   await page.mouse.move(initial.x + initial.width / 2, initial.y + initial.height / 2);
   await page.mouse.down();
@@ -85,17 +90,11 @@ test("Scholly docks on mobile, keeps a dragged position, and yields to the keybo
   await expect(launcher).toBeVisible();
   await expect(page.locator("html")).toHaveAttribute("data-scholly-docked", "");
 
-  // Speaking studios use their own plain 3D orb, never a second floating
-  // Scholly. Returning to another page must restore the same docked size.
-  for (const route of ["visa/speaking", "visa/daily-speaking"]) {
+  // Setup keeps the launcher in the dock. The open practice room owns its own orb.
+  for (const route of ["visa/speaking", "visa/daily-speaking", "payments", "materials/documents"]) {
     await page.evaluate(hash => { window.location.hash = hash; }, route);
-    await expect(launcher).toHaveCount(0);
-    await expect(page.locator("html")).not.toHaveAttribute("data-scholly-docked");
-  }
-  for (const route of ["payments", "materials/documents"]) {
-    await page.evaluate(hash => { window.location.hash = hash; }, route);
-    await expect(launcher).toHaveCSS("width", "112px");
-    await expect(launcher).toHaveCSS("height", "112px");
+    await expect(launcher).toHaveCSS("width", "44px");
+    await expect(launcher).toHaveCSS("height", "44px");
     await expect(launcher).toHaveAttribute("data-motion", "idle");
   }
 });

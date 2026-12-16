@@ -26,7 +26,6 @@ import { announceSchollyPointsChanged } from "@/lib/scholly-points-client";
 import { PageTransition } from "@/components/motion";
 import {
   DEFAULT_HIDDEN_NAV_ITEMS,
-  NAV_UTILITY_SECTIONS,
   isProfileEditorTarget,
   parseHiddenNav,
   resolveNavTarget,
@@ -34,7 +33,6 @@ import {
 } from "@/lib/navSections";
 import { AppNote } from "@/components/AppNote";
 import styles from "./HomeClient.module.css";
-import { SectionIntro } from "@/components/SectionIntro";
 import { TelegramNudge } from "@/components/telegram/TelegramNudge";
 import { DailyStreakCard } from "@/components/DailyStreakCard";
 import { PanelSkeleton } from "@/components/ui/PanelSkeleton";
@@ -65,8 +63,8 @@ const StudyMap = dynamic(() => import("@/components/StudyMap").then((m) => m.Stu
 const ParentDashboard = dynamic(() => withFeatureMessages(import("@/components/ParentDashboard").then((m) => m.ParentDashboard)), { loading: panelLoading });
 const loadNavbar = () => import("@/components/Navbar").then((module) => module.Navbar);
 const Navbar = dynamic(loadNavbar);
+const SectionDirectory = dynamic(() => import("@/components/Navbar").then(m => m.SectionDirectory));
 const AdminPanel = dynamic(() => withFeatureMessages(import("@/components/AdminPanel").then((m) => m.AdminPanel)), { loading: panelLoading });
-const GuidedJourneyBar = dynamic(() => import("@/components/GuidedJourneyBar").then((m) => m.GuidedJourneyBar), { loading: () => null });
 const TelegramSettings = dynamic(() => withFeatureMessages(import("@/components/telegram/TelegramSettings").then((m) => m.TelegramSettings)), { loading: panelLoading });
 const SchollySettings = dynamic(() => import("@/components/SchollySettings").then((m) => m.SchollySettings), { loading: panelLoading });
 const SessionsPanel = dynamic(() => withFeatureMessages(import("@/components/SessionsPanel").then((m) => m.SessionsPanel)), { loading: panelLoading });
@@ -712,14 +710,14 @@ export function Home({
   // Global search (spec §34) asks the page to focus a record it found.
   useEffect(() => {
     const onFocus = (e: Event) => {
-      const detail = (e as CustomEvent<{ kind: string; id?: string | number; title?: string; universityId?: number; query?: string }>).detail;
+      const detail = (e as CustomEvent<{ kind: string; id?: string | number; title?: string; universityId?: number; query?: string; savedOnly?: boolean }>).detail;
       if (!detail) return;
       if (detail.kind === "university" || detail.kind === "program" || detail.kind === "university-filter") {
         const filter = detail.kind === "university-filter";
         const id = Number(detail.kind === "program" ? detail.universityId : detail.id);
         if (!filter && (!Number.isSafeInteger(id) || id <= 0)) return;
         setUniversityFocus({
-          id: filter ? null : id, query: filter ? detail.query : undefined,
+          id: filter ? null : id, query: filter ? detail.query : undefined, savedOnly: filter && detail.savedOnly,
           programId: detail.kind === "program" ? Number(detail.id) : undefined,
           requestId: ++universityFocusSequence.current,
         });
@@ -1227,18 +1225,6 @@ export function Home({
           />
         )}
         {view==="app" && activeProfile?.onboardingCompleted && activeTab!=="admin" && <StudentPath key={activeProfile.id} profile={activeProfile} section={activeTab} pane={activePane} saved={savedUniversities.length} navigate={handleNavigateTab} hidden={hiddenNav}/>}
-        {/* Keep the application guide on student workspaces. Account tools stand alone. */}
-        {view === "app" && activeProfile && activeProfile.onboardingCompleted !== false && activeTab !== "dashboard" && !NAV_UTILITY_SECTIONS.some(section=>section.id===activeTab) && (
-          <div className="mb-3 empty:hidden">
-            <GuidedJourneyBar
-              activeProfile={activeProfile}
-              savedUniversityCount={savedUniversities.length}
-              savedScholarshipCount={savedScholarships.length}
-              onNavigate={handleNavigateTab}
-              onOpenProfileModal={() => openProfileModal(false)}
-            />
-          </div>
-        )}
         {/* Sections swap with a short cross-fade + lift. The outer profile key
             is also an isolation boundary: unmount every profile-scoped loader,
             checklist and draft immediately when the selected student changes. */}
@@ -1502,11 +1488,7 @@ export function Home({
             <AdminPanel activeProfile={activeProfile} onOpenProfileEditor={() => openProfileModal(false)} />
           )}
 
-          {/* One-line "what is this page?" help for newcomers (admin-editable).
-              Module 2: it sits at the BOTTOM of every section now — the main
-              content leads, the explanation is one quiet chip away (opened
-              sections expand it in place; it never pushes the page down). */}
-          {!(activeProfile && !activeProfile.onboardingCompleted) && <SectionIntro section={activeTab} />}
+          {activeTab === "directory" && <SectionDirectory hidden={hiddenNav} navigate={handleNavigateTab} />}
           </ChunkErrorBoundary>
         </PageTransition>
         </div>

@@ -5,7 +5,7 @@ import {DashboardTools} from "./DashboardTools";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import {
-  ArrowRight, Bookmark, CalendarDays, CheckCircle2, ChevronLeft, ChevronRight,
+  ArrowRight, Bookmark, LayoutGrid, CalendarDays, CheckCircle2, ChevronLeft, ChevronRight,
   Circle, FileCheck2, ListChecks, Sparkles, Target,
 } from "lucide-react";
 import Image from "next/image";
@@ -238,7 +238,7 @@ export function DashboardOverview({ showSpeaking, onResume,data, primaryTitle, p
   }
 
   const monthDays = useMemo(() => {
-    const offset = new Date(month.getFullYear(), month.getMonth(), 1).getDay();
+    const offset = (new Date(month.getFullYear(), month.getMonth(), 1).getDay() + 6) % 7;
     const count = new Date(month.getFullYear(), month.getMonth() + 1, 0).getDate();
     return [...Array(offset).fill(null), ...Array.from({ length: count }, (_, i) => i + 1)];
   }, [month]);
@@ -246,9 +246,9 @@ export function DashboardOverview({ showSpeaking, onResume,data, primaryTitle, p
     ? ["Yanvar","Fevral","Mart","Aprel","May","Iyun","Iyul","Avgust","Sentabr","Oktabr","Noyabr","Dekabr"][month.getMonth()] + " " + month.getFullYear()
     : new Intl.DateTimeFormat(locale, { month: "long", year: "numeric" }).format(month);
   const weekdays = useMemo(() => {
-    if (locale === "uz") return ["Yak","Du","Se","Cho","Pa","Ju","Sha"];
+    if (locale === "uz") return ["Du","Se","Cho","Pa","Ju","Sha","Yak"];
     const format = new Intl.DateTimeFormat(locale, { weekday: "short" });
-    return Array.from({ length: 7 }, (_, i) => format.format(new Date(2026, 0, 4 + i)));
+    return Array.from({ length: 7 }, (_, i) => format.format(new Date(2026, 0, 5 + i)));
   },[locale]);
   const deadlinesByDate = useMemo(() => {
     const grouped = new Map<string, JourneyDashboard["deadlines"]>();
@@ -320,18 +320,22 @@ export function DashboardOverview({ showSpeaking, onResume,data, primaryTitle, p
   return <>
     <header className="sb-overview-heading">
       <h1>{greetingBefore}<span>{data.profile.name}</span>{greetingAfter}</h1>
+      <Button variant="ghost" onClick={() => window.dispatchEvent(new CustomEvent("scholarbridge:focus-record", { detail: {kind:"university-filter", savedOnly:true, query:""} }))}>
+        <Bookmark size={16} aria-hidden/>{locale==="uz"?"Saqlanganlar":locale==="ru"?"Сохранённые":"Saved"}{data.activity && " · "+data.activity.savedUniversities}
+      </Button>
+      <Button variant="outline" onClick={() => onNavigate("directory")}>
+        <LayoutGrid size={16} aria-hidden/>{locale==="uz"?"Barcha bo‘limlar":locale==="ru"?"Все разделы":"All sections"}
+      </Button>
     </header>
-    {showSpeaking && <div className="sb-speech-frame"><SpeakingShortcut onOpen={() => onNavigate("visa/speaking")} /></div>}
-    <DashboardTools owner={profileId} go={onResume??onNavigate} hidden={hidden} change={change} order={order} reorder={reorder} sections={[t("ccApplications"),t("overviewRecommended"),locale==="uz"?"Kunlik vazifa":locale==="ru"?"Задание дня":"Daily mission"]}/>
     <div className="sbOverviewTopGrid">
       <section className="sb-overview-panel sb-overview-hero sbOverviewNextStep" data-testid="dashboard-next-action">
         <div className="sb-overview-hero-copy">
-          <h2>{t("overviewNextAction")}</h2>
+          <h2>{locale==="uz"?"Keyingi qadam":t("overviewNextAction")}</h2>
           <p className="sb-overview-action-title">{primaryTitle}</p>
           <p className="sbOverviewDetail">{primaryDetail}</p>
           <div className="sb-overview-actions">
             <Button data-action="primary" onClick={() => onNavigate(primaryTab)}>{primaryLabel}<ArrowRight aria-hidden className="h-4 w-4" /></Button>
-            <Button variant="unstyled" type="button" className="sbOverviewStudyPlan" onClick={() => onNavigate("study-plan")}><CalendarDays aria-hidden />{t("overviewStudyPlan")}</Button>
+            <Button variant="unstyled" type="button" className="sbOverviewStudyPlan" onClick={() => onNavigate("tasks/tasks")}><CalendarDays aria-hidden />{locale==="uz"?"Vazifalar va taqvim":locale==="ru"?"Задачи и календарь":"Tasks & calendar"}</Button>
           </div>
           <p className="sb-overview-stage">{t("overviewCurrentStage", { stage: currentStage })}</p>
         </div>
@@ -340,7 +344,7 @@ export function DashboardOverview({ showSpeaking, onResume,data, primaryTitle, p
         </div>
       </section>
       <section className="sb-overview-panel sbOverviewPlan">
-        <h2><FileCheck2 aria-hidden />{t("overviewPlan")}</h2>
+        <h2><FileCheck2 aria-hidden />{locale==="uz"?"Ariza rejasi":t("overviewPlan")}</h2>
         <ol>
           {data.journey.stages.slice(0, 4).map((stage) => <li key={stage.id}>
             <span className={stage.done ? "sbOverviewDone" : "sbOverviewStageCircle"}>{stage.done ? <CheckCircle2 aria-hidden /> : <Circle aria-hidden />}</span>
@@ -349,20 +353,27 @@ export function DashboardOverview({ showSpeaking, onResume,data, primaryTitle, p
           </li>)}
         </ol>
       </section>
+      {showSpeaking && <div className="sb-speech-frame"><SpeakingShortcut onOpen={() => onNavigate("visa/speaking")} /></div>}
     </div>
 
     <div className="sbOverviewMiddleGrid">
-      {tasks.length > 0 && <section className="sb-overview-panel sbOverviewTasks">
-        <h2><ListChecks aria-hidden />{locale==="uz"?"Bugungi qadamlar":locale==="ru"?"План на сегодня":"Today’s steps"} · {tasks.length}</h2>
+      <section className="sb-overview-panel sbOverviewTasks">
+        <h2><ListChecks aria-hidden />{locale==="uz"?"Navbatdagi ishlar":locale==="ru"?"План на сегодня":"Today’s steps"} · {tasks.length}</h2>
+        {!tasks.length && <div className="flex flex-1 flex-col items-start justify-center gap-3 py-5">
+          <p className="text-sm text-slate-600 dark:text-slate-300">{locale==="uz"?"Hozircha boshqa vazifa yo‘q.":locale==="ru"?"Других задач пока нет.":"No other tasks yet."}</p>
+          <Button variant="outline" onClick={() => onNavigate("tasks/tasks")}>
+            {locale==="uz"?"Vazifalar va reja":locale==="ru"?"Задачи и план":"Tasks & plan"}<ArrowRight size={16} aria-hidden/>
+          </Button>
+        </div>}
         <ul>{tasks.map((task,i) => <li key={task.id}>
           <span className="sbOverviewTaskDot">{i+1}</span>
           <Button variant="unstyled" type="button" onClick={() => onNavigate(task.tab)}><strong>{getStepTitle(task)}</strong><small>{getStepDetail(task)}</small></Button>
           <ArrowRight aria-hidden className="sbOverviewChevron" />
         </li>)}</ul>
-        <Button variant="unstyled" type="button" className="sbOverviewMoreLink" onClick={() => onNavigate("tasks")}>{t("overviewAllTasks")} <ArrowRight aria-hidden /></Button>
-      </section>}
+        {tasks.length > 0 && <Button variant="unstyled" type="button" className="sbOverviewMoreLink" onClick={() => onNavigate("tasks")}>{t("overviewAllTasks")} <ArrowRight aria-hidden /></Button>}
+      </section>
       <section className="sb-overview-panel sbOverviewCalendar">
-        <h2><CalendarDays aria-hidden />{t("overviewDeadlines")}</h2>
+        <h2><CalendarDays aria-hidden />{locale==="uz"?"Yaqin muddatlar":t("overviewDeadlines")}</h2>
         <div className="sbOverviewCalendarBody">
           <div className="sbOverviewMonthPanel">
             <div className="sbOverviewMonthTitle">
@@ -384,7 +395,6 @@ export function DashboardOverview({ showSpeaking, onResume,data, primaryTitle, p
               <strong>{deadline.kind === "departure" ? tDeparture("dateLabel") : deadline.title}</strong>
               <span className="sbOverviewDeadlineChip" data-urgent={deadline.daysRemaining != null && deadline.daysRemaining >= 0 && deadline.daysRemaining <= 3 || undefined}>{dayLabel(deadline.daysRemaining)}</span>
             </Button>) : <p>{t("overviewNoDeadlines")}</p>}
-            {!tasks.length && <Button variant="unstyled" type="button" className="sbOverviewMoreLink" onClick={() => onNavigate("tasks")}>{t("overviewAllTasks")} <ArrowRight aria-hidden /></Button>}
             <Button variant="unstyled" className="sbOverviewOpenCalendar" type="button" onClick={() => onNavigate("tasks/deadlines")}><CalendarDays aria-hidden />{t("overviewOpenCalendar")}</Button>
           </div>
         </div>
@@ -488,6 +498,7 @@ export function DashboardOverview({ showSpeaking, onResume,data, primaryTitle, p
     </section>}
 
     </div>
+    <DashboardTools owner={profileId} go={onResume??onNavigate} hidden={hidden} change={change} order={order} reorder={reorder} sections={[t("ccApplications"),t("overviewRecommended"),locale==="uz"?"Kunlik vazifa":locale==="ru"?"Задание дня":"Daily mission"]}/>
     <div ref={weeklyPanel}><SchollyWeeklyReport profileId={profileId} onNavigate={onNavigate} /></div>
   </>;
 }

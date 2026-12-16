@@ -119,7 +119,15 @@ check("mobile menu, brand and global search use labelled 44px targets",
 check("notification bell is a 44×44px target wherever it appears", /min-h-11 min-w-11/.test(source.notificationBell));
 check("destination tabs retain 44px minimum touch targets", /min-h-11 min-w-11/.test(source.hubsUi));
 check("destination tabs control real, hidden-or-visible tab panels", /aria-controls=\{`hub-panel-\$\{pane\.id\}`\}/.test(source.hubsUi) && /role="tabpanel"/.test(source.hubsUi) && /hidden=\{!isActive\}/.test(source.hubsUi));
-check("university filters have accessible names, including the tuition range", /aria-label=\{t\("exCountryAll"\)\}/.test(source.explorer) && /aria-label=\{t\("exSortLabel"\)\}/.test(source.explorer) && /htmlFor=\{`\$\{idPrefix\}-max-tuition`\}/.test(source.explorer) && /id=\{`\$\{idPrefix\}-max-tuition`\}/.test(source.explorer) && /renderUniversityFilters\("university"\)/.test(source.explorer) && /renderUniversityFilters\("mobile-university"\)/.test(source.explorer));
+check("university filters have accessible names, including the tuition range",
+  source.explorer.includes('const countryLabel = useTranslations("scholarshipDetail")("allCountries")') &&
+  source.explorer.includes("aria-label={countryLabel}") &&
+  /<select[^>]*value=\{major\}[\s\S]*?aria-label=\{[^}]*"Field of study"\}/.test(source.explorer) &&
+  source.explorer.includes('aria-label={t("exSortLabel")}') &&
+  source.explorer.includes('htmlFor={`${idPrefix}-max-tuition`}') &&
+  source.explorer.includes('id={`${idPrefix}-max-tuition`}') &&
+  source.explorer.includes('renderUniversityFilters("university")') &&
+  source.explorer.includes('renderUniversityFilters("mobile-university")'));
 const scholarshipUi = source.scholarship + source.scholarshipFilters;
 check("shared search and scholarship filters have accessible names",
   source.palette.includes('aria-label={searchLabel ?? t("searchPlaceholder")}') &&

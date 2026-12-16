@@ -72,10 +72,17 @@ test("public university catalogue searches and filters real seeded records", asy
   });
   expect(session.status()).toBe(200);
   await page.goto("/#universities/search");
-  const search = page.getByRole("textbox", { name: /search/i });
-  await expect(search).toBeVisible();
-  const searchResponse = page.waitForResponse((response) => response.url().includes("/api/universities?") && response.ok());
+  await expect(page.locator('[data-sb-pane="search"]')).toBeVisible();
+  await page.getByRole("button", { name: /search universities, programs/i }).click();
+  const search = page.getByRole("dialog").getByRole("combobox");
   await search.fill("Phase12 E2E");
+  const searchResponse = page.waitForResponse((response) => {
+    const url = new URL(response.url());
+    return url.pathname === "/api/universities" && url.searchParams.get("search") === "Phase12 E2E"
+      && url.searchParams.get("view") === "expanded" && response.ok();
+  });
+  await search.press("Enter");
+  await expect(page.locator(".sb-query-chip")).toHaveText("Phase12 E2E");
   const cataloguePayload = await (await searchResponse).json() as { universities?: Array<Record<string, unknown>> };
   const unverifiedApiRow = cataloguePayload.universities?.find((university) => university.name === fixtures.unverifiedUniversityName);
   expect(unverifiedApiRow).toBeDefined();
@@ -84,8 +91,9 @@ test("public university catalogue searches and filters real seeded records", asy
   }
   await expect(page.getByText(fixtures.verifiedUniversityName, { exact: true })).toBeVisible();
   await expect(page.getByText(fixtures.unverifiedUniversityName, { exact: true })).toBeVisible();
-  await search.fill("");
-  const country = page.getByRole("combobox", { name: /all destinations/i });
+  await page.getByRole("button", { name: /Clear search.*Phase12 E2E/i }).click();
+  await expect(page.locator(".sb-query-chip")).toHaveCount(0);
+  const country = page.getByRole("combobox", { name: en.scholarshipDetail.allCountries, exact: true });
   await country.selectOption("Germany");
   await expect(page.getByText(fixtures.verifiedUniversityName, { exact: true })).toBeVisible();
   await expect(page.getByText(fixtures.unverifiedUniversityName, { exact: true })).toHaveCount(0);

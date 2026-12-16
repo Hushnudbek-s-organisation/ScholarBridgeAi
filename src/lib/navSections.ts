@@ -495,11 +495,19 @@ export function resolveNavTarget(id: string, pane?: string | null): NavTarget | 
   }
   const wantedPane = inlinePane ?? pane ?? null;
 
+  // The section directory lists the signed-in user's visible routes.
+  if (clean === "directory") return { section: clean, pane: null, utility: true };
+
   const utility = NAV_UTILITY_SECTIONS.find((u) => u.id === clean);
   if (utility) return { section: utility.id, pane: null, utility: true };
 
   const destination = NAV_SECTIONS.find((s) => s.id === clean);
   if (destination) {
+    if ((destination.id === "materials" && wantedPane === "cv") ||
+        (destination.id === "community" && wantedPane === "stories") ||
+        (destination.id === "funding" && wantedPane === "deposits")) {
+      return { section: destination.id, pane: wantedPane, utility: false };
+    }
     // Deep-link existing finance pills without duplicating them in the main menu.
     if (destination.id === "funding" && (wantedPane === "waivers" || wantedPane === "templates"))
       return {section:"funding",pane:wantedPane,utility:false};

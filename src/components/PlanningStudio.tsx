@@ -194,10 +194,11 @@ const EMPTY_OVERRIDES: CustomOverridesState = {
 };
 
 interface PlanningStudioProps {
+  cvOnly?: boolean;
   activeProfile: StudentProfile | null;
 }
 
-export function PlanningStudio({ activeProfile }: PlanningStudioProps) {
+export function PlanningStudio({ activeProfile, cvOnly = false }: PlanningStudioProps) {
   const tCv = useTranslations("cvBuilder");
   const tPortfolio = useTranslations("costPlanner");
   const t = useTranslations("costPlanner.studio");
@@ -237,7 +238,7 @@ export function PlanningStudio({ activeProfile }: PlanningStudioProps) {
   // the newly saved row lands in "Your saved awards" (server is the truth).
   const [savedAwardNonce, setSavedAwardNonce] = useState(0);
 
-  const [tab, setTab] = useState<(typeof TABS)[number]["id"]>("cost");
+  const [tab, setTab] = useState<(typeof TABS)[number]["id"]>(cvOnly ? "cv" : "cost");
   const [copied, setCopied] = useState(false);
   const [copyFailedKey, setCopyFailedKey] = useState<string | null>(null);
 
@@ -384,7 +385,7 @@ export function PlanningStudio({ activeProfile }: PlanningStudioProps) {
 
   return (
     <div className="space-y-4">
-      <div className="rounded-overlay border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
+      {!cvOnly && <div className="rounded-overlay border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
         <h2 className="text-lg font-bold text-slate-900 dark:text-slate-100">{tPortfolio("studioTitle")}</h2>
         <p className="mt-0.5 text-sm text-slate-500">
           {t("intro")}
@@ -661,7 +662,7 @@ export function PlanningStudio({ activeProfile }: PlanningStudioProps) {
             </span>
           </div>
         )}
-      </div>
+      </div>}
 
       {(error || (tab === "cv" && copyFailedKey === requestKey)) && (
         <div className="rounded-surface border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800">{error ? t("failed") : ts("copyFailed")}</div>
