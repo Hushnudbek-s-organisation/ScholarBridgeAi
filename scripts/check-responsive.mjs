@@ -16,6 +16,7 @@ const source = {
   journey: read("src/components/journey/JourneyControlCenter.tsx"),
   workspace: read("src/components/journey/ApplicationWorkspacePanel.tsx"),
   navbar: read("src/components/Navbar.tsx"),
+  palette: read("src/components/CommandPalette.tsx"),
   groupedDock: read("src/components/GroupedDock.tsx"),
   notificationBell: read("src/components/NotificationBell.tsx"),
   hubsUi: read("src/components/ui/hubs.tsx"),
@@ -106,13 +107,24 @@ check("shared growth segmented controls wrap labels instead of scrolling horizon
 check("mobile navigation respects the measured dock and bottom safe-area inset", source.navbar.includes("<GroupedDock") && source.groupedDock.includes('"--sb-dock-height"') && source.globals.includes("bottom: calc(var(--sb-dock-gap) + var(--sb-keyboard-offset) + env(safe-area-inset-bottom, 0px))") && source.homeClient.includes("sb-dock-clearance"));
 check("mobile navigation keeps wrapping drawer labels and untruncated dock labels", source.navbar.includes("break-words whitespace-normal") && !source.groupedDock.includes("truncate") && source.groupedDock.includes("group.shortLabel??group.label"));
 check("phone/tablet app buttons and text fields receive at least 44px touch targets", /@media \(max-width: 1023px\)/.test(source.globals) && /min-width: 44px/.test(source.globals) && /min-height: 44px/.test(source.globals));
-check("mobile app header menu, brand and search controls meet 44px targets", (source.navbar.match(/h-11 w-11/g) ?? []).length >= 2 && /min-h-11 min-w-0 items-center gap-2/.test(source.navbar) && /aria-label=\{t\("openMenu"\)\}/.test(source.navbar) && /aria-label=\{t\("searchButton"\)\}/.test(source.navbar));
+// The responsive minimum applies to the three actual button elements. The
+// menu changes its accessible name when it switches from a drawer to a rail.
+check("mobile menu, brand and global search use labelled 44px targets",
+  ["sb-shell-menu", "sb-shell-brand", "sb-global-search"].every(name =>
+    source.navbar.split("<Button ").some(part => {
+      const props = part.split("</Button>")[0];
+      return props.includes(name) && props.includes("aria-label=") && !props.includes("data-touch-size-exempt");
+    })) && source.navbar.includes('t("openMenu")') && source.navbar.includes("aria-label={searchLabel}")
+    && source.globals.includes(":is(button,") && source.globals.includes("min-width: 44px") && source.globals.includes("min-height: 44px"));
 check("notification bell is a 44×44px target wherever it appears", /min-h-11 min-w-11/.test(source.notificationBell));
 check("destination tabs retain 44px minimum touch targets", /min-h-11 min-w-11/.test(source.hubsUi));
 check("destination tabs control real, hidden-or-visible tab panels", /aria-controls=\{`hub-panel-\$\{pane\.id\}`\}/.test(source.hubsUi) && /role="tabpanel"/.test(source.hubsUi) && /hidden=\{!isActive\}/.test(source.hubsUi));
 check("university filters have accessible names, including the tuition range", /aria-label=\{t\("exCountryAll"\)\}/.test(source.explorer) && /aria-label=\{t\("exSortLabel"\)\}/.test(source.explorer) && /htmlFor=\{`\$\{idPrefix\}-max-tuition`\}/.test(source.explorer) && /id=\{`\$\{idPrefix\}-max-tuition`\}/.test(source.explorer) && /renderUniversityFilters\("university"\)/.test(source.explorer) && /renderUniversityFilters\("mobile-university"\)/.test(source.explorer));
 const scholarshipUi = source.scholarship + source.scholarshipFilters;
-check("scholarship search and filters have accessible names", /aria-label=\{t\("searchPlaceholder"\)\}/.test(scholarshipUi) && /aria-label=\{t\("allCountries"\)\}/.test(scholarshipUi) && /aria-label=\{t\("allCoverage"\)\}/.test(scholarshipUi));
+check("shared search and scholarship filters have accessible names",
+  source.palette.includes('aria-label={searchLabel ?? t("searchPlaceholder")}') &&
+  source.palette.includes('kind: "scholarship-filter"') &&
+  scholarshipUi.includes('aria-label={t("allCountries")}') && scholarshipUi.includes('aria-label={t("allCoverage")}'));
 // Seven labelled dropdowns: the five catalogue dimensions plus the two
 // personal ones (chance, fit), which render only for a loaded profile.
 check("scholarship filter dropdowns are labelled, 44px tall and sit in the toolbar (no side panel)", (source.scholarshipFilters.match(/htmlFor=\{`\$\{idPrefix\}-/g) ?? []).length === 7 && (source.scholarshipFilters.match(/id=\{`\$\{idPrefix\}-/g) ?? []).length === 7 && /idPrefix = "scholarship-filter"/.test(source.scholarshipFilters) && /idPrefix="mobile-scholarship-filter"/.test(source.scholarship) && /min-h-11/.test(source.scholarshipFilters) && !/lg:sticky/.test(source.scholarship));

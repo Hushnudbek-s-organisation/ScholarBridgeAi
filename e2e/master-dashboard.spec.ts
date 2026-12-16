@@ -413,6 +413,15 @@ test("compact header, dock switch, speaking and shared catalogue search", async 
   for (const width of [390, 320, 768, 1024]) {
     await page.setViewportSize({width,height:844});
     await expect(title).toBeVisible();
+    if (width < 1024) {
+      for (const selector of [".sb-shell-menu", ".sb-shell-brand", ".sb-global-search", ".sb-dock-switch"]) {
+        const control = page.locator(selector);
+        await expect(control).toHaveAccessibleName(/.+/);
+        const box = await control.boundingBox();
+        expect(box?.width).toBeGreaterThanOrEqual(44);
+        expect(box?.height).toBeGreaterThanOrEqual(44);
+      }
+    }
     await screenshot("new-catalog-" + width);
     expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width+1);
   }
