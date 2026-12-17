@@ -133,7 +133,10 @@ test("landing language changes preserve the interactive controls", async ({ page
   await expect(preset).toHaveClass(/is-active/);
   await expect(page.locator("#budgetSlider")).toHaveValue("0");
 
-  await page.locator('[data-scene="2"]').click();
+  await page.evaluate(() => window.scrollTo({
+    top: (document.documentElement.scrollHeight - innerHeight) * 0.7,
+    behavior: "instant",
+  }));
   const scene = page.locator("#sceneLayer2");
   await expect(scene).toHaveClass(/is-active/);
   await expect(scene).toHaveCSS("background-image", /bg2[^/]*\.webp/);
