@@ -376,7 +376,9 @@ function stateFor(
 ): RequirementItem["state"] {
   if (section === "documents" && progress.hasDocument(itemKey.replace(/^documents?\./, ""))) return "met";
   if (section === "essays" && progress.hasEssay(itemKey.replace(/^essays?\./, ""))) return "met";
-  if (section === "recommendations" && progress.recommendationSubmitted > 0) return "met";
+  if (section === "recommendations" && progress.recommendationSubmitted > 0) {
+    return progress.recommendationSubmitted >= Math.max(1, progress.recommendationNeeded) ? "met" : "in_progress";
+  }
   if (section === "testing" && progress.testPlanScore(itemKey.replace(/^testing?\./, "")) != null) return "met";
   if (section === "finance" && (progress.financeItemsTotal ?? 0) > 0) return "in_progress";
   return already.has(itemKey) ? "in_progress" : "todo";

@@ -1,4 +1,5 @@
 import {ensureRequirements} from "@/lib/journey/requirements.server";
+import { evidenceType } from "@/lib/journey/checklistReuse";
 import { NextResponse } from "next/server";
 import { and, asc, eq, isNull, or } from "drizzle-orm";
 import { db } from "@/db";
@@ -197,20 +198,33 @@ export async function PATCH(req: Request) {
     if (!row) return jsonError(404, "Requirement not found", "not_found");
     if(row.itemKey==="published.requirement_group")return jsonError(409,"Published policy status is derived from current evidence and original profile records","derived_requirement");
 
-    const status = b.value.status == null ? row.status : oneOf(b.value.status, STATUSES, row.status);
+    const kind = evidenceType(row);
+    const resume = b.value.useEvidence === true;
+    if (resume && (!kind || row.linkedType !== "manual")) {
+      return jsonError(400, "This item cannot be refreshed automatically", "bad_request");
+    }
+    if (b.value.status != null && !STATUSES.some((value) => value === b.value.status)) {
+      return jsonError(400, "Unknown requirement status", "bad_request");
+    }
+    const status = resume ? "todo" : b.value.status == null ? row.status : oneOf(b.value.status, STATUSES, row.status);
+    // A deliberate edit takes precedence over a vault match. Editing a note
+    // or date alone should never change how a checklist item is completed.
+    const evidenceChange = resume ? { linkedType: kind, linkedId: null }
+      : kind && b.value.status != null ? { linkedType: "manual", linkedId: null } : {};
     const due: string | null =
       b.value.dueDate === undefined ? row.dueDate : isoDate(dateOnly(b.value.dueDate));
     await db
       .update(applicationRequirements)
       .set({
-        status,
+        ...evidenceChange,
+        ...(resume || b.value.status != null ? { status, completedAt: status === "done" ? new Date() : null } : {}),
         isRequired: b.value.isRequired == null ? row.isRequired : !!b.value.isRequired,
         instructions: b.value.instructions === undefined ? row.instructions : text(b.value.instructions),
         dueDate: due,
-        completedAt: status === "done" ? new Date() : null,
         updatedAt: new Date(),
       })
-      .where(eq(applicationRequirements.id, id));
+      .where(and(eq(applicationRequirements.id, id), eq(applicationRequirements.profileId, profileId),
+        eq(applicationRequirements.applicationId, applicationId)));
     return NextResponse.json({ ok: true, id, status });
   } catch (err) {
     return serverError("requirements PATCH", err);

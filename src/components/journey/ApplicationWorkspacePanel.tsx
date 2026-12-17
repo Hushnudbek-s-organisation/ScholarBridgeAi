@@ -13,6 +13,7 @@ import { ArrowLeft, ArrowRight, Check, ExternalLink, Lock, RefreshCw } from "luc
 import { Empty, Field, JourneyCard, Loading, Pill, ProgressBar, ProgressRing, SourceTag, daysLabel, inputClass, toneForDays } from "@/components/ui/journey";
 import { Button } from "@/components/ui/Button";
 import { PanelDialog } from "@/components/ui/PanelDialog";
+import { evidenceType } from "@/lib/journey/checklistReuse";
 import { applicationDaysTo, documentReviewRisks, prioritizeRequirements, applicationDeadlineOrder, applicationDecision, applicationPhase, type WorkspaceSection, type WorkspaceSummary } from "@/lib/journey/workspace";
 import { notifyApplicationsChanged } from "@/lib/applicationEvents";
 import { announceSchollySubmission } from "@/lib/scholly-client-events";
@@ -59,6 +60,7 @@ interface WorkspaceData {
     lastVerifiedAt: string | null;
     verificationStatus: string;
     linkedType: string | null;
+    evidenceTitle?: string | null;
   }[];
   documents: { id: number; title: string; docType: string; status: string; expiresAt: string | null; fileUrl: string | null; usage: string }[];
   essays: { id: number; essayType: string; title: string; wordCount: number; versionNumber: number }[];
@@ -194,7 +196,10 @@ export function ApplicationWorkspacePanel({
       const res = await fetch("/api/requirements", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ profileId, applicationId: data?.application?.id ?? applicationId, id, status }),
+        body: JSON.stringify({
+          profileId, applicationId: data?.application?.id ?? applicationId, id,
+          ...(status === "auto" ? { useEvidence: true } : { status }),
+        }),
       });
       const json = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(json.error || t("dvUpdateError"));
@@ -552,6 +557,11 @@ export function ApplicationWorkspacePanel({
                           {r.title}
                           {!r.isRequired && <span className="ml-1 text-xs font-normal uppercase text-slate-500">{t("awOptional")}</span>}
                         </p>
+                        {r.evidenceTitle && (
+                          <p className="break-words text-xs text-emerald-700 dark:text-emerald-300">
+                            {locale === "uz" ? "Avtomatik tanlandi" : locale === "ru" ? "Подобрано автоматически" : "Matched automatically"} · {r.evidenceTitle}
+                          </p>
+                        )}
                         {r.instructions && <p className="whitespace-pre-line text-sm text-slate-500 dark:text-slate-400">{r.instructions}</p>}
                         <div className="mt-1 flex flex-wrap items-center gap-2">
                           <SourceTag
@@ -566,10 +576,15 @@ export function ApplicationWorkspacePanel({
                         </div>
                       </div>
                       <div className="flex flex-wrap gap-1 sm:shrink-0">
-                        {r.itemKey !== "published.requirement_group" && r.status !== "done" && r.itemKey !== "published.requirement_group" && r.status !== "not_required" && (
+                        {r.linkedType === "manual" && evidenceType(r) && (
+                          <Button size="sm" variant="ghost" disabled={busy} onClick={() => patchRequirement(r.id, "auto")}>
+                            {locale === "uz" ? "Avtomatik tanlash" : locale === "ru" ? "Автоподбор" : "Auto-match"}
+                          </Button>
+                        )}
+                        {r.itemKey !== "published.requirement_group" && r.status !== "done" && r.status !== "not_required" && (
                           <Button size="sm" variant="ghost" disabled={busy} onClick={() => patchRequirement(r.id, "in_progress")}>{t("start")}</Button>
                         )}
-                        {r.status !== "not_required" && (
+                        {r.itemKey !== "published.requirement_group" && r.status !== "not_required" && (
                           <Button size="sm" variant="ghost" disabled={busy} onClick={() => patchRequirement(r.id, "not_required")}>{t("awNA")}</Button>
                         )}
                       </div>
