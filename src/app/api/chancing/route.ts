@@ -386,11 +386,21 @@ export async function GET(req: Request) {
     });
 
     if (changesOnly) {
-      return NextResponse.json({ results: results.map(({ universityId, universityName, fitScore, fitIssues, programmes, comparedDimensions, totalDimensions }) => ({
-        universityId, universityName, fitScore, fitIssues, comparedDimensions, totalDimensions,
+      return NextResponse.json({
+        results: results.map((result) => ({
+          universityId: result.universityId,
+          universityName: result.universityName,
+          fitScore: result.fitScore,
+          fitIssues: result.fitIssues,
+          comparedDimensions: result.comparedDimensions,
+          totalDimensions: result.totalDimensions,
+          contributions: result.matchBreakdown.components
+            .filter(({ key }) => ["gpa", "english", "standardised_test", "cost"].includes(key))
+            .map(({ key, compared, points }) => ({ key, points: compared ? points : null })),
+          programmes: result.programmes.map(({ id, name, eligibilityStatus }) => ({ id, name, eligibilityStatus })),
+        })),
+      }, { headers: { "Cache-Control": "private, no-store" } });
 
-        programmes:programmes.map(({id,name,eligibilityStatus})=>({id,name,eligibilityStatus})),
-      }))},{headers:{"Cache-Control":"private, no-store"}});
     }
     const catalogUniversities = allCatalogUnis
       .map((u) => {

@@ -467,10 +467,23 @@ function scoreForBudget(budget: number) {
   return calculateUniversityMatch({ ...baseProfile, budgetAnnualUsd: budget } as StudentProfileData, uni).matchScore;
 }
 let budgetMonotone = true;
-for (let b = 10000; b <= 90000; b += 2500) {
+for (let b = 0; b <= 90000; b += 2500) {
   if (scoreForBudget(b) > scoreForBudget(b + 2500)) budgetMonotone = false;
 }
 check("a larger budget never scores lower", budgetMonotone);
+const zeroBudgetFit = calculateUniversityMatch({ ...baseProfile, budgetAnnualUsd: 0 }, uni);
+const zeroCostPart = zeroBudgetFit.breakdown.components.find((part) => part.key === "cost");
+check("a zero contribution is evidence of a funding gap for positive costs",
+  zeroCostPart?.compared === true && zeroCostPart.points < 0
+  && scoreForBudget(0) <= scoreForBudget(1));
+check("a missing budget provides no financial comparison",
+  noBudgetLowIncome.breakdown.components.find((part) => part.key === "cost")?.compared === false);
+const unusableMinimums = calculateUniversityMatch({ ...baseProfile, degreeLevel: "Bachelor" }, {
+  ...uni, minGpa: 82, minSat: 1700, minIelts: 10,
+});
+check("unusable catalogue scales cannot create a grade or test shortfall",
+  !unusableMinimums.breakdown.components.some((part) =>
+    ["gpa", "english", "standardised_test"].includes(part.key) && part.compared));
 const foreignCurrencyMatch = calculateUniversityMatch({ ...baseProfile }, {
   ...uni,
   annualTuition: 40000,

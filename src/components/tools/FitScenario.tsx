@@ -10,10 +10,15 @@ type Fit = {
   fitScore: number | null;
   comparedDimensions: number;
   totalDimensions: number;
+  contributions: { key: "gpa" | "english" | "standardised_test" | "cost"; points: number | null }[];
   fitIssues: string[];
   programmes: { id: number; name: string; eligibilityStatus?: string }[];
 };
-type Comparison = Fit & { before: number | null; changes: string[]; delta: number | null };
+type Comparison = Fit & { before: number | null; changes: string[]; reasons: string[]; delta: number | null };
+
+function signed(points: number | null) {
+  return points == null ? "—" : points > 0 ? "+" + points : String(points);
+}
 type ScenarioProps = {
   profileId: number;
   universityId?: number;
@@ -67,6 +72,10 @@ export function FitScenario({ profileId, universityId, openSchool }: ScenarioPro
           : value === "unmet" ? t("Talab bajarilmadi", "Unmet", "Не выполнено")
           : value === "not_applicable" ? t("Tegishli emas", "Not applicable", "Неприменимо")
           : t("Noma’lum", "Unknown", "Неизвестно");
+      const labels = {
+        gpa: "GPA", english: "IELTS", standardised_test: "SAT",
+        cost: t("Xarajat", "Cost", "Расходы"),
+      };
       const comparisons = after.results.flatMap((school): Comparison[] => {
         const old = previous.get(school.universityId);
         if (!old) return [];
@@ -75,7 +84,12 @@ export function FitScenario({ profileId, universityId, openSchool }: ScenarioPro
           .filter((p) => byProgram.has(p.id) && byProgram.get(p.id) !== p.eligibilityStatus)
           .map((p) => p.name + " · " + status(byProgram.get(p.id)) + " → " + status(p.eligibilityStatus));
         const delta = old.fitScore == null || school.fitScore == null ? null : school.fitScore - old.fitScore;
-        return [{ ...school, before: old.fitScore, changes, delta }];
+        const reasons = school.contributions.flatMap(({ key, points }) => {
+          const initial = old.contributions.find((part) => part.key === key)?.points ?? null;
+          if (initial === points) return [];
+          return [labels[key] + " · " + signed(initial) + " → " + signed(points)];
+        });
+        return [{ ...school, before: old.fitScore, changes, reasons, delta }];
       });
       setResults(comparisons.sort((a, b) =>
         Number(!!b.changes.length) - Number(!!a.changes.length)
@@ -121,7 +135,7 @@ export function FitScenario({ profileId, universityId, openSchool }: ScenarioPro
         {results?.length === 0 && (universityId == null
           ? t("Avval universitet saqlang.", "Save a university first.", "Сначала сохраните вуз.")
           : t("Solishtirish uchun ma’lumot yetarli emas.", "No comparable data.", "Недостаточно данных."))}
-        {!!results?.length && results.every((s) => s.changes.length === 0 && s.delta === 0) &&
+        {!!results?.length && results.every((s) => !s.changes.length && !s.reasons.length && s.delta === 0) &&
           <p>{t("Mavjud talablar bo‘yicha farq topilmadi.", "No change under available rules.", "По доступным требованиям изменений нет.")}</p>}
         {results?.map((s) => (
           <div className="space-y-1 border-t border-slate-200 py-3 dark:border-slate-700" key={s.universityId}>
@@ -133,6 +147,17 @@ export function FitScenario({ profileId, universityId, openSchool }: ScenarioPro
             </p>
             <p className="text-xs">{t("Baholangan mezonlar", "Criteria compared", "Сравнено критериев")} · {s.comparedDimensions}/{s.totalDimensions}</p>
             {s.fitScore == null && <p>{t("Baholash uchun dalil yetarli emas.", "Insufficient evidence for a score.", "Недостаточно данных для оценки.")}</p>}
+            {s.reasons.length > 0 && (
+              <details className="text-xs leading-5">
+                <summary className="cursor-pointer py-2 font-medium">
+                  {t("Qaysi mezonlar o‘zgardi?", "Which criteria changed?", "Какие критерии изменились?")}
+                </summary>
+                <p>{t("Yaxlitlashdan oldingi ballar. Chiziqcha ma’lumot yetishmasligini bildiradi.",
+                  "Points before rounding. A dash means there was no comparison.",
+                  "Баллы до округления. Прочерк означает, что сравнение недоступно.")}</p>
+                {s.reasons.map((reason) => <p key={reason} className="tabular-nums">{reason}</p>)}
+              </details>
+            )}
             {s.fitIssues?.[0] && <p>{s.fitIssues[0]}</p>}
             {s.changes.map((text, i) => <p key={i} className="rounded-control bg-well p-2">{text}</p>)}
           </div>
