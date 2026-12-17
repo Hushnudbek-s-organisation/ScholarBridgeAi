@@ -469,32 +469,19 @@ export function mountFlightLanding(root, initialLocale, authLabels) {
         .forEach(card => reveal.observe(card));
     }
 
-    // 4-Scene Background Switcher + Scroll Crossfade
+    // Load each background when the visitor reaches it.
+    const scenes = root.querySelectorAll(".scene-stage .scene-layer");
     let activeSceneIdx = 0;
-    let manualOverrideUntil = 0;
-
-    function setActiveScene(idx, manual = false) {
+    function setActiveScene(idx) {
+      if (idx === activeSceneIdx) return;
+      scenes[idx].dataset.loaded = "";
+      scenes[activeSceneIdx].classList.remove("is-active");
+      scenes[idx].classList.add("is-active");
       activeSceneIdx = idx;
-      if (manual) manualOverrideUntil = Date.now() + 7000;
-      for (let i = 0; i < 4; i++) {
-        const l = byId(`sceneLayer${i}`);
-        if (!l) continue;
-        if (i === idx) l.dataset.loaded = "";
-        l.classList.toggle("is-active", i === idx);
-      }
-      root.querySelectorAll(".scene-pill[data-scene]").forEach((b) => {
-        const selected = Number(b.dataset.scene) === idx;
-        b.classList.toggle("is-active", selected);
-        b.setAttribute("aria-pressed", String(selected));
-      });
     }
 
-    root.querySelectorAll(".scene-pill[data-scene]").forEach((b) => {
-      b.addEventListener("click", () => setActiveScene(parseInt(b.dataset.scene, 10), true), { signal });
-    });
-
     const sections = Array.from(root.querySelectorAll("main > section[id]")).reverse();
-    const links = root.querySelectorAll('.nav-link, #flight-page-sections a[href^="#"]');
+    const links = root.querySelectorAll('#flight-page-sections a[href^="#"]');
     let currentSection;
     function markSection(section) {
       if (section === currentSection) return;
@@ -556,10 +543,7 @@ export function mountFlightLanding(root, initialLocale, authLabels) {
         lastTick = activeTick;
       }
 
-      if (Date.now() > manualOverrideUntil) {
-        const target = progress < 0.28 ? 0 : progress < 0.58 ? 1 : progress < 0.84 ? 2 : 3;
-        if (target !== activeSceneIdx) setActiveScene(target, false);
-      }
+      setActiveScene(progress < 0.28 ? 0 : progress < 0.58 ? 1 : progress < 0.84 ? 2 : 3);
     }
 
     function requestScroll() { if (!scrollFrame) scrollFrame = requestAnimationFrame(updateScroll); }

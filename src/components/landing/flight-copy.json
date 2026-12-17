@@ -77,7 +77,6 @@
     "match_ai_computing": "Sun’iy intellekt va hisoblash",
     "match_computing": "Hisoblash texnologiyalari",
     "aria_navigation": "Asosiy navigatsiya",
-    "aria_scene": "Chet elda ta’lim: fon manzarasi",
     "aria_language": "Til tanlash",
     "aria_sections": "Sahifa bo‘limlari",
     "aria_presets": "Talaba profili namunalari",
@@ -94,10 +93,6 @@
     "step_alt_4": "4-qadam: viza va safarga tayyorgarlik",
     "about": "Biz haqimizda",
     "footer_tagline": "Xorijda ta’lim va grantlar",
-    "scene_orbit": "Orbita",
-    "scene_campus": "Kampus",
-    "scene_aurora": "Qutb yog‘dusi",
-    "scene_flight": "Parvoz",
     "match_over_budget": "Budjetdan yuqori"
   },
   "en": {
@@ -178,7 +173,6 @@
     "match_ai_computing": "AI & Computing",
     "match_computing": "Computing",
     "aria_navigation": "Primary Navigation",
-    "aria_scene": "Study Abroad Background Scene",
     "aria_language": "Language Switcher",
     "aria_sections": "Page sections",
     "aria_presets": "Student Examples",
@@ -195,10 +189,6 @@
     "step_alt_4": "Step 4 Visa and Departure",
     "about": "About us",
     "footer_tagline": "Global admissions and scholarships",
-    "scene_orbit": "Orbit",
-    "scene_campus": "Campus",
-    "scene_aurora": "Aurora",
-    "scene_flight": "Flight",
     "match_over_budget": "Over budget"
   },
   "ru": {
@@ -279,7 +269,6 @@
     "match_ai_computing": "ИИ и вычислительные технологии",
     "match_computing": "Вычислительные технологии",
     "aria_navigation": "Основная навигация",
-    "aria_scene": "Обучение за рубежом: фоновая сцена",
     "aria_language": "Выбор языка",
     "aria_sections": "Разделы страницы",
     "aria_presets": "Примеры профилей студентов",
@@ -296,10 +285,6 @@
     "step_alt_4": "Шаг 4: виза и отъезд",
     "about": "О нас",
     "footer_tagline": "Образование за рубежом и стипендии",
-    "scene_orbit": "Орбита",
-    "scene_campus": "Кампус",
-    "scene_aurora": "Сияние",
-    "scene_flight": "Полёт",
     "match_over_budget": "Выше бюджета"
   }
 }

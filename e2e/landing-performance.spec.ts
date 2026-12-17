@@ -37,10 +37,15 @@ test("calculator, flight animation, scene artwork and step images survive hydrat
   await page.locator("#gpaSlider").press("End");
   await expect(page.locator("#liveFitScore")).toHaveText("87%");
   await expect(page.locator("#liveMatchList .match-row")).toHaveCount(3);
-  for (const n of [1, 2, 3, 0]) {
-    await page.locator(`.scene-pill[data-scene="${n}"]`).click();
+  for (const [n, fraction] of [[1, 0.4], [2, 0.7], [3, 1], [0, 0]]) {
+    await page.evaluate(f => window.scrollTo({
+      top: (document.documentElement.scrollHeight - innerHeight) * f,
+      behavior: "instant",
+    }), fraction);
     const layer = page.locator(`#sceneLayer${n}`);
     await expect(layer).toHaveClass(/is-active/);
+    await expect(page.locator(".scene-layer.is-active")).toHaveCount(1);
+    await expect(layer).toHaveCSS("background-image", new RegExp(`bg${n}[^/]*[.]webp`));
     const image = await layer.evaluate(async element => {
       const img = new Image();
       img.src = getComputedStyle(element).backgroundImage.slice(5, -2);
