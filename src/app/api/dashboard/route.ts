@@ -8,13 +8,14 @@ import { effectiveDocumentStatus } from "@/lib/documentStatus";
 import { privateNoStoreJson } from "@/lib/apiResponse";
 import { memoizeMatch } from "@/lib/matchMemo";
 import { profileMatchFingerprint } from "@/lib/profileMatchFingerprint";
-import { and, desc, eq, gte, inArray, isNotNull, lte, sql } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, isNotNull, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { verifiedQsRankNumber } from "@/lib/universityRank";
 import {
   admissionOffers,
   aiEvaluations,
   applications,
+  applicationRequirements,
   checklistItems,
   essayVersions,
   fundingItems,
@@ -62,7 +63,8 @@ import {
 } from "@/lib/savedUniCoverage";
 import { gpaTo40Scale } from "@/lib/gpa";
 import { profilePlan } from "@/lib/entitlements";
-import { computeNextActions } from "@/lib/journey/nextSteps";
+import { compareActionDates, computeNextActions } from "@/lib/journey/nextSteps";
+import { applicationDecision, applicationPhase, isRecommendationPlaceholder, rowIsDone } from "@/lib/journey/workspace";
 import { summarizeApplications } from "@/lib/journey/applicationSummary";
 import { loadRecentSchollyAchievements, loadSchollyAudience, recordSchollyDashboardVisit } from "@/lib/scholly-audience.server";
 
@@ -115,7 +117,7 @@ async function readPage(req: Request) {
         documentsReady: sql<number>`(SELECT COUNT(*)::int FROM user_documents ud WHERE ud.profile_id = ${profileId} AND ud.status IN ('uploaded','verified') AND (ud.expires_at IS NULL OR ud.expires_at >= ${todayIso}))`,
         testPlanCount: sql<number>`(SELECT COUNT(*)::int FROM test_plans tp WHERE tp.profile_id = ${profileId})`,
         essayCount: sql<number>`(SELECT COUNT(*)::int FROM essay_versions ev WHERE ev.profile_id = ${profileId})`,
-        openRequirements: sql<number>`(SELECT COUNT(*)::int FROM application_requirements r WHERE r.profile_id = ${profileId} AND r.is_required AND r.status NOT IN ('done','not_required'))`,
+
         savedScholarships: sql<number>`(SELECT COUNT(*)::int FROM saved_scholarships ss WHERE ss.profile_id = ${profileId})`,
         interviewSessions: sql<number>`(SELECT COUNT(*)::int FROM ai_evaluations ae WHERE ae.profile_id = ${profileId} AND ae.evaluation_type = 'Visa Practice')`,
         departureDone: sql<number>`(SELECT COUNT(*)::int FROM student_checklist sc JOIN checklist_items ci ON ci.id = sc.item_id WHERE sc.profile_id = ${profileId} AND ci.is_active)`,
@@ -144,9 +146,9 @@ async function readPage(req: Request) {
     );
 
     // Independent bounded dashboard reads share one round trip rather than
-    // serializing unrelated profile tables. Keep this fan-out at four queries
+    // serializing unrelated profile tables. Keep this first batch bounded
     // (the pool is capped at 15) and preserve dependencies below.
-    const [appRows, fundingRows, deadlineRows, expiring] = await Promise.all([
+    const [appRows, fundingRows, deadlineRows] = await Promise.all([
       db.select({
         id: applications.id,
         universityId: applications.universityId,
@@ -155,36 +157,80 @@ async function readPage(req: Request) {
         deadline: applications.deadline,
         status: applications.status,
         submittedAt: applications.submittedAt,
+        applicationFeePaid: applications.applicationFeePaid,
       }).from(applications).where(eq(applications.profileId, profileId))
         .orderBy(desc(applications.updatedAt)).limit(50),
       db.select().from(fundingItems).where(eq(fundingItems.profileId, profileId))
         .orderBy(desc(fundingItems.updatedAt)).limit(50),
       db.select().from(journeyDeadlines)
         .where(and(eq(journeyDeadlines.profileId, profileId), eq(journeyDeadlines.isCompleted, false)))
-        .orderBy(journeyDeadlines.dueDate).limit(12),
-      db.select({ id: userDocuments.id, title: userDocuments.title, docType: userDocuments.docType, expiresAt: userDocuments.expiresAt })
-        .from(userDocuments)
-        .where(and(eq(userDocuments.profileId, profileId), isNotNull(userDocuments.expiresAt), lte(userDocuments.expiresAt, addDaysIso(todayIso, 120))))
-        .orderBy(userDocuments.expiresAt).limit(5),
+        .orderBy(sql`CASE WHEN ${journeyDeadlines.dueDate} >= ${todayIso} THEN 0 ELSE 1 END`,
+          sql`abs(${journeyDeadlines.dueDate} - ${todayIso}::date)`, journeyDeadlines.id).limit(24),
     ]);
 
+    // Reuse the owned inventory. Rejected records should never trigger a renewal.
+    const expirationHorizon = addDaysIso(todayIso, 120);
+    const expiring = ownedDocuments
+      .filter((d) => d.status !== "rejected" && d.expiresAt && d.expiresAt <= expirationHorizon)
+      .sort((a, b) => String(a.expiresAt).localeCompare(String(b.expiresAt)))
+      .slice(0, 5)
+      .map(({ id, title, docType, expiresAt }) => ({ id, title, docType, expiresAt }));
+
     const appIds = appRows.map((a) => a.id);
-    const [offerRows, recRows, providerRows, linkRows] = await Promise.all([
+    const [offerRows, recRows, providerRows, linkRows, requirementRows] = await Promise.all([
       appIds.length
         ? db.select({ applicationId: admissionOffers.applicationId, status: admissionOffers.status })
             .from(admissionOffers).where(and(eq(admissionOffers.profileId, profileId), inArray(admissionOffers.applicationId, appIds)))
         : Promise.resolve([]),
       appIds.length
-        ? db.select({ status: recommendationRequests.status, applicationId: recommendationRequests.applicationId })
+        ? db.select({ status: recommendationRequests.status, dueDate: recommendationRequests.dueDate, applicationId: recommendationRequests.applicationId })
             .from(recommendationRequests).where(and(eq(recommendationRequests.profileId, profileId), inArray(recommendationRequests.applicationId, appIds)))
         : Promise.resolve([]),
       db.select().from(learningProviders).where(eq(learningProviders.isEnabled, true)),
       db.select({ providerKey: learningProviders.providerKey, externalUserRef: learningProviderLinks.externalUserRef })
         .from(learningProviderLinks).innerJoin(learningProviders, eq(learningProviders.id, learningProviderLinks.providerId))
         .where(eq(learningProviderLinks.profileId, profileId)),
+      appIds.length
+        ? db.select({
+            applicationId: applicationRequirements.applicationId,
+            section: applicationRequirements.section,
+            key: applicationRequirements.itemKey,
+            status: applicationRequirements.status,
+            linkedType: applicationRequirements.linkedType,
+            isRequired: applicationRequirements.isRequired,
+            dueDate: applicationRequirements.dueDate,
+          }).from(applicationRequirements).where(and(
+            eq(applicationRequirements.profileId, profileId),
+            inArray(applicationRequirements.applicationId, appIds),
+            eq(applicationRequirements.isRequired, true),
+          ))
+        : Promise.resolve([]),
     ]);
 
     const appProgress = summarizeApplications(appRows, offerRows);
+    const activeApps = appRows.filter((app) => applicationPhase(
+      { status: app.status, submittedAt: app.submittedAt?.toISOString() ?? null },
+      applicationDecision(offerRows.find((offer) => offer.applicationId === app.id)?.status ?? ""),
+    ) === "preparing");
+    const activeIds = new Set(activeApps.map((app) => app.id));
+    const trackedLetters = recRows.filter((letter) => activeIds.has(letter.applicationId));
+    const letterApps = new Set(trackedLetters.map((letter) => letter.applicationId));
+    const pendingLetters = trackedLetters.filter((letter) => letter.status !== "submitted")
+      .map((letter) => ({ ...letter, days: letter.dueDate ? daysUntil(today, letter.dueDate) : null }))
+      .sort((a, b) => compareActionDates(a.days, b.days));
+    const actionApps = activeApps.map((app) => {
+      const open = requirementRows.filter((r) => r.applicationId === app.id && !rowIsDone(r)
+        && !(app.applicationFeePaid && r.key === "application.fee")
+        && !(letterApps.has(app.id) && isRecommendationPlaceholder(r)));
+      const dates = [app.deadline, ...open.map((r) => r.dueDate)]
+        .flatMap((date) => date ? [daysUntil(today, date)] : []).sort(compareActionDates);
+      return {
+        id: app.id, status: app.status, deadline: app.deadline, submitted: false,
+        universityName: [app.universityName, app.programName].filter(Boolean).join(" · "),
+        openRequired: open.length, daysRemaining: dates[0] ?? null,
+      };
+    });
+    const openRequirements = actionApps.reduce((sum, app) => sum + app.openRequired, 0);
 
     // ---- Study plan phases (spec §12) ------------------------------------
     const departureReady =
@@ -192,7 +238,7 @@ async function readPage(req: Request) {
 
     const phases = buildPhaseProgress({
       profileHasContext,
-      openApplicationRequirements: Number(row?.openRequirements ?? 0),
+      openApplicationRequirements: openRequirements,
       testPlanCount: Number(row?.testPlanCount ?? 0),
       savedUniversities: Number(row?.savedUniversities ?? 0),
       savedScholarships: Number(row?.savedScholarships ?? 0),
@@ -252,10 +298,12 @@ async function readPage(req: Request) {
     const journey = resolveJourney(journeyCounts);
 
     // ---- Deadlines (spec §3, §21) -----------------------------------------
-    const applicationDeadlines = appRows
-      .filter((a) => a.deadline && !a.submittedAt)
+    const applicationDeadlines = activeApps
+      .filter((a) => a.deadline)
+
       .map((a) => ({
         id: `app-${a.id}`,
+        applicationId: a.id,
         kind: "application" as const,
         title: a.universityName || "",
         dueDate: String(a.deadline).slice(0, 10),
@@ -265,16 +313,21 @@ async function readPage(req: Request) {
 
     const allDeadlines = [
       ...applicationDeadlines,
-      ...deadlineRows.map((d) => ({
+      ...deadlineRows.filter((d) => d.entityType !== "application" || (
+        d.entityId != null && activeIds.has(d.entityId) &&
+        !(d.isAutoGenerated && applicationDeadlines.some((entry) =>
+          entry.applicationId === d.entityId && entry.dueDate === d.dueDate && entry.title === d.title))
+      )).map((d) => ({
         id: `jd-${d.id}`,
         kind: d.kind,
         title: d.title,
         dueDate: String(d.dueDate).slice(0, 10),
         daysRemaining: daysUntil(today, String(d.dueDate).slice(0, 10)),
-        tab: tabForKind(d.kind),
+        tab: d.entityType === "application" ? "workspace" : tabForKind(d.kind),
+        applicationId: d.entityType === "application" ? d.entityId ?? undefined : undefined,
       })),
     ]
-      .sort((a, b) => (a.daysRemaining ?? 9999) - (b.daysRemaining ?? 9999));
+      .sort((a, b) => compareActionDates(a.daysRemaining, b.daysRemaining));
     const deadlines = allDeadlines.slice(0, 8);
     const closedApplications = new Set(appRows
       .filter((app) => ["submitted", "interview", "decision", "withdrawn"].includes(app.status))
@@ -311,7 +364,7 @@ async function readPage(req: Request) {
         ? db.select({ rubricTotal: essayVersions.rubricTotal }).from(essayVersions)
             .where(and(eq(essayVersions.profileId, profile.id), isNotNull(essayVersions.rubricTotal))).limit(1).then((rows) => rows[0])
         : Promise.resolve(undefined),
-      testGapsFor(profileId, profile),
+      testGapsFor(profileId, profile, activeApps),
     ]);
     const activityFacts = chancingProfile ? countActivities(chancingProfile) : null;
     const matchProfile = profile && chancingProfile
@@ -394,19 +447,18 @@ async function readPage(req: Request) {
     // ---- Next steps (spec §3) ---------------------------------------------
     const nextSteps = computeNextActions({
       journey,
-      appRows: appRows.map((a) => ({
-        id: a.id,
-        universityName: a.universityName,
-        status: a.status,
-        deadline: a.deadline ? String(a.deadline).slice(0, 10) : null,
-        submitted: !!a.submittedAt,
-      })),
-      openRequirements: Number(row?.openRequirements ?? 0),
+      appRows: actionApps,
+      openRequirements,
+
       deadlines,
       gaps,
       recommendations: {
-        submitted: recRows.filter((r) => r.status === "submitted").length,
-        outstanding: recRows.filter((r) => r.status !== "submitted").length,
+        submitted: trackedLetters.filter((letter) => letter.applicationId === pendingLetters[0]?.applicationId
+          && letter.status === "submitted").length,
+        outstanding: pendingLetters.filter((letter) => letter.applicationId === pendingLetters[0]?.applicationId).length,
+        daysRemaining: pendingLetters[0]?.days ?? null,
+        applicationId: pendingLetters[0]?.applicationId,
+
       },
       documents: {
         ready: Number(row?.documentsReady ?? 0),
@@ -524,12 +576,13 @@ function tabForKind(kind: string): string {
  * Figures are not programme-specific requirements; SAT is shown only when the
  * university catalogue explicitly identifies undergraduate admission.
  */
-async function testGapsFor(profileId: number, profile: typeof studentProfiles.$inferSelect | undefined) {
-  const [apps, plans] = await Promise.all([
-    db.select({ universityId: applications.universityId, universityName: applications.universityName })
-      .from(applications).where(and(eq(applications.profileId, profileId), isNotNull(applications.universityId))).limit(8),
-    db.select().from(testPlans).where(eq(testPlans.profileId, profileId)),
-  ]);
+async function testGapsFor(
+  profileId: number,
+  profile: typeof studentProfiles.$inferSelect | undefined,
+  apps: readonly { universityId: number | null }[],
+) {
+  const plans = await db.select().from(testPlans).where(and(eq(testPlans.profileId, profileId), eq(testPlans.isActive, true)));
+
   const ids = [...new Set(apps.map((a) => a.universityId).filter((x): x is number => x != null))];
   const highestIeltsTarget = plans
     .filter((plan) => plan.testType === "ielts" && typeof plan.targetScore === "number" && Number.isFinite(plan.targetScore))
@@ -718,7 +771,9 @@ async function recommendedFor(
         };
       })
       .filter(row => hasUniversityMatchEvidence(row.match.breakdown))
-      .sort((a, b) => b.combinedScore - a.combinedScore || b.match.matchScore - a.match.matchScore)
+      .sort((a, b) => b.combinedScore - a.combinedScore
+        || b.match.breakdown.comparedDimensions - a.match.breakdown.comparedDimensions
+        || a.uni.id - b.uni.id)
       .slice(0, uniLimit);
   }
 

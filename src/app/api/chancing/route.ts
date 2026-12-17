@@ -1,4 +1,5 @@
 import { searchUniversities } from "@/lib/catalogueQuery";
+import { examRule, strictAcademicNumber, validExamNumber } from "@/lib/examRecords";
 import { hasVerifiedProgramEvidence } from "@/lib/catalogEvidence";
 import { NextResponse } from "next/server";
 import { and, eq, inArray } from "drizzle-orm";
@@ -70,10 +71,7 @@ export async function GET(req: Request) {
 
     // Optional What-If overrides. They change the CANONICAL assessment inputs
     // only — nothing is written back to the profile row.
-    let overrideIelts: number | null | undefined = undefined;
-    let overrideSat: number | null | undefined = undefined;
-    let overrideToefl: number | null | undefined = undefined;
-    let overrideDegreeLevel: string | null | undefined = undefined;
+    let assessmentProfile: import("@/lib/assessment/adapters").AssessmentProfileRow = profile;
 
     const scenarioEnabled = searchParams.get("scenario") === "1";
     if (scenarioEnabled) {
@@ -82,23 +80,32 @@ export async function GET(req: Request) {
         const raw = searchParams.get(key);
         if (raw == null) return undefined;
         if (raw === "null") return null;
-        const value = Number(raw);
-        return Number.isFinite(value) && value >= min && value <= max ? value : undefined;
+        try {
+          const value = strictAcademicNumber(raw);
+          return value != null && value >= min && value <= max ? value : undefined;
+        } catch {
+          return undefined;
+        }
+
       };
       for (const [key, field, min, max] of [
         ["scenarioGpa4", "gpa4", 0, 4],
         ["scenarioIelts", "ieltsScore", 0, 9],
+        ["scenarioSat", "satScore", 400, 1600],
         ["scenarioBudgetUsd", "budgetAnnualUsd", 0, 100_000_000],
       ] as const) {
         if (!searchParams.has(key)) continue;
         const raw = searchParams.get(key)!;
         if (raw.trim() === "") return NextResponse.json({ error: `Invalid ${key} scenario value` }, { status: 400 });
         const value = parseScenarioNumber(key, min, max);
-        if (value === undefined) {
+        if (value === undefined || (value !== null && (
+          (key === "scenarioSat" && !validExamNumber(value, examRule("sat"))) ||
+          (key === "scenarioIelts" && !validExamNumber(value, examRule("ielts")))
+        ))) {
           return NextResponse.json({ error: `Invalid ${key} scenario value` }, { status: 400 });
         }
         (scenario as Record<string, number | null>)[field] = value;
-        if(key==="scenarioIelts")overrideIelts=value;
+
       }
       if (searchParams.has("scenarioMajor")) {
         const rawMajor = searchParams.get("scenarioMajor") ?? "";
@@ -107,20 +114,36 @@ export async function GET(req: Request) {
         }
         scenario.targetMajor = rawMajor === "null" ? null : rawMajor.trim() || null;
       }
-      if (searchParams.has("scenarioSat")) {
-        const satVal = parseScenarioNumber("scenarioSat", 400, 1600);
-        if (satVal !== undefined) overrideSat = satVal;
-      }
-      if (searchParams.has("scenarioToefl")) {
-        const toeflVal = parseScenarioNumber("scenarioToefl", 0, 120);
-        if (toeflVal !== undefined) overrideToefl = toeflVal;
-      }
-      if (searchParams.has("scenarioDegreeLevel")) {
-        const rawDeg = (searchParams.get("scenarioDegreeLevel") ?? "").trim();
-        if (rawDeg) overrideDegreeLevel = rawDeg;
-      }
-      // The shared scorer receives a copy. Nothing in the profile row is updated.
+      // Keep programme rules, university fit and the cache fingerprint on
+      // the same hypothetical profile. The authenticated record remains untouched.
       matchProfile = applyMatchScenario(matchProfile, scenario);
+      if (searchParams.has("scenarioToefl")) {
+        const value = parseScenarioNumber("scenarioToefl", 0, 120);
+        if (value === undefined || (value !== null && !validExamNumber(value, examRule("toefl", "120")))) {
+          return NextResponse.json({ error: "Invalid scenarioToefl scenario value" }, { status: 400 });
+        }
+        matchProfile = {
+          ...matchProfile, toeflScore: value,
+          applicantContext: {
+            ...matchProfile.applicantContext,
+            toefl: value === null ? undefined : { score: value, scale: "120" },
+          },
+        };
+      }
+      const level = searchParams.get("scenarioDegreeLevel")?.trim();
+      if (level) matchProfile = { ...matchProfile, degreeLevel: level };
+      assessmentProfile = {
+        ...profile,
+        ...(scenario.gpa4 !== undefined ? { gpa: matchProfile.gpa, gpaScale: matchProfile.gpaScale } : {}),
+        applicantContext: matchProfile.applicantContext,
+        targetMajor: matchProfile.targetMajor,
+        budgetAnnualUsd: matchProfile.budgetAnnualUsd,
+        degreeLevel: matchProfile.degreeLevel,
+        ieltsScore: matchProfile.ieltsScore,
+        satScore: matchProfile.satScore,
+        ...(searchParams.has("scenarioToefl") ? { toeflScore: matchProfile.toeflScore } : {}),
+      };
+
     }
 
     // Memo key for every university-fit score below. Taken from the FINAL match
@@ -166,7 +189,10 @@ export async function GET(req: Request) {
       ? allCatalogUnis.filter((u) => universityIds.includes(u.id))
       : [];
 
-    if ((!unis.length && allCatalogUnis.length > 0) || includeCatalog || filterCountry || searchQuery) {
+    // A missing saved school cannot be substituted by a different school
+    // in a before/after comparison. Keep the discovery sample on browse only.
+    const changesOnly = searchParams.get("view") === "changes";
+    if (!changesOnly && ((!unis.length && allCatalogUnis.length > 0) || includeCatalog || filterCountry || searchQuery)) {
       const scoredPool = allCatalogUnis
         .map((uni) => {
           const fit = fitUniversity(uni);
@@ -254,13 +280,8 @@ export async function GET(req: Request) {
           officialWebsiteUrl: uni.officialWebsiteUrl ?? null,
           websiteUrl: uni.websiteUrl ?? null,
         },
-        profile: {
-          ...profile,
-          degreeLevel: overrideDegreeLevel ?? profile.degreeLevel ?? null,
-          ieltsScore: overrideIelts !== undefined ? overrideIelts : profile.ieltsScore,
-          satScore: overrideSat !== undefined ? overrideSat : profile.satScore,
-          toeflScore: overrideToefl !== undefined ? overrideToefl : profile.toeflScore,
-        },
+        profile: assessmentProfile,
+
         requirementRow: reqByProgramId.get(program.id) ?? null,
         // A quarantined price is not published as a cost: it stays null, so the
         // finance total is unknown rather than silently free.
@@ -270,7 +291,7 @@ export async function GET(req: Request) {
         applicationFeeUsd: null,
         cycle: program.degree ? null : null,
         applicantCategory: null,
-        degreeLevel: overrideDegreeLevel ?? profile.degreeLevel ?? null,
+        degreeLevel: assessmentProfile.degreeLevel ?? null,
         assessedAt: new Date().toISOString(),
         asOfDate: new Date().toISOString().slice(0, 10),
       });
@@ -299,7 +320,7 @@ export async function GET(req: Request) {
             universityId: uni.id,
             name: uni.name,
             field: uni.programMajor ?? null,
-            degree: profile.degreeLevel ?? null,
+            degree: assessmentProfile.degreeLevel ?? null,
             language: null,
             studyMode: null,
             programUrl: uni.officialWebsiteUrl ?? null,
@@ -312,10 +333,10 @@ export async function GET(req: Request) {
             officialWebsiteUrl: uni.officialWebsiteUrl ?? null,
             websiteUrl: uni.websiteUrl ?? null,
           },
-          profile,
+          profile: assessmentProfile,
           requirementRow: null,
           tuitionUsd: null,
-          degreeLevel: overrideDegreeLevel ?? profile.degreeLevel ?? null,
+          degreeLevel: assessmentProfile.degreeLevel ?? null,
           assessedAt: new Date().toISOString(),
           asOfDate: new Date().toISOString().slice(0, 10),
         });
@@ -360,15 +381,26 @@ export async function GET(req: Request) {
         // now point at the same canonical assessment, never at a chance score.
         selectedProgramAssessment: selected,
         programAssessment: selected,
-        degreeLevelRelation: compareDegreeLevels(profile.degreeLevel ?? null, selected.programme.degreeLevel),
+        degreeLevelRelation: compareDegreeLevels(assessmentProfile.degreeLevel ?? null, selected.programme.degreeLevel),
       };
     });
 
-    if(searchParams.get("view")==="changes"){
-      return NextResponse.json({results:results.map(({universityId,universityName,fitScore,fitIssues,programmes})=>({
-        universityId,universityName,fitScore,fitIssues,
-        programmes:programmes.map(({id,name,eligibilityStatus})=>({id,name,eligibilityStatus})),
-      }))},{headers:{"Cache-Control":"private, no-store"}});
+    if (changesOnly) {
+      return NextResponse.json({
+        results: results.map((result) => ({
+          universityId: result.universityId,
+          universityName: result.universityName,
+          fitScore: result.fitScore,
+          fitIssues: result.fitIssues,
+          comparedDimensions: result.comparedDimensions,
+          totalDimensions: result.totalDimensions,
+          contributions: result.matchBreakdown.components
+            .filter(({ key }) => ["gpa", "english", "standardised_test", "cost"].includes(key))
+            .map(({ key, compared, points }) => ({ key, points: compared ? points : null })),
+          programmes: result.programmes.map(({ id, name, eligibilityStatus }) => ({ id, name, eligibilityStatus })),
+        })),
+      }, { headers: { "Cache-Control": "private, no-store" } });
+
     }
     const catalogUniversities = allCatalogUnis
       .map((u) => {

@@ -1,13 +1,15 @@
 import {effectiveDocumentStatus} from "@/lib/documentStatus";
 import {db} from "@/db";
 import {and,asc,eq,isNull,or} from "drizzle-orm";
-import {applicationRequirements,applications,essayVersions,programRequirements,universityPrograms as programs,recommendationRequests,requirementTemplates,studentProfiles,testPlans,universities,userDocuments} from "@/db/schema";
+import {applicationDocumentLinks,applicationRequirements,applications,essayVersions,programRequirements,universityPrograms as programs,recommendationRequests,requirementTemplates,studentProfiles,testPlans,universities,userDocuments} from "@/db/schema";
 import {resolveDocumentStatuses} from "@/lib/documentReviews.server";
 import {loadCatalogueFacts} from "@/lib/catalogueFacts.server";
 import {hasVerifiedProgramEvidence} from "@/lib/catalogEvidence";
 import {exactChecklistProgramme,scopedChecklistEvidence} from "./checklistEvidence";
 import {buildRequirements,DEFAULT_REQUIREMENT_TEMPLATES,normalizeVerification,type RequirementItem} from "./requirements";
 import {isoDate} from "./api";
+import { applicationPhase } from "./workspace";
+import { checklistSources, evidenceRefresh } from "./checklistReuse";
 
 /** Refresh derived policy evidence, preserving the student's manual checklist.
  * An owned application row lock makes simultaneous first loads idempotent. */
@@ -62,11 +64,15 @@ export async function ensureRequirements(profileId: number, applicationId: numbe
       }));
 
   const [profile] = await tx.select().from(studentProfiles).where(eq(studentProfiles.id, profileId)).limit(1);
-  const [docs, essays, plans, recs] = await Promise.all([
+  const [docs, essays, plans, recs, attachments] = await Promise.all([
     tx.select().from(userDocuments).where(eq(userDocuments.profileId, profileId)),
-    tx.select().from(essayVersions).where(eq(essayVersions.profileId, profileId)),
+    app.universityId == null ? Promise.resolve([]) : tx.select().from(essayVersions).where(and(
+      eq(essayVersions.profileId, profileId), eq(essayVersions.universityId, app.universityId),
+    )),
     tx.select().from(testPlans).where(eq(testPlans.profileId, profileId)),
     tx.select().from(recommendationRequests).where(and(eq(recommendationRequests.profileId, profileId), eq(recommendationRequests.applicationId, applicationId))),
+    tx.select({ id: applicationDocumentLinks.documentId }).from(applicationDocumentLinks)
+      .where(eq(applicationDocumentLinks.applicationId, applicationId)),
   ]);
 
   const context={programName:named?.name??null,degreeLevel:named?.degree??null,admissionCycle:app.intakeTerm,applicantScope:null};
@@ -83,12 +89,17 @@ export async function ensureRequirements(profileId: number, applicationId: numbe
   const programmeEvidence=scopedChecklistEvidence(programFacts.get(named?.id??-1)??[],context);
   const resolvedProgram=named?{...program,...programmeEvidence,minDet:programmeEvidence.minDuolingo,fieldSources:{...programmeEvidence.fieldSources,minDet:programmeEvidence.fieldSources.minDuolingo}}:null;
   const effectiveDocs=await optionalSchemaRead(()=>tx.transaction(inner=>resolveDocumentStatuses(docs,inner)),docs.map(document=>({...document,status:effectiveDocumentStatus(document,false)})));
+  const today = new Date().toISOString().slice(0, 10);
+  const through = app.deadline && app.deadline > today ? app.deadline : today;
+  const sourceFor = checklistSources(profileId, app.universityId, through, effectiveDocs, essays,
+    new Set(attachments.map((link) => link.id)));
+  const preparing = applicationPhase({ status: app.status, submittedAt: app.submittedAt?.toISOString() ?? null }) === "preparing";
   const items: RequirementItem[] = buildRequirements({
     university: {...(uni ?? { id: 0, name: app.universityName || "This university" }),...universityEvidence},
     profile: profile ?? {},
     program:resolvedProgram,
     publishedGroup:programmeEvidence.publishedGroup??universityEvidence.publishedGroup,
-    asOfDate:new Date().toISOString().slice(0,10),
+    asOfDate: today,
     templates: useTemplates.map((t) => ({
       section: t.section,
       itemKey: t.itemKey,
@@ -102,8 +113,9 @@ export async function ensureRequirements(profileId: number, applicationId: numbe
       verificationStatus: t.verificationStatus,
     })),
     progress: {
-      hasDocument: (docType) => effectiveDocs.some((d) => d.docType === docType && ["uploaded","verified"].includes(d.status) && Boolean(d.fileUrl||d.fileName) && !isExpired(d.expiresAt)),
-      hasEssay: (essayType) => essays.some((e) => e.essayType === essayType || (essayType === "personal_statement" && e.essayType === "sop")),
+      hasDocument: (kind) => sourceFor({ section: "documents", itemKey: "documents." + kind }) != null,
+      hasEssay: (kind) => sourceFor({ section: "essays", itemKey: "essays." + kind }) != null,
+
       recommendationSubmitted: recs.filter((r) => r.status === "submitted").length,
       recommendationNeeded: Math.max(recs.length, 1),
       testPlanScore: (testType) => plans.find((p) => p.testType === testType)?.currentScore ?? null,
@@ -113,13 +125,29 @@ export async function ensureRequirements(profileId: number, applicationId: numbe
     existingItemKeys: existing.map((e) => e.itemKey),
   });
 
-  // Student-owned/manual task completion survives. Only the published group
-  // is a derived policy result; it cannot be forged by ticking a checkbox.
+  // Published policy has its own evaluation. Track a reusable file or essay
+  // only when it is the reason for the automatic completion.
+
   const policyStatus=(item:RequirementItem)=>!item.isRequired?"not_required":item.state==="met"?"done":item.state==="not_met"?"blocked":"todo";
   const derived=new Set(["academic.gpa","english.ielts","english.toefl","testing.sat","testing.duolingo","application.fee","published.requirement_group"]);
   const missingPolicy="Current matching official requirement is not recorded. Review the saved item; it is not an eligibility decision.";
   for(const previous of existing){
     const item=items.find(item=>item.itemKey===previous.itemKey);
+    if (preparing && item && item.linkedType === previous.linkedType
+      && (item.linkedType === "document" || item.linkedType === "essay")) {
+      const change = evidenceRefresh(previous, sourceFor(item));
+      if (change) {
+        await tx.update(applicationRequirements).set({
+          ...change, completedAt: change.status === "done" ? new Date() : null, updatedAt: new Date(),
+        }).where(and(
+          eq(applicationRequirements.id, previous.id),
+          eq(applicationRequirements.profileId, profileId),
+          eq(applicationRequirements.applicationId, applicationId),
+          eq(applicationRequirements.linkedType, item.linkedType),
+          eq(applicationRequirements.status, previous.status),
+        ));
+      }
+    }
     if(!derived.has(previous.itemKey)&&!force)continue;
     const policy=previous.itemKey==="published.requirement_group";
     const metadata=item?{
@@ -132,7 +160,7 @@ export async function ensureRequirements(profileId: number, applicationId: numbe
       await tx.update(applicationRequirements).set({...metadata,...(policy?{completedAt:item&&policyStatus(item)==="done"?previous.completedAt??new Date():null}:{}),updatedAt:new Date()}).where(and(eq(applicationRequirements.id,previous.id),eq(applicationRequirements.profileId,profileId)));
     }
   }
-  const doneKeys = new Set(existing.filter((e) => e.status === "done" || e.status === "not_required").map((e) => e.itemKey));
+
   const toInsert = items
     .filter((i) => !existing.some((e) => e.itemKey === i.itemKey))
     .map((i, idx) => ({
@@ -143,7 +171,7 @@ export async function ensureRequirements(profileId: number, applicationId: numbe
       title: i.title,
       instructions: i.instructions ?? null,
       isRequired: i.isRequired,
-      status: i.itemKey==="published.requirement_group"?policyStatus(i):doneKeys.has(i.itemKey) ? "done" : i.state === "met" ? "done" : i.state === "todo" ? "todo" : "todo",
+      status: i.itemKey === "published.requirement_group" ? policyStatus(i) : i.state === "met" ? "done" : "todo",
       dueDate: typeof i.dueDate === "string" ? i.dueDate.slice(0, 10) : isoDate(i.dueDate as Date | null),
       sourceUrl: i.sourceUrl ?? null,
       sourceName: i.sourceName ?? null,
@@ -151,6 +179,7 @@ export async function ensureRequirements(profileId: number, applicationId: numbe
       lastVerifiedAt: i.lastVerifiedAt ? new Date(i.lastVerifiedAt) : null,
       verificationStatus: normalizeVerification(i.verificationStatus),
       linkedType: i.linkedType ?? null,
+      linkedId: i.state === "met" ? sourceFor(i) : null,
       completedAt: i.state === "met" ? new Date() : null,
       sortOrder: idx,
     }));
@@ -158,10 +187,4 @@ export async function ensureRequirements(profileId: number, applicationId: numbe
   await tx.insert(applicationRequirements).values(toInsert).onConflictDoNothing();
   return toInsert.length;
   });
-}
-
-function isExpired(expiresAt: Date | string | null): boolean {
-  if (!expiresAt) return false;
-  const d = expiresAt instanceof Date ? expiresAt : new Date(expiresAt);
-  return d.getTime() < Date.now();
 }

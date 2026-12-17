@@ -92,6 +92,7 @@ export interface MatchScenario {
   /** Hypothetical GPA already normalized to the canonical 4.0 scale. */
   gpa4?: number | null;
   ieltsScore?: number | null;
+  satScore?: number | null;
   budgetAnnualUsd?: number | null;
   targetMajor?: string | null;
 }
@@ -104,15 +105,26 @@ export function applyMatchScenario(profile: StudentProfileData, scenario: MatchS
     if (value == null) {
       next.gpa = null;
       next.gpaScale = null;
+      if (profile.applicantContext?.gpa) next.applicantContext = { ...profile.applicantContext, gpa: undefined };
     } else if (Number.isFinite(value) && value >= 0 && value <= 4) {
       next.gpa = value;
       next.gpaScale = 4;
+      // The original transcript may have a non-zero minimum or another scale.
+      // Never carry that minimum or a conversion record onto a hypothetical GPA.
+      if (profile.applicantContext?.gpa) {
+        next.applicantContext = { ...profile.applicantContext, gpa: { value, minimum: 0, maximum: 4 } };
+      }
     }
   }
   if (Object.prototype.hasOwnProperty.call(scenario, "ieltsScore")) {
     const value = scenario.ieltsScore;
-    next.ieltsScore = value == null ? null : Number.isFinite(value) && value >= 0 && value <= 9 ? value : profile.ieltsScore;
+    next.ieltsScore = value == null ? null : validExamNumber(value, examRule("ielts")) ? value : profile.ieltsScore;
   }
+  if (Object.prototype.hasOwnProperty.call(scenario, "satScore")) {
+    const value = scenario.satScore;
+    next.satScore = value == null ? null : validExamNumber(value, examRule("sat")) ? value : profile.satScore;
+  }
+
   if (Object.prototype.hasOwnProperty.call(scenario, "budgetAnnualUsd")) {
     const value = scenario.budgetAnnualUsd;
     next.budgetAnnualUsd = value == null ? null : Number.isFinite(value) && value >= 0 ? value : profile.budgetAnnualUsd;
@@ -395,7 +407,7 @@ function breakdownOf(rawScore: number, components: MatchComponent[]): MatchBreak
   };
 }
 
-export const CATALOGUE_FIT_VERSION = "catalogue-fit-2026-11-27";
+export const CATALOGUE_FIT_VERSION = "catalogue-fit-2026-12-17";
 
 export function hasUniversityMatchEvidence(breakdown: MatchBreakdown | undefined): boolean {
   return breakdown?.components.some(part => part.compared && part.key !== "base" && part.key !== "funding_requirement") ?? false;
@@ -417,11 +429,10 @@ export function calculateUniversityMatch(profile: StudentProfileData, uni: Unive
   // GPA — only when the university officially specifies a minimum (spec §14)
   // AND the student's GPA is comparable (normGpa != null).
   //
-  // Grading: meeting the bar starts at a third of the award and is fully earned
-  // 0.5 above it; a shortfall is fully charged at 1.0 below it. The anchor
-  // points (0.5 → +15, 0.2 → +10, 0 → +5, −0.3 → −12 …) match the previous
-  // step values, but now every margin in between has its own precise value.
-  if (uni.minGpa != null && normGpa != null) {
+  // Use thresholds expressed on the same scale as the normalized GPA.
+  // A missing or out-of-range catalogue entry provides no comparison.
+
+  if (uni.minGpa != null && uni.minGpa > 0 && uni.minGpa <= 4 && normGpa != null) {
     const gpaDiff = normGpa - uni.minGpa;
     // Requirement grading is continuous ACROSS the bar: meeting a published
     // minimum is the zero point (no invented bonus), exceeding it earns up to
@@ -452,7 +463,7 @@ export function calculateUniversityMatch(profile: StudentProfileData, uni: Unive
   // a profile that records another test) is unknown, not a failure. Only an
   // actually recorded IELTS score is compared, and even that comparison must
   // be verified against the programme's current policy.
-  if (uni.minIelts != null) {
+  if (uni.minIelts != null && uni.minIelts > 0 && uni.minIelts <= 9) {
     const hasIelts = validExamNumber(profile.ieltsScore,examRule("ielts"));
     if (!hasIelts) {
       const alternative = typeof profile.toeflScore === "number" && Number.isFinite(profile.toeflScore) && profile.toeflScore > 0
@@ -501,7 +512,7 @@ export function calculateUniversityMatch(profile: StudentProfileData, uni: Unive
   // undergraduate applicant. Because testing policies differ by programme,
   // UI copy must frame the comparison as something to verify, not a universal
   // requirement.
-  if (uni.minSat != null && undergraduateTestApplies(uni.degreeLevel, profile.degreeLevel)) {
+  if (uni.minSat != null && uni.minSat >= 400 && uni.minSat <= 1600 && undergraduateTestApplies(uni.degreeLevel, profile.degreeLevel)) {
     const hasSat = validExamNumber(profile.satScore,examRule("sat"));
     if (!hasSat) {
       // Missing does not mean required, waived, or failed; leave this
@@ -560,9 +571,11 @@ export function calculateUniversityMatch(profile: StudentProfileData, uni: Unive
   // USD. Missing or non-USD living data is unknown, never silently added as $0.
   const { annualTuitionUsd: tuition, annualLivingEstUsd: living } = resolvedUsdUniversityCosts(uni);
   const totalUniCost = tuition != null && living != null ? tuition + living : null;
-  const budget = profile.budgetAnnualUsd != null && Number.isFinite(Number(profile.budgetAnnualUsd)) && Number(profile.budgetAnnualUsd) > 0
-    ? Number(profile.budgetAnnualUsd)
-    : null;
+  // An explicit zero is a known funding gap. Only the absence of a budget
+  // or an unusable value should leave the cost dimension unscored.
+  const budget = typeof profile.budgetAnnualUsd === "number" && Number.isFinite(profile.budgetAnnualUsd)
+    && profile.budgetAnnualUsd >= 0 ? profile.budgetAnnualUsd : null;
+
   const needsAid = profile.needScholarship === true || profile.needsFinancialAid === true || profile.requiresFullScholarship === true;
   if (totalUniCost != null && budget != null) {
     const coverage = totalUniCost === 0 ? 1 : ratio(budget, totalUniCost) ?? 0;
@@ -699,7 +712,7 @@ export function calculateScholarshipMatch(profile: StudentProfileData, scholarsh
   // at a third of the award and is fully earned 0.4 above it; a shortfall is
   // charged progressively up to the full −25 at 0.8 below.
   const normGpa = gpaTo40Scale(profile.gpa, profile.gpaScale, profile.applicantContext?.gpa ? profile.applicantContext.gpa.minimum : 0);
-  if (scholarship.minGpa && scholarship.minGpa > 0 && normGpa != null) {
+  if (scholarship.minGpa && scholarship.minGpa > 0 && scholarship.minGpa <= 4 && normGpa != null) {
     const gpaDiff = normGpa - scholarship.minGpa;
     const points = gpaDiff >= 0 ? meets(gpaDiff, 0, 0.4, 15, 0) : shortfall(gpaDiff, 0, 0.8, 25);
     score += points;
@@ -721,7 +734,7 @@ export function calculateScholarshipMatch(profile: StudentProfileData, scholarsh
   // Compare an IELTS value only when the applicant has recorded one; other
   // tests remain alternatives to verify with the award provider, not presumed
   // equivalents and not a penalty in the fit score.
-  if (scholarship.minIelts && scholarship.minIelts > 0) {
+  if (scholarship.minIelts && scholarship.minIelts > 0 && scholarship.minIelts <= 9) {
     const hasIelts = validExamNumber(profile.ieltsScore,examRule("ielts"));
     if (!hasIelts) {
       const alternative = typeof profile.toeflScore === "number" && Number.isFinite(profile.toeflScore) && profile.toeflScore > 0

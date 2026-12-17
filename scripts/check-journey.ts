@@ -36,6 +36,7 @@ import {
   stageStillNeeded,
   type JourneyCounts,
 } from "../src/lib/journey/stages";
+import { checklistSources, evidenceRefresh } from "../src/lib/journey/checklistReuse";
 import {
   DEFAULT_REQUIREMENT_TEMPLATES,
   REQUIREMENT_SECTIONS,
@@ -50,6 +51,8 @@ import {
 } from "../src/lib/journey/requirements";
 import {
   SECTION_WEIGHTS,
+  documentReviewRisks,
+  prioritizeRequirements,
   computeWorkspaceProgress,
   rowIsDone,
   type WorkspaceRow,
@@ -366,6 +369,49 @@ check("a published minimum the university does not state produces no row at all"
   assert.equal(items.find((i) => i.itemKey === "academic.ielts"), undefined);
 });
 
+check("vault reuse is owner-scoped, date-inclusive and requires usable evidence", () => {
+  const row = { section: "documents", itemKey: "documents.passport" };
+  const file = { id: 2, profileId: 7, docType: "passport", status: "uploaded",
+    expiresAt: "2027-03-02", fileName: "passport.pdf", fileUrl: null };
+  const pick = (data: (typeof file)[]) =>
+    checklistSources(7, 41, "2027-03-02", data, [], new Set<number>())(row);
+  assert.equal(pick([file]), 2);
+  assert.equal(pick([{ ...file, expiresAt: "2027-03-01" }]), null);
+  assert.equal(pick([{ ...file, profileId: 8 }]), null);
+  assert.equal(pick([{ ...file, fileName: "  " }]), null);
+  for (const status of ["rejected", "expired", "self_confirmed", "needs_update"]) {
+    assert.equal(pick([{ ...file, status }]), null);
+  }
+  const docs = [file, { ...file, id: 3, status: "rejected" }];
+  assert.equal(checklistSources(7, 41, "2027-03-02", docs, [], new Set([3]))(row), null);
+  assert.equal(pick([file, { ...file, id: 1, status: "verified" }]), 1);
+});
+
+check("an essay must be for this school and the latest draft must fit its word limit", () => {
+  const row = { section: "essays", itemKey: "essays.personal_statement" };
+  const essay = { id: 9, profileId: 7, universityId: 41, essayType: "sop", versionNumber: 1,
+    content: "My draft", wordLimit: 2, wordCount: 2 };
+  const pick = (school: number | null, drafts: (typeof essay)[]) =>
+    checklistSources(7, school, "2027-03-02", [], drafts, new Set<number>())(row);
+  assert.equal(pick(41, [essay]), 9);
+  assert.equal(pick(42, [essay]), null);
+  assert.equal(pick(null, [essay]), null);
+  assert.equal(pick(41, [{ ...essay, profileId: 3 }]), null);
+  assert.equal(pick(41, [{ ...essay, content: "" }]), null);
+  assert.equal(pick(41, [essay, { ...essay, versionNumber: 2, content: "Over the limit" }]), null);
+});
+
+check("only automated checklist results can be reopened by a missing source", () => {
+  const row = { section: "documents", itemKey: "documents.transcript", linkedType: "document", status: "todo", linkedId: null };
+  assert.equal(evidenceRefresh(row, 21)?.status, "done");
+  assert.equal(evidenceRefresh({ ...row, status: "done", linkedId: 21 }, null)?.status, "todo");
+  assert.equal(evidenceRefresh({ ...row, status: "done", linkedId: 21 }, 21), null);
+  assert.equal(evidenceRefresh({ ...row, linkedType: "manual" }, 21), null);
+  for (const status of ["blocked", "not_required", "done", "in_progress"]) {
+    assert.equal(evidenceRefresh({ ...row, status }, 21), null);
+  }
+});
+
 check("vault documents, essays, tests and recommendations drive the real state", () => {
   const items = buildRequirements({
     university: sourced,
@@ -381,6 +427,7 @@ check("vault documents, essays, tests and recommendations drive the real state",
   assert.equal(byKey.get("documents.transcript")?.detail, "Not in your vault yet");
   assert.equal(byKey.get("essays.personal_statement")?.state, "met");
   assert.equal(byKey.get("recommendations.letter")?.detail, "1 of 2 submitted");
+  assert.equal(byKey.get("recommendations.letter")?.state, "in_progress");
   assert.equal(byKey.get("finance.proof_of_funds")?.state, "in_progress", "a funding item exists but the proof is not confirmed");
   assert.equal(byKey.get("application.fee")?.state, "todo", "the fee is not marked paid");
   // English/testing rows come from the university's own sourced minimums.
@@ -793,6 +840,61 @@ check("an empty action list gets a neutral study-plan entry point", () => {
   assert.equal(steps.length, 1);
   assert.equal(steps[0].titleKey, "studyPlanStart");
   assert.equal(steps[0].detailKey, "studyPlanStartDetail");
+});
+
+check("a requirement inherits only its own application's deadline and count", () => {
+  const steps = computeNextActions(nextInput({
+    openRequirements: 6,
+    appRows: [
+      { id: 1, universityName: "Sent", deadline: null, submitted: true, status: "submitted", openRequired: 3 },
+      { id: 2, universityName: "Later", deadline: null, submitted: false, status: "in_progress", openRequired: 2, daysRemaining: 10 },
+      { id: 3, universityName: "First", deadline: null, submitted: false, status: "in_progress", openRequired: 1, daysRemaining: 4 },
+    ],
+    deadlines: [{ id: "other", title: "Award", daysRemaining: 0 }],
+    recommendations: { submitted: 0, outstanding: 1 },
+  }));
+  assert.equal(steps[0].id, "deadline-other");
+  const work = steps.find((step) => step.id === "requirements-open")!;
+  assert.equal(work.applicationId, 3);
+  assert.equal(work.values?.count, 1);
+  assert.equal(work.dueInDays, 4);
+  assert.equal(steps.find((step) => step.id === "recommendations")?.dueInDays, null);
+});
+
+check("an active deadline and its requirements share one workspace link", () => {
+  const steps = computeNextActions(nextInput({
+    openRequirements: 2,
+    appRows: [{ id: 7, universityName: "A", deadline: null, submitted: false, status: "in_progress", openRequired: 2, daysRemaining: 0 }],
+    deadlines: [
+      { id: "old", title: "Old", daysRemaining: -100 },
+      { id: "app-7", title: "A", daysRemaining: 0, applicationId: 7, tab: "workspace" },
+    ],
+  }));
+  assert.equal(steps[0].applicationId, 7);
+  assert.equal(steps[0].values?.count, 2);
+  assert.equal(steps.filter((s) => s.applicationId === 7).length, 1);
+});
+
+check("optional tasks never displace a dated required task", () => {
+  const rows = [
+    { key: "sample", status: "blocked", isRequired: false },
+    { key: "essay", status: "in_progress", isRequired: true },
+    { key: "passport", status: "todo", isRequired: true },
+  ];
+  assert.equal(prioritizeRequirements(rows, [{ itemKey: "passport", dueDate: "2027-01-10" }])?.key, "passport");
+  assert.equal(prioritizeRequirements(rows, [])?.key, "essay");
+  assert.equal(prioritizeRequirements(rows.slice(0, 1), []), undefined);
+});
+
+check("document validity includes the last day and respects the individual application", () => {
+  const documents = [
+    { status: "verified", expiresAt: "2027-01-15" },
+    { status: "needs_update", expiresAt: null },
+    { status: "uploaded", expiresAt: null },
+  ];
+  assert.equal(documentReviewRisks(documents, "2027-01-15", "2027-01-01").length, 1);
+  assert.equal(documentReviewRisks(documents, "2027-01-16", "2027-01-01").length, 2);
+  assert.equal(documentReviewRisks(documents, null, "2027-01-16").length, 2);
 });
 
 // ---------------------------------------------------------------------------

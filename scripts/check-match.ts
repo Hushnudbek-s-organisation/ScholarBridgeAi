@@ -130,7 +130,22 @@ const scenarioApplied = applyMatchScenario(scenarioInput, { gpa4: 3.9, ieltsScor
 check("what-if values recompute against an immutable in-memory profile copy", scenarioApplied !== scenarioInput && scenarioInput.gpa === 3.2 && scenarioInput.ieltsScore === null && calculateUniversityMatch(scenarioApplied, uni).matchScore >= calculateUniversityMatch(scenarioInput, uni).matchScore);
 const scenarioUnknown = applyMatchScenario(scenarioInput, { gpa4: null, ieltsScore: null, budgetAnnualUsd: null, targetMajor: null });
 check("what-if can explicitly return unknown values to null without writing the source profile", scenarioUnknown.gpa === null && scenarioUnknown.gpaScale === null && scenarioUnknown.ieltsScore === null && scenarioUnknown.budgetAnnualUsd === null && scenarioInput.gpa === 3.2);
-
+const originalScale: StudentProfileData = {
+  ...scenarioInput, satScore: 1220,
+  applicantContext: { gpa: { minimum: 1, maximum: 5, value: 4 }, citizenships: ["UZ"] },
+};
+const trial = applyMatchScenario(originalScale, { satScore: 1440, ieltsScore: 7, gpa4: 3.75 });
+check("one what-if uses the trial SAT and the normalized GPA scale",
+  trial.satScore === 1440 && trial.applicantContext?.gpa?.minimum === 0
+  && trial.applicantContext?.gpa?.maximum === 4 && trial.applicantContext?.gpa?.value === 3.75);
+check("what-if does not mutate transcript metadata or unrelated fields",
+  originalScale.satScore === 1220 && originalScale.applicantContext?.gpa?.minimum === 1
+  && trial.applicantContext?.citizenships?.[0] === "UZ");
+check("scenario respects IELTS and SAT score increments",
+  applyMatchScenario(originalScale, { satScore: 1495, ieltsScore: 7.25 }).satScore === 1220
+  && applyMatchScenario(originalScale, { ieltsScore: 7.25 }).ieltsScore === null);
+check("clearing a simulated transcript does not resurrect a stored grade",
+  applyMatchScenario(originalScale, { gpa4: null }).applicantContext?.gpa == null);
 const noBudgetLowIncome = calculateUniversityMatch({ ...baseProfile, budgetAnnualUsd: null, familyIncomeUsd: 1000 }, uni);
 const noBudgetHighIncome = calculateUniversityMatch({ ...baseProfile, budgetAnnualUsd: null, familyIncomeUsd: 1_000_000 }, uni);
 check("family income does not replace a missing explicit annual budget", noBudgetLowIncome.rawScore === noBudgetHighIncome.rawScore);
@@ -452,10 +467,23 @@ function scoreForBudget(budget: number) {
   return calculateUniversityMatch({ ...baseProfile, budgetAnnualUsd: budget } as StudentProfileData, uni).matchScore;
 }
 let budgetMonotone = true;
-for (let b = 10000; b <= 90000; b += 2500) {
+for (let b = 0; b <= 90000; b += 2500) {
   if (scoreForBudget(b) > scoreForBudget(b + 2500)) budgetMonotone = false;
 }
 check("a larger budget never scores lower", budgetMonotone);
+const zeroBudgetFit = calculateUniversityMatch({ ...baseProfile, budgetAnnualUsd: 0 }, uni);
+const zeroCostPart = zeroBudgetFit.breakdown.components.find((part) => part.key === "cost");
+check("a zero contribution is evidence of a funding gap for positive costs",
+  zeroCostPart?.compared === true && zeroCostPart.points < 0
+  && scoreForBudget(0) <= scoreForBudget(1));
+check("a missing budget provides no financial comparison",
+  noBudgetLowIncome.breakdown.components.find((part) => part.key === "cost")?.compared === false);
+const unusableMinimums = calculateUniversityMatch({ ...baseProfile, degreeLevel: "Bachelor" }, {
+  ...uni, minGpa: 82, minSat: 1700, minIelts: 10,
+});
+check("unusable catalogue scales cannot create a grade or test shortfall",
+  !unusableMinimums.breakdown.components.some((part) =>
+    ["gpa", "english", "standardised_test"].includes(part.key) && part.compared));
 const foreignCurrencyMatch = calculateUniversityMatch({ ...baseProfile }, {
   ...uni,
   annualTuition: 40000,

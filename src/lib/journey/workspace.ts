@@ -38,6 +38,7 @@ export interface WorkspaceSummary {
   submittedAt: string | null;
   progressPct: number;
   done: number;
+  requiredChecklist?: WorkspaceProgress["requiredChecklist"];
   total: number;
   blockers: number;
 }
@@ -259,4 +260,32 @@ export function computeWorkspaceProgress(
     readyToSubmit: requirementsSatisfied && recommendationBlockers === 0 && feeSatisfied,
     blockers,
   };
+}
+
+/** Metadata-only review hints. A deadline mismatch calls for a check, never
+ * automatic rejection, verification or an unsolicited submission. */
+export function documentReviewRisks<T extends { status: string; expiresAt: string | null }>(
+  documents: readonly T[],
+  deadline: string | null,
+  today: string,
+): T[] {
+  const through = deadline && deadline > today ? deadline : today;
+  return documents.filter((record) =>
+    ["rejected", "expired", "needs_update"].includes(record.status)
+    || (!!record.expiresAt && record.expiresAt.slice(0, 10) < through)
+  );
+}
+
+export function prioritizeRequirements<T extends { key: string; isRequired: boolean; status: string }>(
+  missing: readonly T[],
+  requirements: readonly { itemKey: string; dueDate: string | null }[],
+): T | undefined {
+  const dates = new Map(requirements.map((item) => [item.itemKey, item.dueDate]));
+  return missing.filter((item) => item.isRequired).sort((a, b) => {
+    const date = (dates.get(a.key) || "9999").localeCompare(dates.get(b.key) || "9999");
+    if (date) return date;
+    // At equal deadlines, surface a blocker first and resume in-progress work.
+    const priority = (status: string) => status === "blocked" ? 0 : status === "in_progress" ? 1 : 2;
+    return priority(a.status) - priority(b.status);
+  })[0];
 }

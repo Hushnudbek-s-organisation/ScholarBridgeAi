@@ -153,6 +153,15 @@ export async function GET(req: Request) {
     ]);
 
     const usageById=new Map(docs.map(row=>[row.user_documents.id,row.application_document_links.usage]));
+    // Auto-reuse is a private checklist reference. Expose just the owned source
+    // title here, without creating an attachment or returning additional URLs.
+    const sourceIds = requirements.flatMap((r) =>
+      r.status === "done" && r.linkedType === "document" && r.linkedId != null ? [r.linkedId] : []);
+    const sources = sourceIds.length ? await db.select({ id: userDocuments.id, title: userDocuments.title })
+      .from(userDocuments).where(and(eq(userDocuments.profileId, profileId), inArray(userDocuments.id, sourceIds))) : [];
+    const documentTitles = new Map(sources.map((d) => [d.id, d.title]));
+    const essayTitles = new Map(essays.filter((e) => app.universityId != null && e.universityId === app.universityId)
+      .map((e) => [e.id, e.title || e.essayType]));
     const effectiveDocs=await resolveDocumentStatuses(docs.map(row=>row.user_documents));
     const progress = computeWorkspaceProgress(
       requirements.map((r) => ({ key: r.itemKey, section: r.section, status: r.status, isRequired: r.isRequired, linkedType: r.linkedType })),
@@ -223,6 +232,9 @@ export async function GET(req: Request) {
         lastVerifiedAt: r.lastVerifiedAt,
         verificationStatus: r.verificationStatus,
         linkedType: r.linkedType,
+        evidenceTitle: r.status !== "done" || r.linkedId == null ? null
+          : r.linkedType === "document" ? documentTitles.get(r.linkedId) ?? null
+          : r.linkedType === "essay" ? essayTitles.get(r.linkedId) ?? null : null,
       })),
       documents: effectiveDocs.map((d) => ({
         id: d.id,

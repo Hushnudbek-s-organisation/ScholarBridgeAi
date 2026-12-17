@@ -111,12 +111,14 @@ const missionCopy = {
 } as const;
 
 /** Compact production dashboard. Every task, date, application count and recommendation comes from /api/dashboard. */
-export function DashboardOverview({ showSpeaking, onResume,data, primaryTitle, primaryDetail, primaryLabel, primaryTab, currentStage, stageLabel, remaining, onNavigate, getStepTitle, getStepDetail }: {
+export function DashboardOverview({ showSpeaking, onResume,data, primaryTitle, primaryDetail, primaryLabel, primaryTab, primaryApplicationId, onOpenAction, currentStage, stageLabel, remaining, onNavigate, getStepTitle, getStepDetail }: {
   data: JourneyDashboard;
   primaryTitle: string;
   primaryDetail: string;
   primaryLabel: string;
   primaryTab: string;
+  primaryApplicationId?: number;
+  onOpenAction: (action: { tab: string; applicationId?: number }) => void;
   currentStage: string;
   remaining: JourneyDashboard["nextSteps"];
   stageLabel: (id:string,fallback:string) => string;
@@ -305,12 +307,16 @@ export function DashboardOverview({ showSpeaking, onResume,data, primaryTitle, p
       detail: { profileId, audience: signals.audience, messages },
     }));
   }, [data.recommended, data.schollySignals, mission, missionError, profileId]);
-  const recommendations: { title: string; detail: string; tab: string; university?: JourneyDashboard["recommended"]["universities"][number] }[] = recommendationTab === "universities"
-    ? data.recommended.universities.slice(0, 3).map((item) => ({ university: item, title: item.name, detail: [item.city, item.country].filter(Boolean).join(", "), tab: "universities" }))
+  const recommendations: { title: string; detail: string; tab: string; scholarshipId?: number; university?: JourneyDashboard["recommended"]["universities"][number] }[] = recommendationTab === "universities"
+    ? data.recommended.universities.slice(0, 3).map((item) => ({ university: item, title: item.name, detail: [t("ccRecFitChip", { score: item.matchScore }), item.country].filter(Boolean).join(" · "), tab: "universities" }))
     : recommendationTab === "scholarships"
-      ? data.recommended.scholarships.slice(0, 3).map((item) => ({ title: item.title, detail: item.provider, tab: "scholarships" }))
+      ? data.recommended.scholarships.slice(0, 3).map((item) => ({ scholarshipId: item.id, title: item.title, detail: [t("ccRecFitChip", { score: item.matchScore }), item.provider].filter(Boolean).join(" · "), tab: "scholarships" }))
       : data.recommended.opportunities.slice(0, 3).map((item) => ({ title: item.title, detail: [item.provider, item.country].filter(Boolean).join(" · "), tab: "opportunities" }));
   const tasks = remaining.slice(0, 3);
+  const stages = data.journey.stages;
+  const currentIndex = stages.findIndex((stage) => stage.id === data.journey.current);
+  const start = Math.max(0, Math.min(currentIndex - 1, stages.length - 4));
+  const visibleStages = stages.slice(start, start + 4);
   const appCounts = data.applications;
   const statusTotal = Math.max(1, appCounts.preparing + appCounts.submitted + appCounts.decision);
   const moveMonth = (delta: number) => setMonth((current) => new Date(current.getFullYear(), current.getMonth() + delta, 1));
@@ -334,7 +340,7 @@ export function DashboardOverview({ showSpeaking, onResume,data, primaryTitle, p
           <p className="sb-overview-action-title">{primaryTitle}</p>
           <p className="sbOverviewDetail">{primaryDetail}</p>
           <div className="sb-overview-actions">
-            <Button data-action="primary" onClick={() => onNavigate(primaryTab)}>{primaryLabel}<ArrowRight aria-hidden className="h-4 w-4" /></Button>
+            <Button data-action="primary" onClick={() => onOpenAction({ tab: primaryTab, applicationId: primaryApplicationId })}>{primaryLabel}<ArrowRight aria-hidden className="h-4 w-4" /></Button>
             <Button variant="unstyled" type="button" className="sbOverviewStudyPlan" onClick={() => onNavigate("tasks/tasks")}><CalendarDays aria-hidden />{locale==="uz"?"Vazifalar va taqvim":locale==="ru"?"Задачи и календарь":"Tasks & calendar"}</Button>
           </div>
           <p className="sb-overview-stage">{t("overviewCurrentStage", { stage: currentStage })}</p>
@@ -346,7 +352,7 @@ export function DashboardOverview({ showSpeaking, onResume,data, primaryTitle, p
       <section className="sb-overview-panel sbOverviewPlan">
         <h2><FileCheck2 aria-hidden />{locale==="uz"?"Ariza rejasi":t("overviewPlan")}</h2>
         <ol>
-          {data.journey.stages.slice(0, 4).map((stage) => <li key={stage.id}>
+          {visibleStages.map((stage) => <li key={stage.id}>
             <span className={stage.done ? "sbOverviewDone" : "sbOverviewStageCircle"}>{stage.done ? <CheckCircle2 aria-hidden /> : <Circle aria-hidden />}</span>
             <Button variant="unstyled" type="button" onClick={() => onNavigate(stage.tab)}>{stageLabel(stage.id,stage.label)}</Button>
             <ChevronRight aria-hidden className="sbOverviewChevron" />
@@ -367,7 +373,7 @@ export function DashboardOverview({ showSpeaking, onResume,data, primaryTitle, p
         </div>}
         <ul>{tasks.map((task,i) => <li key={task.id}>
           <span className="sbOverviewTaskDot">{i+1}</span>
-          <Button variant="unstyled" type="button" onClick={() => onNavigate(task.tab)}><strong>{getStepTitle(task)}</strong><small>{getStepDetail(task)}</small></Button>
+          <Button variant="unstyled" type="button" onClick={() => onOpenAction(task)}><strong>{getStepTitle(task)}</strong><small>{getStepDetail(task)}</small></Button>
           <ArrowRight aria-hidden className="sbOverviewChevron" />
         </li>)}</ul>
         {tasks.length > 0 && <Button variant="unstyled" type="button" className="sbOverviewMoreLink" onClick={() => onNavigate("tasks")}>{t("overviewAllTasks")} <ArrowRight aria-hidden /></Button>}
@@ -391,7 +397,7 @@ export function DashboardOverview({ showSpeaking, onResume,data, primaryTitle, p
             </div>
           </div>
           <div className="sbOverviewDeadlineDetail">
-            {selectedDeadlines.length ? selectedDeadlines.map((deadline) => <Button variant="unstyled" type="button" key={deadline.id} onClick={() => onNavigate(deadline.tab)}>
+            {selectedDeadlines.length ? selectedDeadlines.map((deadline) => <Button variant="unstyled" type="button" key={deadline.id} onClick={() => onOpenAction(deadline)}>
               <strong>{deadline.kind === "departure" ? tDeparture("dateLabel") : deadline.title}</strong>
               <span className="sbOverviewDeadlineChip" data-urgent={deadline.daysRemaining != null && deadline.daysRemaining >= 0 && deadline.daysRemaining <= 3 || undefined}>{dayLabel(deadline.daysRemaining)}</span>
             </Button>) : <p>{t("overviewNoDeadlines")}</p>}
@@ -425,6 +431,7 @@ export function DashboardOverview({ showSpeaking, onResume,data, primaryTitle, p
       </div>
       {recommendations.length ? <div className="sbOverviewRecommendationGrid">{recommendations.map((item, i) => <Button variant="unstyled" type="button" key={`${item.title}-${i}`} onClick={() => {
         if (item.university) window.dispatchEvent(new CustomEvent("scholarbridge:focus-record", { detail: { kind: "university", id: item.university.id } }));
+        else if (item.scholarshipId) window.dispatchEvent(new CustomEvent("scholarbridge:focus-record", { detail: { kind: "scholarship", id: item.scholarshipId, title: item.title } }));
         else onNavigate(item.tab);
       }}>
         {item.university ? <CampusPreview key={item.university.id} name={item.title} images={item.university.images ?? []} />
