@@ -141,7 +141,11 @@ export function FlightLanding({ markup, onStart, onSignIn }: {
       }
       return;
     }
-    if (actions.hasAttribute("data-flight-start")) onStart();
+    if (actions.hasAttribute("data-flight-start")) {
+      // The wizard replaces the landing in the same document, even from the footer.
+      window.scrollTo({ top: 0, behavior: "instant" });
+      onStart();
+    }
     if (actions.hasAttribute("data-flight-sign-in")) onSignIn();
     if (actions.hasAttribute("data-flight-theme")) toggleTheme();
     if (actions.hasAttribute("data-flight-menu")) {

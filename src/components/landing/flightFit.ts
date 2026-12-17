@@ -59,7 +59,9 @@ export function calculateFit(
       : item.badgeType === "cyan"
         ? "background:var(--accent-soft);color:var(--accent);border:1px solid rgba(56,189,248,0.35)"
         : "background:var(--emerald-soft);color:var(--emerald);border:1px solid rgba(52,211,153,0.35)";
-    const subText = dict[item.subKey];
+    const subText = budget < item.cost
+      ? `${dict[item.subKey]} · ${dict.match_over_budget}`
+      : dict[item.subKey];
     return `
       <div class="match-row">
         <div>

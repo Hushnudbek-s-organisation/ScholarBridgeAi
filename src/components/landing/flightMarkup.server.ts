@@ -20,6 +20,8 @@ export function localizedFlightMarkup(locale: FlightLocale): string {
     character === "&" ? "&amp;" : character === "<" ? "&lt;" : "&gt;");
   const { overallFit, budgetLabel, rows } = calculateFit(PRESETS.aziza, copy);
   const markup = flightMarkup
+    .replace(/class="(lang-btn|lang-card-btn)" data-lang="(uz|en|ru)"/g, (_, name, lang) =>
+      `class="${name}${lang === locale ? " is-active" : ""}" data-lang="${lang}" aria-pressed="${lang === locale}"`)
     .replace(/(id="heroRotatingWord">)[^<]*/, (_, opening) => opening + escapeText(copy.rot_words[0]))
     .replace(/(id="(?:liveFitScore|inlineFitText)"[^>]*>)[^<]*/g, (_, opening) => opening + overallFit + "%")
     .replace(/(id="budgetValLabel">)[^<]*/, (_, opening) => opening + escapeText(budgetLabel))
