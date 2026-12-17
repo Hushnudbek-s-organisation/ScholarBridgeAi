@@ -2,7 +2,9 @@
 import { MapView } from "./Campus";
 import { useState } from "react";
 import { Button } from "@/components/ui/Button";
-import { field, card, grid, useText, useSaved, useData, Status, download, request, type Props } from "./common";
+import { field, card, grid, useText, useSaved, useData, Status, download, type Props } from "./common";
+import { FitScenario } from "./FitScenario";
+
 type School = {
   id: number;
   name: string;
@@ -11,148 +13,7 @@ type School = {
   annualTuitionUsd?: number;
   officialWebsiteUrl?: string;
 };
-type Fit = {
-  universityId: number;
-  universityName: string;
-  fitScore: number | null;
-  fitIssues: string[];
-  programmes: { id: number; name: string; eligibilityStatus?: string }[];
-};
-function Scenario({ profileId, openSchool }: Props) {
-  const t = useText(),
-    [sat, S] = useState(""),
-    [ielts, I] = useState(""),
-    [busy, B] = useState(false),
-    [results, R] = useState<(Fit & { before: number | null; changes: string[] })[] | null>();
-  async function compare() {
-    B(true);
-    const url = "/api/chancing?view=changes&all=1&profileId=" + profileId;
-    try {
-      const [a, b] = await Promise.all(
-        [
-          url,
-          url + "&scenario=1" + (sat ? "&scenarioSat=" + sat : "") + (ielts ? "&scenarioIelts=" + ielts : ""),
-        ].map((path) => request<{ results: Fit[] }>(path)),
-      );
-      const prev = new Map(a.results.map((s) => [s.universityId, s]));
-      const status = (v?: string) =>
-        v === "met"
-          ? t("Mos", "Met", "Выполнено")
-          : v === "unmet"
-            ? t("Talab bajarilmadi", "Unmet", "Не выполнено")
-            : v === "not_applicable"
-              ? t("Tegishli emas", "Not applicable", "Неприменимо")
-              : t("Noma’lum", "Unknown", "Неизвестно");
-      R(
-        b.results
-          .map((s) => {
-            const old = prev.get(s.universityId);
-            const byProgram = new Map(old?.programmes.map((p) => [p.id, p.eligibilityStatus]));
-            const changes = s.programmes
-              .filter((p) => byProgram.has(p.id) && byProgram.get(p.id) !== p.eligibilityStatus)
-              .map((p) => p.name + " · " + status(byProgram.get(p.id)) + " → " + status(p.eligibilityStatus));
-            return { ...s, before: old?.fitScore ?? null, changes };
-          })
-          .sort(
-            (a, b) =>
-              Number(!!b.changes.length) - Number(!!a.changes.length) ||
-              (b.fitScore ?? 0) - (b.before ?? 0) - ((a.fitScore ?? 0) - (a.before ?? 0)),
-          ),
-      );
-    } catch {
-      R(null);
-    } finally {
-      B(false);
-    }
-  }
-  return (
-    <>
-      <p>
-        {t(
-          "Profil o‘zgarmaydi. Moslik qabul ehtimolini bildirmaydi.",
-          "Your profile stays unchanged. Fit does not predict admission.",
-          "Профиль не меняется. Соответствие не прогнозирует поступление.",
-        )}
-      </p>
-      <form
-        className={grid}
-        onSubmit={(e) => {
-          e.preventDefault();
-          void compare();
-        }}
-      >
-        <label>
-          SAT
-          <input
-            className={field}
-            type="number"
-            step={10}
-            min={400}
-            max={1600}
-            value={sat}
-            onChange={(e) => {
-              S(e.target.value);
-              R(undefined);
-            }}
-          />
-        </label>
-        <label>
-          IELTS
-          <input
-            className={field}
-            type="number"
-            step={0.5}
-            min={0}
-            max={9}
-            value={ielts}
-            onChange={(e) => {
-              I(e.target.value);
-              R(undefined);
-            }}
-          />
-        </label>
-        <Button type="submit" disabled={busy || (!sat && !ielts)}>
-          {busy ? "…" : t("Taqqoslash", "Compare", "Сравнить")}
-        </Button>
-      </form>
-      {results === null ? (
-        <Status failed />
-      ) : (
-        results && (
-          <div className="max-h-80 overflow-y-auto">
-            {!results.length && t("Avval universitet saqlang", "Save a university first", "Сохраните вуз")}
-            {results.length > 0 && !results.some((s) => s.changes.length || s.fitScore !== s.before) && (
-              <p>
-                {t(
-                  "Mavjud talablar bo‘yicha farq topilmadi. Ayrim ballar uchun rasmiy minimum e’lon qilinmagan bo‘lishi mumkin.",
-                  "No change under available rules. Some scores may have no published minimum.",
-                  "Изменений по доступным требованиям нет. Минимум может быть не опубликован.",
-                )}
-              </p>
-            )}
-            {results.map((s) => (
-              <div className="border-b py-3" key={s.universityId}>
-                <Button
-                  variant="unstyled"
-                  className="text-start font-bold underline"
-                  onClick={() => openSchool(s.universityId)}
-                >
-                  {s.universityName}
-                </Button>{" "}
-                · {s.before ?? "—"} → {s.fitScore ?? "—"} / 100<p>{s.fitIssues?.[0]}</p>
-                {s.changes.map((text, i) => (
-                  <p key={i} className="my-1 rounded-control bg-well p-2">
-                    {text}
-                  </p>
-                ))}
-              </div>
-            ))}
-          </div>
-        )
-      )}
-    </>
-  );
-}
+
 function Folders({ profileId, openSchool }: Props) {
   const t = useText(),
     data = useData<{ savedUniversities: { university: School }[] }>(
@@ -314,7 +175,7 @@ export default function Schools(p: Props) {
   ) : p.id === "folders" ? (
     <Folders {...p} />
   ) : p.id === "whatIf" ? (
-    <Scenario {...p} />
+    <FitScenario key={p.profileId} profileId={p.profileId} openSchool={p.openSchool} />
   ) : (
     <MapView {...p} />
   );

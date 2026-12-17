@@ -22,6 +22,25 @@ import { DEFAULT_PERSONAL_UNIVERSITY_SORT, type PersonalUniversitySort } from "@
 import { notifyApplicationsChanged } from "@/lib/applicationEvents";
 import { withFeatureMessages } from "@/i18n/messages";
 
+const FitScenario = dynamic(() => import("./tools/FitScenario").then((m) => m.FitScenario), {
+  loading: () => <div className="h-24 animate-pulse rounded-control bg-well" aria-busy="true" />,
+});
+
+function UniversityScenario({ profileId, universityId }: { profileId: number; universityId: number }) {
+  const { locale } = useLocaleContext();
+  const [expanded, setExpanded] = useState(false);
+  return (
+    <details className="border-t border-slate-200 dark:border-slate-700"
+      onToggle={(event) => setExpanded(event.currentTarget.open)}>
+      <summary className="cursor-pointer py-3 text-sm font-semibold text-indigo-700 dark:text-indigo-300">
+        {locale === "uz" ? "Ball yoki budjet o‘zgarsa-chi?" : locale === "ru"
+          ? "Что изменится при других баллах или бюджете?" : "What if my scores or budget change?"}
+      </summary>
+      {expanded && <FitScenario profileId={profileId} universityId={universityId} />}
+    </details>
+  );
+}
+
 const UniversityDetail = dynamic(
   () => withFeatureMessages(import("./UniversityDetail")).then((m) => m.UniversityDetail),
   {
@@ -1246,7 +1265,7 @@ export function UniversityExplorer({
                       (() => {
                         const bd = uni.matchBreakdown;
                         if (!bd) return null;
-                        const missingData = bd.comparedDimensions < 4;
+                        const missingData = bd.comparedDimensions < bd.totalDimensions;
                         const penalties = bd.components
                           .filter((c) => c.compared && c.points < 0 && (c.key === "english" || c.key === "gpa"))
                           .reduce((gain, c) => gain + Math.abs(c.points), 0);
@@ -1406,6 +1425,10 @@ export function UniversityExplorer({
                           />
                         )}
                         <MatchBreakdownStrip breakdown={uni.matchBreakdown} />
+                        {activeProfile && (
+                          <UniversityScenario key={activeProfile.id + ":" + uni.id}
+                            profileId={activeProfile.id} universityId={uni.id} />
+                        )}
 
                         {/* Post-study Work Permit (NULL = not specified) */}
                         <div className="flex items-center justify-between text-xs border-t border-slate-200/70 pt-2 dark:border-slate-800/60 text-slate-600">

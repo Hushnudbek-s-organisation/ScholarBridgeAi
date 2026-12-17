@@ -92,6 +92,7 @@ export interface MatchScenario {
   /** Hypothetical GPA already normalized to the canonical 4.0 scale. */
   gpa4?: number | null;
   ieltsScore?: number | null;
+  satScore?: number | null;
   budgetAnnualUsd?: number | null;
   targetMajor?: string | null;
 }
@@ -104,15 +105,26 @@ export function applyMatchScenario(profile: StudentProfileData, scenario: MatchS
     if (value == null) {
       next.gpa = null;
       next.gpaScale = null;
+      if (profile.applicantContext?.gpa) next.applicantContext = { ...profile.applicantContext, gpa: undefined };
     } else if (Number.isFinite(value) && value >= 0 && value <= 4) {
       next.gpa = value;
       next.gpaScale = 4;
+      // The original transcript may have a non-zero minimum or another scale.
+      // Never carry that minimum or a conversion record onto a hypothetical GPA.
+      if (profile.applicantContext?.gpa) {
+        next.applicantContext = { ...profile.applicantContext, gpa: { value, minimum: 0, maximum: 4 } };
+      }
     }
   }
   if (Object.prototype.hasOwnProperty.call(scenario, "ieltsScore")) {
     const value = scenario.ieltsScore;
-    next.ieltsScore = value == null ? null : Number.isFinite(value) && value >= 0 && value <= 9 ? value : profile.ieltsScore;
+    next.ieltsScore = value == null ? null : validExamNumber(value, examRule("ielts")) ? value : profile.ieltsScore;
   }
+  if (Object.prototype.hasOwnProperty.call(scenario, "satScore")) {
+    const value = scenario.satScore;
+    next.satScore = value == null ? null : validExamNumber(value, examRule("sat")) ? value : profile.satScore;
+  }
+
   if (Object.prototype.hasOwnProperty.call(scenario, "budgetAnnualUsd")) {
     const value = scenario.budgetAnnualUsd;
     next.budgetAnnualUsd = value == null ? null : Number.isFinite(value) && value >= 0 ? value : profile.budgetAnnualUsd;
