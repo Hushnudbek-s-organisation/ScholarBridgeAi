@@ -105,7 +105,7 @@ export function FitScenario({ profileId, universityId, openSchool }: ScenarioPro
   }
   return (
     <div className="min-w-0 space-y-3 text-sm font-normal text-ink-body">
-      <p className="text-xs leading-5">{t(
+      <p className="text-sm leading-5">{t(
         "Faqat sinab ko‘rmoqchi bo‘lgan qiymatlarni kiriting. Qolganlari profildan olinadi. Profil o‘zgarmaydi. Moslik qabul ehtimolini bildirmaydi.",
         "Enter only the values to test. The rest come from your saved profile. Your profile stays unchanged. Fit does not predict admission.",
         "Введите только новые значения. Остальные берутся из профиля. Профиль не изменится. Соответствие не прогнозирует поступление.",
@@ -115,7 +115,7 @@ export function FitScenario({ profileId, universityId, openSchool }: ScenarioPro
         void compare();
       }}>
         {fields.map(([key, label, min, max, step]) => (
-          <label key={key} className="flex min-w-0 flex-col justify-between gap-1 text-xs font-medium">
+          <label key={key} className="flex min-w-0 flex-col justify-between gap-1 text-sm font-medium">
             {label}
             <input className={field} type="number" inputMode={step < 1 ? "decimal" : "numeric"}
               min={min} max={max} step={step} value={values[key]} placeholder="—"
@@ -126,7 +126,7 @@ export function FitScenario({ profileId, universityId, openSchool }: ScenarioPro
           <Button type="submit" disabled={busy || !hasInput}>
             {busy ? t("Hisoblanmoqda…", "Comparing…", "Сравнение…") : t("Taqqoslash", "Compare", "Сравнить")}
           </Button>
-          {hasInput && <Button variant="unstyled" className="min-h-10 px-2 text-xs underline" type="button"
+          {hasInput && <Button variant="unstyled" className="min-h-10 px-2 text-sm underline" type="button"
             onClick={() => change(empty)}>{t("Tozalash", "Reset", "Сбросить")}</Button>}
         </div>
       </form>
@@ -145,10 +145,10 @@ export function FitScenario({ profileId, universityId, openSchool }: ScenarioPro
               {t("Moslik", "Fit", "Соответствие")} · {s.before ?? "—"} → {s.fitScore ?? "—"} / 100
               {s.delta != null && s.delta !== 0 && <span> ({s.delta > 0 ? "+" : ""}{s.delta})</span>}
             </p>
-            <p className="text-xs">{t("Baholangan mezonlar", "Criteria compared", "Сравнено критериев")} · {s.comparedDimensions}/{s.totalDimensions}</p>
+            <p className="text-sm">{t("Baholangan mezonlar", "Criteria compared", "Сравнено критериев")} · {s.comparedDimensions}/{s.totalDimensions}</p>
             {s.fitScore == null && <p>{t("Baholash uchun dalil yetarli emas.", "Insufficient evidence for a score.", "Недостаточно данных для оценки.")}</p>}
             {s.reasons.length > 0 && (
-              <details className="text-xs leading-5">
+              <details className="text-sm leading-5">
                 <summary className="cursor-pointer py-2 font-medium">
                   {t("Qaysi mezonlar o‘zgardi?", "Which criteria changed?", "Какие критерии изменились?")}
                 </summary>

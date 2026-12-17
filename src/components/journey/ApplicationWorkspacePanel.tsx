@@ -558,7 +558,7 @@ export function ApplicationWorkspacePanel({
                           {!r.isRequired && <span className="ml-1 text-xs font-normal uppercase text-slate-500">{t("awOptional")}</span>}
                         </p>
                         {r.evidenceTitle && (
-                          <p className="break-words text-xs text-emerald-700 dark:text-emerald-300">
+                          <p className="break-words text-sm text-emerald-700 dark:text-emerald-300">
                             {locale === "uz" ? "Avtomatik tanlandi" : locale === "ru" ? "Подобрано автоматически" : "Matched automatically"} · {r.evidenceTitle}
                           </p>
                         )}
