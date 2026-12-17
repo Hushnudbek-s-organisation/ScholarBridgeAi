@@ -64,8 +64,9 @@ export interface JourneyDashboard {
     dot: string;
     dueInDays: number | null;
     tab: string;
+    applicationId?: number;
   }[];
-  deadlines: { id: string; kind: string; title: string; dueDate: string; daysRemaining: number | null; tab: string }[];
+  deadlines: { id: string; applicationId?: number; kind: string; title: string; dueDate: string; daysRemaining: number | null; tab: string }[];
   schollyDeadline?: JourneyDashboard["deadlines"][number] | null;
   schollySignals?: {
     audience: import("@/lib/scholly-audience").SchollySegment[];
@@ -763,9 +764,19 @@ export function JourneyControlCenter({
       values.test = t(`tpTestType.${testType}` as never);
     }
     if (step.detailKey === "fundingGapReview") values.amount = formatMoney(Number(values.amount ?? 0), "USD");
-    return t(`nextStepDetail.${step.detailKey}` as never, values as never);
+    const detail = t(`nextStepDetail.${step.detailKey}` as never, values as never);
+    if (step.detailKey !== "applicationRequirementsSpecific" || step.dueInDays == null) return detail;
+    const days = step.dueInDays;
+    const dateText = days === 0 ? t("nextStepDetail.deadlineToday")
+      : days < 0 ? t("nextStepDetail.deadlinePassed", { days: -days })
+      : t("nextStepDetail.deadlineDays", { days });
+    return `${detail} · ${dateText}`;
   };
   const {primary:primaryStep,remaining:remainingSteps}=selectDashboardActions(nextSteps);
+  const openAction = (action: { tab: string; applicationId?: number }) => {
+    if (action.applicationId && action.tab === "workspace") onOpenWorkspace(action.applicationId);
+    else onNavigateTab(action.tab);
+  };
   const currentStageLabel = translatedStageLabel(journey.current, journey.currentLabel);
   const nextStageLabel = journey.next ? translatedStageLabel(journey.next, journey.next) : null;
   const currentDescription = journey.stillNeeded.length > 0
@@ -788,6 +799,8 @@ export function JourneyControlCenter({
         primaryDetail={primaryStep ? nextStepDetail(primaryStep) : t("ccNothingOutstandingHint")}
         primaryLabel={primaryStep ? actionLabelForStep(t, primaryStep.id, primaryStep.tab) : t("ccContinue", { stage: currentStageLabel })}
         primaryTab={primaryStep?.tab ?? journey.continueTab}
+        primaryApplicationId={primaryStep?.applicationId}
+        onOpenAction={openAction}
         currentStage={currentStageLabel}
         onNavigate={onNavigateTab}
         getStepTitle={nextStepTitle}
@@ -936,7 +949,6 @@ export function JourneyControlCenter({
 
       </JourneyCard>
 
-
       {/* ---- 2. Next steps ----------------------------------------------- */}
       {remainingSteps.length > 0 && <JourneyCard title={t("ccNextStepsTitle")} subtitle={t("ccNextStepsSubtitle")}>
         {nextSteps.length === 0 ? (
@@ -966,7 +978,7 @@ export function JourneyControlCenter({
                     )}
                   </p>
                 </div>
-                <Button size="sm" variant="outline" className="min-h-11 shrink-0" onClick={() => onNavigateTab(s.tab)}>
+                <Button size="sm" variant="outline" className="min-h-11 shrink-0" onClick={() => openAction(s)}>
                   {actionLabelForStep(t, s.id, s.tab)}
                 </Button>
               </Motion.li>
@@ -1015,7 +1027,7 @@ export function JourneyControlCenter({
                       {t(`ccDeadlineKinds.${["application", "university", "scholarship", "test", "document", "visa", "other"].includes(d.kind) ? d.kind : "other"}` as never)}
                     </p>
                   </div>
-                  <Button size="sm" variant="ghost" className="min-h-11 shrink-0" onClick={() => onNavigateTab(d.tab)}>
+                  <Button size="sm" variant="ghost" className="min-h-11 shrink-0" onClick={() => openAction(d)}>
                     {t("ccOpen")}
                   </Button>
                 </Motion.li>

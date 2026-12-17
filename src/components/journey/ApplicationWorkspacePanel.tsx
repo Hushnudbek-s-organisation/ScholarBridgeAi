@@ -13,7 +13,7 @@ import { ArrowLeft, ArrowRight, Check, ExternalLink, Lock, RefreshCw } from "luc
 import { Empty, Field, JourneyCard, Loading, Pill, ProgressBar, ProgressRing, SourceTag, daysLabel, inputClass, toneForDays } from "@/components/ui/journey";
 import { Button } from "@/components/ui/Button";
 import { PanelDialog } from "@/components/ui/PanelDialog";
-import { applicationDaysTo, applicationDeadlineOrder, applicationDecision, applicationPhase, type WorkspaceSection, type WorkspaceSummary } from "@/lib/journey/workspace";
+import { applicationDaysTo, documentReviewRisks, prioritizeRequirements, applicationDeadlineOrder, applicationDecision, applicationPhase, type WorkspaceSection, type WorkspaceSummary } from "@/lib/journey/workspace";
 import { notifyApplicationsChanged } from "@/lib/applicationEvents";
 import { announceSchollySubmission } from "@/lib/scholly-client-events";
 import { announceSchollyPointsChanged } from "@/lib/scholly-points-client";
@@ -36,6 +36,7 @@ interface WorkspaceData {
   workspaces: WorkspaceSummary[];
   progress: {
     pct: number;
+    requiredChecklist?: { done: number; total: number; pct: number | null };
     done: number;
     total: number;
     sections: { key: string; label: string; done: number; total: number; pct: number }[];
@@ -173,6 +174,7 @@ export function ApplicationWorkspacePanel({
   };
   const openRequirement = (section: string, key: string) => {
     const requirement = data?.requirements.find((item) => item.section === section && item.itemKey === key);
+    showPending(false);
     setTab(tabForSection(section));
     setFocusItem(requirement?.id ?? null);
   };
@@ -298,10 +300,10 @@ export function ApplicationWorkspacePanel({
                   {workspace.deadline ? <time dateTime={workspace.deadline}>{formatDate(workspace.deadline)}</time> : ta("trackerNoDate")}
                   {workspace.deadline && isActive(workspace) && <Pill tone={toneForDays(applicationDaysTo(workspace.deadline))}>{dayText(workspace.deadline)}</Pill>}
                 </div>
-                {workspace.submittedAt ? <p className="text-sm">{t("recStatusSubmitted")}</p> : workspace.total > 0 ? (
+                {workspace.submittedAt ? <p className="text-sm">{t("recStatusSubmitted")}</p> : (workspace.requiredChecklist?.total ?? workspace.total) > 0 ? (
                   <div className="space-y-1">
-                    <p className="flex flex-wrap justify-between gap-x-2 text-sm text-slate-600 dark:text-slate-300"><span>{t("awReqsDone", { done: workspace.done, total: workspace.total })}</span><strong>{workspace.progressPct}%</strong></p>
-                    <ProgressBar pct={workspace.progressPct} size="sm" animate={false} tone={workspace.progressPct >= 100 ? "good" : "brand"} />
+                    <p className="flex flex-wrap justify-between gap-x-2 text-sm text-slate-600 dark:text-slate-300"><span>{t("awReqsDone", { done: workspace.requiredChecklist?.done ?? workspace.done, total: workspace.requiredChecklist?.total ?? workspace.total })}</span><strong>{workspace.requiredChecklist?.pct ?? workspace.progressPct}%</strong></p>
+                    <ProgressBar pct={workspace.requiredChecklist?.pct ?? workspace.progressPct} size="sm" animate={false} tone={(workspace.requiredChecklist?.pct ?? workspace.progressPct) >= 100 ? "good" : "brand"} />
                   </div>
                 ) : <p className="text-sm text-slate-600 dark:text-slate-300">{ta("trackerNoProgress")}</p>}
                 <Button size="sm" variant="secondary" onClick={() => onSelect(workspace.id)}>
@@ -326,7 +328,22 @@ export function ApplicationWorkspacePanel({
   })).filter((s) => s.items.length > 0);
   const visibleSections = sections.filter((section) => tab === "requirements" || tabForSection(section.key) === tab);
   const stillPreparing = applicationPhase(app) === "preparing";
-  const firstRequired = data.progress.missing.find((item) => item.isRequired);
+  const firstRequired = prioritizeRequirements(data.progress.missing, data.requirements);
+  const required = data.progress.requiredChecklist ?? data.progress;
+  const risks = documentReviewRisks(data.documents, app.deadline, new Date().toISOString().slice(0, 10));
+  const reviewLabel = locale === "uz" ? "Hujjat holati va muddatini tekshiring"
+    : locale === "ru" ? "Проверьте статус и срок действия документов" : "Check document status and validity";
+  const reviewHint = stillPreparing && risks.length > 0 ? (
+    <div className="mb-3 min-w-0 rounded-control border border-amber-200 p-3 text-sm dark:border-amber-800">
+      <p className="font-semibold">{reviewLabel} · {risks.length}</p>
+      <ul className="my-1 break-words">
+        {risks.map((doc) => <li key={doc.id}>{doc.title}{doc.expiresAt ? " · " + formatDate(doc.expiresAt) : ""}</li>)}
+      </ul>
+      <Button size="sm" variant="ghost" onClick={() => selectTab("documents")}>{tabLabel("documents")}</Button>
+    </div>
+  ) : null;
+  const missingKeys = new Set(data.progress.missing.map((item) => item.key));
+  const isOutstanding = (item: WorkspaceData["requirements"][number]) => missingKeys.has(item.itemKey);
   const pendingRequests = data.recommendations.some((request) => request.status !== "submitted");
   const checklistUrl = app.portalUrl && /^https?:\/\//i.test(app.portalUrl) ? app.portalUrl : null;
   const deadlines = [
@@ -375,9 +392,10 @@ export function ApplicationWorkspacePanel({
             </div>
           </div>
           <div className="w-fit max-w-full rounded-surface border border-slate-200 bg-white p-3 dark:border-slate-700 dark:bg-slate-900">
-            {app.submittedAt ? <Pill tone="info">{t("recStatusSubmitted")}</Pill> : data.progress.total ? (
-              <ProgressRing pct={data.progress.pct} size={65} strokeWidth={6} tone={data.progress.pct === 100 ? "good" : "brand"}
-                label={t("awProgressLabel")} caption={t("awReqsComplete", { done: data.progress.done, total: data.progress.total })} />
+            {app.submittedAt ? <Pill tone="info">{t("recStatusSubmitted")}</Pill> : required.total ? (
+              <ProgressRing pct={required.pct ?? 0} size={65} strokeWidth={6} tone={required.pct === 100 ? "good" : "brand"}
+                label={t("awProgressLabel")} caption={t("awReqsComplete", { done: required.done, total: required.total })} />
+
             ) : <p className="text-sm text-slate-600 dark:text-slate-300">{ta("trackerNoProgress")}</p>}
           </div>
         </div>
@@ -434,6 +452,7 @@ export function ApplicationWorkspacePanel({
                         {data.progress.blockers.length > 0 && <p className="text-sm text-slate-600 dark:text-slate-300">{t("awOpenBlockers", { count: data.progress.blockers.length })}</p>}
                       </>
                     )}
+                    {reviewHint}
                     <div><Button size="sm" variant="outline" onClick={() => selectTab("submission")}>{t("awSubmitTitle")}</Button></div>
                   </section>
                 </div>
@@ -493,8 +512,8 @@ export function ApplicationWorkspacePanel({
         >
           <div className="space-y-4">
             <label className="flex min-h-11 items-center gap-2 text-sm"><input type="checkbox" checked={pendingOnly} onChange={e=>showPending(e.target.checked)}/>
-            {locale==="uz"?"Faqat yetishmayotgan talablar":locale==="ru"?"Только недостающие требования":"Only outstanding requirements"} · {visibleSections.flatMap(s=>s.items).filter(r=>r.status!=="done"&&r.status!=="not_required").length}</label>
-            {visibleSections.map(s=>({...s,items:pendingOnly?s.items.filter(r=>r.status!=="done"&&r.status!=="not_required"):s.items})).filter(s=>s.items.length).map((s) => (
+            {locale==="uz"?"Faqat yetishmayotgan talablar":locale==="ru"?"Только недостающие требования":"Only outstanding requirements"} · {visibleSections.flatMap(s=>s.items).filter(isOutstanding).length}</label>
+            {visibleSections.map(s=>({...s,items:pendingOnly?s.items.filter(isOutstanding):s.items})).filter(s=>s.items.length).map((s) => (
               <div key={s.key}>
                 <h3 className="mb-1.5 text-xs font-bold uppercase tracking-wide text-slate-500 dark:text-slate-400">
                   {s.label} · {s.items.filter(r=>r.status==="done").length}/{s.items.filter(r=>r.status!=="not_required").length}
@@ -614,6 +633,7 @@ export function ApplicationWorkspacePanel({
           title={t("awSubmitTitle")}
           subtitle={t("awSubmitSubtitle")}
         >
+          {reviewHint}
           <ul className="mb-4 divide-y divide-slate-200 dark:divide-slate-700">
             {data.submissionChecklist.map((item) => {
               const section = item.key === "fee" ? "requirements" : item.key as PrepTab;

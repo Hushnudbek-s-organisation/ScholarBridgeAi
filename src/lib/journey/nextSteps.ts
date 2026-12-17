@@ -30,6 +30,8 @@ export interface NextStep {
   dueInDays: number | null;
   /** Where the [Continue] button goes. */
   tab: string;
+  /** Set only for a workspace belonging to the signed-in profile. */
+  applicationId?: number;
   /** Internal ordering key — higher wins. Never shown. */
   score: number;
 }
@@ -39,15 +41,29 @@ export interface DeadlineInput {
   title: string;
   daysRemaining: number | null;
   tab?: string;
+  applicationId?: number;
 }
 
 export interface NextStepsInput {
   journey: { current: string; stillNeeded: { text: string; tab: string }[] };
-  appRows: { id: number; universityName: string; deadline: string | null; submitted: boolean; status: string }[];
+  appRows: {
+    id: number;
+    universityName: string;
+    deadline: string | null;
+    submitted: boolean;
+    status: string;
+    openRequired?: number;
+    daysRemaining?: number | null;
+  }[];
   openRequirements: number;
   deadlines: DeadlineInput[];
   gaps: { testType: string; state: string; current: number | null; catalogueFigure: number | null; messageKey: string }[];
-  recommendations: { submitted: number; outstanding: number };
+  recommendations: {
+    submitted: number;
+    outstanding: number;
+    daysRemaining?: number | null;
+    applicationId?: number;
+  };
   documents: { ready: number; total: number; expiring: number };
   tests: { ielts: number | null; target: number | null };
   funding: { gap: number; covered: boolean } | null;
@@ -71,6 +87,17 @@ function baseScore(days: number | null): number {
   return 75;
 }
 
+/** Today's real work wins over old reminders. Keep the most recent missed
+ * date available for recovery, without letting it hide an upcoming deadline. */
+export function compareActionDates(a: number | null, b: number | null): number {
+  if (a === b) return 0;
+  if (a == null) return 1;
+  if (b == null) return -1;
+  if (a < 0 && b < 0) return b - a;
+  if (a < 0 || b < 0) return a < 0 ? 1 : -1;
+  return a - b;
+}
+
 export function computeNextActions(input: NextStepsInput, limit = 5): NextStep[] {
   const steps: NextStep[] = [];
   const add = (step: Omit<NextStep, "urgency" | "dot"> & { urgency?: StepUrgency; dot?: string }) => {
@@ -81,7 +108,7 @@ export function computeNextActions(input: NextStepsInput, limit = 5): NextStep[]
   // ---- 1. Student-entered deadlines --------------------------------------
   const datedDeadlines = input.deadlines
     .filter((deadline) => deadline.daysRemaining != null)
-    .sort((a, b) => (a.daysRemaining ?? Number.MAX_SAFE_INTEGER) - (b.daysRemaining ?? Number.MAX_SAFE_INTEGER));
+    .sort((a, b) => compareActionDates(a.daysRemaining, b.daysRemaining));
   const soonest = datedDeadlines[0] ?? input.deadlines[0];
   if (soonest) {
     const days = soonest.daysRemaining;
@@ -101,35 +128,56 @@ export function computeNextActions(input: NextStepsInput, limit = 5): NextStep[]
       values: days == null ? undefined : { days: Math.abs(days) },
       dueInDays: days,
       tab: soonest.tab ?? "deadlines",
+      ...(soonest.applicationId ? { applicationId: soonest.applicationId } : {}),
       score: baseScore(days) + 25,
     });
   }
 
   // ---- 2. Application-specific checklist rows ----------------------------
-  if (input.openRequirements > 0) {
-    const firstOpen = input.appRows.find((application) => !application.submitted);
-    const days = soonest?.daysRemaining ?? null;
-    add({
-      id: "requirements-open",
-      titleKey: "applicationRequirements",
-      detailKey: firstOpen?.universityName ? "applicationRequirementsSpecific" : "applicationRequirementsGeneral",
-      values: { count: input.openRequirements, application: firstOpen?.universityName ?? "" },
-      dueInDays: days,
-      tab: "workspace",
-      score: baseScore(days) + 15,
-    });
+  const firstOpen = input.appRows
+    .filter((app) => !app.submitted && (app.openRequired ?? input.openRequirements) > 0)
+    .sort((a, b) => compareActionDates(a.daysRemaining ?? null, b.daysRemaining ?? null)
+      || (b.openRequired ?? 0) - (a.openRequired ?? 0) || a.id - b.id)[0];
+  if (firstOpen || (!input.appRows.length && input.openRequirements > 0)) {
+    const days = firstOpen?.daysRemaining ?? null;
+    const count = firstOpen?.openRequired ?? input.openRequirements;
+    // One action per application. The deadline and the work behind it share a CTA.
+    const deadline = firstOpen && steps.find((step) => step.id === `deadline-app-${firstOpen.id}` && step.applicationId === firstOpen.id);
+    if (deadline) {
+      deadline.titleKey = "applicationRequirements";
+      deadline.rawTitle = undefined;
+      deadline.rawTitleKind = undefined;
+      if (days != null && compareActionDates(days, deadline.dueInDays) < 0) {
+        deadline.dueInDays = days;
+        Object.assign(deadline, urgencyOf(days));
+      }
+      deadline.values = { application: firstOpen.universityName, count };
+      deadline.detailKey = firstOpen.universityName ? "applicationRequirementsSpecific" : "applicationRequirementsGeneral";
+    } else {
+      add({
+        id: "requirements-open",
+        titleKey: "applicationRequirements",
+        detailKey: firstOpen?.universityName ? "applicationRequirementsSpecific" : "applicationRequirementsGeneral",
+        values: { count, application: firstOpen?.universityName ?? "" },
+        dueInDays: days,
+        applicationId: firstOpen?.id,
+        tab: "workspace",
+        score: baseScore(days) + 15,
+      });
+    }
   }
 
   // ---- 3. Recommender requests already in the tracker --------------------
   if (input.recommendations.outstanding > 0) {
-    const days = soonest?.daysRemaining ?? null;
+    const days = input.recommendations.daysRemaining ?? null;
     add({
       id: "recommendations",
       titleKey: "recommendationsOutstanding",
       detailKey: "recommendationsReview",
       values: { count: input.recommendations.outstanding },
       dueInDays: days,
-      tab: "recommendations",
+      tab: input.recommendations.applicationId ? "workspace" : "recommendations",
+      applicationId: input.recommendations.applicationId,
       score: baseScore(days) + 10,
     });
   }
@@ -229,13 +277,17 @@ export function computeNextActions(input: NextStepsInput, limit = 5): NextStep[]
   const seen = new Set<string>();
   return steps
     .sort((a, b) => {
+      if (a.dueInDays != null && b.dueInDays != null) {
+        const byDate = compareActionDates(a.dueInDays, b.dueInDays);
+        if (byDate) return byDate;
+      }
       if (b.score !== a.score) return b.score - a.score;
       const aDue = a.dueInDays ?? Number.MAX_SAFE_INTEGER;
       const bDue = b.dueInDays ?? Number.MAX_SAFE_INTEGER;
       return aDue - bDue || a.id.localeCompare(b.id);
     })
     .filter((step) => {
-      const key = step.rawTitle ?? `${step.titleKey}:${JSON.stringify(step.values ?? {})}`;
+      const key = step.rawTitle ?? `${step.applicationId ?? ""}:${step.titleKey}:${JSON.stringify(step.values ?? {})}`;
       if (seen.has(key.toLowerCase())) return false;
       seen.add(key.toLowerCase());
       return true;

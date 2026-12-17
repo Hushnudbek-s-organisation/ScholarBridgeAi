@@ -50,6 +50,8 @@ import {
 } from "../src/lib/journey/requirements";
 import {
   SECTION_WEIGHTS,
+  documentReviewRisks,
+  prioritizeRequirements,
   computeWorkspaceProgress,
   rowIsDone,
   type WorkspaceRow,
@@ -793,6 +795,61 @@ check("an empty action list gets a neutral study-plan entry point", () => {
   assert.equal(steps.length, 1);
   assert.equal(steps[0].titleKey, "studyPlanStart");
   assert.equal(steps[0].detailKey, "studyPlanStartDetail");
+});
+
+check("a requirement inherits only its own application's deadline and count", () => {
+  const steps = computeNextActions(nextInput({
+    openRequirements: 6,
+    appRows: [
+      { id: 1, universityName: "Sent", deadline: null, submitted: true, status: "submitted", openRequired: 3 },
+      { id: 2, universityName: "Later", deadline: null, submitted: false, status: "in_progress", openRequired: 2, daysRemaining: 10 },
+      { id: 3, universityName: "First", deadline: null, submitted: false, status: "in_progress", openRequired: 1, daysRemaining: 4 },
+    ],
+    deadlines: [{ id: "other", title: "Award", daysRemaining: 0 }],
+    recommendations: { submitted: 0, outstanding: 1 },
+  }));
+  assert.equal(steps[0].id, "deadline-other");
+  const work = steps.find((step) => step.id === "requirements-open")!;
+  assert.equal(work.applicationId, 3);
+  assert.equal(work.values?.count, 1);
+  assert.equal(work.dueInDays, 4);
+  assert.equal(steps.find((step) => step.id === "recommendations")?.dueInDays, null);
+});
+
+check("an active deadline and its requirements share one workspace link", () => {
+  const steps = computeNextActions(nextInput({
+    openRequirements: 2,
+    appRows: [{ id: 7, universityName: "A", deadline: null, submitted: false, status: "in_progress", openRequired: 2, daysRemaining: 0 }],
+    deadlines: [
+      { id: "old", title: "Old", daysRemaining: -100 },
+      { id: "app-7", title: "A", daysRemaining: 0, applicationId: 7, tab: "workspace" },
+    ],
+  }));
+  assert.equal(steps[0].applicationId, 7);
+  assert.equal(steps[0].values?.count, 2);
+  assert.equal(steps.filter((s) => s.applicationId === 7).length, 1);
+});
+
+check("optional tasks never displace a dated required task", () => {
+  const rows = [
+    { key: "sample", status: "blocked", isRequired: false },
+    { key: "essay", status: "in_progress", isRequired: true },
+    { key: "passport", status: "todo", isRequired: true },
+  ];
+  assert.equal(prioritizeRequirements(rows, [{ itemKey: "passport", dueDate: "2027-01-10" }])?.key, "passport");
+  assert.equal(prioritizeRequirements(rows, [])?.key, "essay");
+  assert.equal(prioritizeRequirements(rows.slice(0, 1), []), undefined);
+});
+
+check("document validity includes the last day and respects the individual application", () => {
+  const documents = [
+    { status: "verified", expiresAt: "2027-01-15" },
+    { status: "needs_update", expiresAt: null },
+    { status: "uploaded", expiresAt: null },
+  ];
+  assert.equal(documentReviewRisks(documents, "2027-01-15", "2027-01-01").length, 1);
+  assert.equal(documentReviewRisks(documents, "2027-01-16", "2027-01-01").length, 2);
+  assert.equal(documentReviewRisks(documents, null, "2027-01-16").length, 2);
 });
 
 // ---------------------------------------------------------------------------
