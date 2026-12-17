@@ -261,7 +261,19 @@ for (const locale of ["en", "uz", "ru"] as const) {
   check(`landing includes legal and methodology links (${locale})`, ["/terms", "/privacy", "/about"].every((path) => markup.includes(`href="${path}"`)));
   check(`landing links target an existing section (${locale})`,
     [...markup.matchAll(/href="#([a-z-]+)"/g)].every((match) => markup.includes(`id="${match[1]}"`)));
-  check(`landing has no fake admission percentage (${locale})`, !/TU Munich\s+\d+%|id="liveFitScore"/.test(markup));
+  // The interactive sample and its first-paint value are required. Reject a
+  // university admission claim or a score presented without the local warning.
+  const disclaimer = {
+    en: "not an admission probability",
+    uz: "Bu qabul ehtimoli emas",
+    ru: "а не вероятность поступления",
+  }[locale];
+  const sample = markup.match(/<div class="fit-summary-banner">([\s\S]*?)<div class="slider-stack">/)?.[1] ?? "";
+  check(`landing distinguishes sample fit from admission probability (${locale})`,
+    !/TU Munich\s+\d+%/.test(markup)
+    && /id="liveFitScore">\d+%/.test(sample)
+    && /aria-describedby="fitExplanation" id="inlineFitText"[^>]*>\d+%/.test(sample)
+    && sample.match(/id="fitExplanation"[^>]*>([^<]+)/)?.[1].includes(disclaimer) === true);
 }
 
 // ---------------------------------------------------------------------------

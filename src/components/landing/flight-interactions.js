@@ -31,6 +31,7 @@ export function mountFlightLanding(root, initialLocale, authLabels) {
       byId("ieltsValLabel").textContent = ielts.toFixed(1);
       const { overallFit, budgetLabel, rows } = calculateFit({ gpa, ielts, budget }, dict);
       byId("budgetValLabel").textContent = budgetLabel;
+      budgetSlider.setAttribute("aria-valuetext", budgetLabel);
       byId("liveFitScore").textContent = `${overallFit}%`;
       const inlineFit = byId("inlineFitText");
       if (inlineFit) inlineFit.textContent = `${overallFit}%`;
@@ -45,24 +46,31 @@ export function mountFlightLanding(root, initialLocale, authLabels) {
       }
     }
 
+    const presets = root.querySelectorAll(".preset-pill");
+    function selectPreset(selected) {
+      for (const button of presets) {
+        button.classList.toggle("is-active", button === selected);
+        button.setAttribute("aria-pressed", String(button === selected));
+      }
+    }
+
     let fitFrame = 0;
     [gpaSlider, ieltsSlider, budgetSlider].forEach((s) => {
       s.addEventListener("input", () => {
         if (fitFrame) return;
         fitFrame = requestAnimationFrame(() => {
           fitFrame = 0;
-          root.querySelector(".preset-pill.is-active")?.classList.remove("is-active");
+          if (root.querySelector(".preset-pill.is-active")) selectPreset(null);
           computeFitAndMatches();
         });
       }, { signal });
     });
 
-    root.querySelectorAll(".preset-pill").forEach((btn) => {
+    presets.forEach((btn) => {
       btn.addEventListener("click", () => {
         cancelAnimationFrame(fitFrame);
         fitFrame = 0;
-        root.querySelectorAll(".preset-pill").forEach((b) => b.classList.remove("is-active"));
-        btn.classList.add("is-active");
+        selectPreset(btn);
         const p = PRESETS[btn.dataset.preset];
         if (p) {
           gpaSlider.value = p.gpa;
@@ -265,13 +273,13 @@ export function mountFlightLanding(root, initialLocale, authLabels) {
         top: [
           {
             tag: "01 // SHAXSIY KABINET",
-            title: "Asosiy Boshqaruv Paneli",
+            title: "Boshqaruv paneli",
             metric: "Boshqaruv paneli ↗",
             html: `<img loading="lazy" decoding="async" class="window-thumb-img" src="/landing/flight/dashboard.webp" alt="ScholarBridge boshqaruv paneli" />`
           },
           {
             tag: "02 // TO‘LIQ GRANTLAR",
-            title: "100% Grant va Stipendiyalar",
+            title: "To‘liq grant va stipendiyalar",
             metric: "Stipendium · DAAD · GKS ↗",
             html: `
               <div style="display:flex;flex-direction:column;gap:7px;font-size:12px">
@@ -289,7 +297,7 @@ export function mountFlightLanding(root, initialLocale, authLabels) {
           },
           {
             tag: "03 // AI SOP TEKSHIRUVI",
-            title: "Motivatsion Xat Tahlili",
+            title: "Motivatsion xat tahlili",
             metric: "Baho: 9.1 / 10 ↗",
             html: `
               <div style="display:flex;flex-direction:column;gap:7px;font-size:12px">
@@ -306,7 +314,7 @@ export function mountFlightLanding(root, initialLocale, authLabels) {
         bottom: [
           {
             tag: "04 // AI MASLAHATCHI",
-            title: "Scholly AI Savol-Javob",
+            title: "Scholly AI bilan suhbat",
             metric: "Rasmiy ma’lumotlar ↗",
             html: `
               <div style="display:flex;flex-direction:column;gap:8px;font-size:12px">
@@ -322,7 +330,7 @@ export function mountFlightLanding(root, initialLocale, authLabels) {
           },
           {
             tag: "05 // HAFTALIK REJA",
-            title: "Dedlayn va Hujjatlar Nazorati",
+            title: "Muddatlar va hujjatlar",
             metric: "14 kun qoldi ↗",
             html: `
               <div style="display:flex;flex-direction:column;gap:7px;font-size:12px">
@@ -337,7 +345,7 @@ export function mountFlightLanding(root, initialLocale, authLabels) {
           },
           {
             tag: "06 // VIZA VA PARVOZ",
-            title: "Elchixona Suhbatiga Tayyorgarlik",
+            title: "Elchixona suhbatiga tayyorgarlik",
             metric: "F-1 & Schengen ↗",
             html: `
               <div style="padding:12px;border-radius:14px;background:rgba(0,0,0,0.32);font-size:12px">
@@ -351,9 +359,11 @@ export function mountFlightLanding(root, initialLocale, authLabels) {
       };
     }
 
-    function renderWin(w) {
+    function renderWin(w, duplicate) {
       return `
-        <article class="ui-window-card liquid-glass" data-open-modal="signup">
+        <article class="ui-window-card liquid-glass" ${duplicate ? 'aria-hidden="true"' : ""}>
+          <button type="button" class="window-action" data-flight-start ${duplicate ? 'tabindex="-1"' : ""}
+            aria-label="${w.title} · ${I18N[currentLang].cta_create_profile}"></button>
           <div>
             <div class="window-chrome">
               <div class="window-dots">
@@ -375,12 +385,24 @@ export function mountFlightLanding(root, initialLocale, authLabels) {
 
     function renderMarqueeWindows(lang) {
       const wins = getWorkspaceWindows(lang);
-      byId("marqueeRowTop").innerHTML = [...wins.top, ...wins.top].map(renderWin).join("");
-      byId("marqueeRowBottom").innerHTML = [...wins.bottom, ...wins.bottom].map(renderWin).join("");
+      const row = cards => cards.map(w => renderWin(w, false)).join("") + cards.map(w => renderWin(w, true)).join("");
+      byId("marqueeRowTop").innerHTML = row(wins.top);
+      byId("marqueeRowBottom").innerHTML = row(wins.bottom);
     }
+
+    // On narrow screens browsers can treat a sliver of the next card as visible.
+    // Center only keyboard focus, leaving touch swipes and clicks alone.
+    byId("workspace").addEventListener("focusin", event => {
+      if (event.target.matches(".window-action:focus-visible")) {
+        event.target.scrollIntoView({ block: "nearest", inline: "center", behavior: "instant" });
+      }
+    }, { signal });
 
     // Complete Language Switcher
     function applyLanguage(lang) {
+      clearTimeout(headlineSwap);
+      byId("heroRotatingWord").classList.remove("is-swapping");
+      rotIndex = 0;
       currentLang = lang;
       for (const signIn of root.querySelectorAll("[data-flight-sign-in]")) signIn.textContent = authLabels[lang].signIn;
       const menu = root.querySelector("[data-flight-menu]");
@@ -409,9 +431,10 @@ export function mountFlightLanding(root, initialLocale, authLabels) {
       }
       computeFitAndMatches();
       renderMarqueeWindows(lang);
+      if (currentSection) requestScroll();
     }
 
-    const headline = reduced.matches ? 0 : window.setInterval(() => {
+    function rotateHeadline() {
       const slot = byId("heroRotatingWord");
       const dict = I18N[currentLang] || I18N.uz;
       if (document.hidden || !slot || !dict.rot_words) return;
@@ -421,7 +444,30 @@ export function mountFlightLanding(root, initialLocale, authLabels) {
         slot.textContent = dict.rot_words[rotIndex];
         slot.classList.remove("is-swapping");
       }, 250);
-    }, 2900);
+    }
+    let headline = 0;
+    function syncHeadline() {
+      clearInterval(headline);
+      clearTimeout(headlineSwap);
+      byId("heroRotatingWord").classList.remove("is-swapping");
+      if (!reduced.matches && !document.hidden) headline = window.setInterval(rotateHeadline, 2900);
+    }
+    reduced.addEventListener("change", syncHeadline, { signal });
+    document.addEventListener("visibilitychange", syncHeadline, { signal });
+    syncHeadline();
+
+    // Only animate content as it enters. It remains visible without JS.
+    const reveal = typeof IntersectionObserver === "undefined" ? null : new IntersectionObserver(entries => {
+      for (const entry of entries) {
+        if (!entry.isIntersecting) continue;
+        reveal.unobserve(entry.target);
+        if (!reduced.matches) entry.target.classList.add("flight-arrive");
+      }
+    });
+    if (reveal) {
+      root.querySelectorAll(".section-header-center, .bento-card, .finale-main-card, .finale-lang-card")
+        .forEach(card => reveal.observe(card));
+    }
 
     // 4-Scene Background Switcher + Scroll Crossfade
     let activeSceneIdx = 0;
@@ -437,13 +483,29 @@ export function mountFlightLanding(root, initialLocale, authLabels) {
         l.classList.toggle("is-active", i === idx);
       }
       root.querySelectorAll(".scene-pill[data-scene]").forEach((b) => {
-        b.classList.toggle("is-active", parseInt(b.dataset.scene, 10) === idx);
+        const selected = Number(b.dataset.scene) === idx;
+        b.classList.toggle("is-active", selected);
+        b.setAttribute("aria-pressed", String(selected));
       });
     }
 
     root.querySelectorAll(".scene-pill[data-scene]").forEach((b) => {
       b.addEventListener("click", () => setActiveScene(parseInt(b.dataset.scene, 10), true), { signal });
     });
+
+    const sections = Array.from(root.querySelectorAll("main > section[id]")).reverse();
+    const links = root.querySelectorAll('.nav-link, #flight-page-sections a[href^="#"]');
+    let currentSection;
+    function markSection(section) {
+      if (section === currentSection) return;
+      currentSection = section;
+      for (const link of links) {
+        const active = link.hash === "#" + section.id;
+        link.classList.toggle("is-active", active);
+        if (active) link.setAttribute("aria-current", "location");
+        else link.removeAttribute("aria-current");
+      }
+    }
 
     const flightPath = byId("scrollFlightCurve");
     const flightActive = byId("scrollFlightActive");
@@ -461,6 +523,11 @@ export function mountFlightLanding(root, initialLocale, authLabels) {
       const maxScroll = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
       const progress = Math.min(1, Math.max(0, scrollY / maxScroll));
 
+      // Account for the sticky header and a final section shorter than the viewport.
+      const line = Math.max(160, window.innerHeight * 0.3);
+      const section = scrollY > 0 && scrollY >= maxScroll - 1 ? sections[0]
+        : sections.find(item => item.getBoundingClientRect().top <= line) || sections[sections.length - 1];
+
       // Read the SVG geometry before changing styles or the altimeter text.
       const wide = window.innerWidth > 1024;
       if (flightMotion.matches && flightPath && flightJet) {
@@ -477,6 +544,7 @@ export function mountFlightLanding(root, initialLocale, authLabels) {
         flightJet.style.transform = `translate3d(${sx.toFixed(1)}px, ${sy.toFixed(1)}px, 0) rotate(${angle.toFixed(1)}deg)`;
       }
 
+      markSection(section);
       const pctInt = Math.round(progress * 100);
       if (wide && pctInt !== lastPercent) {
         altitude.textContent = `${String(pctInt).padStart(3, "0")} %`;
@@ -551,6 +619,7 @@ export function mountFlightLanding(root, initialLocale, authLabels) {
     updateScroll();
     function dispose() {
       controller.abort();
+      reveal?.disconnect();
       clearInterval(stars);
       clearInterval(headline);
       clearTimeout(headlineSwap);

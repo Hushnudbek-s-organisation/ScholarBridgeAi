@@ -66,22 +66,21 @@
       </a>
 
       <div class="nav-center-pill liquid-glass">
-        <a href="#hero" class="nav-link is-active" data-i18n="nav_calc">1. Kalkulyator</a>
-        <a href="#steps" class="nav-link" data-i18n="nav_steps">2. 4 Qadam</a>
-        <a href="#workspace" class="nav-link" data-i18n="nav_workspace">3. Platforma</a>
-        <a href="#start" class="nav-link" data-i18n="nav_start">4. Boshlash</a>
-        <span class="nav-divider"></span>
+        <a href="#hero" class="nav-link is-active" aria-current="location" data-i18n="nav_calc">Kalkulyator</a>
+        <a href="#steps" class="nav-link" data-i18n="nav_steps">4 qadam</a>
+        <a href="#workspace" class="nav-link" data-i18n="nav_workspace">Platforma</a>
+        <a href="#start" class="nav-link" data-i18n="nav_start">Boshlash</a>
         <div class="scene-pills" role="group" data-i18n-aria="aria_scene" aria-label="Study Abroad Background Scene">
-          <button type="button" class="scene-pill is-active" data-scene="0">01 Orbit</button>
-          <button type="button" class="scene-pill" data-scene="1">02 Campus</button>
-          <button type="button" class="scene-pill" data-scene="2">03 Aurora</button>
-          <button type="button" class="scene-pill" data-scene="3">04 Flight</button>
+          <button type="button" class="scene-pill is-active" data-scene="0" aria-pressed="true" data-i18n="scene_orbit">Orbita</button>
+          <button type="button" class="scene-pill" data-scene="1" aria-pressed="false" data-i18n="scene_campus">Kampus</button>
+          <button type="button" class="scene-pill" data-scene="2" aria-pressed="false" data-i18n="scene_aurora">Qutb yog‘dusi</button>
+          <button type="button" class="scene-pill" data-scene="3" aria-pressed="false" data-i18n="scene_flight">Parvoz</button>
         </div>
       </div>
 
       <div class="nav-right-cluster"><button class="scene-pill flight-theme" type="button" data-flight-theme aria-label="Switch to light mode">◐</button><button class="scene-pill flight-mobile-menu" type="button" aria-expanded="false" aria-label="Open navigation menu" aria-controls="flight-page-sections" data-flight-menu>☰</button><button class="btn-halo flight-sign-in flight-sign-in-desktop" type="button" data-flight-sign-in>Sign in</button>
         <div class="lang-pill-group liquid-glass" role="group" data-i18n-aria="aria_language" aria-label="Language Switcher">
-          <button type="button" class="lang-btn is-active" data-lang="uz">UZ</button>
+          <button type="button" class="lang-btn" data-lang="uz">UZ</button>
           <button type="button" class="lang-btn" data-lang="en">EN</button>
           <button type="button" class="lang-btn" data-lang="ru">RU</button>
         </div>
@@ -89,7 +88,7 @@
           <span class="btn-roll__window">
             <span class="btn-roll__stack">
               <span data-i18n="cta_start">Boshlash</span>
-              <span data-i18n="cta_start">Boshlash</span>
+              <span aria-hidden="true" data-i18n="cta_start">Boshlash</span>
             </span>
           </span>
           <span class="btn-roll__chip">↗</span>
@@ -135,15 +134,15 @@
 
           <!-- Student Example Switcher -->
           <div class="preset-switcher-bar" role="group" data-i18n-aria="aria_presets" aria-label="Student Examples">
-            <button type="button" class="preset-pill liquid-glass is-active" data-preset="aziza">
+            <button type="button" class="preset-pill liquid-glass is-active" data-preset="aziza" aria-pressed="true">
               <span class="preset-avatar">AS</span>
               <span data-i18n="preset_aziza">Aziza · GPA 4.8 · IELTS 7.5 · ≤ $8k</span>
             </button>
-            <button type="button" class="preset-pill liquid-glass" data-preset="jasur">
+            <button type="button" class="preset-pill liquid-glass" data-preset="jasur" aria-pressed="false">
               <span class="preset-avatar" style="background:linear-gradient(135deg,#34d399,#38bdf8)">JM</span>
               <span data-i18n="preset_jasur">Jasur · GPA 4.5 · IELTS 7.0 · To‘liq grant</span>
             </button>
-            <button type="button" class="preset-pill liquid-glass" data-preset="madina">
+            <button type="button" class="preset-pill liquid-glass" data-preset="madina" aria-pressed="false">
               <span class="preset-avatar" style="background:linear-gradient(135deg,#f5d08a,#fb7185)">MK</span>
               <span data-i18n="preset_madina">Madina · GPA 4.9 · IELTS 8.0 · ≤ $15k</span>
             </button>
@@ -161,7 +160,7 @@
               </div>
 
               <div class="fit-summary-banner">
-                <div class="circular-gauge">
+                <div class="circular-gauge" aria-hidden="true">
                   <svg viewBox="0 0 84 84">
                     <circle class="circular-gauge__bg" cx="42" cy="42" r="36"></circle>
                     <circle class="circular-gauge__fill" id="fitGaugeCircle" cx="42" cy="42" r="36"></circle>
@@ -172,11 +171,11 @@
                   </div>
                 </div>
                 <div>
-                  <div style="font-size:15px;font-weight:600;color:#fff;margin-bottom:3px">
+                  <div style="font-size:15px;font-weight:600;color:var(--text-primary);margin-bottom:3px">
                     <span data-i18n="c1_banner_t">Namuna bo‘yicha moslik:</span>
-                    <span id="inlineFitText" style="color:var(--emerald)">—</span>
+                    <span aria-describedby="fitExplanation" id="inlineFitText" style="color:var(--emerald)">—</span>
                   </div>
-                  <div style="font-size:12.5px;color:var(--text-secondary)" data-i18n="c1_banner_s">
+                  <div style="font-size:12.5px;color:var(--text-secondary)" id="fitExplanation" data-i18n="c1_banner_s">
                     GPA, IELTS va byudjetni o‘zgartirib, namunadagi natijani ko‘ring.
                   </div>
                 </div>
@@ -301,7 +300,7 @@
             </div>
             <div class="bento-card__bottom">
               <div class="bento-mini-pills">
-                <span class="bento-mini-pill" style="color:var(--emerald)">TU Munich 91%</span>
+                <span class="bento-mini-pill" style="color:var(--emerald)">TU Munich</span>
                 <span class="bento-mini-pill" style="color:var(--gold)" data-i18n="b2_p2">Stipendium Grant</span>
               </div>
               <h3 class="bento-card__title" data-i18n="b2_title">2. Mos universitet va grantni tanlang</h3>
@@ -319,7 +318,7 @@
             </div>
             <div class="bento-card__bottom">
               <div class="bento-mini-pills">
-                <span class="bento-mini-pill" style="color:var(--gold)">SOP AI: 9.1 / 10</span>
+                <span class="bento-mini-pill" style="color:var(--gold)">SOP · 9.1 / 10</span>
                 <span class="bento-mini-pill" style="color:var(--accent)" data-i18n="b3_p2">Dedlayn: 14 kun</span>
               </div>
               <h3 class="bento-card__title" data-i18n="b3_title">3. Hujjat va SOP inshoni tayyorlang</h3>
@@ -398,7 +397,7 @@
                 <span class="btn-roll__window">
                   <span class="btn-roll__stack">
                     <span data-i18n="cta_create_profile">Profil yaratish — Bepul</span>
-                    <span data-i18n="cta_create_profile">Profil yaratish — Bepul</span>
+                    <span aria-hidden="true" data-i18n="cta_create_profile">Profil yaratish — Bepul</span>
                   </span>
                 </span>
                 <span class="btn-roll__chip">↗</span>
@@ -408,7 +407,7 @@
                 <span class="btn-roll__window">
                   <span class="btn-roll__stack">
                     <span>Telegram · @scholarbridge_uz</span>
-                    <span>Telegram · @scholarbridge_uz</span>
+                    <span aria-hidden="true">Telegram · @scholarbridge_uz</span>
                   </span>
                 </span>
                 <span class="btn-roll__chip">↗</span>
@@ -429,17 +428,17 @@
               </div>
 
               <div class="lang-stack-list">
-                <button type="button" class="lang-card-btn is-active" data-lang="uz">
+                <button type="button" class="lang-card-btn" data-lang="uz">
                   <span>🇺🇿 O‘zbek tili</span>
-                  <span style="font-family:var(--font-mono);font-size:11px;color:var(--accent)">UZ</span>
+                  <span style="font-family:var(--font-mono);font-size:11px;color:inherit">UZ</span>
                 </button>
                 <button type="button" class="lang-card-btn" data-lang="en">
                   <span>🇬🇧 English</span>
-                  <span style="font-family:var(--font-mono);font-size:11px;color:var(--text-muted)">EN</span>
+                  <span style="font-family:var(--font-mono);font-size:11px;color:inherit">EN</span>
                 </button>
                 <button type="button" class="lang-card-btn" data-lang="ru">
                   <span>🇷🇺 Русский язык</span>
-                  <span style="font-family:var(--font-mono);font-size:11px;color:var(--text-muted)">RU</span>
+                  <span style="font-family:var(--font-mono);font-size:11px;color:inherit">RU</span>
                 </button>
               </div>
             </div>
@@ -447,11 +446,12 @@
         </div>
 
         <footer class="footer-minimal">
-          <div>© 2026 ScholarBridge AI · Global Admissions &amp; Scholarship Platform</div>
+          <div>© 2026 ScholarBridge AI · <span data-i18n="footer_tagline">Xorijda ta’lim va grantlar</span></div>
           <div style="display:flex;gap:18px;flex-wrap:wrap">
-            <a href="#hero" data-i18n="nav_calc">1. Kalkulyator</a>
-            <a href="#steps" data-i18n="nav_steps">2. 4 Qadam</a>
-            <a href="#workspace" data-i18n="nav_workspace">3. Platforma</a>
+            <a href="#hero" data-i18n="nav_calc">Kalkulyator</a>
+            <a href="#steps" data-i18n="nav_steps">4 qadam</a>
+            <a href="#workspace" data-i18n="nav_workspace">Platforma</a>
+            <a href="/about" data-i18n="about">Biz haqimizda</a>
             <a href="/terms" data-i18n="terms">Terms</a><a href="/privacy" data-i18n="privacy">Privacy</a><a href="https://t.me/scholarbridge_uz" target="_blank" rel="noopener">@scholarbridge_uz</a>
           </div>
         </footer>
