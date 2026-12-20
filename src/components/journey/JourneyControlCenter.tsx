@@ -19,6 +19,7 @@ import { selectDashboardActions } from "@/lib/dashboardActions";
 import { CountryFlag } from "@/components/CountryFlag";
 import { useTranslations } from "next-intl";
 import { getJson, useResource } from "./useResource";
+import { dashboardUrl } from "@/lib/dashboardUrl";
 import { AnimatePresence, m as Motion, useReducedMotion } from "framer-motion";
 import { formatMoney } from "@/lib/format";
 import { MatchEvidenceBadge } from "@/components/MatchEvidenceBadge";
@@ -655,10 +656,11 @@ export function JourneyControlCenter({
   // The version is part of the URL AND of the effect dependencies: the shared
   // 15-second GET cache is keyed by URL, so an edited profile can never be
   // answered with the previous GPA / IELTS / budget instead of a fresh read.
-  const versionParam = profileVersion ? `&v=${encodeURIComponent(profileVersion)}` : "";
-  const load = useCallback(async () => getJson<JourneyDashboard>(`/api/dashboard?profileId=${profileId}${versionParam}`, t("ccLoadError")), [profileId, versionParam, t]);
+  const load = useCallback(() => profileId
+    ? getJson<JourneyDashboard>(dashboardUrl(profileId, profileVersion), t("ccLoadError"))
+    : Promise.resolve(null), [profileId, profileVersion, t]);
   const resource = useResource<JourneyDashboard | null>(
-    () => profileId ? load() : Promise.resolve(null),
+    load,
     [profileId, profileVersion],
     { initial: null, errorFallback: t("ccLoadError") }
   );

@@ -8,7 +8,7 @@ import { effectiveDocumentStatus } from "@/lib/documentStatus";
 import { privateNoStoreJson } from "@/lib/apiResponse";
 import { memoizeMatch } from "@/lib/matchMemo";
 import { profileMatchFingerprint } from "@/lib/profileMatchFingerprint";
-import { and, desc, eq, gte, inArray, isNotNull, lte, sql } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, isNotNull, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { verifiedQsRankNumber } from "@/lib/universityRank";
 import {
@@ -100,8 +100,9 @@ async function readPage(req: Request) {
     const today = new Date();
     const todayIso = today.toISOString().slice(0, 10);
 
-    // ---- A single query for the counters the rest of the page needs --------
-    const [row] = await db
+    // Document review already needs the owned rows. Reuse that same snapshot
+    // for both inventory counts and the five nearest expiry dates.
+    const counters = db
       .select({
         profile: studentProfiles,
         savedUniversities: sql<number>`(SELECT COUNT(*)::int FROM saved_universities su WHERE su.profile_id = ${profileId})`,
@@ -111,8 +112,6 @@ async function readPage(req: Request) {
         acceptedOffers: sql<number>`(SELECT COUNT(*)::int FROM admission_offers ao WHERE ao.profile_id = ${profileId} AND ao.status = 'accepted')`,
         fundingItems: sql<number>`(SELECT COUNT(*)::int FROM funding_items f WHERE f.profile_id = ${profileId})`,
         activitiesCount: sql<number>`(SELECT COUNT(*)::int FROM student_activities sa WHERE sa.profile_id = ${profileId})`,
-        documentsTotal: sql<number>`(SELECT COUNT(*)::int FROM user_documents ud WHERE ud.profile_id = ${profileId} AND ud.status <> 'rejected')`,
-        documentsReady: sql<number>`(SELECT COUNT(*)::int FROM user_documents ud WHERE ud.profile_id = ${profileId} AND ud.status IN ('uploaded','verified') AND (ud.expires_at IS NULL OR ud.expires_at >= ${todayIso}))`,
         testPlanCount: sql<number>`(SELECT COUNT(*)::int FROM test_plans tp WHERE tp.profile_id = ${profileId})`,
         essayCount: sql<number>`(SELECT COUNT(*)::int FROM essay_versions ev WHERE ev.profile_id = ${profileId})`,
         openRequirements: sql<number>`(SELECT COUNT(*)::int FROM application_requirements r WHERE r.profile_id = ${profileId} AND r.is_required AND r.status NOT IN ('done','not_required'))`,
@@ -125,9 +124,17 @@ async function readPage(req: Request) {
       .where(eq(studentProfiles.id, profileId))
       .limit(1);
 
-    const ownedDocuments = await db.select().from(userDocuments).where(eq(userDocuments.profileId,profileId));
-    const {reviews,links:documentLinks} = await loadDocumentReviewContext(ownedDocuments.map(document=>document.id));
-    if(row) row.documentsReady = ownedDocuments.filter(document=>["uploaded","verified"].includes(effectiveDocumentStatus(document,reviews.get(document.id)?.content_hash===documentIdentity(document,documentLinks.get(document.id)),todayIso,reviews.has(document.id)))).length;
+    const [[row], ownedDocuments] = await Promise.all([
+      counters,
+      db.select().from(userDocuments).where(eq(userDocuments.profileId, profileId))
+        .orderBy(userDocuments.expiresAt),
+    ]);
+    const expiryCutoff = addDaysIso(todayIso, 120);
+    const expiring = ownedDocuments
+      .filter(doc => doc.expiresAt !== null && doc.expiresAt <= expiryCutoff)
+      .slice(0, 5)
+      .map(({ id, title, docType, expiresAt }) => ({ id, title, docType, expiresAt }));
+    const documentsTotal = ownedDocuments.filter(doc => doc.status !== "rejected").length;
 
     // The aggregate query is already anchored to this profile row, so reuse
     // its projection instead of issuing a second full-row SELECT.
@@ -146,7 +153,7 @@ async function readPage(req: Request) {
     // Independent bounded dashboard reads share one round trip rather than
     // serializing unrelated profile tables. Keep this fan-out at four queries
     // (the pool is capped at 15) and preserve dependencies below.
-    const [appRows, fundingRows, deadlineRows, expiring] = await Promise.all([
+    const [appRows, fundingRows, deadlineRows, { reviews, links: documentLinks }] = await Promise.all([
       db.select({
         id: applications.id,
         universityId: applications.universityId,
@@ -162,11 +169,14 @@ async function readPage(req: Request) {
       db.select().from(journeyDeadlines)
         .where(and(eq(journeyDeadlines.profileId, profileId), eq(journeyDeadlines.isCompleted, false)))
         .orderBy(journeyDeadlines.dueDate).limit(12),
-      db.select({ id: userDocuments.id, title: userDocuments.title, docType: userDocuments.docType, expiresAt: userDocuments.expiresAt })
-        .from(userDocuments)
-        .where(and(eq(userDocuments.profileId, profileId), isNotNull(userDocuments.expiresAt), lte(userDocuments.expiresAt, addDaysIso(todayIso, 120))))
-        .orderBy(userDocuments.expiresAt).limit(5),
+      loadDocumentReviewContext(ownedDocuments.map(doc => doc.id)),
     ]);
+    const documentsReady = ownedDocuments.filter(doc => {
+      const review = reviews.get(doc.id);
+      const reviewed = !!review && review.content_hash === documentIdentity(doc, documentLinks.get(doc.id));
+      const status = effectiveDocumentStatus(doc, reviewed, todayIso, reviews.has(doc.id));
+      return status === "uploaded" || status === "verified";
+    }).length;
 
     const appIds = appRows.map((a) => a.id);
     const [offerRows, recRows, providerRows, linkRows] = await Promise.all([
@@ -196,8 +206,8 @@ async function readPage(req: Request) {
       testPlanCount: Number(row?.testPlanCount ?? 0),
       savedUniversities: Number(row?.savedUniversities ?? 0),
       savedScholarships: Number(row?.savedScholarships ?? 0),
-      documentsReady: Number(row?.documentsReady ?? 0),
-      documentsTotal: Number(row?.documentsTotal ?? 0),
+      documentsReady,
+      documentsTotal,
       applications: appRows.length,
       submittedApplications: appProgress.submitted,
       interviewSessions: Number(row?.interviewSessions ?? 0),
@@ -337,8 +347,8 @@ async function readPage(req: Request) {
       awardsCount: activityFacts?.awards ?? 0,
       researchCount: activityFacts?.research ?? 0,
       activitiesCount: activityFacts?.activities ?? Number(row?.activitiesCount ?? 0),
-      documentsReady: Number(row?.documentsReady ?? 0),
-      documentsTotal: Number(row?.documentsTotal ?? 0),
+      documentsReady,
+      documentsTotal,
       applicationsStarted: appRows.length,
       applicationsSubmitted: appProgress.submitted,
       familyBudget: profile?.budgetAnnualUsd ?? null,
@@ -409,8 +419,8 @@ async function readPage(req: Request) {
         outstanding: recRows.filter((r) => r.status !== "submitted").length,
       },
       documents: {
-        ready: Number(row?.documentsReady ?? 0),
-        total: Number(row?.documentsTotal ?? 0),
+        ready: documentsReady,
+        total: documentsTotal,
         expiring: expiring.length,
       },
       tests: {

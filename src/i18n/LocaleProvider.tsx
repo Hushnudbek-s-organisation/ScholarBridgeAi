@@ -57,9 +57,8 @@ export function LocaleProvider({
    */
   initialLocale?: Locale;
   /**
-   * That locale's dictionary, resolved on the server so hydration matches the
-   * server HTML. English is bundled with the app, so it is only sent for
-   * Uzbek/Russian — a visitor downloads one language, never three.
+   * The messages used for this server render. A public page may supply
+   * only the namespaces needed by its own controls.
    */
   initialMessages?: Messages | null;
   loadFullMessages?: boolean;
@@ -68,7 +67,7 @@ export function LocaleProvider({
   const [locale, setLocaleState] = useState<Locale>(initialLocale);
   const localeRequest = useRef(0);
   const [messages, setMessages] = useState<Messages>(() => {
-    if (typeof window !== "undefined" && initialMessages?.journey) registerMessages(initialLocale, initialMessages);
+    if (typeof window !== "undefined" && initialMessages?.dashboard) registerMessages(initialLocale, initialMessages);
     return initialMessages ?? dictionaries[initialLocale] ?? englishMessages;
   });
 
@@ -163,7 +162,7 @@ export function LocaleProvider({
           return typeof node === "string" ? node : (path[path.length - 1] ?? key);
         }}
       >
-        {loadFullMessages && !messages.journey && failedLocale !== locale && loadingFallback
+        {loadFullMessages && !messages.dashboard && failedLocale !== locale && loadingFallback
           ? loadingFallback
           : children}
       </NextIntlClientProvider>

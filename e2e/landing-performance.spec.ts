@@ -23,6 +23,18 @@ test("the first HTML contains localized calculator results without waiting for s
   }
 });
 
+test("direct onboarding keeps the localized first step without the entire dictionary", async ({ page, baseURL }) => {
+  for (const [locale, messages] of [["uz", uz], ["ru", ru]] as const) {
+    await page.context().addCookies([{ name: LOCALE_COOKIE, value: locale, url: baseURL! }]);
+    const response = await page.goto("/?start=1");
+    const html = await response!.text();
+    expect(html).toContain(messages.careerDiscovery.pathSubtitle);
+    expect(Buffer.byteLength(html)).toBeLessThan(250_000);
+    await expect(page.locator("#onboarding-path-subtitle")).toHaveText(messages.careerDiscovery.pathSubtitle);
+    await expect(page.getByRole("radio")).toHaveCount(3);
+  }
+});
+
 test("calculator, flight animation, scene artwork and step images survive hydration", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 940 });
   await page.emulateMedia({ reducedMotion: "no-preference" });
@@ -61,6 +73,29 @@ test("calculator, flight animation, scene artwork and step images survive hydrat
   }
   await expect(jet).not.toHaveAttribute("style", before!);
   await expect(page.locator("#heroRotatingWord")).not.toHaveText(copy.en.rot_words[0]);
+});
+
+test("restoring a dashboard shares its reads and leaves saved lists alone after roadmap generation", async ({ page, baseURL }) => {
+  const fixture = JSON.parse(readFileSync(process.env.E2E_FIXTURE_FILE!, "utf8"));
+  const login = await page.request.post("/api/auth/sign-in", {
+    data: { email: fixture.studentEmail, password: fixture.studentPassword },
+  });
+  expect(login.ok()).toBeTruthy();
+  await page.context().addCookies([{ name: LOCALE_COOKIE, value: "uz", url: baseURL! }]);
+  const reads: string[] = [];
+  page.on("request", request => {
+    const path = new URL(request.url()).pathname;
+    if (request.method() === "GET") reads.push(path);
+  });
+  const roadmap = page.waitForResponse(response => new URL(response.url()).pathname === "/api/roadmap/generate");
+  await page.goto("/#dashboard");
+  await expect(page.getByTestId("journey-dashboard")).toBeVisible();
+  expect((await roadmap).ok()).toBeTruthy();
+  await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+  for (const path of ["/api/auth/session", "/api/dashboard", "/api/saved-universities", "/api/saved-scholarships"]) {
+    expect(reads.filter(url => url === path), path).toHaveLength(1);
+  }
+  expect(reads.indexOf("/api/dashboard")).toBeGreaterThan(reads.indexOf("/api/auth/session"));
 });
 
 test("returning students get their localized search controls on cold and repeat visits", async ({ page, baseURL }) => {

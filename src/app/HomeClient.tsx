@@ -13,8 +13,8 @@ import { FlightLanding } from "@/components/landing/FlightLanding";
 // mount delayed it even after prewarming; keep its code ready, but not mounted.
 import { ProfilePicker } from "@/components/ProfilePicker";
 import { LocaleProvider, useLocaleContext } from "@/i18n/LocaleProvider";
-import { defaultLocale, type Locale } from "@/i18n/config";
-import { loadMessages, loadShellMessages, withFeatureMessages, type Messages } from "@/i18n/messages";
+import { defaultLocale, isLocale, type Locale } from "@/i18n/config";
+import { englishMessages, loadShellMessages, withFeatureMessages, type Messages } from "@/i18n/messages";
 import { getLocaleCookie } from "@/i18n/locale";
 import { trackScreen } from "@/lib/tracker";
 import { scheduleWhenIdle } from "@/lib/idle";
@@ -23,6 +23,7 @@ import { invalidateClientCache } from "@/lib/clientCache";
 import { profileFromSessionEnvelope } from "@/lib/authenticatedProfile";
 import {useResource,getJson} from "@/components/journey/useResource";
 import { profileMatchFingerprint } from "@/lib/profileMatchFingerprint";
+import { dashboardUrl } from "@/lib/dashboardUrl";
 import { loadBootConfig } from "@/lib/bootConfig";
 import { announceSchollyPointsChanged } from "@/lib/scholly-points-client";
 import { PageTransition } from "@/components/motion";
@@ -277,7 +278,6 @@ export function Home({
   saveIntent = null,
   initialLocale = defaultLocale,
   initialMessages = null,
-  deferredMessages = false,
   flightMarkup,
 }: {
   hasSessionCookie?: boolean;
@@ -296,9 +296,8 @@ export function Home({
   saveIntent?: { kind: "university" | "scholarship"; id: number } | null;
   /** Locale the server resolved from the cookie — keeps SSR and hydration in one language. */
   initialLocale?: Locale;
-  /** That locale's dictionary when it is not English (English is bundled). */
+  /** Just the messages for the initial screen. */
   initialMessages?: Messages | null;
-  deferredMessages?: boolean;
   flightMarkup: string;
 }) {
   // The open destination (one of the fourteen) and, inside a multi-tab
@@ -577,13 +576,25 @@ export function Home({
   // update linked saved-item context; ignore events for another active profile.
   useEffect(() => {
     const onTasksUpdated = (event: Event) => {
-      const detail = (event as CustomEvent<{ profileId?: number }>).detail;
+      const detail = (event as CustomEvent<{ profileId?: number; source?: string }>).detail;
+      // Roadmap generation reads the two lists and only writes tasks. Other
+      // task workflows can change saved items and still need a refresh.
+      if (detail?.source === "roadmap-generation") return;
       const id = Number(detail?.profileId);
       if (Number.isSafeInteger(id) && id > 0 && id === activeProfile?.id) hydrateProfileData(id);
     };
     window.addEventListener("scholarbridge:tasks-updated", onTasksUpdated);
     return () => window.removeEventListener("scholarbridge:tasks-updated", onTasksUpdated);
   }, [activeProfile?.id, hydrateProfileData]);
+
+  // Overlap the first data read with the dashboard code and locale. Only
+  // call this after server authentication and when this is the next screen.
+  // The mounted panel reuses the same promise. Failed reads are evicted.
+  const dashboardError = initialMessages?.journey?.ccLoadError ?? englishMessages.journey.ccLoadError;
+  const startDashboardRead = useCallback((profile: StudentProfile) => {
+    if (!profile.onboardingCompleted) return;
+    void getJson(dashboardUrl(profile.id, profileMatchFingerprint(profile)), dashboardError).catch(() => {});
+  }, [dashboardError]);
 
   /** Load the full profile list — only used by the profile picker. */
   const loadAllProfiles = useCallback(async () => {
@@ -636,6 +647,7 @@ export function Home({
         // Deep link (#universities/outlook, #vault, #payments …) wins over the
         // default destination. Unknown/foreign ids fall back to the dashboard.
         const linked = targetFromHash();
+        if (!linked || linked.section === "dashboard") startDashboardRead(data.profile);
         if (linked && (linked.section !== "admin" || data.profile.isAdmin)) {
           prewarmSearch(linked);
           setActiveTabState(linked.section);
@@ -661,7 +673,9 @@ export function Home({
               body: JSON.stringify({ profileId: storedId }),
             }).then((res) => {
               if (res.ok) {
-                window.dispatchEvent(new CustomEvent("scholarbridge:tasks-updated", { detail: { profileId: storedId } }));
+                window.dispatchEvent(new CustomEvent("scholarbridge:tasks-updated", {
+                  detail: { profileId: storedId, source: "roadmap-generation" },
+                }));
               }
             }).catch(() => {});
           } catch {
@@ -700,7 +714,7 @@ export function Home({
       return;
     }
     setView("landing");
-  }, [hydrateProfileData, openProfileModal, rememberProfile, prewarmSearch]);
+  }, [hydrateProfileData, openProfileModal, rememberProfile, prewarmSearch, startDashboardRead]);
 
   // Keep the URL hash in step with the open section so the browser Back
   // button works and a section can be shared/bookmarked (#scholarships).
@@ -829,19 +843,14 @@ export function Home({
 
   useEffect(() => {
     if (!isPickerOpen || activeProfile || !canSpeculate()) return;
-    // Give the form the first paint. Only request a dictionary needed for
-    // the dashboard. English already has all of its dashboard copy.
+    // Keep the sign-in form immediate. Warm only the next screen and its
+    // locale, leaving unrelated features until the user opens them.
     return scheduleWhenIdle(() => {
-      const shell = Promise.all([loadNavbar(), loadDashboard()]);
       const locale = getLocaleCookie();
-      if (deferredMessages && (locale === "uz" || locale === "ru")) void loadShellMessages(locale).catch(() => {});
-      // Translations for secondary panels can follow the critical shell
-      // instead of competing with the sign-in request or first dashboard.
-      void shell.then(() => {
-        if (locale === "en") return loadMessages(locale);
-      }).catch(() => {});
+      void Promise.all([loadNavbar(), loadDashboard(), loadShellMessages(isLocale(locale) ? locale : initialLocale)])
+        .catch(() => {});
     }, 100);
-  }, [activeProfile, deferredMessages, isPickerOpen]);
+  }, [activeProfile, initialLocale, isPickerOpen]);
 
   /** Only fresh, successful same-origin auth responses enter this path.
    * Device-history selections must use handlePickProfile below instead. */
@@ -856,6 +865,7 @@ export function Home({
       // ignore
     }
     hydrateProfileData(p.id);
+    if (!p.isAdmin) startDashboardRead(p);
     setIsPickerOpen(false);
     setView("app");
     setActiveTab(p.isAdmin ? "admin" : "dashboard");
@@ -1177,7 +1187,7 @@ export function Home({
 
   // ---- Restore a returning student's session before showing the landing page ----
   if (view === "restoring") {
-    return <LocaleProvider initialLocale={initialLocale} initialMessages={initialMessages} loadFullMessages={deferredMessages}><SessionRestoreLoader /></LocaleProvider>;
+    return <LocaleProvider initialLocale={initialLocale} initialMessages={initialMessages} loadFullMessages><SessionRestoreLoader /></LocaleProvider>;
   }
 
   // ---- First visit: English landing page ----
@@ -1206,7 +1216,7 @@ export function Home({
   // ---- Brand-new visitor: explore before creating a profile ----
   if (view === "wizard") {
     return (
-      <LocaleProvider initialLocale={initialLocale} initialMessages={initialMessages} loadFullMessages={deferredMessages} loadingFallback={<SessionRestoreLoader />}>
+      <LocaleProvider initialLocale={initialLocale} initialMessages={initialMessages} loadFullMessages={!initialMessages?.onboarding} loadingFallback={<SessionRestoreLoader />}>
         <div className="min-h-screen bg-slate-50 px-4 pt-3 pb-[calc(1rem+env(safe-area-inset-bottom))] sm:py-10">
           <OnboardingWizard
             profile={null}
@@ -1220,7 +1230,7 @@ export function Home({
   }
 
   return (
-    <LocaleProvider initialLocale={initialLocale} initialMessages={initialMessages} loadFullMessages={deferredMessages} loadingFallback={<SessionRestoreLoader />}>
+    <LocaleProvider initialLocale={initialLocale} initialMessages={initialMessages} loadFullMessages loadingFallback={<SessionRestoreLoader />}>
       {/* Content responds to the current profile’s navigation preference. */}
       <div data-settings-active={activeTab === "notifications" || undefined} className="min-h-screen bg-slate-50 flex flex-col font-sans">
       <Navbar
