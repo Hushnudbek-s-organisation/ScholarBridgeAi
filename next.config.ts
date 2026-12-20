@@ -95,13 +95,10 @@ const nextConfig: NextConfig = {
               { key: "Cache-Control", value: "public, max-age=31536000, immutable" },
             ],
           }, {
-              // Fixed public artwork and landing fonts. Keep revalidation bounded for the
+            // Fixed public artwork only. Keep revalidation bounded for the
             // non-hashed filenames and leave HTML, sessions and APIs alone.
             source: "/landing/flight/:image([a-z0-9-]+).webp",
             headers: [{ key: "Cache-Control", value: "public, max-age=86400, stale-while-revalidate=604800" }],
-            }, {
-              source: "/landing/flight/:font([a-z0-9-]+).woff2",
-              headers: [{ key: "Cache-Control", value: "public, max-age=86400, stale-while-revalidate=604800" }],
           }, {
             source: "/:portrait(speaking-scholly|scholly).webp",
             headers: [{ key: "Cache-Control", value: "public, max-age=86400, stale-while-revalidate=604800" }],

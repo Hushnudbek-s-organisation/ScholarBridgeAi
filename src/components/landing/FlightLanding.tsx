@@ -156,11 +156,6 @@ export function FlightLanding({ markup, onStart, onSignIn }: {
 
   // Build-owned markup from the supplied design. Incoming content never enters this HTML.
   return <>
-    {/* These are the headline and lead fonts, discovered a stylesheet and a
-        layout pass late otherwise. Only the public landing needs them. */}
-    <link rel="preload" as="font" type="font/woff2" crossOrigin="anonymous" href="/landing/flight/barlow-normal-400-latin.woff2" />
-    <link rel="preload" as="font" type="font/woff2" crossOrigin="anonymous" href="/landing/flight/barlow-normal-600-latin.woff2" />
-    {locale !== "ru" && <link rel="preload" as="font" type="font/woff2" crossOrigin="anonymous" href="/landing/flight/instrument-serif-italic-400-latin.woff2" />}
     <div ref={root} className="sb-flight-landing" data-flight-actions={menuOpen}
       onFocus={event => prepareForm(event.target)}
       onPointerOver={event => prepareForm(event.target)}
