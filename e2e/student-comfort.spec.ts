@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import { readFileSync } from "node:fs";
 import { randomUUID } from "node:crypto";
 import { Client } from "pg";
@@ -27,6 +27,22 @@ async function signIn(page: Page, locale = "en") {
 
 async function fits(page: Page) {
   expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1);
+}
+
+// A month or week can fit the page while adjacent buttons cover each other.
+async function checkDayTargets(grid: Locator) {
+  await expect(grid.locator("button").first()).toBeVisible();
+  const invalid = await grid.evaluate(element => {
+    const bounds = element.getBoundingClientRect();
+    const cells = Array.from(element.querySelectorAll("button"), b => b.getBoundingClientRect());
+    return cells.filter((cell, i) => {
+      const previous = cells[i - 1];
+      return cell.height < 43.999 || cell.width < 32 ||
+        cell.left < bounds.left - 0.01 || cell.right > bounds.right + 0.01 ||
+        (previous && previous.bottom > cell.top && previous.right > cell.left);
+    }).map(cell => [cell.x, cell.y, cell.width, cell.height]);
+  });
+  expect(invalid).toEqual([]);
 }
 
 test("catalogue cards keep their existing columns and wrap actions across breakpoints", async ({page}) => {
@@ -213,6 +229,7 @@ test("calendar retains the selected day, creates one task, and shows its complet
     await panel.scrollIntoViewIfNeeded();
     expect((await personal).ok()).toBe(true);
     const today = page.locator('.sbOverviewCalendar button[aria-current="date"]');
+    await checkDayTargets(panel.locator(".sb-month-days"));
     await today.click();
     await page.keyboard.press("ArrowRight");
     const selected = page.locator('.sb-month-days [aria-pressed="true"]');
@@ -235,6 +252,10 @@ test("calendar retains the selected day, creates one task, and shows its complet
     await checkLoading.dispose();
     expect(requests.filter(path => path === "/api/deadlines")).toHaveLength(1);
     await fits(page);
+    await page.setViewportSize({width:320, height:740});
+    await checkDayTargets(page.locator(".sb-dates-panel .sb-month-days"));
+    await fits(page);
+    await page.setViewportSize({width:390, height:844});
     const toolbar = page.locator(".sb-calendar-scopes");
     const refresh = toolbar.getByRole("button", { name: uz.deadlineCenter.refresh });
     await expect(refresh).toBeVisible();
@@ -310,6 +331,7 @@ test("task shortcuts and week chart stay in sync after a failed save", async ({p
     await save.click();
     await expect(field).toHaveCount(0);
     const chart = page.getByRole("group",{name:en.taskRoadmap.thisWeek});
+    await checkDayTargets(chart);
     await chart.locator("button").nth(1).click();
     await expect(page.getByText(title,{exact:true}).last()).toBeVisible();
     await fits(page);

@@ -1103,6 +1103,12 @@ html.theme-transition :where(body, header, main, nav, aside, footer) {
     min-height: 44px;
   }
 
+  /* Keep each day inside its own column when seven 44px targets don't fit.
+     The full height stays tappable, including on the compact dashboard. */
+  :is(.sb-month-days, .sb-task-week) > button.sb-button {
+    min-width: min(44px, 100%);
+  }
+
   :is(input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]), select, textarea):not([data-touch-size-exempt]) {
     min-height: 44px;
   }

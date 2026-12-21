@@ -291,7 +291,7 @@ export function DeadlineCenter({ profileId, onNavigateTab }: { profileId: number
             </select>
           </Field>
         </div>
-        <div ref={controlsRef} role="group" aria-label={t("groupLabel")} className="my-3 grid grid-cols-2 gap-2 md:grid-cols-4">
+        <div ref={controlsRef} role="group" aria-label={t("groupLabel")} className="sb-deadline-groups my-3 grid grid-cols-2 gap-2 md:grid-cols-4">
           {GROUPS.map((value) => (
             <Button
               key={value}

@@ -288,8 +288,8 @@ export function TaskRoadmap({ activeProfile }: TaskRoadmapProps) {
             <ProgressFill value={progressPercent} className="h-full bg-gradient-to-r from-indigo-500 to-emerald-500 motion-safe:transition-all motion-safe:duration-300" />
           </div>
           </div>
-          {!loading && (dayFilter || week.some(day => day.count)) && <div className="grid grid-cols-7 items-end gap-1" role="group" aria-label={tr("thisWeek")}>
-            <h3 className="col-span-full text-xs font-semibold text-slate-700">{tr("thisWeek")}</h3>
+          {!loading && (dayFilter || week.some(day => day.count)) && <div className="sb-task-week grid grid-cols-7 items-end gap-1 max-[421px]:-mx-2 max-[421px]:gap-x-0.5" role="group" aria-label={tr("thisWeek")}>
+            <h3 className="col-span-full text-xs font-semibold text-slate-700 max-[421px]:mx-2">{tr("thisWeek")}</h3>
             {week.map(({iso, count}) => {
               const date = new Date(iso);
               const label = tr("pendingOn", {date: dates.day(iso), count});

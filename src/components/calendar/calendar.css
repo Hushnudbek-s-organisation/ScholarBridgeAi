@@ -39,6 +39,7 @@
 .sb-month,.sb-agenda,.sb-agenda-content { min-width: 0; }
 .sb-month-nav,.sb-agenda-top { display: flex; align-items: center; gap: 4px; min-height: var(--day-size); }
 .sb-month-nav strong,.sb-agenda h3 { flex: 1; text-align: left; font-size: 1.1em; line-height: 1.3; font-weight: 700; overflow-wrap: anywhere; }
+.sb-month-nav strong { text-wrap: balance; }
 .sb-month-nav strong::first-letter,.sb-agenda h3::first-letter { text-transform: uppercase; }
 .sb-month-nav button,.sb-agenda-top button {
   display: inline-grid; place-items: center; color: var(--sb-ink-body); border-radius: 9px;
@@ -79,6 +80,12 @@
 .sb-agenda-top h3 { min-width: 86px; }
 @media (max-width: 420px) {
   .sb-calendar-scopes [role="group"] button { font-size: 12px; line-height: 1.25; overflow-wrap: anywhere; padding: 6px; }
+}
+@media (max-width: 390px) {
+  .sb-deadline-groups > button { flex-direction: column; gap: 2px; padding: 6px 4px; font-size: 13px; line-height: 1.25; }
+}
+@media (max-width: 373px) {
+  .sb-dates-panel { padding-inline: 10px; }
 }
 .sb-agenda-list li + li { border-top: 1px solid var(--sb-border); }
 .sb-agenda-event { display: flex; gap: 12px; align-items: center; width: 100%; padding: 10px 7px; text-align: left; border-radius: 9px; }
@@ -123,11 +130,15 @@
 @keyframes sb-agenda-in { from { opacity: .45; transform: translateY(4px); } }
 @container dates (max-width: 620px) {
   .sb-dates-heading { gap: 10px; padding-bottom: 10px; }
-  .sb-dates-heading dl { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); width: 100%; gap: 5px; }
+  .sb-dates-heading dl { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); align-items: stretch; width: 100%; gap: 5px; }
   .sb-dates-heading dl div { display: flex; flex-direction: column-reverse; align-items: flex-start; justify-content: flex-end; gap: 2px; padding: 7px; font-size: 12px; line-height: 1.3; overflow-wrap: anywhere; }
   .sb-dates-bottom { gap: 6px; }
   .sb-dates-bottom button { padding-inline: 0; }
   .sb-calendar { --day-size: 38px; }
+}
+@container dates (max-width: 320px) {
+  .sb-dates-heading dl { grid-template-columns: repeat(3,minmax(min-content,1fr)); }
+  .sb-dates-heading dl div { padding-inline: 5px; overflow-wrap: normal; }
 }
 @container agenda (max-width: 500px) {
   .sb-month-reserved { min-height: 470px; }
