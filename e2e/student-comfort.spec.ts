@@ -1,0 +1,319 @@
+import { expect, test, type Page } from "@playwright/test";
+import { readFileSync } from "node:fs";
+import { randomUUID } from "node:crypto";
+import { Client } from "pg";
+import en from "../src/i18n/messages/en.json";
+import uz from "../src/i18n/messages/uz.json";
+import ru from "../src/i18n/messages/ru.json";
+import type { DeadlineItem } from "../src/components/calendar/dates";
+
+const f = JSON.parse(readFileSync(process.env.E2E_FIXTURE_FILE!, "utf8"));
+
+// Fixtures only. Never point these scenarios at a user's account or database.
+async function fixtureDB() {
+  const url = new URL(process.env.E2E_DATABASE_URL!);
+  expect(url.hostname).toBe("127.0.0.1");
+  expect(url.pathname).toMatch(/^\/sb_e2e_\d+$/);
+  const db = new Client({ connectionString: url.toString() });
+  await db.connect();
+  return db;
+}
+
+async function signIn(page: Page, locale = "en") {
+  await page.context().addCookies([{ name: "scholarbridge_locale", value: locale, url: process.env.E2E_BASE_URL! }]);
+  const response = await page.request.post("/api/auth/sign-in", { data: { email: f.studentEmail, password: f.studentPassword } });
+  expect(response.status()).toBe(200);
+}
+
+async function fits(page: Page) {
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1);
+}
+
+test("opening the mobile inbox marks its whole snapshot, retries failures and leaves new arrivals unread", async ({page}) => {
+  await signIn(page);
+  await page.setViewportSize({width: 320, height: 720});
+  const db = await fixtureDB();
+  const label = randomUUID();
+  const student = f.studentId;
+  // Suppress unrelated scheduled messages so the badge has an exact value.
+  await page.route("**/api/notifications/sweep", route => route.fulfill({json: {ok:true, created:0}}));
+  await page.route("**/api/roadmap/generate", route => route.fulfill({json: {ok:true, generated:0}}));
+  try {
+    const { rows: tasks } = await db.query(
+      "insert into application_tasks(profile_id,title,category,due_date) select $1,$2,'Other',(current_date+i)::text from generate_series(1,9) i returning id,due_date",
+      [student,label]);
+    const reminder = tasks.sort((a,b) => b.due_date.localeCompare(a.due_date))[0];
+    await db.query("insert into notifications(profile_id,type,title,body,link) select $1,'milestone_due',$2,'Task '||i,'/tasks?task='||i from generate_series(1,25) i", [student,label]);
+    await db.query("insert into notifications(profile_id,type,title,body) values ($1,'milestone_due',$3,'Other student'),($2,'muted:milestone_due',$3,'Hidden')", [f.otherProfileId,student,label]);
+    const count = async (filter: string) => Number((await db.query(
+      "select count(*) from notifications where title=$1 and not is_read and body like $2", [label,filter])).rows[0].count);
+    let attempts = 0;
+    await page.route("**/api/notifications", async route => {
+      if (route.request().method() !== "PATCH") return route.continue();
+      const payload = route.request().postDataJSON();
+      expect(payload).toMatchObject({ profileId: student, all: true, throughId: expect.any(Number) });
+      if (++attempts === 1) return route.fulfill({status:503,json:{success:false}});
+      if (attempts === 2) await db.query("insert into notifications(profile_id,type,title,body,link) values ($1,'milestone_due',$2,'Late arrival',$3)", [student,label,`/tasks?task=${reminder.id}&due=${reminder.due_date}&r=10`]);
+      await route.continue();
+    });
+    await page.goto("/#dashboard");
+    const bell = page.locator('[data-scholly-help="notifications"]');
+    const badge = bell.locator("[data-notification-badge]");
+    await expect(badge).toHaveText("9+");
+    expect(await count("Task %")).toBe(25);
+    await bell.click();
+    const panel = page.locator("[data-notification-panel]");
+    await expect(panel.getByRole("alert")).toBeVisible();
+    await expect(panel.getByText("Hidden")).toHaveCount(0);
+    await expect(panel.getByText("Other student")).toHaveCount(0);
+    await expect(panel.getByText(en.bell.markAll)).toHaveCount(0);
+    expect(await count("Task %")).toBe(25);
+    await expect(badge).toHaveText("9+");
+    const box = await panel.boundingBox();
+    expect(box!.x).toBeGreaterThanOrEqual(0);
+    expect(box!.x + box!.width).toBeLessThanOrEqual(320);
+    await panel.getByRole("button", {name:"Try again"}).click();
+    await expect(badge).toHaveText("1");
+    expect(await count("Task %")).toBe(0);
+    expect(await count("Late arrival")).toBe(1);
+    await page.keyboard.press("Escape");
+    await expect(bell).toBeFocused();
+    await bell.click();
+    await expect(panel.getByText("Late arrival")).toBeVisible();
+    await expect(badge).toHaveCount(0);
+    expect(await count("%")).toBe(2);
+    await panel.getByText("Late arrival").click();
+    await expect(page).toHaveURL(/#tasks\/tasks$/);
+    await expect(panel).toHaveCount(0);
+    const target = page.locator(`#task-${student}-${reminder.id}`);
+    await expect(target).toBeFocused();
+    await expect(target).toBeInViewport();
+    expect(attempts).toBe(3);
+    expect((await page.request.patch("/api/notifications", {data:{profileId:student,all:true,throughId:-1}})).status()).toBe(400);
+    expect([401,403,404]).toContain((await page.request.patch("/api/notifications", {data:{profileId:f.otherProfileId,all:true}})).status());
+  } finally {
+    await db.query("delete from notifications where title=$1", [label]);
+    await db.query("delete from application_tasks where title=$1", [label]);
+    await db.end();
+  }
+});
+
+test("calendar retains the selected day, creates one task, and shows its completion without reloading saved lists", async ({page}) => {
+  await signIn(page, "uz");
+  const db = await fixtureDB();
+  const title = "Calendar test " + randomUUID();
+  const requests: string[] = [];
+  page.on("request", r => requests.push(new URL(r.url()).pathname));
+  await page.route("**/api/roadmap/generate", route => route.fulfill({json:{ok:true,generated:0}}));
+  try {
+    await page.setViewportSize({width:390, height:844});
+    const personal = page.waitForResponse(res => res.url().includes("/api/deadlines?") && res.url().includes("view=personal"));
+    await page.goto("/#dashboard");
+    // On a phone the calendar starts below the fold. It must not compete
+    // with first paint. Scrolling it into view should trigger one shared read.
+    const panel = page.locator(".sbOverviewCalendar");
+    await expect(panel).toBeVisible();
+    expect(requests.filter(path => path === "/api/deadlines")).toHaveLength(0);
+    await panel.scrollIntoViewIfNeeded();
+    expect((await personal).ok()).toBe(true);
+    const today = page.locator('.sbOverviewCalendar button[aria-current="date"]');
+    await today.click();
+    await page.keyboard.press("ArrowRight");
+    const selected = page.locator('.sb-month-days [aria-pressed="true"]');
+    const date = await selected.getAttribute("data-date");
+    expect(date).toMatch(/^\d{4}-\d\d-\d\d$/);
+    await page.locator(".sb-agenda-open").click();
+    await expect(page.locator(".sb-dates-panel")).toBeVisible();
+    await expect(selected).toHaveAttribute("data-date", date!);
+    await fits(page);
+    const toolbar = page.locator(".sb-calendar-scopes");
+    const refresh = await toolbar.getByRole("button",{name:uz.deadlineCenter.refresh}).boundingBox();
+    expect(refresh!.width).toBeGreaterThanOrEqual(44);
+    expect(refresh!.height).toBeGreaterThanOrEqual(44);
+    requests.length = 0;
+    await page.locator(".sb-agenda-add").click();
+    const form = page.getByRole("dialog");
+    await expect(form.locator('input[type="date"]')).toHaveValue(date!);
+    await form.getByRole("textbox", {name:uz.taskRoadmap.taskTitle, exact:true}).fill(title);
+    await form.getByRole("button", {name:uz.taskRoadmap.saveTask}).click();
+    await expect(form).toBeHidden();
+    const entry = page.locator(".sb-agenda-event").filter({hasText:title});
+    await entry.click();
+    await page.getByRole("button",{name:uz.deadlineCenter.taskComplete}).click();
+    await expect(entry).toContainText(uz.deadlineCenter.groups.done);
+    await expect(entry).toBeFocused();
+    await expect(entry).toBeInViewport();
+    expect(requests.filter(url => url.startsWith("/api/saved-"))).toEqual([]);
+    const saved = await db.query("select due_date, is_completed from application_tasks where title=$1",[title]);
+    expect(saved.rows).toEqual([{due_date:date,is_completed:true}]);
+    await page.setViewportSize({width:1280,height:850});
+    const language = page.locator(".sb-home-language select");
+    for (const [locale, copy] of [["ru",ru],["en",en]] as const) {
+      await language.selectOption(locale);
+      await expect(page.locator("html")).toHaveAttribute("lang", locale);
+      await expect(page.locator(".sb-dates-heading")).toContainText(copy.deadlineCenter.monthCalendar);
+      await expect(page.locator(".sb-month-nav")).toContainText(copy.deadlineCenter.today);
+    }
+    await page.route("**/api/deadlines?*", route => route.request().url().includes("view=personal")
+      ? route.continue() : route.fulfill({status:503,json:{error:"temporary"}}));
+    await toolbar.getByRole("button",{name:en.deadlineCenter.scope.catalogue}).click();
+    await expect(toolbar.getByRole("button",{name:en.deadlineCenter.scope.catalogue})).toHaveAttribute("aria-pressed","true");
+    await expect(page.getByText(en.deadlineCenter.loadFailed).first()).toBeVisible();
+    await toolbar.getByRole("button",{name:en.deadlineCenter.scope.mine}).click();
+    await page.unroute("**/api/deadlines?*");
+    await expect(page.locator("[data-deadline-list]")).toBeVisible();
+    await page.getByRole("button",{name:en.deadlineCenter.backwardsPlan}).click();
+    await expect(page.getByRole("button",{name:en.deadlineCenter.backwardsPlan})).toHaveAttribute("aria-expanded","true");
+    await expect(page.getByText("timeline.title",{exact:true})).toHaveCount(0);
+  } finally {
+    await db.query("delete from application_tasks where title=$1",[title]);
+    await db.end();
+  }
+});
+
+test("task shortcuts and week chart stay in sync after a failed save", async ({page}) => {
+  await signIn(page);
+  const db = await fixtureDB();
+  const title = "Week test " + randomUUID();
+  try {
+    await page.setViewportSize({width:320,height:740});
+    await page.goto("/#tasks/tasks");
+    await page.getByRole("button",{name:en.taskRoadmap.addTask,exact:true}).click();
+    const field = page.locator("#task-roadmap-title");
+    await expect(field).toBeFocused();
+    await field.fill(title);
+    await page.getByRole("button",{name:en.deadlineCenter.tomorrow,exact:true}).click();
+    const day = await page.locator("#task-roadmap-due-date").inputValue();
+    let saves = 0;
+    await page.route("**/api/tasks", route => {
+      if (route.request().method() === "POST" && ++saves === 1) return route.fulfill({status:503,json:{error:"temporary"}});
+      return route.continue();
+    });
+    const save = page.getByRole("button",{name:en.taskRoadmap.saveTask});
+    await save.click();
+    await expect(page.getByRole("alert").filter({hasText:en.taskRoadmap.saveFailed})).toBeVisible();
+    await expect(field).toHaveValue(title);
+    await save.click();
+    await expect(field).toHaveCount(0);
+    const chart = page.getByRole("group",{name:en.taskRoadmap.thisWeek});
+    await chart.locator("button").nth(1).click();
+    await expect(page.getByText(title,{exact:true}).last()).toBeVisible();
+    await fits(page);
+    expect((await db.query("select due_date from application_tasks where title=$1",[title])).rows).toEqual([{due_date:day}]);
+  } finally {
+    await db.query("delete from application_tasks where title=$1",[title]);
+    await db.end();
+  }
+});
+
+test("speaking shows the actual opening prompt and reply lengths with reduced motion on a small phone", async ({page}) => {
+  await signIn(page);
+  await page.setViewportSize({width:320,height:740});
+  await page.emulateMedia({reducedMotion:"reduce"});
+  await page.route("**/api/visa/tts", route => route.fulfill({status:204}));
+  await page.route("**/api/visa/chat", route => route.fulfill({json:{reply:"Tell me more.",aiUsed:false}}));
+  await page.goto("/#visa/speaking");
+  await expect(page.locator(".sb-practice-countries button")).toHaveCount(8);
+  await expect(page.locator(".sb-practice-intro")).toHaveCSS("animation-name","none");
+  await page.locator('[data-mode="part2"]').click();
+  const prompt = await page.locator(".sb-prompt-preview p").innerText();
+  expect(prompt.length).toBeGreaterThan(20);
+  await page.locator(".sb-practice-start").click();
+  const room = page.locator("dialog[data-speaking-room][open]");
+  await expect(room.getByRole("log")).toContainText(prompt);
+  await room.getByRole("textbox",{name:"Answer",exact:true}).fill("I learned to cook");
+  await page.keyboard.press("Control+Enter");
+  await expect(room.getByRole("log")).toContainText("Tell me more.");
+  await expect(room.locator(".sb-answer-history")).toContainText("4");
+  await fits(page);
+  await page.keyboard.press("Escape");
+  await expect(room).toHaveCount(0);
+  await page.locator(".sb-practice-docs").click();
+  await expect(page.locator("#hub-tab-visa")).toBeVisible();
+});
+
+test("simultaneous roadmap requests add one set of tasks for a saved university", async ({page}) => {
+  await signIn(page);
+  const db = await fixtureDB();
+  const label = randomUUID();
+  const generate = async () => {
+    const res = await page.request.post("/api/roadmap/generate",{data:{profileId:f.studentId}});
+    expect(res.ok()).toBe(true);
+    return (await res.json()).generated as number;
+  };
+  try {
+    await generate();
+    const {rows:[uni]} = await db.query(
+      "insert into universities(name,country,description,website_url) values ($1,'Canada','Test','https://example.org') returning id",[label]);
+    await db.query("insert into saved_universities(profile_id,university_id) values ($1,$2)",[f.studentId,uni.id]);
+    const counts = await Promise.all([generate(),generate()]);
+    expect(counts.sort()).toEqual([0,3]);
+    expect(await generate()).toBe(0);
+    const tasks = await db.query("select title, due_date from application_tasks where profile_id=$1 and university_id=$2",[f.studentId,uni.id]);
+    expect(tasks.rows).toHaveLength(3);
+    expect(new Set(tasks.rows.map(t => t.title)).size).toBe(3);
+    for (const task of tasks.rows) expect(task.due_date).toBeTruthy();
+    const response = await page.request.get(`/api/deadlines?profileId=${f.studentId}&view=personal&locale=uz`);
+    const calendar = (await response.json()).items as DeadlineItem[];
+    expect(calendar.filter(item => item.type === "milestone" && item.title.includes(label)).map(item => item.title))
+      .toContain(`${label} uchun maqsad xatini tayyorlash`);
+  } finally {
+    await db.query("delete from application_tasks where profile_id=$1 and university_id in (select id from universities where name=$2)",[f.studentId,label]);
+    await db.query("delete from universities where name=$1",[label]);
+    await db.end();
+  }
+});
+
+test("personal dates follow owned records and skip duplicate, rejected and withdrawn dates", async ({page}) => {
+  await signIn(page);
+  const db = await fixtureDB();
+  const title = randomUUID();
+  const day = new Date(Date.now()+14*86400000).toISOString().slice(0,10);
+  const student = f.studentId;
+  const query = async () => {
+    const result = await page.request.get(`/api/deadlines?profileId=${student}&view=personal`);
+    expect(result.status()).toBe(200);
+    expect(result.headers()["cache-control"]).toContain("no-store");
+    return (await result.json()).items as DeadlineItem[];
+  };
+  try {
+    const { rows: [app] } = await db.query(
+      "insert into applications(profile_id,university_name,deadline) values($1,$2,$3) returning id",[student,title,day]);
+    await db.query("insert into user_documents(profile_id,doc_type,title,expires_at,status) values ($1,'passport',$3,$4,'uploaded'),($2,'passport',$3,$4,'uploaded'),($1,'other',$3,$4,'rejected')",[student,f.otherProfileId,title,day]);
+    await db.query("insert into admission_offers(profile_id,application_id,response_deadline,deposit_due_date) values($1,$2,$3,$3)",[student,app.id,day]);
+    await db.query("insert into recommendation_requests(profile_id,application_id,recommender_name,due_date) values($1,$2,'private contact',$3)",[student,app.id,day]);
+    await db.query("insert into application_requirements(profile_id,application_id,title,section,item_key,due_date,verification_status) values($1,$2,$3,'documents','verified',$4,'verified'),($1,$2,$3,'documents','estimate',$4,'unverified')",[student,app.id,title,day]);
+    await db.query("insert into journey_deadlines(profile_id,title,kind,due_date) values($1,$2,'departure',$3)",[student,title,day]);
+    await db.query("insert into test_bookings(profile_id,test_type,test_date,location) values($1,'toefl',$2,$3)",[student,day,title]);
+    const { rows: [plan] } = await db.query("insert into test_plans(profile_id,test_type,next_test_date,notes) values($1,'toefl',$2,$3) returning id",[student,day,title]);
+    const items = await query();
+    expect(items.some(item => item.recommended)).toBe(false);
+    expect(items.filter(item => item.title === title).map(item => item.type).sort()).toEqual(["application","departure","deposit","document","offer","recommendation","requirement"]);
+    expect(items.some(item => item.testLocation === title)).toBe(true);
+    expect(items.some(item => item.id.startsWith(`test-plan-${plan.id}-`))).toBe(false);
+    expect(JSON.stringify(items)).not.toContain("private contact");
+    await db.query("update applications set status='accepted' where id=$1",[app.id]);
+    await page.goto("/#tasks/deadlines");
+    const groups = page.getByRole("group",{name:en.deadlineCenter.groupLabel});
+    await groups.getByRole("button",{name:new RegExp(en.deadlineCenter.groups.done)}).click();
+    await expect(page.locator('[data-deadline-kind="application"]').filter({hasText:title})).toContainText(en.deadlineCenter.statuses.accepted);
+    await db.query("update applications set status='rejected' where id=$1",[app.id]);
+    expect((await query()).filter(item => item.title === title).map(item => item.type).sort()).toEqual(["application","departure","document"]);
+    await db.query("update applications set status='withdrawn' where id=$1",[app.id]);
+    await db.query("update user_documents set expires_at=null where title=$1",[title]);
+    await db.query("update journey_deadlines set due_date=due_date+1 where title=$1",[title]);
+    const changed = (await query()).filter(item => item.title === title);
+    expect(changed).toHaveLength(1);
+    expect(changed[0].date).not.toBe(day);
+    const foreign = await page.request.get(`/api/deadlines?profileId=${f.otherProfileId}&view=personal`);
+    expect([401,403,404]).toContain(foreign.status());
+    expect((await page.request.post("/api/tasks",{data:{profileId:student,title,dueDate:"2027-02-29"}})).status()).toBe(400);
+  } finally {
+    await db.query("delete from applications where university_name=$1", [title]);
+    await db.query("delete from user_documents where title=$1", [title]);
+    await db.query("delete from journey_deadlines where title=$1", [title]);
+    await db.query("delete from test_bookings where location=$1", [title]);
+    await db.query("delete from test_plans where notes=$1", [title]);
+    await db.end();
+  }
+});

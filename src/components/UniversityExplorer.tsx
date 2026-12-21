@@ -779,7 +779,7 @@ export function UniversityExplorer({
   }
 
   return (
-    <div className="space-y-3 sb-compact-catalogue">
+    <div className="space-y-3 sb-compact-catalogue" role="region" aria-label={t("exTitle")}>
       <div className="space-y-3 rounded-overlay border border-slate-200 bg-white p-3 shadow-xs sm:p-4">
         <div className="flex min-w-0 flex-wrap items-center gap-2 empty:hidden">
           {debouncedSearch && <Button variant="outline" className="sb-query-chip"

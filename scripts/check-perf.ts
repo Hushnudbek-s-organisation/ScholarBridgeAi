@@ -50,15 +50,23 @@ check("only English is bundled; the other locales load one at a time", () => {
   assert.ok(!/^import\s+(?!type\b).+from\s+["']\.\/messages\/en\.json["']/m.test(messages), "the full English dictionary must not return to the landing runtime");
   const bootstrap=JSON.parse(read("src/i18n/staged/en-bootstrap.json"));
   const features=JSON.parse(read("src/i18n/staged/en-features.json"));
+  const practice=JSON.parse(read("src/i18n/staged/en-practice.json"));
+  assert.deepEqual(Object.keys(practice).sort(),["samples","visa"]);
   assert.ok(Object.keys(bootstrap).length>0&&Object.keys(features).length>0,"both stages must contain real namespaces");
   assert.deepEqual(Object.keys(bootstrap).filter(key=>key in features),[],"stage namespaces must not overlap");
-  assert.deepEqual({...bootstrap,...features},JSON.parse(read("src/i18n/messages/en.json")),"stages must equal canonical English, without dropped strings");
+  assert.deepEqual({...bootstrap,...practice,...features},JSON.parse(read("src/i18n/messages/en.json")),"stages must equal canonical English, without dropped strings");
   assert.match(messages,/englishMessages\s*=\s*entry/);
   assert.ok(!/^import\s+\w+\s+from\s+"\.\/messages\/(uz|ru)\.json"/m.test(messages), "uz/ru must NOT be static imports");
   for (const locale of ["en", "uz", "ru"]) {
     const shell = JSON.parse(read(`src/i18n/staged/${locale}-bootstrap.json`));
     const panels = JSON.parse(read(`src/i18n/staged/${locale}-features.json`));
-    for (const tier of ["bootstrap", "features"]) {
+    const speaking = JSON.parse(read(`src/i18n/staged/${locale}-practice.json`));
+    assert.deepEqual(Object.keys(speaking).sort(), Object.keys(practice).sort());
+    assert.deepEqual(Object.keys(speaking).filter(key => key in shell || key in panels), []);
+    assert.deepEqual(Object.keys(shell).filter(key => key in panels), []);
+    assert.ok(shell.deadlineCenter && shell.taskRoadmap && !shell.timeline);
+    assert.ok(JSON.stringify(speaking).length < JSON.stringify(panels).length / 6);
+    for (const tier of ["bootstrap", "practice", "features"]) {
       const path = `./staged/${locale}-${tier}.json`;
       assert.ok(messages.includes(`import("${path}")`), `${path} must be a dynamic import`);
       assert.equal(messages.split(path).length, 2, `${path} needs a single lazy import site`);
@@ -66,7 +74,7 @@ check("only English is bundled; the other locales load one at a time", () => {
     assert.ok(!messages.replace(/^import type .*$/gm, "").includes(`./messages/${locale}.json`), "do not download the full dictionary as well");
     assert.deepEqual(Object.keys(shell).sort(), Object.keys(bootstrap).sort());
     assert.deepEqual(Object.keys(panels).sort(), Object.keys(features).sort());
-    assert.deepEqual({ ...shell, ...panels }, JSON.parse(read(`src/i18n/messages/${locale}.json`)));
+    assert.deepEqual({ ...shell, ...speaking, ...panels }, JSON.parse(read(`src/i18n/messages/${locale}.json`)));
   }
 });
 

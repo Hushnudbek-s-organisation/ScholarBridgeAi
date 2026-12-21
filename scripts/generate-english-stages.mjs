@@ -1,6 +1,7 @@
 import {readFileSync,writeFileSync,mkdirSync} from "node:fs";
-// The dashboard and feature tiers remain complete for all three languages.
-const deferred=new Set(["ai","adminChannel","samples","growthSeed","university","careers","careerDiscovery","visa","studyInterest","scholarshipHub","feeWaiver","twin","apostille","timeline","recommend","adminAccounts","adminDiagnostics","adminReviewQueue","admin","adminRefresh","countryCompare","outreach","recLetter","scholarshipDetail","universityDetail","chancing",
+// The three disjoint tiers must reconstruct every complete dictionary.
+const speaking=new Set(["visa","samples"]);
+const deferred=new Set(["ai","adminChannel","growthSeed","university","careers","careerDiscovery","studyInterest","scholarshipHub","feeWaiver","twin","apostille","timeline","recommend","adminAccounts","adminDiagnostics","adminReviewQueue","admin","adminRefresh","countryCompare","outreach","recLetter","scholarshipDetail","universityDetail","chancing",
   // These modules sit behind withFeatureMessages in HomeClient.
   "adminTelegram", "adminOwnership", "adminGrowth", "faq", "costPlanner",
   "mentorMarketplace", "stories", "autopilot", "profileReport", "forum", "arrival", "consultingPanel",
@@ -27,11 +28,11 @@ for (const locale of ["en", "uz", "ru"]) {
       journey: { daysNoDate, daysToday, daysTomorrow, daysYesterday, daysLeft, daysAgo, ccLoadError: journey.ccLoadError },
     });
   }
-  const bootstrap = {}, features = {};
+  const bootstrap = {}, practice = {}, features = {};
   for (const [key, value] of Object.entries(canonical)) {
-    (deferred.has(key) ? features : bootstrap)[key] = value;
+    (speaking.has(key) ? practice : deferred.has(key) ? features : bootstrap)[key] = value;
   }
-  for (const [name, data] of Object.entries({ bootstrap, features })) {
+  for (const [name, data] of Object.entries({ bootstrap, practice, features })) {
     writeStage(`src/i18n/staged/${locale}-${name}.json`, data);
   }
 }
@@ -40,4 +41,4 @@ for (const locale of ["en", "uz", "ru"]) {
 // catalogue chunks. Keep only this exact, generated synchronous projection.
 const countries=Object.fromEntries(["en","uz","ru"].map(locale=>[locale,JSON.parse(readFileSync(`src/i18n/messages/${locale}.json`,"utf8")).countryNames]));
 writeStage("src/i18n/staged/country-names.json", countries);
-console.log("EN, UZ, RU bootstrap/deferred and country-label projection parity verified");
+console.log("EN, UZ, RU bootstrap/practice/deferred and country-label projection parity verified");

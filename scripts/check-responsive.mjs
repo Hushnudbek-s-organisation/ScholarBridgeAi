@@ -81,7 +81,9 @@ check("profile picker close and sign-in controls meet the 44px minimum", /h-11 w
 check("recommendation brief inputs, actions and disclosures meet 44px targets with visible focus", (source.recLetter.match(/min-h-11/g) ?? []).length >= 7 && /min-w-11/.test(source.recLetter) && (source.recLetter.match(/<summary className=\"[^\"]*min-h-11/g) ?? []).length >= 2 && (source.recLetter.match(/focus-visible:ring-2/g) ?? []).length >= 4);
 check("consulting fields and submit action meet 44px/48px minimums with focus", (source.consulting.match(/min-h-11/g) ?? []).length >= 2 && /min-h-12/.test(source.consulting) && /focus-visible:outline/.test(source.consulting));
 check("consulting and mentor copy wraps instead of forcing mobile overflow", /break-words/.test(source.consulting) && /flex flex-col gap-2 sm:flex-row/.test(source.mentors) && /min-w-0/.test(source.mentors));
-check("deadline refresh stays full-width on phones and at least 44px high", /min-h-11 w-full[^"]*sm:w-auto/.test(source.deadlines) && /flex-wrap/.test(source.deadlines));
+check("deadline refresh retains an accessible label and a non-shrinking 44px target beside the phone filters",
+  /aria-label=\{t\("refresh"\)\}[^>]*className="min-h-11 min-w-11 shrink-0/.test(source.deadlines) &&
+  /sb-calendar-scopes/.test(source.deadlines) && /grid min-w-0 grid-cols-2/.test(source.deadlines));
 check("mentor rate and request controls meet 44px targets and visible focus", (source.mentors.match(/min-h-11/g) ?? []).length >= 4 && /focus-visible:outline/.test(source.mentors));
 check("premium upgrade CTA is at least 48px high and wraps safely", /min-h-12 w-full/.test(source.premiumGate) && /break-words/.test(source.premiumGate));
 check("FAQ summaries meet mobile touch height, wrap translated text and show keyboard focus", /min-h-11[^\"]*focus-visible:ring-2/.test(source.faq) && source.faq.includes('useTranslations("faq")'));

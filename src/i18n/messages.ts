@@ -31,27 +31,35 @@ async function loadBootstrap(locale: Locale): Promise<Messages> {
   return coreModule.default as unknown as Messages;
 }
 
+async function loadPracticeCopy(locale: Locale) {
+  const copy = await (locale === "en" ? import("./staged/en-practice.json")
+    : locale === "uz" ? import("./staged/uz-practice.json") : import("./staged/ru-practice.json"));
+  return copy.default;
+}
+
 async function importMessages(locale: Locale): Promise<Messages> {
-  const [core, features] = await Promise.all([
-    loadBootstrap(locale),
+  const [core, practice, features] = await Promise.all([
+    loadBootstrap(locale), loadPracticeCopy(locale),
     locale === "en" ? import("./staged/en-features.json")
       : locale === "uz" ? import("./staged/uz-features.json") : import("./staged/ru-features.json"),
   ]);
-  return { ...core, ...features.default } as unknown as Messages;
+  return { ...core, ...practice, ...features.default } as unknown as Messages;
 }
 
 export function registerMessages(locale:string,messages:Messages|null|undefined){
  if(!messages||dictionaries[locale]===messages)return;
  dictionaries[locale]=messages;
 }
-// The dashboard needs only the bootstrap namespaces. A direct link to
-// another screen should start its complete dictionary immediately.
+// Tasks and dates already use the dashboard copy. Speaking has a small
+// additional dictionary. The other deep links can start the full import.
 export async function loadShellMessages(locale: Locale): Promise<Messages> {
   if (dictionaries[locale]?.university) return dictionaries[locale];
-  if (pending.has(locale) || (location.hash && location.hash !== "#dashboard")) return loadMessages(locale);
+  const shellRoute = /^#(?:dashboard|tasks(?:\/(?:tasks|deadlines))?|visa\/speaking)$/;
+  if (pending.has(locale) || (location.hash && !shellRoute.test(location.hash))) return loadMessages(locale);
   const core = await loadBootstrap(locale);
   // A quick navigation can finish a full language request in the meantime.
-  return dictionaries[locale]?.university ? dictionaries[locale] : core;
+  return dictionaries[locale]?.dashboard && (dictionaries[locale].university || dictionaries[locale].visa)
+    ? dictionaries[locale] : core;
 }
 
 async function ensureFeatures(locale: Locale): Promise<void> {
@@ -60,6 +68,23 @@ async function ensureFeatures(locale: Locale): Promise<void> {
   if (dictionaries[locale] === messages) return;
   registerMessages(locale, messages);
   for (const listener of listeners) listener(locale, messages);
+}
+
+async function ensurePractice(locale: Locale) {
+  if (dictionaries[locale]?.dashboard && dictionaries[locale].visa && dictionaries[locale].samples) return;
+  if (pending.has(locale)) return ensureFeatures(locale);
+  const [core, practice] = await Promise.all([loadBootstrap(locale), loadPracticeCopy(locale)]);
+  // An intervening navigation may have registered the complete dictionary.
+  if (dictionaries[locale]?.dashboard && dictionaries[locale].visa && dictionaries[locale].samples) return;
+  const messages = { ...core, ...practice } as Messages;
+  registerMessages(locale, messages);
+  for (const listener of listeners) listener(locale, messages);
+}
+
+export async function withPracticeMessages<T>(module: Promise<T>): Promise<T> {
+  const lang = typeof document === "undefined" ? "en" : document.documentElement.lang;
+  const [loaded] = await Promise.all([module, ensurePractice(isLocale(lang) ? lang : "en")]);
+  return loaded;
 }
 
 export function ensureEnglishFeatures() {

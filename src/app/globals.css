@@ -1534,9 +1534,6 @@ html { scroll-padding-top: calc(var(--sb-header-height,56px) + 12px); scroll-pad
 .sbOverviewMissionFinish p { color: var(--sb-ink-muted); font-size: .875rem; }
 .sbOverviewReadiness { flex: none; }
 .sbOverviewReadiness [role="progressbar"] { flex-direction: column; gap: 6px; text-align: center; }
-.sbOverviewDeadlineChip { display: inline-flex; width: fit-content; border: 1px solid var(--sb-border); border-radius: 999px; padding: 2px 8px; font-size: .8125rem; }
-.sbOverviewDeadlineChip[data-urgent] { border-color: #c2410c; background: #fff7ed; color: #9a3412; }
-.dark .sbOverviewDeadlineChip[data-urgent] { border-color: #9a3412; background: #431407; color: #fed7aa; }
 @media (max-width: 480px) {
   .sb-overview-hero.sbOverviewNextStep { flex-wrap: wrap; gap: 12px; }
   .sb-overview-hero.sbOverviewNextStep .sb-overview-hero-copy { flex-basis: 100%; }
@@ -1585,20 +1582,18 @@ html { scroll-padding-top: calc(var(--sb-header-height,56px) + 12px); scroll-pad
 .sbOverviewTopGrid { grid-template-columns: minmax(0, 1.8fr) minmax(0, 1fr); }
 .sbOverviewMiddleGrid { grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); }
 .sbOverviewCalendar:only-child { grid-column: 1 / -1; }
-.sbOverviewCalendar:only-child .sbOverviewCalendarBody { grid-template-columns: minmax(0, 420px) minmax(0, 1fr); }
 @media (max-width: 767px) {
-  .sbOverviewCalendar:only-child .sbOverviewCalendarBody { grid-template-columns: minmax(0,1fr); }
   [data-settings-active] .sb-scholly { --scholly-size: 56px; }
 }
 .sbOverviewDetail, .sbOverviewEmpty { color: var(--sb-ink-muted); }
-.sbOverviewStudyPlan, .sbOverviewMoreLink, .sbOverviewOpenCalendar, .sbOverviewRecommendationHeading > button {
+.sbOverviewStudyPlan, .sbOverviewMoreLink, .sbOverviewRecommendationHeading > button {
   display: inline-flex; align-items: center; gap: 8px; min-height: 36px; font-weight: 600; color: var(--sb-ink-heading);
 }
 :is(.sbOverviewPlan,.sbOverviewTasks,.sbOverviewCalendar,.sbOverviewApplications,.sbOverviewRecommendations) h2 {
   display: flex; align-items: center; gap: 12px; min-width: 0;
 }
 :is(.sbOverviewPlan,.sbOverviewTasks,.sbOverviewCalendar,.sbOverviewApplications,.sbOverviewRecommendations) h2 svg { flex: none; width: 23px; height: 23px; }
-:is(.sbOverviewStudyPlan,.sbOverviewMoreLink,.sbOverviewOpenCalendar,.sbOverviewRecommendationHeading > button) svg { width: 16px; height: 16px; }
+:is(.sbOverviewStudyPlan,.sbOverviewMoreLink,.sbOverviewRecommendationHeading > button) svg { width: 16px; height: 16px; }
 :is(.sbOverviewPlan,.sbOverviewTasks) :is(ol,ul) { margin-top: 8px; }
 :is(.sbOverviewPlan,.sbOverviewTasks) li {
   display: grid; grid-template-columns: auto minmax(0,1fr) auto; align-items: center; gap: 10px;
@@ -1611,17 +1606,6 @@ html { scroll-padding-top: calc(var(--sb-header-height,56px) + 12px); scroll-pad
 .sbOverviewDone, .sbOverviewTaskDot { color: var(--color-emerald-500); }
 .sbOverviewStageCircle, .sbOverviewChevron { color: var(--sb-ink-muted); }
 .sbOverviewMoreLink { display: flex; margin-inline-start: auto; }
-.sbOverviewCalendarBody { display: grid; grid-template-columns: minmax(0,1.3fr) minmax(0,1fr); gap: 16px; margin-top: 8px; }
-.sbOverviewMonthTitle { display: flex; min-height: 34px; align-items: center; justify-content: space-between; gap: 4px; text-align: center; }
-.sbOverviewMonthTitle button { display: grid; place-items: center; min-width: 30px; min-height: 32px; }
-.sbOverviewMonthTitle button svg { width: 17px; height: 17px; }
-.sbOverviewCalendarDays { display: grid; grid-template-columns: repeat(7,minmax(0,1fr)); text-align: center; font-size: .825rem; }
-.sbOverviewCalendarDays > * { min-width: 0; min-height: 28px; line-height: 28px; border-radius: 8px; }
-.sbOverviewWeekday { color: var(--sb-ink-muted); font-weight: 650; }
-.sbOverviewCalendarDays button[data-deadline] { box-shadow: inset 0 0 0 1px var(--sb-border-strong); font-weight: 700; }
-.sbOverviewCalendarDays button[data-selected] { color: white; background: var(--color-indigo-600); }
-.sbOverviewDeadlineDetail { display: flex; flex-direction: column; justify-content: space-between; gap: 6px; min-width: 0; padding-inline-start: 14px; border-inline-start: 1px solid var(--sb-border); overflow-wrap: anywhere; }
-.sbOverviewDeadlineDetail > button:not(.sbOverviewOpenCalendar) { display: grid; gap: 6px; text-align: start; }
 .sbOverviewApplications { display: grid; grid-template-columns: auto minmax(0,1.4fr) minmax(0,1fr) auto; align-items: center; gap: 16px; }
 .sbOverviewAppStats { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 4px; text-align: center; overflow-wrap: anywhere; }
 .sbOverviewAppStats :is(strong,small) { display: block; }
@@ -1656,8 +1640,7 @@ html { scroll-padding-top: calc(var(--sb-header-height,56px) + 12px); scroll-pad
   .sbOverviewTopGrid, .sbOverviewMiddleGrid { grid-template-columns: minmax(0,1fr); }
 }
 @media (max-width: 540px) {
-  .sbOverviewApplications, .sbOverviewCalendarBody, .sbOverviewRecommendationGrid { grid-template-columns: minmax(0,1fr); }
-  .sbOverviewDeadlineDetail { padding-inline-start: 0; border-inline-start: 0; }
+  .sbOverviewApplications, .sbOverviewRecommendationGrid { grid-template-columns: minmax(0,1fr); }
 }
 
 /* The dock and companion share the same reserved space on every dashboard view. */

@@ -14,6 +14,7 @@
  * Run: npm run test:render
  */
 
+import "./render-css";
 import React from "react";
 import { existsSync, readFileSync } from "node:fs";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -243,7 +244,10 @@ const focusScholarship = render(withEnglishIntl(React.createElement(ScholarshipH
   onUnsaveScholarship: async () => undefined,
   autoFocusScholarship: { id: 321, title: "Search Focus Regression Grant", requestId: 1 },
 })));
-check("global scholarship selection renders the existing catalogue with its title in the search input", focusScholarship.error === null && /value="Search Focus Regression Grant"/.test(focusScholarship.html), focusScholarship.error ?? "title not present");
+check("global scholarship selection shows its title in a removable search filter",
+  focusScholarship.error === null &&
+  /<button[^>]*aria-label="Clear search · Search Focus Regression Grant"[^>]*>[^]*?>Search Focus Regression Grant<[^]*?<\/button>/.test(focusScholarship.html),
+  focusScholarship.error ?? "active search filter not present");
 
 section("5. Rendering is deterministic");
 

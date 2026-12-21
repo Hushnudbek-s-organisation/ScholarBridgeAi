@@ -8,7 +8,7 @@ import {
   scholarships,
   universities,
 } from "@/db/schema";
-import { eq, and, inArray } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { createLocalizedNotification } from "@/lib/notifications";
 import { requireProfileAccess } from "@/lib/auth";
 import { NOTIFY_TEXTS } from "@/lib/notificationTexts";
@@ -38,125 +38,116 @@ export async function POST(req: Request) {
       );
     }
 
-    let generated = 0;
-
-    // ---------- Existing tasks (to avoid duplicates) ----------
-    const existingTasks = await db
-      .select({ title: applicationTasks.title })
-      .from(applicationTasks)
-      .where(eq(applicationTasks.profileId, pid));
-    const existingTitles = new Set(existingTasks.map((t) => t.title));
-
-    const ensureTask = async (title: string, category: string, dueDate: string, priority = "Medium", universityId: number | null = null) => {
+    // A returning student normally has everything. Fetch only the columns
+    // needed to build the checklist, with no follow-up catalogue scans.
+    const [existingTasks, schRows, uniRows] = await Promise.all([
+      db.select({ title: applicationTasks.title }).from(applicationTasks).where(eq(applicationTasks.profileId, pid)),
+      db.select({
+        title: scholarships.title, deadlineDate: scholarships.deadlineDate, requiredDocuments: scholarships.requiredDocuments,
+      }).from(savedScholarships)
+        .innerJoin(scholarships, eq(savedScholarships.scholarshipId, scholarships.id))
+        .where(eq(savedScholarships.profileId, pid)),
+      db.select({ id: universities.id, name: universities.name }).from(savedUniversities)
+        .innerJoin(universities, eq(savedUniversities.universityId, universities.id))
+        .where(eq(savedUniversities.profileId, pid)),
+    ]);
+    const existingTitles = new Set(existingTasks.map(task => task.title));
+    const pending: (typeof applicationTasks.$inferInsert)[] = [];
+    function ensureTask(title: string, category: string, dueDate: string, priority = "Medium", universityId: number | null = null) {
       if (existingTitles.has(title)) return;
-      await db.insert(applicationTasks).values({
-        profileId: pid,
-        universityId,
-        title,
-        category,
-        dueDate,
-        priority,
-        isCompleted: false,
-      });
+      pending.push({ profileId: pid, universityId, title, category, dueDate, priority, isCompleted: false });
       existingTitles.add(title);
-      generated += 1;
-    };
+    }
 
     const today = new Date();
     const iso = (d: Date) => d.toISOString().slice(0, 10);
 
     // ---------- 1) Tasks from saved scholarships ----------
-    const savedSch = await db
-      .select()
-      .from(savedScholarships)
-      .where(eq(savedScholarships.profileId, pid));
-    if (savedSch.length > 0) {
-      const schRows = await db
-        .select()
-        .from(scholarships)
-        .where(inArray(scholarships.id, savedSch.map((s) => s.scholarshipId)));
-      for (const sch of schRows) {
-        const deadline = sch.deadlineDate ? new Date(sch.deadlineDate) : new Date(today.getTime() + 45 * 86400000);
-        const deadlineIso = iso(deadline);
+    for (const sch of schRows) {
+      const deadline = sch.deadlineDate ? new Date(sch.deadlineDate) : new Date(today.getTime() + 45 * 86400000);
+      const deadlineIso = iso(deadline);
 
-        await ensureTask(
-          `Prepare ${sch.title} application`,
-          "Scholarship Application",
-          deadlineIso,
-          "High"
-        );
+      ensureTask(
+        `Prepare ${sch.title} application`,
+        "Scholarship Application",
+        deadlineIso,
+        "High"
+      );
 
-        // Document checklist from required_documents.
-        try {
-          const docs = JSON.parse(sch.requiredDocuments || "[]") as string[];
-          for (const d of docs.slice(0, 4)) {
-            await ensureTask(
-              `Prepare ${d.replace(/_/g, " ")} for ${sch.title}`,
-              "Document Prep",
-              deadlineIso,
-              "Medium"
-            );
-          }
-        } catch {
-          // ignore malformed
+      // Document checklist from required_documents.
+      try {
+        const docs = JSON.parse(sch.requiredDocuments || "[]") as string[];
+        for (const d of docs.slice(0, 4)) {
+          ensureTask(
+            `Prepare ${d.replace(/_/g, " ")} for ${sch.title}`,
+            "Document Prep",
+            deadlineIso,
+            "Medium"
+          );
         }
+      } catch {
+        // ignore malformed
       }
     }
 
     // ---------- 2) Tasks from saved universities ----------
-    const savedUnis = await db
-      .select()
-      .from(savedUniversities)
-      .where(eq(savedUniversities.profileId, pid));
-    if (savedUnis.length > 0) {
-      const uniRows = await db
-        .select()
-        .from(universities)
-        .where(inArray(universities.id, savedUnis.map((u) => u.universityId)));
-      for (const uni of uniRows) {
-        await ensureTask(
-          `Research ${uni.name} program details`,
-          "Research",
-          iso(new Date(today.getTime() + 14 * 86400000)),
-          "Low",
-          uni.id
-        );
-        await ensureTask(
-          `Prepare SOP for ${uni.name}`,
-          "SOP & Essays",
-          iso(new Date(today.getTime() + 30 * 86400000)),
-          "High",
-          uni.id
-        );
-        await ensureTask(
-          `Request recommendation letters for ${uni.name}`,
-          "Document Prep",
-          iso(new Date(today.getTime() + 45 * 86400000)),
-          "High",
-          uni.id
-        );
-      }
+    for (const uni of uniRows) {
+      ensureTask(
+        `Research ${uni.name} program details`,
+        "Research",
+        iso(new Date(today.getTime() + 14 * 86400000)),
+        "Low",
+        uni.id
+      );
+      ensureTask(
+        `Prepare SOP for ${uni.name}`,
+        "SOP & Essays",
+        iso(new Date(today.getTime() + 30 * 86400000)),
+        "High",
+        uni.id
+      );
+      ensureTask(
+        `Request recommendation letters for ${uni.name}`,
+        "Document Prep",
+        iso(new Date(today.getTime() + 45 * 86400000)),
+        "High",
+        uni.id
+      );
     }
 
     // ---------- 3) Standard tests & general (once) ----------
-    await ensureTask(
+    ensureTask(
       "Book IELTS / TOEFL exam date",
       "Test Prep",
       iso(new Date(today.getTime() + 21 * 86400000)),
       "High"
     );
-    await ensureTask(
+    ensureTask(
       "Prepare academic transcripts (translated)",
       "Document Prep",
       iso(new Date(today.getTime() + 30 * 86400000)),
       "Medium"
     );
-    await ensureTask(
+    ensureTask(
       "Prepare financial documents for visa",
       "Visa & Finance",
       iso(new Date(today.getTime() + 60 * 86400000)),
       "Medium"
     );
+
+    // Two tabs can sign in simultaneously. Serialize the insert/recheck for
+    // this profile only. Manual tasks may still share a title by design.
+    const generated = pending.length ? await db.transaction(async tx => {
+      await tx.execute(sql`select pg_advisory_xact_lock(740222, ${pid}::integer)`);
+      const latest = await tx.select({ title: applicationTasks.title })
+        .from(applicationTasks).where(eq(applicationTasks.profileId, pid));
+      const titles = new Set(latest.map(task => task.title));
+      const missing = pending.filter(task => !titles.has(task.title));
+      for (let i = 0; i < missing.length; i += 500) {
+        await tx.insert(applicationTasks).values(missing.slice(i, i + 500));
+      }
+      return missing.length;
+    }) : 0;
 
     // Notify the user that their roadmap was built.
     if (generated > 0) {

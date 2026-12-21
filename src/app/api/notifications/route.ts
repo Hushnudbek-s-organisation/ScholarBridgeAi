@@ -3,7 +3,8 @@ import { NextResponse } from "next/server";
 import { requireProfileAccess } from "@/lib/auth";
 import { db } from "@/db";
 import { notifications, notificationPreferences } from "@/db/schema";
-import { eq, and, desc, notLike } from "drizzle-orm";
+import { eq, and, desc, notLike, count, lte, sql, getTableColumns } from "drizzle-orm";
+import { privateNoStoreJson } from "@/lib/apiResponse";
 
 /** Hidden idempotency markers (`muted:<type>`, see lib/notificationSweep). */
 const visible = notLike(notifications.type, "muted:%");
@@ -29,6 +30,27 @@ export async function GET(req: Request) {
       return NextResponse.json({ error: "limit must be a positive integer" }, { status: 400 });
     }
     const limit = Math.min(requestedLimit, 200);
+    const own = and(eq(notifications.profileId, profileId), visible);
+    if (searchParams.get("view") === "badge") {
+      const [row] = await db.select({ unread: count() }).from(notifications)
+        .where(and(own, eq(notifications.isRead, false)));
+      return privateNoStoreJson(row);
+    }
+    if (searchParams.get("view") === "inbox") {
+      // The boundary covers the whole inbox, including older pages, but
+      // never an item inserted while the student is opening the panel.
+      const page = await db.select({
+        ...getTableColumns(notifications),
+        throughId: sql<number>`max(${notifications.id}) over ()`,
+        unread: sql<number>`(count(*) filter (where not ${notifications.isRead}) over ())::int`,
+      }).from(notifications).where(own)
+        .orderBy(desc(notifications.createdAt), desc(notifications.id)).limit(limit);
+      return privateNoStoreJson({
+        notifications: page.map(({ throughId, unread, ...item }) => item),
+        throughId: page[0]?.throughId ?? null,
+        unread: page[0]?.unread ?? 0,
+      });
+    }
 
     const rows = unreadOnly
       ? await db
@@ -57,7 +79,7 @@ export async function PATCH(req: Request) {
     const boundedJson = await readJsonBody<Record<string, any>>(req);
     if (!boundedJson.ok) return Response.json({ error: boundedJson.error, code: boundedJson.code }, { status: boundedJson.status });
     const body = boundedJson.body;
-    const { notificationId, profileId, all } = body;
+    const { notificationId, profileId, all, throughId } = body;
     const access = await requireProfileAccess(req, profileId);
     if (!access.ok) {
       return NextResponse.json(
@@ -66,10 +88,20 @@ export async function PATCH(req: Request) {
       );
     }
     if (all && profileId) {
+      if (throughId !== undefined && (!Number.isSafeInteger(throughId) || throughId < 1 || throughId > 2147483647)) {
+        return NextResponse.json({ error: "Invalid notification boundary" }, { status: 400 });
+      }
       await db
         .update(notifications)
         .set({ isRead: true })
-        .where(and(eq(notifications.profileId, Number(profileId)), eq(notifications.isRead, false)));
+        .where(and(eq(notifications.profileId, Number(profileId)), eq(notifications.isRead, false),
+          visible, throughId === undefined ? undefined : lte(notifications.id, throughId)));
+      if (throughId !== undefined) {
+        // Keep the badge correct if a new reminder arrived after the snapshot.
+        const [remaining] = await db.select({ unread: count() }).from(notifications)
+          .where(and(eq(notifications.profileId, Number(profileId)), eq(notifications.isRead, false), visible));
+        return privateNoStoreJson({ success: true, unread: remaining.unread });
+      }
       return NextResponse.json({ success: true });
     }
     if (notificationId) {

@@ -3220,6 +3220,9 @@ interface TaskRowLike {
 /** Seeded application-task titles (exact dictionary — user-created tasks are
  *  returned verbatim because they are personal notes, not catalog copy). */
 const TASK_TITLES: Record<string, Record<TargetLocale, string>> = {
+  "Book IELTS / TOEFL exam date": { uz: "IELTS yoki TOEFL imtihoniga yozilish", ru: "Записаться на IELTS или TOEFL" },
+  "Prepare academic transcripts (translated)": { uz: "Baholar varaqasi va tarjimasini tayyorlash", ru: "Подготовить выписку оценок с переводом" },
+  "Prepare financial documents for visa": { uz: "Viza uchun moliyaviy hujjatlarni tayyorlash", ru: "Подготовить финансовые документы для визы" },
   "Draft Statement of Purpose (SOP) tailored for TUM": {
     uz: "TUM uchun moslashtirilgan maqsad xati (SOP) loyihasini tayyorlash",
     ru: "Подготовить черновик заявления о целях (SOP) для TUM",
@@ -3239,6 +3242,12 @@ const TASK_TITLES: Record<string, Record<TargetLocale, string>> = {
 };
 
 const TASK_CATEGORY_NAMES: Record<string, Record<TargetLocale, string>> = {
+  "Test Prep": { uz: "Imtihonga tayyorgarlik", ru: "Подготовка к экзамену" },
+  "Standardized Test": { uz: "Imtihon", ru: "Экзамен" },
+  "Visa & Departure": { uz: "Viza va safar", ru: "Виза и отъезд" },
+  "Visa & Finance": { uz: "Viza va moliya", ru: "Виза и финансы" },
+  "Scholarship Application": { uz: "Stipendiya arizasi", ru: "Заявка на стипендию" },
+  Research: { uz: "Izlanish", ru: "Поиск информации" },
   "SOP & Essays": { uz: "SOP va essealar", ru: "SOP и эссе" },
   LOR: { uz: "Tavsiyanoma xatlari (LOR)", ru: "Рекомендательные письма (LOR)" },
   "Document Prep": { uz: "Hujjatlar tayyorgarligi", ru: "Подготовка документов" },
@@ -3254,9 +3263,19 @@ export function localizeTaskRow<T extends TaskRowLike>(task: T, locale: Locale):
   if (locale === "en") return passthrough(task);
   const tl = targetLocale(locale);
   if (!tl) return task;
-  const title = typeof task.title === "string" ? task.title : task.title;
-  const category = typeof task.category === "string" ? task.category : task.category;
-  const titleHit = typeof title === "string" ? TASK_TITLES[title.trim()] : undefined;
+  const { title, category, universityName: name } = task;
+  let titleHit = typeof title === "string" ? TASK_TITLES[title.trim()] : undefined;
+  // Match the exact templates from roadmap/generate and the linked school.
+  // Arbitrary student notes, including names of other schools, stay intact.
+  if (typeof name === "string" && name) {
+    if (category === "Research" && title === `Research ${name} program details`) {
+      titleHit = { uz: `${name} dasturini o‘rganish`, ru: `Изучить программу ${name}` };
+    } else if (category === "SOP & Essays" && title === `Prepare SOP for ${name}`) {
+      titleHit = { uz: `${name} uchun maqsad xatini tayyorlash`, ru: `Подготовить мотивационное письмо для ${name}` };
+    } else if (category === "Document Prep" && title === `Request recommendation letters for ${name}`) {
+      titleHit = { uz: `${name} uchun tavsiyanomalar so‘rash`, ru: `Запросить рекомендательные письма для ${name}` };
+    }
+  }
   const categoryHit = typeof category === "string" ? TASK_CATEGORY_NAMES[category.trim()] : undefined;
   if (!titleHit && !categoryHit) return task;
   return {

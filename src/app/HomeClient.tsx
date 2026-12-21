@@ -3,7 +3,7 @@
 import {rememberPlace,lastPlace} from "@/lib/returnPath";
 import React, { useState, useEffect, useCallback, useRef } from "react";
 import dynamic from "next/dynamic";
-import { loadUniversityExplorer, loadScholarshipHub, loadVisaSpeakingAssistant } from "@/components/hubs/loadScreens";
+import { loadUniversityExplorer, loadScholarshipHub, loadVisaSpeakingAssistant, loadPractice, loadCalendar, loadTasks } from "@/components/hubs/loadScreens";
 import { useTranslations } from "next-intl";
 import type { StudentProfile } from "@/components/Navbar";
 import type { SavedUniversityItem, SavedScholarshipItem } from "@/components/ApplicationTracker";
@@ -81,14 +81,14 @@ const SessionsPanel = dynamic(() => withFeatureMessages(import("@/components/Ses
 const UniversitiesHub = dynamic(() => withFeatureMessages(import("@/components/hubs").then((m) => m.UniversitiesHub)));
 const ScholarshipsHub = dynamic(() => withFeatureMessages(import("@/components/hubs").then((m) => m.ScholarshipsHub)));
 const StudyPlanHub = dynamic(() => withFeatureMessages(import("@/components/hubs").then((m) => m.StudyPlanHub)));
-const TasksHub = dynamic(() => withFeatureMessages(import("@/components/hubs").then((m) => m.TasksHub)));
+const TasksHub = dynamic(() => import("@/components/hubs").then((m) => m.TasksHub), { loading: panelLoading });
 const ProfileHub = dynamic(() => withFeatureMessages(import("@/components/hubs").then((m) => m.ProfileHub)));
 const FundingHub = dynamic(() => withFeatureMessages(import("@/components/hubs").then((m) => m.FundingHub)));
 const ApplicationsHub = dynamic(() => withFeatureMessages(import("@/components/hubs").then((m) => m.ApplicationsHub)));
 const MaterialsHub = dynamic(() => withFeatureMessages(import("@/components/hubs").then((m) => m.MaterialsHub)));
 const OffersHub = dynamic(() => withFeatureMessages(import("@/components/hubs").then((m) => m.OffersHub)));
 const PostAdmissionFundingHub = dynamic(() => withFeatureMessages(import("@/components/hubs").then((m) => m.PostAdmissionFundingHub)));
-const VisaHub = dynamic(() => withFeatureMessages(import("@/components/hubs").then((m) => m.VisaHub)));
+const VisaHub = dynamic(() => import("@/components/hubs").then((m) => m.VisaHub), { loading: panelLoading });
 const GuidanceHub = dynamic(() => withFeatureMessages(import("@/components/hubs").then((m) => m.GuidanceHub)));
 const CommunityHub = dynamic(() => withFeatureMessages(import("@/components/hubs").then((m) => m.CommunityHub)));
 
@@ -319,10 +319,13 @@ export function Home({
     let screen: Promise<unknown>;
     if (section === "universities" && pane === "search") screen = loadUniversityExplorer();
     else if (section === "scholarships" && pane === "browse") screen = loadScholarshipHub();
-    else if (section === "visa" && pane === "speaking") screen = loadVisaSpeakingAssistant();
+    else if (section === "visa" && pane === "speaking") screen = Promise.all([loadPractice(), loadVisaSpeakingAssistant()]);
+    else if (section === "tasks" && pane === "tasks") screen = loadTasks();
+    else if (section === "tasks" && pane === "deadlines") screen = loadCalendar();
     else return;
     void screen.catch(() => {});
-    void withFeatureMessages(import("@/components/hubs")).catch(() => {});
+    const hub = import("@/components/hubs");
+    void (section === "tasks" || section === "visa" ? hub : withFeatureMessages(hub)).catch(() => {});
   }, []);
   const onNavigationIntent = useCallback((id: string) => {
     if (!canSpeculate()) return;
@@ -445,7 +448,7 @@ export function Home({
         ? `#${target.section}`
         : `#${target.section}/${target.pane}`;
       writeShellHash(want);
-      window.scrollTo({ top: 0, behavior: "smooth" });
+      window.scrollTo({ top: 0, behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth" });
     }
   }, [openProfileModal, prewarmSearch, writeShellHash]);
 
@@ -572,20 +575,16 @@ export function Home({
     void fetchSavedUniversities(profileId);void fetchSavedScholarships(profileId);
   },[fetchSavedUniversities,fetchSavedScholarships]);
 
-  // Keep shell-level profile summaries in sync with task workflows that may
-  // update linked saved-item context; ignore events for another active profile.
+  // All producers of tasks-updated write tasks only. Their changes affect
+  // dates and the task badge, never either saved catalogue list.
   useEffect(() => {
     const onTasksUpdated = (event: Event) => {
-      const detail = (event as CustomEvent<{ profileId?: number; source?: string }>).detail;
-      // Roadmap generation reads the two lists and only writes tasks. Other
-      // task workflows can change saved items and still need a refresh.
-      if (detail?.source === "roadmap-generation") return;
-      const id = Number(detail?.profileId);
-      if (Number.isSafeInteger(id) && id > 0 && id === activeProfile?.id) hydrateProfileData(id);
+      const id = (event as CustomEvent<{ profileId?: number }>).detail?.profileId;
+      if (id && id === activeProfile?.id) invalidateClientCache(`/api/deadlines?profileId=${id}&`);
     };
     window.addEventListener("scholarbridge:tasks-updated", onTasksUpdated);
     return () => window.removeEventListener("scholarbridge:tasks-updated", onTasksUpdated);
-  }, [activeProfile?.id, hydrateProfileData]);
+  }, [activeProfile?.id]);
 
   // Overlap the first data read with the dashboard code and locale. Only
   // call this after server authentication and when this is the next screen.
@@ -656,12 +655,17 @@ export function Home({
         }
         // Defer non-critical background sweeps until the browser is idle so they
         // never compete with initial route hydration or catalogue fetches.
+        const notifyInbox = () => window.dispatchEvent(new CustomEvent("scholarbridge:notifications-updated", {
+          detail: { profileId: storedId },
+        }));
         const runDeferredSweeps = () => {
           try {
             fetch("/api/notifications/sweep", {
               method: "POST",
               headers: { "Content-Type": "application/json" },
               body: JSON.stringify({ profileId: storedId }),
+            }).then(async res => {
+              if (res.ok && (await res.json()).created > 0) notifyInbox();
             }).catch(() => {});
           } catch {
             // ignore
@@ -671,8 +675,11 @@ export function Home({
               method: "POST",
               headers: { "Content-Type": "application/json" },
               body: JSON.stringify({ profileId: storedId }),
-            }).then((res) => {
+            }).then(async (res) => {
               if (res.ok) {
+                const result = await res.json();
+                if (!result.generated) return;
+                notifyInbox();
                 window.dispatchEvent(new CustomEvent("scholarbridge:tasks-updated", {
                   detail: { profileId: storedId, source: "roadmap-generation" },
                 }));
