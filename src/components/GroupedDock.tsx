@@ -149,35 +149,48 @@ export function GroupedDock({
   }
 
   useLayoutEffect(() => {
-    const root=document.documentElement;
-    const element=nav.current;
-    const header=document.querySelector("[data-sb-shell-header]");
-    if(!element)return;
+    const root = document.documentElement;
+    const element = nav.current;
+    const header = document.querySelector("[data-sb-shell-header]");
+    const viewport = window.visualViewport;
+    if (!element) return;
     let frame = 0;
-    const measure=()=>{
+    const keyboardInset = () => viewport
+      ? Math.max(0, innerHeight - viewport.height - viewport.offsetTop) : 0;
+    const positionKeyboard = () => {
+      const inset = keyboardInset();
+      root.style.setProperty("--sb-keyboard-offset", inset ? `${inset / pageScale()}px` : "0px");
+    };
+    const measure = () => {
+      // Read the complete geometry before changing any inherited properties.
+      // Interleaving these reads and writes forces layout across the whole app.
       const scale = pageScale();
-      if(header)root.style.setProperty("--sb-header-height",`${Math.ceil(header.getBoundingClientRect().height / scale)}px`);
-      root.style.setProperty("--sb-dock-height",`${Math.ceil(element.getBoundingClientRect().height / scale)}px`);
-      const sideSpace = Math.floor((root.clientWidth - element.getBoundingClientRect().right) / scale);
+      const headerBox = header?.getBoundingClientRect();
+      const dockBox = element.getBoundingClientRect();
+      const sideSpace = Math.floor((root.clientWidth - dockBox.right) / scale);
+      const offset = keyboardInset() / scale;
+
+      if (headerBox) root.style.setProperty("--sb-header-height", `${Math.ceil(headerBox.height / scale)}px`);
+      root.style.setProperty("--sb-dock-height", `${Math.ceil(dockBox.height / scale)}px`);
+      root.style.setProperty("--sb-keyboard-offset", `${offset}px`);
       root.style.setProperty("--scholly-docked-right", `max(var(--scholly-edge), calc(${sideSpace}px - var(--scholly-slot)))`);
       // Keep even the largest companion clear of the dock at custom zoom levels.
       root.toggleAttribute("data-wide-dock-margin", sideSpace >= 176);
-      const viewport=window.visualViewport;
-      root.style.setProperty("--sb-keyboard-offset",`${viewport?Math.max(0,innerHeight-viewport.height-viewport.offsetTop)/scale:0}px`);
     };
     const schedule = () => {
       cancelAnimationFrame(frame);
       frame = requestAnimationFrame(measure);
     };
-    const observer=new ResizeObserver(schedule);
+    // The first notification runs after layout and before paint. Reuse it
+    // instead of forcing an extra layout during React's initial commit.
+    const observer = new ResizeObserver(measure);
     const positionObserver = new MutationObserver(schedule);
     positionObserver.observe(root, { attributes: true, attributeFilter: ["data-scholly-docked"] });
     observer.observe(element);
-    if(header)observer.observe(header);
-    measure();
+    if (header) observer.observe(header);
     window.addEventListener("resize", schedule);
-    window.visualViewport?.addEventListener("resize",measure);
-    window.visualViewport?.addEventListener("scroll",measure);
+    viewport?.addEventListener("resize", positionKeyboard);
+    viewport?.addEventListener("scroll", positionKeyboard);
     return ()=>{
       observer.disconnect();
       positionObserver.disconnect();
@@ -185,8 +198,8 @@ export function GroupedDock({
       window.removeEventListener("resize", schedule);
       root.style.removeProperty("--scholly-docked-right");
       root.removeAttribute("data-wide-dock-margin");
-      window.visualViewport?.removeEventListener("resize",measure);
-      window.visualViewport?.removeEventListener("scroll",measure);
+      viewport?.removeEventListener("resize", positionKeyboard);
+      viewport?.removeEventListener("scroll", positionKeyboard);
       root.style.removeProperty("--sb-dock-height");
       root.style.removeProperty("--sb-header-height");
       root.style.removeProperty("--sb-keyboard-offset");

@@ -98,6 +98,32 @@ test("a slower dashboard keeps the footer below the mobile viewport while its da
   await fits(page);
 });
 
+test("the mobile menu stays above the keyboard and returns to its original position", async ({ page }) => {
+  await signIn(page, "uz");
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/#dashboard");
+  const dock = page.getByTestId("grouped-dock");
+  await expect(dock).toBeVisible();
+  await expect.poll(() => dock.evaluate(el => {
+    const style = document.documentElement.style;
+    const scale = parseFloat(getComputedStyle(document.body).zoom) || 1;
+    return parseFloat(style.getPropertyValue("--sb-dock-height")) -
+      Math.ceil(el.getBoundingClientRect().height / scale);
+  })).toBe(0);
+  const gap = () => dock.evaluate(el => Math.round(innerHeight - el.getBoundingClientRect().bottom));
+  const original = await gap();
+  // Simulate the keyboard reducing the visual viewport, then scrolling it.
+  for (const [inset, top] of [[224, 0], [224, 50], [0, 0]]) {
+    await page.evaluate(({ inset, top }) => {
+      const viewport = window.visualViewport!;
+      Object.defineProperty(viewport, "height", { configurable: true, value: innerHeight - inset });
+      Object.defineProperty(viewport, "offsetTop", { configurable: true, value: top });
+      viewport.dispatchEvent(new Event(top ? "scroll" : "resize"));
+    }, { inset, top });
+    await expect.poll(gap).toBe(original + inset - top);
+  }
+});
+
 test("opening the mobile inbox marks its whole snapshot, retries failures and leaves new arrivals unread", async ({page}) => {
   await signIn(page);
   await page.setViewportSize({width: 320, height: 720});
@@ -210,9 +236,14 @@ test("calendar retains the selected day, creates one task, and shows its complet
     expect(requests.filter(path => path === "/api/deadlines")).toHaveLength(1);
     await fits(page);
     const toolbar = page.locator(".sb-calendar-scopes");
-    const refresh = await toolbar.getByRole("button",{name:uz.deadlineCenter.refresh}).boundingBox();
-    expect(refresh!.width).toBeGreaterThanOrEqual(44);
-    expect(refresh!.height).toBeGreaterThanOrEqual(44);
+    const refresh = toolbar.getByRole("button", { name: uz.deadlineCenter.refresh });
+    await expect(refresh).toBeVisible();
+    // A translated panel can report 43.9999847 for a 44px target in Chromium.
+    // Round only the sub-thousandth noise, keeping the 44px minimum on both axes.
+    const box = await refresh.boundingBox();
+    for (const side of [box!.width, box!.height]) {
+      expect(Number(side.toFixed(3))).toBeGreaterThanOrEqual(44);
+    }
     requests.length = 0;
     await page.locator(".sb-agenda-add").click();
     const form = page.getByRole("dialog");
