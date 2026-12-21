@@ -315,6 +315,114 @@ test("speaking shows the actual opening prompt and reply lengths with reduced mo
   await expect(page.locator("#hub-tab-visa")).toBeVisible();
 });
 
+async function openLiveSpeaking(page: Page, providerAvailable = false) {
+  await signIn(page);
+  const calls = { tokens: 0, setup: 0, closed: 0 };
+  // Exercise the real browser SDK without contacting a provider.
+  await page.routeWebSocket(/^wss:/, socket => {
+    socket.onClose(() => { calls.closed++; });
+    socket.onMessage(message => {
+      if (JSON.parse(String(message)).setup) {
+        calls.setup++;
+        socket.send(JSON.stringify({ setupComplete: {} }));
+      }
+    });
+  });
+  await page.route("**/api/visa/live-token", route => {
+    calls.tokens++;
+    if (!providerAvailable) return route.fulfill({ status: 503, json: { error: "Unavailable" } });
+    return route.fulfill({ json: {
+      token: "auth_tokens/test-only", model: "gemini-live-test", apiVersion: "v1beta",
+      expiresAt: new Date(Date.now() + 60_000).toISOString(),
+    } });
+  });
+  await page.route("**/api/visa/tts", route => route.fulfill({ status: 204 }));
+  await page.addInitScript(() => {
+    for (const property of ["SpeechRecognition", "webkitSpeechRecognition", "speechSynthesis"]) {
+      Object.defineProperty(window, property, { value: undefined, configurable: true });
+    }
+  });
+  await page.goto("/#visa/speaking");
+  // A silent, synthetic track. The test never requests hardware permission.
+  const mic = await page.evaluateHandle(() => {
+    const audio = new AudioContext();
+    const source = audio.createMediaStreamDestination();
+    const stream = source.stream;
+    let started = false;
+    let allow!: () => void;
+    const gate = new Promise<void>(resolve => { allow = resolve; });
+    Object.defineProperty(navigator.mediaDevices, "getUserMedia", {
+      configurable: true,
+      value: async () => { started = true; await gate; return stream; },
+    });
+    return {
+      started: () => started, allow, state: () => stream.getAudioTracks()[0].readyState,
+      dispose: () => { source.stream.getTracks().forEach(track => track.stop()); return audio.close(); },
+    };
+  });
+  await page.getByRole("button", { name: /United States/ }).first().click();
+  await page.getByRole("button", { name: en.visa.voiceTones.Puck, exact: true }).click();
+  const start = page.getByRole("button", { name: en.visa.start, exact: true });
+  await start.click();
+  await page.getByRole("button", { name: "John", exact: true }).click();
+  await expect.poll(() => mic.evaluate(m => m.started())).toBe(true);
+  return {
+    calls, start,
+    allow: () => mic.evaluate(m => m.allow()),
+    state: () => mic.evaluate(m => m.state()),
+    leave: () => page.getByRole("button", { name: en.visa.changeSetup, exact: true }).click(),
+    dispose: async () => { await mic.evaluate(m => m.dispose()); await mic.dispose(); },
+  };
+}
+
+test("leaving Speaking releases a delayed microphone and never starts a cancelled live session", async ({ page }) => {
+  const room = await openLiveSpeaking(page);
+  try {
+    await room.leave();
+    await expect(room.start).toBeVisible();
+    await room.allow();
+    await expect.poll(room.state).toBe("ended");
+    expect(room.calls.tokens).toBe(0);
+    await expect(room.start).toBeFocused();
+  } finally {
+    await room.dispose();
+  }
+});
+
+test("live Speaking sends one setup, then releases the microphone and connection on exit", async ({ page }) => {
+  const room = await openLiveSpeaking(page, true);
+  try {
+    await room.allow();
+    await expect.poll(() => room.calls.setup).toBe(1);
+    await expect(page.getByText(en.visa.connected, { exact: true }).first()).toBeVisible();
+    await expect.poll(room.state).toBe("live");
+    await room.leave();
+    await expect.poll(room.state).toBe("ended");
+    await expect.poll(() => room.calls.closed).toBe(1);
+    expect(room.calls.tokens).toBe(1);
+    await expect(room.start).toBeFocused();
+  } finally {
+    await room.dispose();
+  }
+});
+
+test("Speaking keeps typed replies available if live voice cannot connect", async ({ page }) => {
+  const room = await openLiveSpeaking(page);
+  try {
+    await room.allow();
+    await expect(page.getByText(en.visa.liveFallback, { exact: true })).toBeVisible();
+    await expect.poll(room.state).toBe("ended");
+    expect(room.calls).toEqual({ tokens: 1, setup: 0, closed: 0 });
+    const typed = page.getByPlaceholder(en.visa.typePlaceholder).first();
+    await typed.fill("I study computing");
+    await expect(typed).toHaveValue("I study computing");
+    await room.leave();
+    await expect(room.start).toBeFocused();
+  } finally {
+    await room.dispose();
+  }
+});
+
 test("simultaneous roadmap requests add one set of tasks for a saved university", async ({page}) => {
   await signIn(page);
   const db = await fixtureDB();

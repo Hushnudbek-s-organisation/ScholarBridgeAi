@@ -378,6 +378,17 @@ function createWorkletUrl(source: string): string {
   return URL.createObjectURL(new Blob([source], { type: "text/javascript" }));
 }
 
+// Loading a worklet may outlive the interview. Keep the URL local so its
+// cleanup cannot revoke a new interview's audio module.
+async function loadWorklet(context: AudioContext, source: string) {
+  const url = createWorkletUrl(source);
+  try {
+    await context.audioWorklet.addModule(url);
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
 /**
  * Several in-app browsers (Telegram, some Android/Linux WebViews, older
  * Safari) expose `window.speechSynthesis` as an object whose methods are
@@ -972,8 +983,6 @@ export function VisaSpeakingAssistant({
   const liveMicNodeRef = useRef<AudioWorkletNode | null>(null);
   const liveMicSilenceRef = useRef<GainNode | null>(null);
   const livePlayerNodeRef = useRef<AudioWorkletNode | null>(null);
-  const liveMicWorkletUrlRef = useRef<string | null>(null);
-  const livePlayerWorkletUrlRef = useRef<string | null>(null);
   const liveOutputBufferRef = useRef("");
   const livePlaybackActiveRef = useRef(false);
   const liveDropOutputRef = useRef(false);
@@ -1133,8 +1142,7 @@ export function VisaSpeakingAssistant({
       liveOutputCtxRef.current?.close().catch(() => {});
       liveInputCtxRef.current = null;
       liveOutputCtxRef.current = null;
-      if (liveMicWorkletUrlRef.current) URL.revokeObjectURL(liveMicWorkletUrlRef.current);
-      if (livePlayerWorkletUrlRef.current) URL.revokeObjectURL(livePlayerWorkletUrlRef.current);
+      if (liveSessionLimitTimerRef.current !== null) window.clearTimeout(liveSessionLimitTimerRef.current);
     };
   }, []);
 
@@ -1271,14 +1279,6 @@ export function VisaSpeakingAssistant({
       liveOutputCtxRef.current?.close().catch(() => {});
       liveInputCtxRef.current = null;
       liveOutputCtxRef.current = null;
-      if (liveMicWorkletUrlRef.current) {
-        URL.revokeObjectURL(liveMicWorkletUrlRef.current);
-        liveMicWorkletUrlRef.current = null;
-      }
-      if (livePlayerWorkletUrlRef.current) {
-        URL.revokeObjectURL(livePlayerWorkletUrlRef.current);
-        livePlayerWorkletUrlRef.current = null;
-      }
       setVolume(0);
       setOutputLevel(0);
     }
@@ -1893,7 +1893,15 @@ export function VisaSpeakingAssistant({
       return performance.now() >= micHoldUntilRef.current;
     }
 
+    function isLiveInterview(id: number) {
+      return mountedRef.current && sessionRef.current === id && engineModeRef.current === "gemini-live";
+    }
+
     async function ensureLiveAudio(): Promise<void> {
+      const captureSession = sessionRef.current;
+      const checkActive = () => {
+        if (!isLiveInterview(captureSession)) throw new DOMException("Interview ended", "AbortError");
+      };
       if (!browserSupportsGeminiLive()) {
         throw new Error(t("liveUnsupported"));
       }
@@ -1910,14 +1918,15 @@ export function VisaSpeakingAssistant({
         }
         let player: AudioWorkletNode | null = null;
         try {
-          livePlayerWorkletUrlRef.current = createWorkletUrl(PLAYER_WORKLET_SOURCE);
-          await outCtx.audioWorklet.addModule(livePlayerWorkletUrlRef.current);
+          await loadWorklet(outCtx, PLAYER_WORKLET_SOURCE);
+          checkActive();
           player = new AudioWorkletNode(outCtx, "visa-pcm-player", {
             numberOfInputs: 0,
             numberOfOutputs: 1,
             outputChannelCount: [1],
           });
           player.port.onmessage = (event: MessageEvent) => {
+            if (!isLiveInterview(captureSession)) return;
             const data = event.data as { type?: unknown; level?: unknown };
             if (data.type === "level" && typeof data.level === "number") {
               setOutputLevel(Math.max(0, Math.min(1, data.level)));
@@ -1934,13 +1943,12 @@ export function VisaSpeakingAssistant({
           };
           player.connect(outCtx.destination);
           if (outCtx.state === "suspended") await outCtx.resume().catch(() => {});
+          checkActive();
           liveOutputCtxRef.current = outCtx;
           livePlayerNodeRef.current = player;
         } catch (error) {
           player?.disconnect();
           await outCtx.close().catch(() => {});
-          if (livePlayerWorkletUrlRef.current) URL.revokeObjectURL(livePlayerWorkletUrlRef.current);
-          livePlayerWorkletUrlRef.current = null;
           throw error;
         }
       }
@@ -1954,13 +1962,18 @@ export function VisaSpeakingAssistant({
             autoGainControl: true,
           },
         });
-        const inCtx = new Ctor();
+        let inCtx: AudioContext | null = null;
         let src: MediaStreamAudioSourceNode | null = null;
         let micNode: AudioWorkletNode | null = null;
         let silence: GainNode | null = null;
         try {
-          liveMicWorkletUrlRef.current = createWorkletUrl(MIC_WORKLET_SOURCE);
-          await inCtx.audioWorklet.addModule(liveMicWorkletUrlRef.current);
+          // Permission can be granted after the user closed the room. The
+          // catch block stops this stream even if no context was created.
+          checkActive();
+          liveMicStreamRef.current = stream;
+          inCtx = new Ctor();
+          await loadWorklet(inCtx, MIC_WORKLET_SOURCE);
+          checkActive();
           src = inCtx.createMediaStreamSource(stream);
           micNode = new AudioWorkletNode(inCtx, "visa-mic-processor", {
             numberOfInputs: 1,
@@ -1970,6 +1983,7 @@ export function VisaSpeakingAssistant({
           silence = inCtx.createGain();
           silence.gain.value = 0;
           micNode.port.onmessage = (event: MessageEvent) => {
+            if (!isLiveInterview(captureSession)) return;
             const data = event.data as { type?: unknown; buffer?: unknown; level?: unknown };
             if (typeof data.level === "number") {
               const level = Math.max(0, Math.min(1, data.level));
@@ -1988,11 +2002,10 @@ export function VisaSpeakingAssistant({
           micNode.connect(silence);
           silence.connect(inCtx.destination);
           if (inCtx.state === "suspended") await inCtx.resume().catch(() => {});
-          liveMicStreamRef.current = stream;
+          checkActive();
           liveInputCtxRef.current = inCtx;
           liveMicNodeRef.current = micNode;
           liveMicSilenceRef.current = silence;
-          const captureSession = sessionRef.current;
           for (const track of stream.getAudioTracks()) {
             track.addEventListener("ended", () => {
               if (
@@ -2009,9 +2022,8 @@ export function VisaSpeakingAssistant({
           micNode?.disconnect();
           silence?.disconnect();
           stream.getTracks().forEach((track) => track.stop());
-          await inCtx.close().catch(() => {});
-          if (liveMicWorkletUrlRef.current) URL.revokeObjectURL(liveMicWorkletUrlRef.current);
-          liveMicWorkletUrlRef.current = null;
+          if (liveMicStreamRef.current === stream) liveMicStreamRef.current = null;
+          await inCtx?.close().catch(() => {});
           throw error;
         }
       }
@@ -2131,20 +2143,23 @@ export function VisaSpeakingAssistant({
     }
 
     async function connectLiveSession(sendKickoff: boolean): Promise<void> {
+      const activeSession = sessionRef.current;
+      const active = () => isLiveInterview(activeSession);
+      if (!active()) return;
       const c = getVisaCountry(configRef.current?.countryCode);
       if (!c) throw new Error("Missing visa country.");
       let token = liveTokenRef.current;
       const expires = token?.expiresAt ? Date.parse(token.expiresAt) : 0;
       if (!token || Number.isNaN(expires) || expires - Date.now() < 90_000) {
         token = await requestLiveToken();
+        if (!active()) return;
         liveTokenRef.current = token;
       }
 
       // Only a deliberately selected live voice uses the SDK. Keep the
       // country picker, ordinary conversation and IELTS free of this chunk.
-      const activeSession = sessionRef.current;
       const { GoogleGenAI, Modality } = await import("@google/genai");
-      if (activeSession !== sessionRef.current || engineModeRef.current !== "gemini-live") return;
+      if (!active()) return;
       liveIntentionalCloseRef.current = false;
       const ai = new GoogleGenAI({
         apiKey: token.token,
@@ -2158,23 +2173,25 @@ export function VisaSpeakingAssistant({
           // these the mic could be active while no recognized words appeared.
           inputAudioTranscription: {},
           outputAudioTranscription: {},
-          sessionResumption: {
-            handle: liveSessionHandleRef.current || undefined,
-            transparent: true,
-          },
+          // Developer API sessions resume with a handle. The SDK rejects
+          // the enterprise-only transparent flag before sending the setup.
+          sessionResumption: { handle: liveSessionHandleRef.current || undefined },
         },
         callbacks: {
           onopen: () => {
+            if (!active()) return;
             setLiveConnectedState(true);
             setError(null);
             setNotice(null);
           },
-          onmessage: handleLiveMessage,
+          onmessage: message => { if (active()) handleLiveMessage(message); },
           onerror: (event) => {
+            if (!active()) return;
             console.warn("Gemini Live socket error:", event.message);
             setNotice(t("liveReconnecting"));
           },
           onclose: (event) => {
+            if (!active()) return;
             setLiveConnectedState(false);
             if (!liveIntentionalCloseRef.current && mountedRef.current) {
               console.warn("Gemini Live socket closed:", event.code, event.reason);
@@ -2183,6 +2200,10 @@ export function VisaSpeakingAssistant({
           },
         },
       });
+      if (!active()) {
+        session.close();
+        return;
+      }
       liveSessionRef.current = session as LiveSessionLike;
       setLiveConnectedState(true);
       liveReconnectAttemptsRef.current = 0;
@@ -2215,6 +2236,7 @@ export function VisaSpeakingAssistant({
     }
 
     function scheduleLiveReconnect(reason: string): void {
+      const interview = sessionRef.current;
       if (engineModeRef.current !== "gemini-live") return;
       if (liveIntentionalCloseRef.current) return;
       clearLiveReconnectTimer();
@@ -2227,15 +2249,18 @@ export function VisaSpeakingAssistant({
       setOfficer("thinking");
       liveReconnectTimerRef.current = window.setTimeout(() => {
         liveReconnectTimerRef.current = null;
+        if (!isLiveInterview(interview)) return;
         void (async () => {
           try {
             await ensureLiveAudio();
+            if (!isLiveInterview(interview)) return;
             // A Live token is single-use and each one is a counted session:
             // a reconnect asks the server for a new token (and its allowance check).
             liveTokenRef.current = null;
             await connectLiveSession(false);
-            setNotice(null);
+            if (isLiveInterview(interview)) setNotice(null);
           } catch (err) {
+            if (!isLiveInterview(interview)) return;
             // Out of allowance / disabled / not on this plan: stop retrying and
             // continue in text practice with the reason shown.
             if (liveFallbackNoticeKey(err) !== "liveFallback") {
@@ -2249,10 +2274,13 @@ export function VisaSpeakingAssistant({
     }
 
     async function startLiveInterview(sendKickoff = false): Promise<void> {
+      const interview = sessionRef.current;
       setMode("gemini-live");
       if (!browserSupportsGeminiLive()) throw new Error(t("liveUnsupported"));
       await ensureLiveAudio();
-      liveTokenRef.current = await requestLiveToken();
+      if (!isLiveInterview(interview)) return;
+      // The connection requests its own single-use token, once permission is ready.
+      liveTokenRef.current = null;
       await connectLiveSession(sendKickoff);
     }
 
@@ -2310,8 +2338,9 @@ export function VisaSpeakingAssistant({
       // Live is opt-in: selecting a Live voice explicitly activates it. Start
       // connection in the background, never in front of the opening greeting.
       if (liveVoiceSelected) {
+        const interview = sessionRef.current;
         void startLiveInterview(false).catch((err) => {
-          void scheduleFallbackAfterLiveFailure(err);
+          if (isLiveInterview(interview)) void scheduleFallbackAfterLiveFailure(err);
         });
       }
     }
