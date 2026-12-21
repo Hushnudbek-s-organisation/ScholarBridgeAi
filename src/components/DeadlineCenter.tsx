@@ -96,10 +96,11 @@ export function DeadlineCenter({ profileId, onNavigateTab }: { profileId: number
   const labels = useDateLabels();
   const titleFor = useTitleForDate();
   const locale = useLocale();
+  const url = datesUrl(profileId, locale, scope === "mine");
   const { data, loading, error, reload, setData } = useResource(
-    useCallback(() => getJson<typeof EMPTY>(datesUrl(profileId, locale, scope === "mine"), t("loadFailed")), [profileId, locale, scope, t]),
+    useCallback(() => getJson<typeof EMPTY>(url, t("loadFailed")), [url, t]),
     [profileId, locale, scope],
-    { initial: EMPTY, enabled: profileId !== null, errorFallback: t("loadFailed") }
+    { initial: EMPTY, enabled: profileId !== null, errorFallback: t("loadFailed"), preloadedUrl: url }
   );
   const [group, setGroup] = useState<Group>("upcoming");
   const [kind, setKind] = useState<Kind | "all">("all");

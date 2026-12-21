@@ -196,6 +196,7 @@ export function ApplicationWorkspacePanel({
       });
       const json = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(json.error || t("dvUpdateError"));
+      notifyApplicationsChanged(profileId);
       await reload();
     } catch (err) {
       setError(err instanceof Error ? err.message : t("dvUpdateError"));
@@ -217,6 +218,7 @@ export function ApplicationWorkspacePanel({
       });
       const json = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(json.error || t("opCreateError"));
+      notifyApplicationsChanged(profileId);
       setMessage(t("awOfferSaved"));
       await reload();
     } catch (err) {
@@ -479,6 +481,7 @@ export function ApplicationWorkspacePanel({
                   });
                   const result=await response.json().catch(()=>({}));
                   if(!response.ok)throw new Error(result.error||t("awLoadError"));
+                  notifyApplicationsChanged(profileId);
                   await reload();
                 } catch(error) {
                   setError(error instanceof Error?error.message:t("awLoadError"));

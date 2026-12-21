@@ -37,7 +37,6 @@ import {
 import { AppNote } from "@/components/AppNote";
 import styles from "./HomeClient.module.css";
 import { TelegramNudge } from "@/components/telegram/TelegramNudge";
-import { DailyStreakCard } from "@/components/DailyStreakCard";
 import { PanelSkeleton } from "@/components/ui/PanelSkeleton";
 import {
   SESSION_RESTORE_MAX_ATTEMPTS,
@@ -61,6 +60,7 @@ const ProfileModal = dynamic(() => import("@/components/ProfileModal").then((m) 
 const OnboardingWizard = dynamic(() => import("@/components/OnboardingWizard").then((m) => m.OnboardingWizard), { loading: panelLoading });
 const loadDashboard = () => import("@/components/journey/JourneyControlCenter").then((m) => m.JourneyControlCenter);
 const JourneyControlCenter = dynamic(loadDashboard, { loading: panelLoading });
+const DailyStreakCard = dynamic(() => import("@/components/DailyStreakCard").then(m => m.DailyStreakCard));
 const PaymentsSection = dynamic(() => withFeatureMessages(import("@/components/PaymentsSection").then((m) => m.PaymentsSection)), { loading: panelLoading });
 const RewardsSection = dynamic(() => withFeatureMessages(import("@/components/RewardsSection").then((m) => m.RewardsSection)), { loading: panelLoading });
 const StudyMap = dynamic(() => import("@/components/StudyMap").then((m) => m.StudyMap), { loading: panelLoading });
@@ -580,7 +580,7 @@ export function Home({
   useEffect(() => {
     const onTasksUpdated = (event: Event) => {
       const id = (event as CustomEvent<{ profileId?: number }>).detail?.profileId;
-      if (id && id === activeProfile?.id) invalidateClientCache(`/api/deadlines?profileId=${id}&`);
+      if (id && id === activeProfile?.id) invalidateClientCache("/api/deadlines?", id);
     };
     window.addEventListener("scholarbridge:tasks-updated", onTasksUpdated);
     return () => window.removeEventListener("scholarbridge:tasks-updated", onTasksUpdated);

@@ -29,6 +29,51 @@ async function fits(page: Page) {
   expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1);
 }
 
+test("catalogue cards keep their existing columns and wrap actions across breakpoints", async ({page}) => {
+  await signIn(page);
+  for (const [route, kind, wide] of [
+    ["universities/search", "university", 1280],
+    ["scholarships/browse", "scholarship", 1536],
+  ] as const) {
+    await page.goto("/#" + route);
+    const card = page.locator(`[data-${kind}-id]`).first();
+    for (const width of [768, 1024, 1280, 1536]) {
+      await page.setViewportSize({width,height:900});
+      await expect(card).toBeVisible();
+      const grid = card.locator("..");
+      const columns = width >= wide ? 3 : width >= 1024 ? 2 : 1;
+      await expect.poll(() => grid.evaluate(el => getComputedStyle(el).gridTemplateColumns.split(" ").length)).toBe(columns);
+      await expect(card.locator("h3").first()).toBeVisible();
+      await expect(card.locator(".shrink-0.border-t").last()).toHaveCSS("flex-wrap", "wrap");
+      await fits(page);
+    }
+  }
+});
+
+test("journey details load on keyboard expansion and keep the student's choices when reopened", async ({page}) => {
+  await signIn(page);
+  let streakReads = 0;
+  page.on("request", req => { if (new URL(req.url()).pathname === "/api/gamification") streakReads++; });
+  await page.goto("/#dashboard");
+  const details = page.getByTestId("journey-dashboard").locator(":scope > details");
+  const summary = details.locator(":scope > summary");
+  await expect(summary).toHaveText(en.journey.overviewJourneyDetails);
+  const print = details.getByRole("button", {name: en.journey.printSummaryHint, includeHidden: true});
+  await expect(details.locator(":scope > div")).toHaveCount(0);
+  expect(streakReads).toBe(0);
+  await summary.press("Enter");
+  await expect(print).toBeVisible();
+  const rewards = details.locator("summary").filter({hasText: en.journey.overviewRewards});
+  await rewards.press("Space");
+  const week = details.getByRole("region", { name: en.rewards.streakTitle });
+  await expect(week).toBeVisible();
+  await summary.press("Enter");
+  await expect(week).toBeHidden();
+  await summary.press("Enter");
+  await expect(week).toBeVisible();
+  expect(streakReads).toBe(1);
+});
+
 test("a slower dashboard keeps the footer below the mobile viewport while its data arrives", async ({page}) => {
   await signIn(page, "uz");
   await page.setViewportSize({width:390,height:844});
@@ -137,6 +182,7 @@ test("calendar retains the selected day, creates one task, and shows its complet
     // with first paint. Scrolling it into view should trigger one shared read.
     const panel = page.locator(".sbOverviewCalendar");
     await expect(panel).toBeVisible();
+    await expect(panel.locator("[data-date]")).toHaveCount(0);
     expect(requests.filter(path => path === "/api/deadlines")).toHaveLength(0);
     await panel.scrollIntoViewIfNeeded();
     expect((await personal).ok()).toBe(true);
@@ -146,9 +192,21 @@ test("calendar retains the selected day, creates one task, and shows its complet
     const selected = page.locator('.sb-month-days [aria-pressed="true"]');
     const date = await selected.getAttribute("data-date");
     expect(date).toMatch(/^\d{4}-\d\d-\d\d$/);
+    // The dashboard's read has finished. The full calendar should use it on
+    // its first render, without even a one-frame loading announcement.
+    const checkLoading = await page.evaluateHandle(label => {
+      let announced = false;
+      const observer = new MutationObserver(() => {
+        if (Array.from(document.querySelectorAll('[role="status"]')).some(el => el.textContent === label)) announced = true;
+      });
+      observer.observe(document.body, { childList: true, subtree: true });
+      return () => { observer.disconnect(); return announced; };
+    }, uz.deadlineCenter.loading);
     await page.locator(".sb-agenda-open").click();
     await expect(page.locator(".sb-dates-panel")).toBeVisible();
     await expect(selected).toHaveAttribute("data-date", date!);
+    expect(await checkLoading.evaluate(check => check())).toBe(false);
+    await checkLoading.dispose();
     expect(requests.filter(path => path === "/api/deadlines")).toHaveLength(1);
     await fits(page);
     const toolbar = page.locator(".sb-calendar-scopes");
@@ -288,6 +346,45 @@ test("simultaneous roadmap requests add one set of tasks for a saved university"
   } finally {
     await db.query("delete from application_tasks where profile_id=$1 and university_id in (select id from universities where name=$2)",[f.studentId,label]);
     await db.query("delete from universities where name=$1",[label]);
+    await db.end();
+  }
+});
+
+test("an offer saved in the application workspace refreshes the calendar immediately", async ({page}) => {
+  await signIn(page);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.route("**/api/roadmap/generate", route => route.fulfill({ json: { ok: true, generated: 0 } }));
+  const db = await fixtureDB();
+  const name = "Offer calendar " + randomUUID();
+  const reads: string[] = [];
+  page.on("request", req => { if (req.url().includes("/api/deadlines?")) reads.push(req.url()); });
+  try {
+    await db.query("insert into applications(profile_id,university_name,status) values ($1,$2,'submitted')", [f.studentId,name]);
+    // Real time spent in the form must not let a 15-second cache timeout
+    // accidentally make the test pass on a slow runner.
+    await page.clock.setFixedTime(new Date());
+    await page.goto("/#tasks/deadlines");
+    await expect(page.locator(".sb-dates-panel")).toBeVisible();
+    expect(reads).toHaveLength(1);
+    await page.evaluate(() => { location.hash = "#applications"; });
+    await page.getByRole("searchbox", { name: en.applications.trackerSearch }).fill(name);
+    const row = page.locator("li").filter({ has: page.getByRole("heading", { name, exact: true }) });
+    await row.getByRole("button", { name: en.applications.openWorkspace }).click();
+    await page.getByRole("combobox", { name: en.journey.awTabsAria }).selectOption("decision");
+    await page.getByRole("combobox", { name: en.journey.opStatus, exact: true }).selectOption("accepted");
+    await page.getByLabel(en.journey.opRespondBy).fill("2099-05-01");
+    await page.getByLabel(en.journey.opDepositDue).fill("2099-05-18");
+    await page.getByRole("button", { name: en.journey.opSaveOffer }).click();
+    await expect(page.getByText(en.journey.awOfferSaved, { exact: true })).toBeVisible();
+    await page.evaluate(() => { location.hash = "#tasks/deadlines"; });
+    await expect(page.locator(".sb-dates-panel")).toBeVisible();
+    expect(reads).toHaveLength(2);
+    for (const kind of ["offer","deposit"]) {
+      await page.getByRole("combobox", { name: en.deadlineCenter.kindLabel }).selectOption(kind);
+      await expect(page.locator("[data-deadline-list]")).toContainText(name);
+    }
+  } finally {
+    await db.query("delete from applications where profile_id=$1 and university_name=$2", [f.studentId,name]);
     await db.end();
   }
 });

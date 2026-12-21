@@ -31,6 +31,7 @@
 }
 .dark .sb-calendar { --cal-accent: #bdbaff; --event: #a7a4ff; }
 .sb-calendar[data-compact] { --day-size: 31px; font-size: 13px; }
+.sb-month-reserved { display: flex; align-items: flex-end; min-height: 244px; }
 .sb-calendar-body {
   display: grid; grid-template-columns: minmax(0,1.15fr) minmax(0,1fr); gap: clamp(20px,3cqi,38px); margin-top: 14px;
 }
@@ -129,6 +130,7 @@
   .sb-calendar { --day-size: 38px; }
 }
 @container agenda (max-width: 500px) {
+  .sb-month-reserved { min-height: 470px; }
   .sb-calendar .sb-calendar-body,.sb-calendar[data-compact] .sb-calendar-body { grid-template-columns: minmax(0,1fr); gap: 12px; }
   .sb-calendar .sb-agenda,.sb-calendar[data-compact] .sb-agenda { padding: 9px 0 0; border-top: 1px solid var(--sb-border); border-left: 0; }
   .sb-month-days { gap: 2px; }

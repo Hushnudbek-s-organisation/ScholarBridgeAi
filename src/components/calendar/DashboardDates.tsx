@@ -18,9 +18,16 @@ export function DashboardDates({ profileId, fallback, onNavigate }: {
   onNavigate: (tab: string) => void;
 }) {
   const panel = useRef<HTMLElement>(null);
+  const shortcut = useRef<HTMLButtonElement>(null);
+  const restoreFocus = useRef(false);
+  // In the single-column layout the month is several screens down. Keep
+  // its place in the page without formatting 31 dates on first paint.
+  const [showMonth, setShowMonth] = useState(() => typeof window !== "undefined" &&
+    (typeof IntersectionObserver !== "function" || window.innerWidth > 900));
   const [visible, setVisible] = useState(false);
   const locale = useLocale();
   const t = useTranslations("deadlineCenter");
+  const tj = useTranslations("journey");
   const today = useToday();
   const { data, loading, error, reload } = useResource(
     () => getJson<typeof EMPTY>(datesUrl(profileId, locale), t("loadFailed")),
@@ -40,11 +47,21 @@ export function DashboardDates({ profileId, fallback, onNavigate }: {
     const observer = new IntersectionObserver(entries => {
       if (!entries.some(entry => entry.isIntersecting)) return;
       observer.disconnect();
+      restoreFocus.current = document.activeElement === shortcut.current;
+      setShowMonth(true);
       start();
-    }, { rootMargin: "140px" });
+    }, { rootMargin: "280px" });
     observer.observe(panel.current);
     return () => { observer.disconnect(); cancel(); };
   }, []);
+  useEffect(() => {
+    if (!showMonth || !restoreFocus.current) return;
+    restoreFocus.current = false;
+    // Tab can scroll the shortcut into view before the observer runs.
+    if (document.activeElement === document.body) {
+      panel.current?.querySelector<HTMLButtonElement>('[aria-current="date"]')?.focus();
+    }
+  }, [showMonth]);
   useEffect(() => {
     if (!visible) return;
     const changed = (event: Event) => {
@@ -65,11 +82,18 @@ export function DashboardDates({ profileId, fallback, onNavigate }: {
   return <section className="sb-overview-panel sbOverviewCalendar" ref={panel}>
     <h2><CalendarDays aria-hidden />{t("monthCalendar")}</h2>
     {error && <p role="status" className="text-sm">{t("partial")} <Button variant="ghost" onClick={() => void reload()}>{t("refresh")}</Button></p>}
-    <StudentCalendar compact items={items} today={today}
+    {showMonth ? <StudentCalendar compact items={items} today={today}
       onSelect={item => {
         if (item.taskId) requestTaskFocus(profileId, item.taskId);
         onNavigate((usePreview && fallback.find(row => row.id === item.id)?.tab) || TYPE_PAGES[item.type]);
       }}
       onOpen={date => { rememberDay(profileId, date); onNavigate("tasks/deadlines"); }} />
+      : <div className="sb-calendar" data-compact>
+        <div className="sb-month-reserved">
+          <Button ref={shortcut} variant="unstyled" className="sb-agenda-open" onClick={() => onNavigate("tasks/deadlines")}>
+            {tj("overviewOpenCalendar")}
+          </Button>
+        </div>
+      </div>}
   </section>;
 }
