@@ -1,10 +1,22 @@
 "use client";
 
-import { useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useId, useMemo, useRef, useState, type ComponentType, type KeyboardEvent, type ReactNode } from "react";
 import { useTranslations } from "next-intl";
 import { ArrowUpRight, ChevronLeft, ChevronRight, CalendarCheck, Check, CornerDownLeft, X } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { groupFor, shiftDay, useDateLabels, useTitleForDate, type DeadlineItem } from "./dates";
+
+type MonthGroup = Exclude<ReturnType<typeof groupFor>, "undated">;
+
+export interface MonthOverviewProps {
+  events: DeadlineItem[];
+  month: string;
+  today: string;
+  agendaId: string;
+  filter: MonthGroup | null;
+  onFilter: (group: MonthGroup | null) => void;
+  onChoose: (day: string) => void;
+}
 
 interface Props {
   today: string;
@@ -13,6 +25,7 @@ interface Props {
   onSelect: (item: DeadlineItem) => void;
   onOpen?: (selected: string | null) => void;
   actions?: (date: string, choose: (day: string) => void) => ReactNode;
+  overview?: ComponentType<MonthOverviewProps>;
   initialDay?: string | null;
 }
 
@@ -22,16 +35,18 @@ function monthStart(iso: string, delta = 0) {
   return date.toISOString().slice(0, 10);
 }
 
-export function StudentCalendar({ today, items, compact, onSelect, onOpen, actions, initialDay }: Props) {
+export function StudentCalendar({ today, items, compact, onSelect, onOpen, actions, overview: Overview, initialDay }: Props) {
   const t = useTranslations("deadlineCenter");
   const tj = useTranslations("journey");
   const pages = useTranslations("pagination");
   const titleFor = useTitleForDate();
   const labels = useDateLabels();
   const agendaId = useId();
+  const heading = useRef<HTMLHeadingElement>(null);
   const grid = useRef<HTMLDivElement>(null);
   const [cursor, setCursor] = useState({ start: 0, key: "" });
   const [chosen, setChosen] = useState<string | null>(initialDay ?? null);
+  const [filter, setFilter] = useState<MonthGroup | null>(null);
   const [browsing, setBrowsing] = useState<string | null>(initialDay ? monthStart(initialDay) : null);
   const currentMonth = monthStart(today);
   const month = browsing ?? currentMonth;
@@ -52,21 +67,46 @@ export function StudentCalendar({ today, items, compact, onSelect, onOpen, actio
     upcoming.sort((a,b) => a.date!.localeCompare(b.date!));
     return { byDay, upcoming };
   }, [items]);
-  const monthEvents = browsing && month !== currentMonth
-    ? items.filter(item => item.date && item.date >= month && item.date <= last)
-    : null;
+  // Iterate at most 31 entries in the index, even with the entire catalogue.
+  const inMonth = useMemo(() => {
+    const events: DeadlineItem[] = [];
+    for (let i=1; i<=days; i++) {
+      const onDay = byDay.get(month.slice(0, 8) + String(i).padStart(2, "0"));
+      if (onDay) events.push(...onDay);
+    }
+    return events;
+  }, [month, days, byDay]);
+  const monthEvents = filter ? inMonth.filter(event => groupFor(event) === filter)
+    : browsing && month !== currentMonth ? inMonth : null;
   const selection = chosen ? byDay.get(chosen) ?? [] : monthEvents ?? upcoming;
   const limit = compact ? 2 : 3;
-  const key = [chosen ?? month, selection[0]?.id, selection.length].join("/");
+  const key = [chosen ?? month, filter, selection[0]?.id, selection.length].join("/");
   const start = cursor.key === key ? cursor.start : 0;
   const pageItems = selection.slice(start, start + limit);
   const active = chosen ?? (month === currentMonth ? today : month);
   const next = upcoming[0]?.date;
-  const agendaTitle = chosen ? labels.day(chosen) : monthEvents ? labels.month(first) : t("upNext");
+  const agendaTitle = filter ? `${t(`groups.${filter}`)} · ${labels.short(first)}`
+    : chosen ? labels.day(chosen) : monthEvents ? labels.month(first) : t("upNext");
 
   function choose(iso: string | null) {
+    setFilter(null);
     setChosen(iso);
     setBrowsing(iso ? monthStart(iso) : null);
+    setCursor({ start: 0, key: "" });
+  }
+
+  function focusAgenda() {
+    requestAnimationFrame(() => {
+      heading.current?.focus({ preventScroll: true });
+      heading.current?.scrollIntoView({ block: "nearest" });
+    });
+  }
+
+  function showGroup(group: MonthGroup | null) {
+    setFilter(group);
+    setChosen(null);
+    setCursor({ start: 0, key: "" });
+    focusAgenda();
   }
 
   function keyDay(event: KeyboardEvent<HTMLButtonElement>, iso: string) {
@@ -82,6 +122,8 @@ export function StudentCalendar({ today, items, compact, onSelect, onOpen, actio
 
   function move(delta: number) {
     setChosen(null);
+    setFilter(null);
+    setCursor({ start: 0, key: "" });
     setBrowsing(monthStart(month, delta));
   }
 
@@ -95,7 +137,7 @@ export function StudentCalendar({ today, items, compact, onSelect, onOpen, actio
             <Button variant="unstyled" aria-label={t("calendarPrevious")} onClick={() => move(-1)}><ChevronLeft size={17} aria-hidden /></Button>
             <Button variant="unstyled" aria-label={t("calendarNext")} onClick={() => move(1)}><ChevronRight size={17} aria-hidden /></Button>
           </div>
-          <div className="sb-month-days" ref={grid}>
+          <div key={month} className="sb-month-days" ref={grid}>
             {labels.weekdays.map(label => <span className="sb-weekday" key={label}>{label}</span>)}
             {Array.from({ length: offset }, (_, i) => <span aria-hidden key={i} />)}
             {Array.from({ length: days }, (_, index) => {
@@ -105,9 +147,10 @@ export function StudentCalendar({ today, items, compact, onSelect, onOpen, actio
               return (
                 <Button variant="unstyled" key={iso} tabIndex={active === iso ? 0 : -1}
                   data-date={iso} data-count={events.length || undefined}
+                  data-match={filter && events.some(event => groupFor(event) === filter) || undefined}
                   aria-label={t("calendarDay", { date: labels.day(iso), count: events.length })}
                   aria-pressed={chosen === iso} aria-controls={agendaId} aria-current={today === iso ? "date" : undefined}
-                  onClick={() => choose(chosen === iso ? null : iso)} onKeyDown={event => keyDay(event, iso)}>
+                  onClick={() => chosen === iso ? setChosen(null) : choose(iso)} onKeyDown={event => keyDay(event, iso)}>
                   {index+1}
                   {types.length > 0 && <span className="sb-date-dots" aria-hidden>
                     {types.slice(0,3).map(type => <i key={type} data-date-kind={type} />)}
@@ -117,14 +160,14 @@ export function StudentCalendar({ today, items, compact, onSelect, onOpen, actio
             })}
           </div>
           {!compact && <div className="sb-date-legend">
-            {[...new Set(items.filter(item => item.date && item.date >= month && item.date <= last)
+            {[...new Set(inMonth
               .map(item => groupFor(item) === "done" ? "done" as const : item.type))]
               .map(type => <span key={type}><i data-date-kind={type} />{type === "done" ? t("groups.done") : t(`types.${type}`)}</span>)}
           </div>}
         </div>
         <div id={agendaId} className="sb-agenda">
           <div className="sb-agenda-top">
-            <h3 aria-live="polite">{agendaTitle}</h3>
+            <h3 ref={heading} tabIndex={-1} aria-live="polite">{agendaTitle}</h3>
             {selection.length > limit && <div className="sb-agenda-pagination" role="group" aria-label={pages("aria")}>
               <Button variant="unstyled" disabled={!start} aria-label={pages("previous")} onClick={() => setCursor({ key, start: start-limit })}><ChevronLeft size={15} aria-hidden /></Button>
               <span aria-live="polite">{1+start/limit} / {Math.ceil(selection.length/limit)}</span>
@@ -160,13 +203,15 @@ export function StudentCalendar({ today, items, compact, onSelect, onOpen, actio
               })}
             </ol>
           ) : <div className="sb-agenda-empty"><CalendarCheck size={22} aria-hidden />
-            <p>{chosen ? t("selectedEmpty") : monthEvents ? t("emptyFiltered") : t("emptyGroups.upcoming")}</p>
+            <p>{chosen ? t("selectedEmpty") : filter ? t("emptyFiltered") : monthEvents ? t("monthEmpty") : t("emptyGroups.upcoming")}</p>
           </div>}
           {actions?.(chosen ?? (month === currentMonth ? today : month), choose)}
           {onOpen && <Button variant="unstyled" className="sb-agenda-open" onClick={() => onOpen(chosen)}>
             {tj("overviewOpenCalendar")} <ArrowUpRight size={16} aria-hidden />
           </Button>}
         </div>
+        {Overview && <Overview month={month} events={inMonth} today={today} agendaId={agendaId}
+          filter={filter} onFilter={showGroup} onChoose={day => { choose(day); focusAgenda(); }} />}
       </div>
     </div>
   );

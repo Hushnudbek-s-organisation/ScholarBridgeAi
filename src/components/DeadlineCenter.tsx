@@ -7,6 +7,7 @@ import { withFeatureMessages } from "@/i18n/messages";
 import { Award, CalendarDays, CheckSquare, CalendarPlus, ClipboardCheck, Mail, Plane, Wallet, ScrollText, ExternalLink, FileText, FlaskConical, GraduationCap, RefreshCw } from "lucide-react";
 import { StudentCalendar } from "@/components/calendar/StudentCalendar";
 import { NewDateTask } from "@/components/calendar/NewDateTask";
+import { MonthOverview } from "@/components/calendar/MonthOverview";
 import { requestTaskFocus } from "@/lib/taskReminder";
 import { datesUrl, EMPTY, groupFor, TYPE_PAGES, useDateLabels, useInitialDay, useLocalDates, useTitleForDate, useToday, type DeadlineItem } from "@/components/calendar/dates";
 import { AppNote } from "@/components/AppNote";
@@ -243,7 +244,7 @@ export function DeadlineCenter({ profileId, onNavigateTab }: { profileId: number
       {error && <ErrorNote message={t("loadFailed")} />}
       <section className="sb-dates-panel" aria-label={t(`summary.${scope}`)}>
         <div className="sb-dates-heading">
-          <h2><CalendarDays aria-hidden size={19} />{t("monthCalendar")}</h2>
+          <h2><CalendarDays aria-hidden size={21} />{t("monthCalendar")}</h2>
           <dl>
             {([
               [t("today"), buckets.upcoming.filter(item => item.daysRemaining === 0).length],
@@ -257,6 +258,7 @@ export function DeadlineCenter({ profileId, onNavigateTab }: { profileId: number
         <StudentCalendar key={scope} today={today} initialDay={scope === "mine" ? initialDay : null}
           items={group === "upcoming" && period !== "all" ? visibleUpcoming : scoped}
           onSelect={item => openDetails(item.id)}
+          overview={MonthOverview}
           actions={scope === "mine" ? (date, choose) => <NewDateTask profileId={profileId} date={date} onCreate={item => {
             setKind("all"); setPeriod("all"); setGroup(item.date! < today ? "late" : "upcoming");
             setData(previous => ({ items: [item, ...previous.items.filter(row => row.id !== item.id)].sort((a,b) => (a.date ?? "~").localeCompare(b.date ?? "~")) }));
@@ -309,7 +311,7 @@ export function DeadlineCenter({ profileId, onNavigateTab }: { profileId: number
         {notice && <p className="mb-2 text-sm font-semibold text-emerald-700 dark:text-emerald-300" role="status">{notice}</p>}
         <div data-deadline-list>
           {pageItems.length > 0 ? (
-            <ul className="divide-y divide-slate-200 border-t border-slate-200 dark:divide-slate-700 dark:border-slate-700">
+            <ul key={`${scope}/${kind}/${period}/${group}`} className="divide-y divide-slate-200 border-t border-slate-200 dark:divide-slate-700 dark:border-slate-700">
               {pageItems.map((item) => {
                 const title = titleFor(item);
                 const countdown = countdownFor(item);
@@ -348,6 +350,7 @@ export function DeadlineCenter({ profileId, onNavigateTab }: { profileId: number
       {selected && (
         <dialog
           ref={dialogRef}
+          data-deadline-dialog
           aria-labelledby={dialogTitleId}
           className="m-auto max-h-[90dvh] w-[calc(100%-1.5rem)] max-w-lg overflow-y-auto rounded-overlay border border-slate-200 bg-white p-4 text-slate-900 shadow-xl dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 sm:p-6"
           onCancel={(event) => { event.preventDefault(); if (!savingTask) closeDetails(); }}

@@ -306,6 +306,112 @@ test("calendar retains the selected day, creates one task, and shows its complet
   }
 });
 
+test("the monthly overview uses the visible dates, jumps to its busiest day and stays in sync across months", async ({ page }) => {
+  await signIn(page, "uz");
+  await page.setViewportSize({width:1366,height:880});
+  const first = await page.evaluate(() => {
+    const now = new Date();
+    return Date.UTC(now.getFullYear(), now.getMonth(), 1);
+  });
+  const day = (index: number) => new Date(first + (index - 1) * 86400000).toISOString().slice(0,10);
+  const next = new Date(first);
+  next.setUTCMonth(next.getUTCMonth()+1);
+  const nextDay = next.toISOString().slice(0,10);
+  const dates = [day(4),day(14),day(14),day(22),nextDay,null];
+  const items = dates.map((date,i) => ({
+    id: "plan-"+i, date, type:"milestone", saved:true, title:"Event "+i,
+    status:i===2?"COMPLETED":"PENDING", daysRemaining:null, subtitle:"", source:null,
+  }));
+  let requests=0;
+  await page.route("**/api/deadlines?*", route => {
+    requests++;
+    return route.fulfill({ json: {items} });
+  });
+  await page.goto("/#tasks/deadlines");
+  const overview=page.locator(".sb-month-overview");
+  const summary=overview.locator(".sb-month-ring strong");
+  await expect(summary).toHaveText("4");
+  const month=page.locator(".sb-dates-panel");
+  const agenda=page.locator(".sb-agenda");
+  const list=page.locator("[data-deadline-list]");
+  expect((await month.boundingBox())!.y).toBeLessThan((await list.boundingBox())!.y);
+  expect((await overview.boundingBox())!.x).toBeGreaterThan((await agenda.boundingBox())!.x);
+  const completed = overview.locator('button[data-status="done"]');
+  await expect(completed.locator("b")).toHaveText("1");
+  await completed.click();
+  await expect(completed).toHaveAttribute("aria-pressed","true");
+  await expect(agenda.locator(".sb-agenda-event strong")).toHaveText(["Event 2"]);
+  await expect(month.locator(".sb-month-days [data-match]")).toHaveAttribute("data-date",day(14));
+  await overview.locator(".sb-peak-day").click();
+  await expect(completed).toHaveAttribute("aria-pressed","false");
+  await expect(month.locator('[aria-pressed="true"][data-date]')).toHaveAttribute("data-date",day(14));
+  await expect(agenda.locator(".sb-agenda-event strong")).toHaveText(["Event 1","Event 2"]);
+  await expect(agenda.locator("h3")).toBeFocused();
+  const nextMonth=month.getByRole("button",{name:uz.deadlineCenter.calendarNext,exact:true});
+  await nextMonth.click();
+  await expect(summary).toHaveText("1");
+  await expect(agenda.locator(".sb-agenda-event strong")).toHaveText(["Event 4"]);
+  await nextMonth.click();
+  await expect(summary).toHaveText("0");
+  await expect(overview.locator(".sb-peak-day")).toHaveCount(0);
+  await expect(overview).toContainText(uz.deadlineCenter.monthEmpty);
+  await page.setViewportSize({width:320,height:740});
+  await fits(page);
+  expect(requests).toBe(1);
+});
+
+test("dock tracks the mouse without moving targets, opens from its trigger and respects both motion settings", async ({page}) => {
+  await signIn(page);
+  await page.emulateMedia({reducedMotion:"no-preference"});
+  await page.setViewportSize({width:1366, height:850});
+  await page.goto("/#tasks/deadlines");
+  await expect(page.locator(".sb-month-overview")).toBeVisible();
+  const dock=page.getByTestId("grouped-dock");
+  const plan=dock.locator('[aria-controls="dock-panel-plan"]');
+  const explore=dock.locator('[aria-controls="dock-panel-explore"]');
+  const panel=page.locator("#dock-panel-plan .sb-dock-popover");
+  const placement=() => dock.locator(".sb-dock-trigger").evaluateAll(els => els.map(el => {
+    const {x,y,width,height} = el.getBoundingClientRect();
+    return [x,y,width,height].map(Math.round);
+  }));
+  const intensity=(el: Locator) => el.evaluate(button => Number(button.style.getPropertyValue("--sb-proximity")));
+  await page.evaluate(() => document.fonts.ready);
+  const before=await placement();
+  await plan.hover();
+  await expect(panel).toBeVisible();
+  await expect(panel).toHaveCSS("animation-name","sb-dock-open");
+  const links = panel.locator(".sb-dock-links [data-sb-destination]");
+  const delays = await links.evaluateAll(items => items.slice(0, 4).map(item =>
+    Math.round(parseFloat(getComputedStyle(item).animationDelay) * 1000)));
+  expect(delays).toEqual([0, 25, 50, 75]);
+  await expect.poll(() => intensity(plan)).toBeGreaterThan(.9);
+  expect(await intensity(explore)).toBeGreaterThan(0);
+  expect(await intensity(explore)).toBeLessThan(await intensity(plan));
+  expect(await placement()).toEqual(before);
+  await explore.hover();
+  await expect(page.locator("#dock-panel-explore")).toBeVisible();
+  await expect(panel).toBeHidden();
+  await page.keyboard.press("Escape");
+  await page.emulateMedia({reducedMotion:"reduce"});
+  await plan.hover();
+  await expect(panel).toBeVisible();
+  await expect(panel).toHaveCSS("animation-name","none");
+  await expect(links.last()).toHaveCSS("animation-name","none");
+  await expect(plan.locator("svg")).toHaveCSS("transform","none");
+  await page.keyboard.press("Escape");
+  await page.mouse.move(10,10);
+  await page.emulateMedia({reducedMotion:"no-preference"});
+  await page.evaluate(() => document.documentElement.toggleAttribute("data-sb-still",true));
+  await plan.focus();
+  await plan.press("ArrowDown");
+  await expect(panel).toBeVisible();
+  await expect(panel).toHaveCSS("animation-name","none");
+  await expect(links.last()).toHaveCSS("animation-name","none");
+  await expect(plan.locator("svg")).toHaveCSS("transform","none");
+  await page.keyboard.press("Escape");
+  await expect(plan).toBeFocused();
+});
+
 test("task shortcuts and week chart stay in sync after a failed save", async ({page}) => {
   await signIn(page);
   const db = await fixtureDB();

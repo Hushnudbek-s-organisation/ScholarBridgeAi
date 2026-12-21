@@ -1,0 +1,128 @@
+/* The full calendar has room for an agenda and a monthly breakdown.
+   The compact dashboard keeps its original two-column footprint. */
+.sb-dates-heading h2 svg { color: var(--color-indigo-500); }
+.sb-dates-heading dl > div { line-height: 1.5; background: color-mix(in srgb, var(--sb-well) 87%, var(--sb-surface)); }
+.sb-dates-heading dt { display: inline-flex; align-items: center; gap: 6px; }
+.sb-dates-heading dt::before,.sb-month-key span::before {
+  content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--spot, #8276f9); flex: none;
+}
+.sb-dates-heading dl div:nth-child(2) { --spot: #3e99e8; }
+.sb-dates-heading dl div:nth-child(3) { --spot: #f17e68; }
+.sb-dates-panel .sb-month-days button[data-count]:not([data-count="1"]):not([aria-pressed="true"]) {
+  background: color-mix(in srgb, var(--color-indigo-500) 16%, var(--sb-surface));
+}
+.sb-dates-panel .sb-month-days button[aria-current="date"]:not([aria-pressed="true"]) { background-color: var(--cal-wash); }
+.sb-dates-panel .sb-month-days button[data-match] { outline: 1.5px solid var(--cal-accent); outline-offset: -2px; }
+.sb-dates-panel .sb-agenda-empty {
+  flex: 1; min-height: 95px; justify-content: center; flex-direction: column;
+  text-align: center; background: var(--cal-wash); font-size: 14px;
+}
+.sb-agenda-top h3:focus-visible { outline: 2px solid var(--cal-accent); outline-offset: 3px; border-radius: 4px; }
+.sb-dates-panel .sb-agenda .sb-agenda-add {
+  color: var(--cal-accent); background: var(--cal-wash);
+  border-color: color-mix(in srgb, var(--color-indigo-500) 36%, var(--sb-surface));
+}
+.sb-month-overview {
+  min-width: 0; display: flex; flex-direction: column; gap: 12px;
+  background: color-mix(in srgb, var(--sb-well) 64%, var(--sb-surface));
+  border: 1px solid var(--sb-border); border-radius: 15px; padding: 16px 18px;
+}
+.sb-month-overview h3 {
+  display: flex; align-items: center; gap: 8px;
+  font-size: 15px; line-height: 1.35; font-weight: 670; letter-spacing: -.01em;
+}
+.sb-month-overview h3 svg { color: var(--cal-accent); flex: none; }
+.sb-month-breakdown { flex: 1; display: flex; flex-direction: column; justify-content: space-evenly; align-items: center; gap: 8px; }
+.sb-month-breakdown [data-status="upcoming"] { --spot: #8175f8; }
+.sb-month-breakdown [data-status="late"] { --spot: #f17e68; }
+.sb-month-breakdown [data-status="done"] { --spot: #25b79a; }
+.sb-month-ring {
+  position: relative; display: grid; justify-items: center; align-content: center; flex: none;
+  width: 114px; aspect-ratio: 1; font-variant-numeric: tabular-nums;
+}
+.sb-month-ring svg { position: absolute; inset: 0; width: 100%; height: 100%; transform: rotate(-90deg); }
+.sb-month-ring circle { fill: none; stroke: var(--spot, var(--sb-border-strong)); stroke-width: 9; }
+.sb-month-ring circle[data-dim] { opacity: .28; }
+.sb-month-ring strong { font-size: 28px; font-weight: 720; line-height: 1.12; letter-spacing: -.04em; }
+.sb-month-ring small { font-size: 12px; color: var(--sb-ink-body); line-height: 1.5; }
+.sb-month-key { width: 100%; display: grid; font-size: 13px; line-height: 1.35; }
+.sb-month-key button,.sb-month-key span { display: flex; align-items: center; gap: 6px; }
+.sb-month-key button { padding: 4px; text-align: start; border-radius: 8px; }
+.sb-month-key span { color: var(--sb-ink-body); gap: 8px; }
+.sb-month-key b { margin-left: auto; font-weight: 690; font-variant-numeric: tabular-nums; }
+.sb-month-key svg { flex: none; color: var(--sb-ink-muted); }
+.sb-month-key button:disabled svg { visibility: hidden; }
+.sb-month-key button[aria-pressed=true] { background: color-mix(in srgb, var(--spot) 16%, var(--sb-surface)); }
+@media (min-width: 1024px) { .sb-month-key button { min-height: 32px; } }
+.sb-month-quiet { color: var(--sb-ink-body); text-align: center; }
+.sb-peak-day {
+  flex: none; min-width: 0; min-height: 44px; border-top: 1px solid var(--sb-border-strong); border-radius: 0;
+  display: grid; grid-template-columns: minmax(0,1fr) auto; column-gap: 6px; row-gap: 3px;
+  align-items: center; padding: 10px 0 0; text-align: start; line-height: 1.35;
+}
+.sb-peak-day span { color: var(--sb-ink-body); font-size: 12px; }
+.sb-peak-day strong { color: var(--cal-accent); font-size: 13px; font-weight: 650; }
+.sb-peak-day svg { grid-row: 1/3; grid-column: 2; color: var(--cal-accent); }
+.sb-deadline-groups > button :last-child { font-size: .9em; opacity: .88; font-variant-numeric: tabular-nums; }
+.sb-deadline-groups > button:not([aria-pressed=true]) :last-child { color: var(--sb-ink-body); }
+@container dates (max-width:620px) {
+  .sb-dates-heading dt::before { display: none; }
+  .sb-dates-heading dd { display: flex; align-items: center; gap: 6px; }
+  .sb-dates-heading dd::after { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--spot, #8276f9); }
+}
+@container agenda (min-width: 1040px) {
+  .sb-dates-panel .sb-calendar-body {
+    grid-template-columns: minmax(0,1.3fr) minmax(0,1fr) minmax(235px,.72fr);
+    gap: clamp(20px,2cqi,32px); margin-top: 18px;
+  }
+  .sb-dates-panel .sb-agenda { padding-left: clamp(18px,2cqi,32px); }
+  .sb-dates-panel .sb-month-days button { min-height: 47px; }
+  .sb-dates-panel .sb-date-legend { margin-top: 16px; gap: 7px 14px; }
+}
+@container agenda (max-width: 1039.99px) {
+  .sb-month-overview { grid-column: 1/-1; display: grid; grid-template-columns: minmax(0,1fr) minmax(285px,1.25fr); gap: 6px 28px; }
+  .sb-month-overview h3 { align-self: end; }
+  .sb-month-breakdown { grid-column: 2; grid-row: 1/3; flex-direction: row; gap: 18px; }
+  .sb-month-key { min-width: 165px; }
+  .sb-month-ring { width: 94px; }
+  .sb-month-ring strong { font-size: 23px; }
+  .sb-peak-day { align-self: start; padding-top: 0; border-top: none; }
+  .sb-month-quiet { text-align: start; max-width: 140px; }
+}
+@container agenda (min-width: 501px) and (max-width: 700px) {
+  .sb-dates-panel .sb-calendar-body { grid-template-columns: minmax(0,1fr); gap: 12px; }
+  .sb-dates-panel .sb-agenda { border: 0; border-top: 1px solid var(--sb-border); padding: 10px 0 0; }
+}
+@container agenda (max-width: 560px) {
+  .sb-month-overview { padding: 13px; display: flex; gap: 10px; }
+  .sb-month-overview h3 { align-self: start; }
+  .sb-month-breakdown { gap: 12px; justify-content: start; }
+  .sb-month-key { min-width: 0; }
+  .sb-month-ring { width: 84px; }
+  .sb-month-ring strong { font-size: 21px; }
+  .sb-peak-day { width: 100%; border-top: 1px solid var(--sb-border); padding-top: 9px; }
+}
+@container agenda (max-width: 312px) {
+  .sb-month-breakdown { gap: 7px; }
+  .sb-month-key { font-size: 12px; }
+  .sb-month-key button,.sb-month-key span { gap: 4px; }
+  .sb-month-ring { width: 76px; }
+}
+@media (hover:hover) {
+  .sb-month-key button:enabled:hover { background: color-mix(in srgb,var(--spot) 11%, var(--sb-surface)); }
+  .sb-peak-day:hover strong { text-decoration: underline; text-underline-offset: 3px; }
+  .sb-dates-panel .sb-agenda .sb-agenda-add:hover { background: color-mix(in srgb, var(--color-indigo-500) 16%, var(--sb-surface)); }
+}
+@media (prefers-reduced-motion:no-preference) {
+  :root:not([data-sb-still]) .sb-dates-panel .sb-month-days,
+  :root:not([data-sb-still]) [data-deadline-list] > ul { animation: sb-dates-arrive .21s ease-out; }
+  :root:not([data-sb-still]) .sb-month-ring svg { animation: sb-ring-arrive .36s ease-out; }
+  .sb-month-ring circle { transition: stroke-dasharray .32s ease-out, stroke-dashoffset .32s ease-out, opacity .2s; }
+  .sb-peak-day svg, .sb-agenda-event > svg { transition: transform .16s ease-out; }
+  :root:not([data-sb-still]) .sb-peak-day:hover svg { transform: translate(2px,-2px); }
+  :root:not([data-sb-still]) .sb-agenda-event:hover > svg { transform: translateX(2px); }
+  :root:not([data-sb-still]) [data-deadline-dialog][open] { animation: sb-date-open .2s cubic-bezier(.2,.8,.32,1.1); }
+}
+@keyframes sb-dates-arrive { from { opacity: .62; transform: translateY(4px); } }
+@keyframes sb-ring-arrive { from { opacity: .55; transform: rotate(-118deg) scale(.94); } }
+@keyframes sb-date-open { from { opacity: .25; transform: translateY(8px) scale(.98); } }

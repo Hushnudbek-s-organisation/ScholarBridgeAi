@@ -141,7 +141,7 @@
 .sb-dock-anchor::after { content:""; position:absolute; top:100%; left:0; right:0; height:11px; }
 .sb-dock-anchor .sb-dock-popover {
   display:flex; flex-direction:column; position:relative; padding:0; max-height:inherit;
-  border-radius:18px; animation-duration:.12s;
+  border-radius:18px;
 }
 .sb-dock-popover h2 { padding:14px 54px 14px 21px; font-size:16px; font-weight:650; color:var(--sb-ink-heading); border-bottom:1px solid var(--sb-border-strong); }
 .sb-dock-links { padding:8px 10px; overflow-y:auto; overscroll-behavior:contain; }
