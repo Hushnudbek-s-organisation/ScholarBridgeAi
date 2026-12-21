@@ -23,7 +23,7 @@ import { invalidateClientCache } from "@/lib/clientCache";
 import { profileFromSessionEnvelope } from "@/lib/authenticatedProfile";
 import {useResource,getJson} from "@/components/journey/useResource";
 import { profileMatchFingerprint } from "@/lib/profileMatchFingerprint";
-import { dashboardUrl } from "@/lib/dashboardUrl";
+import { dashboardUrl, datesUrl } from "@/lib/dashboardUrl";
 import { loadBootConfig } from "@/lib/bootConfig";
 import { announceSchollyPointsChanged } from "@/lib/scholly-points-client";
 import { PageTransition } from "@/components/motion";
@@ -595,6 +595,17 @@ export function Home({
     void getJson(dashboardUrl(profile.id, profileMatchFingerprint(profile)), dashboardError).catch(() => {});
   }, [dashboardError]);
 
+  // Only overlap personal data with code after an authenticated student has
+  // navigated to a visible calendar. A hover still requests public code only.
+  const calendarOwner = view === "app" && activeProfile?.onboardingCompleted &&
+    activeTab === "tasks" && activePane === "deadlines" && !hiddenNav.includes("tasks") &&
+    visiblePanes("tasks", hiddenNav).some(item => item.id === "deadlines") ? activeProfile.id : null;
+  useEffect(() => {
+    if (!calendarOwner) return;
+    const locale = document.documentElement.lang;
+    void getJson(datesUrl(calendarOwner, isLocale(locale) ? locale : initialLocale), dashboardError).catch(() => {});
+  }, [calendarOwner, initialLocale, dashboardError]);
+
   /** Load the full profile list — only used by the profile picker. */
   const loadAllProfiles = useCallback(async () => {
     try {
@@ -623,7 +634,7 @@ export function Home({
       const lastAttempt = SESSION_RESTORE_MAX_ATTEMPTS - 1;
       for (let attempt = 0; attempt < SESSION_RESTORE_MAX_ATTEMPTS; attempt++) {
         try {
-          res = await fetch("/api/auth/session", { cache: "no-store" });
+          res = await fetch("/api/auth/session", { cache: "no-store", priority: "high" });
           data = await res.json().catch(() => ({}));
           if (!shouldRetrySessionRestore(res.status, data.code, attempt)) break;
         } catch (err) {
@@ -659,6 +670,7 @@ export function Home({
           detail: { profileId: storedId },
         }));
         const runDeferredSweeps = () => {
+          if (savedOwnerRef.current !== storedId) return;
           try {
             fetch("/api/notifications/sweep", {
               method: "POST",
@@ -689,7 +701,9 @@ export function Home({
             // ignore
           }
         };
-        scheduleWhenIdle(runDeferredSweeps, 1800);
+        // Idle callbacks can fire while the dashboard request is still in
+        // flight. Give the first data and navigation reads a head start.
+        scheduleWhenIdle(runDeferredSweeps, 1800, !linked || linked.section === "dashboard" ? 1400 : 350);
         setRestoreError(null);
         return;
       }
@@ -827,14 +841,18 @@ export function Home({
     // endpoint and never show the "session unavailable" screen to a visitor
     // who was never signed in.
     if (!hasSessionCookie) return;
-    void loadNavbar().catch(() => {});
-    const linked = targetFromHash();
-    if (!linked || linked.section === "dashboard") void loadDashboard().catch(() => {});
-    else prewarmSearch(linked);
-    const timer = window.setTimeout(() => {
+    let mounted = true;
+    // Queue authentication ahead of optional screen downloads on constrained
+    // connections. A discarded Strict Mode mount still sends no second probe.
+    queueMicrotask(() => {
+      if (!mounted) return;
       void loadStoredProfile();
-    }, 0);
-    return () => window.clearTimeout(timer);
+      void loadNavbar().catch(() => {});
+      const linked = targetFromHash();
+      if (!linked || linked.section === "dashboard") void loadDashboard().catch(() => {});
+      else prewarmSearch(linked);
+    });
+    return () => { mounted = false; };
   }, [hasSessionCookie, loadStoredProfile, prewarmSearch]);
 
   /** Open the profile picker for sign-in or switching accounts. */
@@ -1263,7 +1281,9 @@ export function Home({
       />
 
       <div className="sb-shell-body flex-1 min-w-0 flex flex-col">
-      <main id="main-content" tabIndex={-1} className="sb-dock-clearance flex-1 w-full px-3 pt-3 sm:px-6 sm:pt-4 lg:px-8">
+      <main id="main-content" tabIndex={-1}
+        aria-busy={activeTab === "dashboard" && activeProfile?.onboardingCompleted && resolvedDashboardProfile !== activeProfile.id || undefined}
+        className="sb-dock-clearance flex-1 w-full px-3 pt-3 aria-busy:min-h-svh sm:px-6 sm:pt-4 lg:px-8">
         <div className="mx-auto w-full max-w-screen-2xl">
         {/*
           The new-account reminder lives in the shell, not in one tab: in the

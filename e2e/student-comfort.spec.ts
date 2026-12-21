@@ -29,6 +29,30 @@ async function fits(page: Page) {
   expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1);
 }
 
+test("a slower dashboard keeps the footer below the mobile viewport while its data arrives", async ({page}) => {
+  await signIn(page, "uz");
+  await page.setViewportSize({width:390,height:844});
+  let release!: () => void;
+  const blocked = new Promise<void>(resolve => { release = resolve; });
+  await page.route("**/api/dashboard?*", async route => {
+    await blocked;
+    await route.continue();
+  });
+  try {
+    await page.goto("/#dashboard", {waitUntil:"domcontentloaded"});
+    await expect(page.locator("[data-sb-shell-header]")).toBeVisible();
+    await expect(page.locator("#main-content")).toHaveAttribute("aria-busy","true");
+    const footer = page.locator("footer.sb-dock-clearance");
+    await expect(footer).toBeAttached();
+    await expect(footer).not.toBeInViewport();
+  } finally {
+    release();
+  }
+  await expect(page.getByTestId("journey-dashboard")).toBeVisible();
+  await expect(page.locator("#main-content")).not.toHaveAttribute("aria-busy","true");
+  await fits(page);
+});
+
 test("opening the mobile inbox marks its whole snapshot, retries failures and leaves new arrivals unread", async ({page}) => {
   await signIn(page);
   await page.setViewportSize({width: 320, height: 720});
@@ -125,6 +149,7 @@ test("calendar retains the selected day, creates one task, and shows its complet
     await page.locator(".sb-agenda-open").click();
     await expect(page.locator(".sb-dates-panel")).toBeVisible();
     await expect(selected).toHaveAttribute("data-date", date!);
+    expect(requests.filter(path => path === "/api/deadlines")).toHaveLength(1);
     await fits(page);
     const toolbar = page.locator(".sb-calendar-scopes");
     const refresh = await toolbar.getByRole("button",{name:uz.deadlineCenter.refresh}).boundingBox();
@@ -255,6 +280,9 @@ test("simultaneous roadmap requests add one set of tasks for a saved university"
     for (const task of tasks.rows) expect(task.due_date).toBeTruthy();
     const response = await page.request.get(`/api/deadlines?profileId=${f.studentId}&view=personal&locale=uz`);
     const calendar = (await response.json()).items as DeadlineItem[];
+    expect(calendar.find(item => item.id === `uni-${uni.id}`)).toMatchObject({
+      date: null, daysRemaining: null, status: "NO DEADLINE ON FILE",
+    });
     expect(calendar.filter(item => item.type === "milestone" && item.title.includes(label)).map(item => item.title))
       .toContain(`${label} uchun maqsad xatini tayyorlash`);
   } finally {

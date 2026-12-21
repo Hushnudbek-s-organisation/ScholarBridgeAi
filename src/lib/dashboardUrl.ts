@@ -4,3 +4,8 @@ export function dashboardUrl(profileId: number, profileVersion?: string | null) 
   const version = profileVersion ? `&v=${encodeURIComponent(profileVersion)}` : "";
   return `/api/dashboard?profileId=${profileId}${version}`;
 }
+
+/** The visible dashboard calendar and the dedicated view share one read. */
+export function datesUrl(profileId: number | null, locale: string, personal = true) {
+  return `/api/deadlines?profileId=${profileId}&locale=${locale}${personal ? "&view=personal" : ""}`;
+}

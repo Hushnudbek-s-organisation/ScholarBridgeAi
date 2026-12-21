@@ -184,7 +184,7 @@ export async function GET(req: Request) {
 
     // --- Private context in one parallel read: what the student saved, and
     //     the profile the scoring engines need. ---
-    const [savedSchRows, savedUnis, profileRows, appRows] = await Promise.all([
+    const [savedSchRows, uniRows, profileRows, appRows] = await Promise.all([
       db.select({ scholarship: scholarships }).from(savedScholarships)
         .innerJoin(scholarships, eq(scholarships.id, savedScholarships.scholarshipId))
         .where(eq(savedScholarships.profileId, profileId)),
@@ -212,7 +212,7 @@ export async function GET(req: Request) {
     const savedScholarshipsRows = savedSchRows.map(row => row.scholarship);
     const savedSchIds = savedScholarshipsRows.map(row => row.id);
     const savedSchSet = new Set(savedSchIds);
-    const savedUniIds = savedUnis.map(u => u.id);
+    const savedUniIds = uniRows.map(u => u.id);
 
     // These personal events don't depend on matching or cycle resolution.
     const [activeScholarships, tasks, bookings, plans, otherDates] = await Promise.all([
@@ -241,7 +241,7 @@ export async function GET(req: Request) {
 
     // Coverage refs — the SAME rules the dashboard and the Scholarship Hub
     // use, so "covers a saved university" means one thing everywhere.
-    const savedUniRefs: SavedUniRef[] = savedUnis.map((u) => ({
+    const savedUniRefs: SavedUniRef[] = uniRows.map((u) => ({
       id: u.id,
       name: u.name,
       country: u.country,
@@ -474,8 +474,8 @@ export async function GET(req: Request) {
 
     // --- Saved universities (real deadlines come from the verified cycles
     //     catalogue — one batched query, never a per-university loop) ---
-    if (savedUnis.length > 0) {
-      for (const u of savedUnis) {
+    if (uniRows.length > 0) {
+      for (const u of uniRows) {
         // The personal view already has the student's own application below.
         if (personalOnly && appDeadlineByUni.has(u.id)) continue;
         const deadline = resolvedUniDeadline(u);
@@ -522,7 +522,7 @@ export async function GET(req: Request) {
 
     // --- User milestones ---
     items.push(...otherDates);
-    const universityNames = new Map(savedUnis.map(u => [u.id, u.name]));
+    const universityNames = new Map(uniRows.map(u => [u.id, u.name]));
     for (const t of tasks) {
       const due = isoDateOr(t.dueDate);
       const task = localizeTaskRow({ ...t, universityName: t.universityId ? universityNames.get(t.universityId) : null }, locale);

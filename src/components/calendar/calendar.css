@@ -128,7 +128,7 @@
   .sb-dates-bottom button { padding-inline: 0; }
   .sb-calendar { --day-size: 38px; }
 }
-@container agenda (max-width: 525px) {
+@container agenda (max-width: 500px) {
   .sb-calendar .sb-calendar-body,.sb-calendar[data-compact] .sb-calendar-body { grid-template-columns: minmax(0,1fr); gap: 12px; }
   .sb-calendar .sb-agenda,.sb-calendar[data-compact] .sb-agenda { padding: 9px 0 0; border-top: 1px solid var(--sb-border); border-left: 0; }
   .sb-month-days { gap: 2px; }

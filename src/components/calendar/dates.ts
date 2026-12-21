@@ -49,9 +49,7 @@ export function useInitialDay(profileId: number | null) {
   return initial;
 }
 
-export function datesUrl(profileId: number | null, locale: string, personal = true) {
-  return `/api/deadlines?profileId=${profileId}&locale=${locale}${personal ? "&view=personal" : ""}`;
-}
+export { datesUrl } from "@/lib/dashboardUrl";
 
 // Once submitted, the application deadline is met. Offer response and deposit
 // dates stay separate and can still be upcoming after an admissions decision.
