@@ -33,7 +33,8 @@ import { resolveAcademicRequirements } from "@/lib/universityDetailRequirements"
 import { examRule, validExamNumber } from "@/lib/examRecords";
 import { toMatchProfileWithActivities } from "@/lib/profileMapping";
 import { createNotification, profileLang } from "@/lib/notifications";
-import { NOTIFY_TEXTS, type NotifyLang } from "@/lib/notificationTexts";
+import { NOTIFY_TEXTS } from "@/lib/notificationTexts";
+import { localizeTaskRow } from "@/lib/catalogLocalizer";
 import { calendarDaysUntil, parseReminderDays, reminderBucket, reminderTimezone } from "@/lib/telegram/reminders";
 
 async function exists(profileId: number, type: string, link: string): Promise<boolean> {
@@ -111,18 +112,18 @@ export async function runNotificationSweep(profileId: number, windowDays = 14, n
 
 async function sweepProfile(profileId: number, _windowDays: number, now: Date): Promise<number> {
   const tz = reminderTimezone();
-  const offsets = await reminderDaysFor(profileId);
-  const lang: NotifyLang = await profileLang(profileId);
+  const [offsets, lang] = await Promise.all([reminderDaysFor(profileId), profileLang(profileId)]);
   let created = 0;
 
   // ---------- 1) Saved scholarships with upcoming deadlines ----------
   // One reminder per (scholarship, due date, offset bucket): see
   // telegram/reminders. Unsaved scholarships are simply not in this list, and
   // a moved deadline produces fresh keys — stale dates are never re-sent.
-  const saved = await db.select().from(savedScholarships).where(eq(savedScholarships.profileId, profileId));
-  const savedIds = saved.map((s) => s.scholarshipId);
-  const savedRows = savedIds.length ? await db.select().from(scholarships).where(inArray(scholarships.id, savedIds)) : [];
-  for (const sch of savedRows) {
+  const saved = await db.select({ scholarship: scholarships }).from(savedScholarships)
+    .innerJoin(scholarships, eq(scholarships.id, savedScholarships.scholarshipId))
+    .where(eq(savedScholarships.profileId, profileId));
+  const savedIds = new Set(saved.map(row => row.scholarship.id));
+  for (const { scholarship: sch } of saved) {
     const window = scholarshipBrowsingWindow(sch, now);
     if (!sch.isActive || sch.verificationStatus !== "verified" || !window.closesOn || !scholarshipAcceptsApplications(window.computedStatus)) continue;
     const due = window.closesOn;
@@ -137,8 +138,10 @@ async function sweepProfile(profileId: number, _windowDays: number, now: Date): 
   // ---------- 2) User milestones due soon ----------
   // Completed tasks are filtered out, so ticking a task stops its reminders.
   const tasks = await db
-    .select()
+    .select({ id: applicationTasks.id, title: applicationTasks.title, dueDate: applicationTasks.dueDate,
+      category: applicationTasks.category, universityName: universities.name })
     .from(applicationTasks)
+    .leftJoin(universities, eq(universities.id, applicationTasks.universityId))
     .where(and(eq(applicationTasks.profileId, profileId), eq(applicationTasks.isCompleted, false)));
   for (const task of tasks) {
     if (!task.dueDate) continue;
@@ -147,30 +150,32 @@ async function sweepProfile(profileId: number, _windowDays: number, now: Date): 
     if (daysLeft === null) continue;
     const bucket = reminderBucket(daysLeft, offsets);
     if (bucket === null) continue;
-    const t = NOTIFY_TEXTS.milestoneDue(lang, { title: task.title, daysLeft, date: due });
+    const t = NOTIFY_TEXTS.milestoneDue(lang, { title: localizeTaskRow(task, lang).title, daysLeft, date: due });
     if (await notifyOnce(profileId, "milestone_due", `/tasks?task=${task.id}&due=${due}&r=${bucket}`, t.title, t.body)) created++;
   }
 
   // ---------- 3) Matching scholarships + requirement gaps ----------
-  const [profile] = await db.select().from(studentProfiles).where(eq(studentProfiles.id, profileId));
+  const uniRows = await db.select({
+    id: universities.id, country: universities.country, isActive: universities.isActive,
+  }).from(savedUniversities).innerJoin(universities, eq(universities.id, savedUniversities.universityId))
+    .where(eq(savedUniversities.profileId, profileId));
+  const [profile] = uniRows.length
+    ? await db.select().from(studentProfiles).where(eq(studentProfiles.id, profileId)) : [];
   if (profile) {
-    const savedUnis = await db.select().from(savedUniversities).where(eq(savedUniversities.profileId, profileId));
-    const uniRows = savedUnis.length
-      ? await db.select().from(universities).where(inArray(universities.id, savedUnis.map((s) => s.universityId)))
-      : [];
-    const countries = [...new Set(uniRows.map((u) => u.country))];
-    const matchProfile = await toMatchProfileWithActivities(profile);
-    const savedSet = new Set(savedIds);
+    const countries = [...new Set(uniRows.map(u => u.country))];
 
     if (countries.length > 0) {
       const rows = await db.select().from(scholarships).where(and(
         inArray(scholarships.country, countries), eq(scholarships.isActive, true), eq(scholarships.verificationStatus, "verified")));
-      const candidates = rows.filter(row => !savedSet.has(row.id) &&
+      const candidates = rows.filter(row => !savedIds.has(row.id) &&
         scholarshipAcceptsApplications(scholarshipBrowsingWindow(row, now).computedStatus));
-      const facts = await loadCatalogueFacts("scholarship", candidates.map(row => row.id));
+      const [facts, matchProfile] = await Promise.all([
+        loadCatalogueFacts("scholarship", candidates.map(row => row.id)),
+        candidates.length ? toMatchProfileWithActivities(profile) : null,
+      ]);
       let notified = 0;
       for (const sch of candidates) {
-        if (notified >= 3) break; // never spam in one sweep
+        if (!matchProfile || notified >= 3) break; // never spam in one sweep
         const match = scholarshipAssessment(matchProfile, matchProfile, sch, facts.get(sch.id) ?? [], todayYmd(now));
         if (match.bucket === "below" || match.matchScore == null || match.matchScore < 60) continue;
         const t = NOTIFY_TEXTS.newMatch(lang, { title: sch.title, country: sch.country, score: match.matchScore });
@@ -202,7 +207,7 @@ async function sweepProfile(profileId: number, _windowDays: number, now: Date): 
 
   // ---------- 4) Essay improved between versions ----------
   const latestTwo = await db
-    .select()
+    .select({ id: essayVersions.id, rubricTotal: essayVersions.rubricTotal })
     .from(essayVersions)
     .where(eq(essayVersions.profileId, profileId))
     .orderBy(desc(essayVersions.id))

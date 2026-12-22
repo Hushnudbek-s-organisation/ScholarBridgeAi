@@ -12,6 +12,8 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { profileMatchFingerprint } from "../src/lib/profileMatchFingerprint";
+import { cachedFetchJson, invalidateClientCache, peekClientJson } from "../src/lib/clientCache";
+import { dashboardUrl, datesUrl } from "../src/lib/dashboardUrl";
 import {
   dashboardRecommendationCacheKey,
   getCachedDashboardRecommendations,
@@ -112,6 +114,52 @@ async function main() {
     assert.match(route, /sharedDashboardRecommendationCacheKey\(/);
     assert.match(route, /profileMatchFingerprint\(profile\)/, "scoring memo also uses it");
     assert.doesNotMatch(route, /const key = dashboardRecommendationCacheKey\(/, "must not fall back to the process-local-only key");
+  });
+
+  await check("preloaded panels can only start with the current, unexpired response", async () => {
+    const url = dashboardUrl(base.id, profileMatchFingerprint(base));
+    const calendar = datesUrl(base.id, "uz");
+    const originalFetch = globalThis.fetch;
+    const originalClock = Date.now;
+    const browser = Object.getOwnPropertyDescriptor(globalThis, "window");
+    const start = Date.now();
+    let release!: (response: Response) => void;
+    try {
+      Date.now = () => start;
+      globalThis.fetch = () => new Promise<Response>(resolve => { release = resolve; });
+      const slow = cachedFetchJson(url, "failed");
+      assert.equal(peekClientJson(url), undefined);
+      invalidateClientCache();
+      globalThis.fetch = async () => Response.json({ revision: 2 });
+      const current = await cachedFetchJson(url, "failed");
+      assert.equal(peekClientJson(url), undefined, "server renders must never use browser data");
+      Object.defineProperty(globalThis, "window", { configurable: true, value: {} });
+      release(Response.json({ revision: 1 }));
+      await slow;
+      assert.equal(peekClientJson(url), current, "a late response cannot repopulate a replaced entry");
+      assert.equal(peekClientJson(dashboardUrl(base.id + 1, profileMatchFingerprint(base))), undefined);
+      assert.equal(peekClientJson(dashboardUrl(base.id, profileMatchFingerprint({...base, gpa: 3.9}))), undefined);
+      await cachedFetchJson(calendar, "failed");
+      assert.equal(peekClientJson(datesUrl(base.id, "ru")), undefined);
+      assert.equal(peekClientJson(datesUrl(base.id, "uz", false)), undefined);
+      const other = datesUrl(Number(`${base.id}0`), "uz");
+      const otherResult = await cachedFetchJson(other, "failed");
+      invalidateClientCache("/api/deadlines?", base.id);
+      assert.equal(peekClientJson(other), otherResult, "profile IDs with a common prefix are distinct");
+      assert.equal(peekClientJson(calendar), undefined);
+      assert.equal(peekClientJson(url), current);
+      Date.now = () => start + 15_000;
+      assert.equal(peekClientJson(url), undefined);
+      globalThis.fetch = async () => Response.json({ error: "retry" }, { status: 503 });
+      await assert.rejects(cachedFetchJson(url, "failed"), /retry/);
+      assert.equal(peekClientJson(url), undefined);
+    } finally {
+      invalidateClientCache();
+      globalThis.fetch = originalFetch;
+      Date.now = originalClock;
+      if (browser) Object.defineProperty(globalThis, "window", browser);
+      else Reflect.deleteProperty(globalThis, "window");
+    }
   });
 
   await check("profile writes invalidate both client caches, and the journey refetches", () => {

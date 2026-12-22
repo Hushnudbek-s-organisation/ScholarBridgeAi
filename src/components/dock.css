@@ -1,0 +1,79 @@
+/* Give the active section one shared highlight. Only its transform changes
+   on selection, so the buttons, focus rings and flyout anchors stay put. */
+.sb-grouped-dock {
+  --dock-accent: var(--color-indigo-700);
+  --dock-light: color-mix(in srgb, var(--color-indigo-500) 12%, var(--sb-surface));
+  box-shadow: 0 10px 30px rgb(11 19 45 / .16), inset 0 1px rgb(255 255 255 / .45);
+}
+.dark .sb-grouped-dock {
+  --dock-accent: #c2baff;
+  --dock-light: color-mix(in srgb, var(--color-indigo-500) 18%, var(--sb-surface));
+  box-shadow: 0 12px 32px rgb(0 0 0 / .33), inset 0 1px rgb(255 255 255 / .06);
+}
+.sb-dock-rail {
+  position: relative; display: flex; flex: 1; min-width: 0;
+  max-width: calc(var(--sb-slots) * 145px);
+}
+.sb-dock-rail::before {
+  content: ""; position: absolute; inset: 0 auto 0 0;
+  width: calc(100% / var(--sb-slots)); pointer-events: none; opacity: 0;
+  transform: translateX(calc(var(--sb-slot) * 100%)); border-radius: 16px;
+  background: linear-gradient(180deg, var(--dock-light), color-mix(in srgb, var(--dock-light) 70%, var(--sb-surface)));
+  box-shadow: inset 0 -3px var(--color-indigo-500), inset 0 0 0 1px color-mix(in srgb,var(--color-indigo-500) 16%,transparent);
+}
+.sb-dock-rail[data-selected]::before { opacity: 1; }
+.sb-grouped-dock :is(.sb-dock-trigger,.sb-dock-switch):active:not(:disabled) { transform: none; }
+.sb-dock-rail .sb-dock-trigger:is([aria-current="page"],[aria-expanded="true"],[data-active]) > svg {
+  color: var(--dock-accent); stroke-width: 2.25;
+}
+.sb-dock-trigger > *, .sb-dock-switch > svg { pointer-events: none; }
+.sb-dock-trigger[aria-expanded="true"] .sb-dock-count { color: white; background: var(--color-indigo-600); }
+.sb-dock-anchor .sb-dock-popover {
+  transform-origin: var(--sb-dock-pivot, 50%) 100%;
+  box-shadow: 0 14px 36px rgb(7 15 38 / .21), 0 3px 9px rgb(7 15 38 / .07);
+}
+.sb-dock-links button:focus-visible { outline-offset: -2px; }
+@media (hover:hover) {
+  .sb-dock-trigger:hover > svg,.sb-dock-switch:hover > svg { color: var(--dock-accent); }
+  .sb-dock-links button:hover > svg:first-child { color: var(--color-indigo-600); }
+  .dark .sb-dock-links button:hover > svg:first-child { color: #c2baff; }
+}
+@media (prefers-reduced-motion:no-preference) {
+  :root:not([data-sb-still]) .sb-dock-rail::before {
+    transition: transform .29s cubic-bezier(.23,.87,.31,1.09), opacity .16s;
+  }
+  :root:not([data-sb-still]) .sb-grouped-dock :is(.sb-dock-trigger,.sb-dock-switch) > svg {
+    --wave: max(var(--sb-proximity, 0), var(--sb-lift, 0));
+    transform-origin: center 70%;
+    transform: translateY(calc(-8px * var(--wave))) scale(calc(1 + .4 * var(--wave)));
+    transition: transform .15s cubic-bezier(.21,.83,.29,1.15), color .14s;
+  }
+  .sb-dock-trigger:is(:focus-visible, [aria-expanded="true"]) { --sb-lift: .38; }
+  :root:not([data-sb-still]) .sb-grouped-dock .sb-dock-trigger:active > svg { transform: scale(.93); transition-duration: .08s; }
+  :root:not([data-sb-still]) .sb-dock-count {
+    transform: translate(calc(3px * var(--sb-proximity,0)), calc(-5px * var(--sb-proximity,0)));
+    transition: transform .15s ease-out, background-color .14s, color .14s;
+  }
+  :root:not([data-sb-still]) .sb-dock-anchor .sb-dock-popover {
+    animation: sb-dock-open .23s cubic-bezier(.2,.83,.27,1) both;
+  }
+  :root:not([data-sb-still]) .sb-dock-links button {
+    animation: sb-dock-item .18s ease-out var(--sb-item-delay, 0s) backwards;
+  }
+  .sb-dock-links button:nth-of-type(2) { --sb-item-delay: .025s; }
+  .sb-dock-links button:nth-of-type(3) { --sb-item-delay: .05s; }
+  .sb-dock-links button:nth-of-type(n+4) { --sb-item-delay: .075s; }
+  :root:not([data-sb-still]) .sb-dock-links button > svg { transition: transform .16s ease-out; }
+  :root:not([data-sb-still]) .sb-dock-links button:is(:hover,:focus-visible) > svg:first-child {
+    transform: translateX(2px) scale(1.1);
+  }
+}
+@keyframes sb-dock-open {
+  0% { opacity: .15; transform: translateY(8px) scale(.88,.84); }
+  73% { opacity: 1; transform: translateY(-1px) scale(1.008); }
+  100% { opacity: 1; transform: none; }
+}
+@keyframes sb-dock-item {
+  from { opacity: .35; transform: translateY(5px); }
+  to { opacity: 1; transform: none; }
+}

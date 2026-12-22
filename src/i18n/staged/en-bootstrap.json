@@ -3288,7 +3288,11 @@
     "empty": "No tasks match this filter.",
     "dueOn": "Due {date}",
     "deleteTask": "Delete task",
-    "filterTasks": "Filter tasks"
+    "filterTasks": "Filter tasks",
+    "inWeek": "In a week",
+    "thisWeek": "Next 7 days",
+    "pendingOn": "{date} · {count} open",
+    "saveFailed": "Could not save your changes. Try again."
   },
   "parentDashboard": {
     "title": "Parent sharing",
@@ -3369,7 +3373,13 @@
       "university": "University",
       "milestone": "Task",
       "application": "Application",
-      "test": "Test"
+      "test": "Test",
+      "document": "Document expiry",
+      "departure": "Departure",
+      "offer": "Offer response",
+      "deposit": "Deposit",
+      "recommendation": "Recommendation letter",
+      "requirement": "Application requirement"
     },
     "urgency": {
       "critical": "Critical",
@@ -3399,7 +3409,11 @@
       "decision": "Decision",
       "withdrawn": "Withdrawn",
       "other": "Status unavailable",
-      "noDeadlineOnFile": "No deadline on file"
+      "noDeadlineOnFile": "No deadline on file",
+      "accepted": "Accepted",
+      "rejected": "Rejected",
+      "waitlisted": "Waitlisted",
+      "deferred": "Decision deferred"
     },
     "testTitle": "{test} test",
     "testAtLocation": "{test} test · {location}",
@@ -3450,6 +3464,11 @@
     "details": "Details",
     "detailsFor": "Details for {title}",
     "monthCalendar": "Monthly calendar",
+    "monthOverview": "Month at a glance",
+    "monthTotal": "Total",
+    "monthEmpty": "No deadlines this month.",
+    "busiestDay": "Busiest day",
+    "featuredDate": "Deadline date",
     "calendarPrevious": "Previous month",
     "calendarNext": "Next month",
     "calendarDay": "{date}, {count, plural, one {# deadline} other {# deadlines}}",
@@ -3467,8 +3486,21 @@
       "scholarship": "Open scholarships",
       "test": "Open tests",
       "milestone": "Open tasks",
-      "university": "Open universities"
-    }
+      "university": "Open universities",
+      "document": "Open documents",
+      "departure": "Open departure plan",
+      "offer": "Open offers",
+      "deposit": "Open offers",
+      "recommendation": "Open recommendations",
+      "requirement": "Open requirements"
+    },
+    "upNext": "Coming up",
+    "selectedEmpty": "Nothing planned for this day.",
+    "automatic": "Dates update when you edit an application, test, task or document.",
+    "taskAdded": "Task added to your calendar",
+    "partial": "Some dates could not be loaded.",
+    "nextDate": "Go to next deadline",
+    "plannedDeparture": "Planned departure"
   },
   "premiumGate": {
     "checking": "Checking feature access…",

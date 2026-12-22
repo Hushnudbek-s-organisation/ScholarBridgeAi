@@ -50,6 +50,30 @@ test("landing language, title size and header fit before and after hydration", a
   }
 });
 
+test("only the moving desktop rows need copies, and changing modes preserves keyboard focus", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/");
+  const originals = page.locator("#workspace .ui-window-card:not([aria-hidden]) .window-action");
+  const copies = page.locator('#workspace .ui-window-card[aria-hidden="true"] .window-action');
+  await expect(originals).toHaveCount(6);
+  await expect(copies).toHaveCount(0);
+  await originals.first().focus();
+  await page.setViewportSize({ width: 1366, height: 900 });
+  await expect(copies).toHaveCount(6);
+  expect(await copies.evaluateAll(buttons => buttons.every(button => button.tabIndex === -1))).toBeTruthy();
+  await expect(originals.first()).toBeFocused();
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await expect(copies).toHaveCount(0);
+  await expect(originals.first()).toBeFocused();
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await expect(copies).toHaveCount(6);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(copies).toHaveCount(0);
+  await expect(originals).toHaveCount(6);
+  await expect(originals.first()).toBeFocused();
+});
+
 test("phone theme, sample budget and keyboard access to all six tools", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/");

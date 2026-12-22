@@ -61,12 +61,13 @@ function normalizePreferredCountries(value: unknown): string[] {
   return raw.split(/[,;|]/).map((item) => item.trim().replace(/^['\"]|['\"]$/g, "")).filter(Boolean);
 }
 
-import { GoogleGenAI, Modality, type LiveServerMessage } from "@google/genai";
+import type { LiveServerMessage } from "@google/genai";
 import { useLocale, useTranslations } from "next-intl";
 import { StudentProfile } from "./Navbar";
 import { localeToLanguageName } from "@/i18n/config";
 import { countryTranslationKey } from "@/lib/countries";
 import { collapsePicks, countrySearchMatch, matchesAnyCountry, rankCountryPicks } from "@/lib/countryPicker";
+import { practiceLanguage } from "./visa/practiceLanguages";
 import { CountryFlag } from "@/components/CountryFlag";
 import {
   VISA_COUNTRIES,
@@ -82,7 +83,10 @@ import {
 } from "@/lib/visa-interview";
 import {
   AlertCircle,
+  AudioLines,
+  Check,
   Globe,
+  Info,
   Loader2,
   Mic,
   MicOff,
@@ -374,6 +378,17 @@ function createWorkletUrl(source: string): string {
   return URL.createObjectURL(new Blob([source], { type: "text/javascript" }));
 }
 
+// Loading a worklet may outlive the interview. Keep the URL local so its
+// cleanup cannot revoke a new interview's audio module.
+async function loadWorklet(context: AudioContext, source: string) {
+  const url = createWorkletUrl(source);
+  try {
+    await context.audioWorklet.addModule(url);
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
 /**
  * Several in-app browsers (Telegram, some Android/Linux WebViews, older
  * Safari) expose `window.speechSynthesis` as an object whose methods are
@@ -525,7 +540,7 @@ function Steps({ current }: { current: 0 | 1 | 2 }) {
   const labels = [t("stepSetup"), t("stepInterview"), t("stepResult")];
   return (
     <ol className="sb-practice-steps">
-      {labels.map((label, i) => <li key={label} aria-current={i === current ? "step" : undefined}>{i+1}　{label}</li>)}
+      {labels.map((label, i) => <li key={label} aria-current={i === current ? "step" : undefined}><span>{i+1}</span>{label}</li>)}
     </ol>
   );
 }
@@ -968,8 +983,6 @@ export function VisaSpeakingAssistant({
   const liveMicNodeRef = useRef<AudioWorkletNode | null>(null);
   const liveMicSilenceRef = useRef<GainNode | null>(null);
   const livePlayerNodeRef = useRef<AudioWorkletNode | null>(null);
-  const liveMicWorkletUrlRef = useRef<string | null>(null);
-  const livePlayerWorkletUrlRef = useRef<string | null>(null);
   const liveOutputBufferRef = useRef("");
   const livePlaybackActiveRef = useRef(false);
   const liveDropOutputRef = useRef(false);
@@ -981,38 +994,13 @@ export function VisaSpeakingAssistant({
     const key = countryTranslationKey(name);
     return key ? tCountry(key) : name;
   };
-  /** Interview-language names localized for the card chips (uz/ru). */
-  const VISA_LANGUAGE_NAMES: Record<string, { uz: string; ru: string }> = {
-    English: { uz: "Ingliz tili", ru: "Английский" },
-    Deutsch: { uz: "Nemis tili", ru: "Немецкий" },
-    Français: { uz: "Fransuz tili", ru: "Французский" },
-    Español: { uz: "Ispan tili", ru: "Испанский" },
-    Italiano: { uz: "Italyan tili", ru: "Итальянский" },
-    Nederlands: { uz: "Golland tili", ru: "Нидерландский" },
-    Dansk: { uz: "Dat tili", ru: "Датский" },
-    Norsk: { uz: "Norveg tili", ru: "Норвежский" },
-    Svenska: { uz: "Shved tili", ru: "Шведский" },
-    Suomi: { uz: "Fin tili", ru: "Финский" },
-    Português: { uz: "Portugal tili", ru: "Португальский" },
-    "Bahasa Indonesia": { uz: "Indonez tili", ru: "Индонезийский" },
-    Русский: { uz: "Rus tili", ru: "Русский" },
-    العربية: { uz: "Arab tili", ru: "Арабский" },
-    日本語: { uz: "Yapon tili", ru: "Японский" },
-    한국어: { uz: "Koreys tili", ru: "Корейский" },
-    普通话: { uz: "Xitoy tili", ru: "Китайский" },
-    國語: { uz: "Xitoy tili (mandarin)", ru: "Китайский (мандарин)" },
-  };
-  const languageLabel = (lang: string) => {
-    if (locale === "en") return lang;
-    const hit = VISA_LANGUAGE_NAMES[lang];
-    return hit ? hit[locale as "uz" | "ru"] : lang;
-  };
+  const languageLabel = (lang: string) => practiceLanguage(lang, locale);
 
   const countryPickerSearching = countrySearch.trim() !== "";
   const visibleVisaCountries = (() => {
     const preferred = normalizePreferredCountries(activeProfile?.preferredCountries);
     const ranked = rankCountryPicks(VISA_COUNTRIES, {
-      isSelected: (c) => c.code === (countryCode ?? "") || matchesAnyCountry(c.name, preferred),
+      isSelected: (c) => matchesAnyCountry(c.name, preferred),
       priorityCodes: ["us", "gb", "ca", "de", "kr", "au", "sg", "jp"],
       codeOf: (c) => c.code.toLowerCase(),
     });
@@ -1154,8 +1142,7 @@ export function VisaSpeakingAssistant({
       liveOutputCtxRef.current?.close().catch(() => {});
       liveInputCtxRef.current = null;
       liveOutputCtxRef.current = null;
-      if (liveMicWorkletUrlRef.current) URL.revokeObjectURL(liveMicWorkletUrlRef.current);
-      if (livePlayerWorkletUrlRef.current) URL.revokeObjectURL(livePlayerWorkletUrlRef.current);
+      if (liveSessionLimitTimerRef.current !== null) window.clearTimeout(liveSessionLimitTimerRef.current);
     };
   }, []);
 
@@ -1292,14 +1279,6 @@ export function VisaSpeakingAssistant({
       liveOutputCtxRef.current?.close().catch(() => {});
       liveInputCtxRef.current = null;
       liveOutputCtxRef.current = null;
-      if (liveMicWorkletUrlRef.current) {
-        URL.revokeObjectURL(liveMicWorkletUrlRef.current);
-        liveMicWorkletUrlRef.current = null;
-      }
-      if (livePlayerWorkletUrlRef.current) {
-        URL.revokeObjectURL(livePlayerWorkletUrlRef.current);
-        livePlayerWorkletUrlRef.current = null;
-      }
       setVolume(0);
       setOutputLevel(0);
     }
@@ -1914,7 +1893,15 @@ export function VisaSpeakingAssistant({
       return performance.now() >= micHoldUntilRef.current;
     }
 
+    function isLiveInterview(id: number) {
+      return mountedRef.current && sessionRef.current === id && engineModeRef.current === "gemini-live";
+    }
+
     async function ensureLiveAudio(): Promise<void> {
+      const captureSession = sessionRef.current;
+      const checkActive = () => {
+        if (!isLiveInterview(captureSession)) throw new DOMException("Interview ended", "AbortError");
+      };
       if (!browserSupportsGeminiLive()) {
         throw new Error(t("liveUnsupported"));
       }
@@ -1931,14 +1918,15 @@ export function VisaSpeakingAssistant({
         }
         let player: AudioWorkletNode | null = null;
         try {
-          livePlayerWorkletUrlRef.current = createWorkletUrl(PLAYER_WORKLET_SOURCE);
-          await outCtx.audioWorklet.addModule(livePlayerWorkletUrlRef.current);
+          await loadWorklet(outCtx, PLAYER_WORKLET_SOURCE);
+          checkActive();
           player = new AudioWorkletNode(outCtx, "visa-pcm-player", {
             numberOfInputs: 0,
             numberOfOutputs: 1,
             outputChannelCount: [1],
           });
           player.port.onmessage = (event: MessageEvent) => {
+            if (!isLiveInterview(captureSession)) return;
             const data = event.data as { type?: unknown; level?: unknown };
             if (data.type === "level" && typeof data.level === "number") {
               setOutputLevel(Math.max(0, Math.min(1, data.level)));
@@ -1955,13 +1943,12 @@ export function VisaSpeakingAssistant({
           };
           player.connect(outCtx.destination);
           if (outCtx.state === "suspended") await outCtx.resume().catch(() => {});
+          checkActive();
           liveOutputCtxRef.current = outCtx;
           livePlayerNodeRef.current = player;
         } catch (error) {
           player?.disconnect();
           await outCtx.close().catch(() => {});
-          if (livePlayerWorkletUrlRef.current) URL.revokeObjectURL(livePlayerWorkletUrlRef.current);
-          livePlayerWorkletUrlRef.current = null;
           throw error;
         }
       }
@@ -1975,13 +1962,18 @@ export function VisaSpeakingAssistant({
             autoGainControl: true,
           },
         });
-        const inCtx = new Ctor();
+        let inCtx: AudioContext | null = null;
         let src: MediaStreamAudioSourceNode | null = null;
         let micNode: AudioWorkletNode | null = null;
         let silence: GainNode | null = null;
         try {
-          liveMicWorkletUrlRef.current = createWorkletUrl(MIC_WORKLET_SOURCE);
-          await inCtx.audioWorklet.addModule(liveMicWorkletUrlRef.current);
+          // Permission can be granted after the user closed the room. The
+          // catch block stops this stream even if no context was created.
+          checkActive();
+          liveMicStreamRef.current = stream;
+          inCtx = new Ctor();
+          await loadWorklet(inCtx, MIC_WORKLET_SOURCE);
+          checkActive();
           src = inCtx.createMediaStreamSource(stream);
           micNode = new AudioWorkletNode(inCtx, "visa-mic-processor", {
             numberOfInputs: 1,
@@ -1991,6 +1983,7 @@ export function VisaSpeakingAssistant({
           silence = inCtx.createGain();
           silence.gain.value = 0;
           micNode.port.onmessage = (event: MessageEvent) => {
+            if (!isLiveInterview(captureSession)) return;
             const data = event.data as { type?: unknown; buffer?: unknown; level?: unknown };
             if (typeof data.level === "number") {
               const level = Math.max(0, Math.min(1, data.level));
@@ -2009,11 +2002,10 @@ export function VisaSpeakingAssistant({
           micNode.connect(silence);
           silence.connect(inCtx.destination);
           if (inCtx.state === "suspended") await inCtx.resume().catch(() => {});
-          liveMicStreamRef.current = stream;
+          checkActive();
           liveInputCtxRef.current = inCtx;
           liveMicNodeRef.current = micNode;
           liveMicSilenceRef.current = silence;
-          const captureSession = sessionRef.current;
           for (const track of stream.getAudioTracks()) {
             track.addEventListener("ended", () => {
               if (
@@ -2030,9 +2022,8 @@ export function VisaSpeakingAssistant({
           micNode?.disconnect();
           silence?.disconnect();
           stream.getTracks().forEach((track) => track.stop());
-          await inCtx.close().catch(() => {});
-          if (liveMicWorkletUrlRef.current) URL.revokeObjectURL(liveMicWorkletUrlRef.current);
-          liveMicWorkletUrlRef.current = null;
+          if (liveMicStreamRef.current === stream) liveMicStreamRef.current = null;
+          await inCtx?.close().catch(() => {});
           throw error;
         }
       }
@@ -2152,15 +2143,23 @@ export function VisaSpeakingAssistant({
     }
 
     async function connectLiveSession(sendKickoff: boolean): Promise<void> {
+      const activeSession = sessionRef.current;
+      const active = () => isLiveInterview(activeSession);
+      if (!active()) return;
       const c = getVisaCountry(configRef.current?.countryCode);
       if (!c) throw new Error("Missing visa country.");
       let token = liveTokenRef.current;
       const expires = token?.expiresAt ? Date.parse(token.expiresAt) : 0;
       if (!token || Number.isNaN(expires) || expires - Date.now() < 90_000) {
         token = await requestLiveToken();
+        if (!active()) return;
         liveTokenRef.current = token;
       }
 
+      // Only a deliberately selected live voice uses the SDK. Keep the
+      // country picker, ordinary conversation and IELTS free of this chunk.
+      const { GoogleGenAI, Modality } = await import("@google/genai");
+      if (!active()) return;
       liveIntentionalCloseRef.current = false;
       const ai = new GoogleGenAI({
         apiKey: token.token,
@@ -2174,23 +2173,25 @@ export function VisaSpeakingAssistant({
           // these the mic could be active while no recognized words appeared.
           inputAudioTranscription: {},
           outputAudioTranscription: {},
-          sessionResumption: {
-            handle: liveSessionHandleRef.current || undefined,
-            transparent: true,
-          },
+          // Developer API sessions resume with a handle. The SDK rejects
+          // the enterprise-only transparent flag before sending the setup.
+          sessionResumption: { handle: liveSessionHandleRef.current || undefined },
         },
         callbacks: {
           onopen: () => {
+            if (!active()) return;
             setLiveConnectedState(true);
             setError(null);
             setNotice(null);
           },
-          onmessage: handleLiveMessage,
+          onmessage: message => { if (active()) handleLiveMessage(message); },
           onerror: (event) => {
+            if (!active()) return;
             console.warn("Gemini Live socket error:", event.message);
             setNotice(t("liveReconnecting"));
           },
           onclose: (event) => {
+            if (!active()) return;
             setLiveConnectedState(false);
             if (!liveIntentionalCloseRef.current && mountedRef.current) {
               console.warn("Gemini Live socket closed:", event.code, event.reason);
@@ -2199,6 +2200,10 @@ export function VisaSpeakingAssistant({
           },
         },
       });
+      if (!active()) {
+        session.close();
+        return;
+      }
       liveSessionRef.current = session as LiveSessionLike;
       setLiveConnectedState(true);
       liveReconnectAttemptsRef.current = 0;
@@ -2231,6 +2236,7 @@ export function VisaSpeakingAssistant({
     }
 
     function scheduleLiveReconnect(reason: string): void {
+      const interview = sessionRef.current;
       if (engineModeRef.current !== "gemini-live") return;
       if (liveIntentionalCloseRef.current) return;
       clearLiveReconnectTimer();
@@ -2243,15 +2249,18 @@ export function VisaSpeakingAssistant({
       setOfficer("thinking");
       liveReconnectTimerRef.current = window.setTimeout(() => {
         liveReconnectTimerRef.current = null;
+        if (!isLiveInterview(interview)) return;
         void (async () => {
           try {
             await ensureLiveAudio();
+            if (!isLiveInterview(interview)) return;
             // A Live token is single-use and each one is a counted session:
             // a reconnect asks the server for a new token (and its allowance check).
             liveTokenRef.current = null;
             await connectLiveSession(false);
-            setNotice(null);
+            if (isLiveInterview(interview)) setNotice(null);
           } catch (err) {
+            if (!isLiveInterview(interview)) return;
             // Out of allowance / disabled / not on this plan: stop retrying and
             // continue in text practice with the reason shown.
             if (liveFallbackNoticeKey(err) !== "liveFallback") {
@@ -2265,10 +2274,13 @@ export function VisaSpeakingAssistant({
     }
 
     async function startLiveInterview(sendKickoff = false): Promise<void> {
+      const interview = sessionRef.current;
       setMode("gemini-live");
       if (!browserSupportsGeminiLive()) throw new Error(t("liveUnsupported"));
       await ensureLiveAudio();
-      liveTokenRef.current = await requestLiveToken();
+      if (!isLiveInterview(interview)) return;
+      // The connection requests its own single-use token, once permission is ready.
+      liveTokenRef.current = null;
       await connectLiveSession(sendKickoff);
     }
 
@@ -2326,8 +2338,9 @@ export function VisaSpeakingAssistant({
       // Live is opt-in: selecting a Live voice explicitly activates it. Start
       // connection in the background, never in front of the opening greeting.
       if (liveVoiceSelected) {
+        const interview = sessionRef.current;
         void startLiveInterview(false).catch((err) => {
-          void scheduleFallbackAfterLiveFailure(err);
+          if (isLiveInterview(interview)) void scheduleFallbackAfterLiveFailure(err);
         });
       }
     }
@@ -2569,124 +2582,78 @@ export function VisaSpeakingAssistant({
   return (
     <div className="space-y-4">
       <div className="sb-practice-intro">
-        <h2><Mic size={19} aria-hidden /> {t("title")}</h2>
+        <div className="sb-practice-heading">
+          <span className="sb-practice-glyph" aria-hidden><AudioLines size={26} /></span>
+          <div><h2>{locale === "uz" ? "Viza suhbati" : t("title")}</h2><p>{t("subtitle")}</p></div>
+        </div>
         <Steps current={screen === "setup" ? 0 : screen === "result" ? 2 : 1} />
-        <p>{t("subtitle")}</p>
       </div>
       {screen === "setup" && (
-        <div className="space-y-4">
-          <div className="sb-practice-options">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <h2>{t("countryTitle")}</h2>
-              <label className="sb-country-query">
-                {locale === "uz" ? "Qidiruv" : locale === "ru" ? "Поиск" : "Search"}
-                <Search size={16} aria-hidden />
-                <input
-                type="search"
-                value={countrySearch}
-                onChange={(e) => setCountrySearch(e.target.value)}
-                placeholder={t("searchCountryPlaceholder")}
-                aria-label={t("searchCountryPlaceholder")}
-                />
-              </label>
-            </div>
-            <div className="sb-practice-countries">
-              {visibleVisaCountries.map((c) => {
-                const selected = countryCode === c.code;
-                return (
-                  <Button variant="unstyled"
-                    key={c.code}
-                    type="button"
-                    onClick={() => setCountryCode(c.code)}
-                    aria-pressed={selected}
-                  >
-                    <CountryFlag country={c.name} flagEmoji={c.flag} size="sm" />
-                    <strong>{localizedCountryName(c.name)}</strong>
-                    <small>{languageLabel(c.language)}</small>
-                  </Button>
-                );
-              })}
-            </div>
-            {visibleVisaCountries.length === 0 && (
-              <p className="mt-3 text-center text-sm text-slate-500 dark:text-slate-400">
-                {t("countryNoMatches")}
-              </p>
-            )}
-            {!countryPickerSearching && (showAllCountries || VISA_COUNTRIES.length > visibleVisaCountries.length) && (
-              <div className="mt-3 flex justify-center">
-                <Button variant="unstyled"
-                  type="button"
-                  onClick={() => setShowAllCountries((v) => !v)}
-                  aria-expanded={showAllCountries}
-                  className="inline-flex min-h-9 items-center gap-1.5 rounded-control border border-slate-200 bg-slate-50/80 px-3 py-1.5 text-xs font-medium text-slate-600 transition-colors hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900/60 dark:text-slate-300 dark:hover:bg-slate-800"
-                >
-                  {showAllCountries
-                    ? t("showFewer")
-                    : t("showAllCountries", {
-                        total: VISA_COUNTRIES.length,
-                        hidden: VISA_COUNTRIES.length - visibleVisaCountries.length,
-                      })}
-                </Button>
-              </div>
-            )}
-          </div>
-
-          <div className="sb-practice-options">
-            <h2 className="border-b border-slate-200 pb-3 dark:border-slate-700">
-              <Volume2 size={19} aria-hidden /> {t("liveVoiceTitle")}
-            </h2>
-            <label className="mt-3 flex cursor-pointer gap-2 text-sm">
-             <input type="checkbox" checked={pressure} onChange={e=>setPressure(e.target.checked)}/>
-             {locale==="uz"?"Jiddiy suhbat · AI javoblardagi tafovutlarni tekshiradi va qo‘shimcha savol beradi":locale==="ru"?"Строгий режим · ИИ уточняет противоречия":"Pressure mode · AI probes inconsistencies and asks follow-ups"}
+        <div className="sb-practice-setup">
+          <section className="sb-practice-options sb-practice-destinations">
+            <h3><Globe size={18} aria-hidden />{t("countryTitle")}</h3>
+            <label className="sb-country-query">
+              <Search size={17} aria-hidden />
+              <input type="search" value={countrySearch} onChange={e => setCountrySearch(e.target.value)}
+                onKeyDown={event => { if (event.key === "Escape") setCountrySearch(""); }}
+                placeholder={t("searchCountryPlaceholder")} aria-label={t("searchCountryPlaceholder")} />
             </label>
-            <div className="mt-5 flex flex-wrap gap-2">
-              {VISA_LIVE_VOICES.map((v) => {
-                const selected = liveVoiceSelected && voice === v;
-                return (
-                  <Button variant="unstyled"
-                    key={v}
-                    type="button"
-                    aria-pressed={selected}
-                    onClick={() => {
-                      setVoice(v);
-                      setLiveVoiceSelected(true);
-                    }}
-                    className={`rounded-surface border px-3 py-2.5 text-left transition-all ${
-                      selected
-                        ? "border-indigo-500 bg-indigo-50 text-indigo-950 shadow-xs dark:bg-indigo-500/20 dark:text-indigo-100"
-                        : "border-slate-200 bg-white text-slate-700 hover:border-indigo-400 dark:border-slate-600 dark:bg-slate-950 dark:text-slate-200"
-                    }`}
-                  >
-                    <span className="text-xs font-bold">
-                      {t(`voiceTones.${v}`)}
-                    </span>
-                  </Button>
-                );
-              })}
+            <div className="sb-practice-countries" role="group" aria-label={t("countryTitle")}>
+              {visibleVisaCountries.map(c => (
+                <Button key={c.code} variant="unstyled" type="button"
+                  onClick={() => {
+                    setCountryCode(c.code);
+                    if (countryPickerSearching) setCountrySearch("");
+                    setShowAllCountries(false);
+                  }}
+                  aria-pressed={countryCode === c.code}>
+                  <CountryFlag country={c.name} flagEmoji={c.flag} size="md" />
+                  <span className="sb-destination-text"><strong>{localizedCountryName(c.name)}</strong><small>{languageLabel(c.language)}</small></span>
+                  {countryCode === c.code && <Check className="sb-country-check" size={15} aria-hidden />}
+                </Button>
+              ))}
             </div>
-          </div>
-          <div className="mb-3 rounded-surface border border-amber-200 bg-amber-50 px-3 py-2 text-xs leading-relaxed text-amber-900">
-            {t("openRouterInterviewDisclosure")}
-          </div>
-          <div className="flex flex-col items-center gap-2">
-            <Button variant="unstyled"
-              type="button"
-              ref={startButtonRef}
-              onClick={() => { setOfficerPreview("male"); officerPickerRef.current?.showModal(); }}
-              data-scholly-help="interview"
-              aria-haspopup="dialog"
-              disabled={!countryCode}
-              className={`w-full rounded-surface px-6 py-3.5 text-sm font-bold shadow-md transition-all sm:w-auto sm:min-w-72 ${
-                countryCode
-                  ? "bg-blue-600 text-white hover:bg-blue-700"
-                  : "cursor-not-allowed bg-slate-200 text-slate-500"
-              }`}
-            >
-              🎙️ {t("start")}
-            </Button>
-            {!countryCode && (
-              <p className="text-sm text-slate-500">{t("pickCountryFirst")}</p>
+            {!visibleVisaCountries.length && <p className="sb-country-empty" role="status">{t("countryNoMatches")}</p>}
+            {!countryPickerSearching && (showAllCountries || VISA_COUNTRIES.length > visibleVisaCountries.length) && (
+              <Button variant="unstyled" type="button" className="sb-country-more" aria-expanded={showAllCountries}
+                onClick={() => setShowAllCountries(v => !v)}>
+                {showAllCountries ? t("showFewer") : t("showAllCountries", {
+                  total: VISA_COUNTRIES.length, hidden: VISA_COUNTRIES.length - visibleVisaCountries.length,
+                })}
+              </Button>
             )}
+          </section>
+          <section className="sb-practice-options sb-voice-panel">
+            <h3><Volume2 size={18} aria-hidden />{t("liveVoiceTitle")}</h3>
+            <div className="sb-voice-picks" role="group" aria-label={t("liveVoiceTitle")}>
+              <Button type="button" variant="unstyled" aria-pressed={!liveVoiceSelected} onClick={() => setLiveVoiceSelected(false)}>
+                {locale === "uz" ? "Standart" : locale === "ru" ? "Обычный" : "Standard"}
+              </Button>
+              {VISA_LIVE_VOICES.map(v => (
+                <Button key={v} type="button" variant="unstyled" aria-pressed={liveVoiceSelected && voice === v}
+                  onClick={() => { setVoice(v); setLiveVoiceSelected(true); }}>
+                  {t(`voiceTones.${v}`)}
+                </Button>
+              ))}
+            </div>
+            <label className="sb-pressure-mode">
+              <input type="checkbox" checked={pressure} onChange={e => setPressure(e.target.checked)} />
+              <span><strong>{locale === "uz" ? "Jiddiy suhbat" : locale === "ru" ? "Строгий режим" : "Pressure mode"}</strong>
+                <small>{locale === "uz" ? "AI javoblardagi tafovutlarni tekshiradi va qo‘shimcha savol beradi." : locale === "ru" ? "ИИ задаёт уточняющие вопросы о противоречиях." : "AI probes inconsistencies and asks follow-up questions."}</small>
+              </span>
+            </label>
+            <div className="sb-interview-start">
+              <p role="status">{countryCode && country
+                ? <><CountryFlag country={country.name} flagEmoji={country.flag} size="sm" /> {localizedCountryName(country.name)} · {languageLabel(country.language)}</>
+                : t("pickCountryFirst")}</p>
+              <Button type="button" ref={startButtonRef} onClick={() => { setOfficerPreview("male"); officerPickerRef.current?.showModal(); }}
+                data-scholly-help="interview" aria-haspopup="dialog" aria-describedby="voice-data-notice" disabled={!countryCode} className="sb-practice-start">
+                <Mic size={18} aria-hidden /> {t("start")}
+              </Button>
+            </div>
+          </section>
+          <div className="sb-practice-notice" id="voice-data-notice">
+            <Info size={16} aria-hidden /><span>{t("openRouterInterviewDisclosure")}</span>
           </div>
           <dialog
             ref={officerPickerRef}
@@ -3306,7 +3273,7 @@ export function VisaSpeakingAssistant({
                   return (
                     <li
                       key={s.id}
-                      className={`flex items-center justify-between rounded-surface px-3 py-2 ${
+                      className={`sb-session-score flex flex-wrap items-center justify-between rounded-surface px-3 py-2 ${
                         isCurrent ? "bg-emerald-50" : "bg-slate-50"
                       }`}
                     >
@@ -3330,6 +3297,9 @@ export function VisaSpeakingAssistant({
                           </span>
                         )}
                         <span className="text-sm font-extrabold text-slate-900">{s.total}%</span>
+                      </span>
+                      <span className="sb-result-meter" aria-hidden>
+                        <span style={{ width: Math.max(0, Math.min(100, s.total)) + "%" }} />
                       </span>
                     </li>
                   );
@@ -3420,7 +3390,7 @@ export function VisaSpeakingAssistant({
       )}
       </SpeakingRoom>
       {/* Standing small print: this panel can be wrong — say so where it is read. */}
-      <AppNote kind="visa" variant="inline" compact className="mt-8 max-w-3xl px-1 pb-2" />
+      <AppNote kind="visa" variant="inline" compact className="px-1 pb-2" />
     </div>
   );
 }

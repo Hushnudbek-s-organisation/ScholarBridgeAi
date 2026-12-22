@@ -6870,7 +6870,11 @@
     "empty": "Нет задач, соответствующих этому фильтру.",
     "dueOn": "Срок: {date}",
     "deleteTask": "Удалить задачу",
-    "filterTasks": "Фильтр задач"
+    "filterTasks": "Фильтр задач",
+    "inWeek": "Через неделю",
+    "thisWeek": "Ближайшие 7 дней",
+    "pendingOn": "{date} · осталось {count}",
+    "saveFailed": "Не удалось сохранить изменения. Повторите попытку."
   },
   "parentDashboard": {
     "title": "Доступ для родителей",
@@ -6951,7 +6955,13 @@
       "university": "Университет",
       "milestone": "Задача",
       "application": "Заявка",
-      "test": "Тест"
+      "test": "Тест",
+      "document": "Срок действия документа",
+      "departure": "Отъезд",
+      "offer": "Ответ на предложение",
+      "deposit": "Депозит",
+      "recommendation": "Рекомендация",
+      "requirement": "Требование к заявке"
     },
     "urgency": {
       "critical": "Срочно",
@@ -6981,7 +6991,11 @@
       "decision": "Решение",
       "withdrawn": "Отозвано",
       "other": "Статус недоступен",
-      "noDeadlineOnFile": "Срок не указан"
+      "noDeadlineOnFile": "Срок не указан",
+      "accepted": "Зачисление одобрено",
+      "rejected": "Отказ",
+      "waitlisted": "В списке ожидания",
+      "deferred": "Решение отложено"
     },
     "testTitle": "Тест {test}",
     "testAtLocation": "Тест {test} · {location}",
@@ -7032,6 +7046,11 @@
     "details": "Подробнее",
     "detailsFor": "Подробнее · {title}",
     "monthCalendar": "Календарь на месяц",
+    "monthOverview": "Сводка за месяц",
+    "monthTotal": "Всего",
+    "monthEmpty": "В этом месяце сроков нет.",
+    "busiestDay": "Самый загруженный день",
+    "featuredDate": "Дата срока",
     "calendarPrevious": "Предыдущий месяц",
     "calendarNext": "Следующий месяц",
     "calendarDay": "{date}, {count, plural, one {# срок} few {# срока} many {# сроков} other {# срока}}",
@@ -7049,8 +7068,21 @@
       "scholarship": "Открыть стипендии",
       "test": "Открыть тесты",
       "milestone": "Открыть задачи",
-      "university": "Открыть университеты"
-    }
+      "university": "Открыть университеты",
+      "document": "Открыть документы",
+      "departure": "Открыть план отъезда",
+      "offer": "Открыть предложения",
+      "deposit": "Открыть предложения",
+      "recommendation": "Открыть рекомендации",
+      "requirement": "Открыть требования"
+    },
+    "upNext": "Ближайшие сроки",
+    "selectedEmpty": "На этот день планов нет.",
+    "automatic": "Даты обновляются при изменении заявки, теста, задачи или документа.",
+    "taskAdded": "Задача добавлена в календарь",
+    "partial": "Не все даты удалось загрузить.",
+    "nextDate": "К ближайшему сроку",
+    "plannedDeparture": "Запланированный отъезд"
   },
   "consultingPanel": {
     "title": "Индивидуальная консультация",

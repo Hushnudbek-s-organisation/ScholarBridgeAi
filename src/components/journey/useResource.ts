@@ -16,7 +16,7 @@
  * unmounted panel) and exposes an explicit `reload` for event handlers.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
-import { cachedFetchJson, invalidateClientCache } from "@/lib/clientCache";
+import { cachedFetchJson, invalidateClientCache, peekClientJson } from "@/lib/clientCache";
 
 export interface Resource<T> {
   data: T;
@@ -36,9 +36,16 @@ const sameDependencies=(a:React.DependencyList,b:React.DependencyList)=>a.length
 export function useResource<T>(
   fetcher: () => Promise<T>,
   deps: React.DependencyList,
-  options: { initial: T; errorFallback?: string; enabled?: boolean }
+  options: { initial: T; errorFallback?: string; enabled?: boolean; preloadedUrl?: string }
 ): Resource<T> {
-  const [state,setState]=useState(()=>({data:options.initial,dataDeps:deps,error:null as string|null,errorDeps:deps,loading:true}));
+  // A request started during navigation can finish before the screen's
+  // JavaScript arrives. Skip a loading frame only for that exact, fresh URL.
+  // The normal effect still reconciles reads invalidated during mount.
+  const [state,setState]=useState(()=>{
+    const ready = options.preloadedUrl && options.enabled !== false ? peekClientJson<T>(options.preloadedUrl) : undefined;
+    return {data:ready === undefined ? options.initial : ready, dataDeps:deps,
+      error:null as string|null, errorDeps:deps, loading:ready === undefined};
+  });
   const sequence=useRef(0);
   const invalidateRequests=useCallback(()=>{sequence.current++;},[]);
   const latest=useRef({fetcher,deps,options});
@@ -54,7 +61,9 @@ export function useResource<T>(
     void (async()=>{
       try{
         const data=await current.fetcher();
-        if(live&&request===sequence.current)setState({data,dataDeps:current.deps,error:null,errorDeps:current.deps,loading:false});
+        if(live&&request===sequence.current)setState(previous =>
+          !previous.loading && !previous.error && previous.data === data && sameDependencies(previous.dataDeps, current.deps)
+            ? previous : {data,dataDeps:current.deps,error:null,errorDeps:current.deps,loading:false});
       }catch(error){
         if(live&&request===sequence.current)setState(previous=>({...previous,error:message(error,current.options.errorFallback??"Something went wrong"),errorDeps:current.deps,loading:false}));
       }

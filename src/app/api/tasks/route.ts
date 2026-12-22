@@ -5,6 +5,7 @@ import { applicationTasks, universities } from "@/db/schema";
 import { eq } from "drizzle-orm";
 import { clampString, positiveInt, readJsonBody } from "@/lib/request";
 import { localeFromRequest } from "@/lib/engineText";
+import { calendarDate } from "@/lib/examRecords";
 import { localizeTaskRow } from "@/lib/catalogLocalizer";
 
 /**
@@ -14,7 +15,6 @@ import { localizeTaskRow } from "@/lib/catalogLocalizer";
  */
 
 const BODY_LIMIT = 16 * 1024;
-const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
 function authError(access: { error: string; code: string; status: number }) {
   return NextResponse.json({ error: access.error, code: access.code }, { status: access.status });
@@ -23,8 +23,7 @@ function authError(access: { error: string; code: string; status: number }) {
 /** A calendar date (YYYY-MM-DD) or undefined when not supplied; null when invalid. */
 function parseDueDate(value: unknown): string | undefined | null {
   if (value === undefined) return undefined;
-  if (typeof value !== "string" || !DATE_RE.test(value) || Number.isNaN(Date.parse(value))) return null;
-  return value;
+  return calendarDate(value) ? value : null;
 }
 
 export async function GET(req: Request) {
@@ -58,7 +57,7 @@ export async function GET(req: Request) {
     // Localize seeded demo-task titles/categories for the caller's language;
     // user-created tasks are personal notes and pass through verbatim.
     const locale = localeFromRequest(req);
-    return NextResponse.json({ tasks: tasks.map((task) => localizeTaskRow(task, locale)) });
+    return NextResponse.json({ tasks: tasks.map((task) => ({ ...localizeTaskRow(task, locale), categoryKey: task.category })) });
   } catch (error) {
     console.error("GET /api/tasks error:", error);
     return NextResponse.json({ error: "Failed to fetch application tasks" }, { status: 500 });

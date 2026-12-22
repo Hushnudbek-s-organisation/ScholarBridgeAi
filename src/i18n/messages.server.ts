@@ -23,18 +23,28 @@ export function messagesFor(locale: string | null | undefined): Messages {
   return (locale && dictionaries[locale]) || en;
 }
 
-/**
- * What a `LocaleProvider` should receive. English is already inside the client
- * bundle, so sending it again would only grow the page payload — this returns
- * `null` for it and the full dictionary for the other two.
- */
+/** Routes that need the complete dictionary during server rendering. */
 export function clientMessagesFor(locale: string | null | undefined): Messages | null {
   const code = locale && dictionaries[locale] ? locale : "en";
   return dictionaries[code];
 }
 
-/** Root front door has its own bundled bootstrap; no duplicated English RSC payload. */
-export function shellMessagesFor(locale:string|null|undefined):Messages|null{return !locale||locale==="en"?null:messagesFor(locale);}
+/** Keep the same translation tiers that rendered /?start=1 before splitting
+ * the entry bundle. English used the bootstrap tier, whereas the other
+ * locales also received the optional feature namespaces. */
+export function onboardingMessagesFor(locale: string): Messages {
+  const {
+    common, countryNames, degrees, onboarding, profile, studyInterest,
+    careerDiscovery, careers, journey,
+  } = messagesFor(locale);
+  return {
+    ...landingMessagesFor(locale),
+    common, countryNames, degrees, onboarding, profile,
+    ...(locale === "en" ? {} : { studyInterest, careerDiscovery, careers }),
+    journey: Object.fromEntries(Object.entries(journey).filter(([key]) =>
+      /^(careerTitle|careerBlurb|ui|ccLoadError)/.test(key))),
+  } as Messages;
+}
 
 /** These routes render their content on the server. Only their client controls need messages. */
 export function publicMessagesFor(locale: string, ...extra: (keyof Messages)[]): Messages {
@@ -44,6 +54,9 @@ export function publicMessagesFor(locale: string, ...extra: (keyof Messages)[]):
 }
 
 export function landingMessagesFor(locale: string): Messages {
-  const { landing, picker, telegram, theme, appError } = messagesFor(locale);
-  return { landing: { navAria: landing.navAria, signIn: landing.signIn }, picker, telegram, theme, appError } as Messages;
+  const { landing, picker, telegram, theme, appError, journey } = messagesFor(locale);
+  return {
+    landing: { navAria: landing.navAria, signIn: landing.signIn },
+    picker, telegram, theme, appError, journey: { ccLoadError: journey.ccLoadError },
+  } as Messages;
 }

@@ -19,6 +19,7 @@ import { selectDashboardActions } from "@/lib/dashboardActions";
 import { CountryFlag } from "@/components/CountryFlag";
 import { useTranslations } from "next-intl";
 import { getJson, useResource } from "./useResource";
+import { dashboardUrl } from "@/lib/dashboardUrl";
 import { AnimatePresence, m as Motion, useReducedMotion } from "framer-motion";
 import { formatMoney } from "@/lib/format";
 import { MatchEvidenceBadge } from "@/components/MatchEvidenceBadge";
@@ -652,15 +653,20 @@ export function JourneyControlCenter({
   const [showAllDeadlines, setShowAllDeadlines] = useState(false);
   const [showAllReadiness, setShowAllReadiness] = useState(false);
   const [showAllPhases, setShowAllPhases] = useState(false);
+  // The detailed journey includes charts, recommendations and rewards.
+  // Build it on first expansion and retain its state on later toggles.
+  const [detailsReady, setDetailsReady] = useState(false);
   // The version is part of the URL AND of the effect dependencies: the shared
   // 15-second GET cache is keyed by URL, so an edited profile can never be
   // answered with the previous GPA / IELTS / budget instead of a fresh read.
-  const versionParam = profileVersion ? `&v=${encodeURIComponent(profileVersion)}` : "";
-  const load = useCallback(async () => getJson<JourneyDashboard>(`/api/dashboard?profileId=${profileId}${versionParam}`, t("ccLoadError")), [profileId, versionParam, t]);
+  const url = profileId ? dashboardUrl(profileId, profileVersion) : undefined;
+  const load = useCallback(() => url
+    ? getJson<JourneyDashboard>(url, t("ccLoadError"))
+    : Promise.resolve(null), [url, t]);
   const resource = useResource<JourneyDashboard | null>(
-    () => profileId ? load() : Promise.resolve(null),
+    load,
     [profileId, profileVersion],
-    { initial: null, errorFallback: t("ccLoadError") }
+    { initial: null, errorFallback: t("ccLoadError"), preloadedUrl: url }
   );
   const { error, reload: refresh } = resource;
   const data = resource.data;
@@ -796,9 +802,11 @@ export function JourneyControlCenter({
         remaining={remainingSteps}
       />
 
-      <details className="sb-dashboard-disclosure">
+      <details className="sb-dashboard-disclosure" onToggle={event => {
+        if (event.currentTarget.open) setDetailsReady(true);
+      }}>
         <summary className="cursor-pointer font-semibold">{t("overviewJourneyDetails")}</summary>
-        <div className="mt-4 space-y-5">
+        {detailsReady && <div className="mt-4 space-y-5">
 
       <JourneyCard tone="hero">
         <div className="grid min-w-0 grid-cols-1 gap-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-start sm:gap-5">
@@ -1347,7 +1355,7 @@ export function JourneyControlCenter({
       </JourneyCard>
       {starterActivity.applications === 0 && !starterComplete && <DashboardStarterHelp key={data.profile.id} profileId={data.profile.id} activity={starterActivity} onNavigateTab={onNavigateTab}/>}
       {afterOverview && <details className="sb-dashboard-disclosure"><summary>{t("overviewRewards")}</summary>{afterOverview}</details>}
-        </div>
+        </div>}
       </details>
     </div>
   );

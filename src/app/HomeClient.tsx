@@ -3,7 +3,7 @@
 import {rememberPlace,lastPlace} from "@/lib/returnPath";
 import React, { useState, useEffect, useCallback, useRef } from "react";
 import dynamic from "next/dynamic";
-import { loadUniversityExplorer, loadScholarshipHub, loadVisaSpeakingAssistant } from "@/components/hubs/loadScreens";
+import { loadUniversityExplorer, loadScholarshipHub, loadVisaSpeakingAssistant, loadPractice, loadCalendar, loadTasks } from "@/components/hubs/loadScreens";
 import { useTranslations } from "next-intl";
 import type { StudentProfile } from "@/components/Navbar";
 import type { SavedUniversityItem, SavedScholarshipItem } from "@/components/ApplicationTracker";
@@ -13,8 +13,8 @@ import { FlightLanding } from "@/components/landing/FlightLanding";
 // mount delayed it even after prewarming; keep its code ready, but not mounted.
 import { ProfilePicker } from "@/components/ProfilePicker";
 import { LocaleProvider, useLocaleContext } from "@/i18n/LocaleProvider";
-import { defaultLocale, type Locale } from "@/i18n/config";
-import { loadMessages, loadShellMessages, withFeatureMessages, type Messages } from "@/i18n/messages";
+import { defaultLocale, isLocale, type Locale } from "@/i18n/config";
+import { englishMessages, loadShellMessages, withFeatureMessages, type Messages } from "@/i18n/messages";
 import { getLocaleCookie } from "@/i18n/locale";
 import { trackScreen } from "@/lib/tracker";
 import { scheduleWhenIdle } from "@/lib/idle";
@@ -23,6 +23,7 @@ import { invalidateClientCache } from "@/lib/clientCache";
 import { profileFromSessionEnvelope } from "@/lib/authenticatedProfile";
 import {useResource,getJson} from "@/components/journey/useResource";
 import { profileMatchFingerprint } from "@/lib/profileMatchFingerprint";
+import { dashboardUrl, datesUrl } from "@/lib/dashboardUrl";
 import { loadBootConfig } from "@/lib/bootConfig";
 import { announceSchollyPointsChanged } from "@/lib/scholly-points-client";
 import { PageTransition } from "@/components/motion";
@@ -36,7 +37,6 @@ import {
 import { AppNote } from "@/components/AppNote";
 import styles from "./HomeClient.module.css";
 import { TelegramNudge } from "@/components/telegram/TelegramNudge";
-import { DailyStreakCard } from "@/components/DailyStreakCard";
 import { PanelSkeleton } from "@/components/ui/PanelSkeleton";
 import {
   SESSION_RESTORE_MAX_ATTEMPTS,
@@ -60,6 +60,7 @@ const ProfileModal = dynamic(() => import("@/components/ProfileModal").then((m) 
 const OnboardingWizard = dynamic(() => import("@/components/OnboardingWizard").then((m) => m.OnboardingWizard), { loading: panelLoading });
 const loadDashboard = () => import("@/components/journey/JourneyControlCenter").then((m) => m.JourneyControlCenter);
 const JourneyControlCenter = dynamic(loadDashboard, { loading: panelLoading });
+const DailyStreakCard = dynamic(() => import("@/components/DailyStreakCard").then(m => m.DailyStreakCard));
 const PaymentsSection = dynamic(() => withFeatureMessages(import("@/components/PaymentsSection").then((m) => m.PaymentsSection)), { loading: panelLoading });
 const RewardsSection = dynamic(() => withFeatureMessages(import("@/components/RewardsSection").then((m) => m.RewardsSection)), { loading: panelLoading });
 const StudyMap = dynamic(() => import("@/components/StudyMap").then((m) => m.StudyMap), { loading: panelLoading });
@@ -80,14 +81,14 @@ const SessionsPanel = dynamic(() => withFeatureMessages(import("@/components/Ses
 const UniversitiesHub = dynamic(() => withFeatureMessages(import("@/components/hubs").then((m) => m.UniversitiesHub)));
 const ScholarshipsHub = dynamic(() => withFeatureMessages(import("@/components/hubs").then((m) => m.ScholarshipsHub)));
 const StudyPlanHub = dynamic(() => withFeatureMessages(import("@/components/hubs").then((m) => m.StudyPlanHub)));
-const TasksHub = dynamic(() => withFeatureMessages(import("@/components/hubs").then((m) => m.TasksHub)));
+const TasksHub = dynamic(() => import("@/components/hubs").then((m) => m.TasksHub), { loading: panelLoading });
 const ProfileHub = dynamic(() => withFeatureMessages(import("@/components/hubs").then((m) => m.ProfileHub)));
 const FundingHub = dynamic(() => withFeatureMessages(import("@/components/hubs").then((m) => m.FundingHub)));
 const ApplicationsHub = dynamic(() => withFeatureMessages(import("@/components/hubs").then((m) => m.ApplicationsHub)));
 const MaterialsHub = dynamic(() => withFeatureMessages(import("@/components/hubs").then((m) => m.MaterialsHub)));
 const OffersHub = dynamic(() => withFeatureMessages(import("@/components/hubs").then((m) => m.OffersHub)));
 const PostAdmissionFundingHub = dynamic(() => withFeatureMessages(import("@/components/hubs").then((m) => m.PostAdmissionFundingHub)));
-const VisaHub = dynamic(() => withFeatureMessages(import("@/components/hubs").then((m) => m.VisaHub)));
+const VisaHub = dynamic(() => import("@/components/hubs").then((m) => m.VisaHub), { loading: panelLoading });
 const GuidanceHub = dynamic(() => withFeatureMessages(import("@/components/hubs").then((m) => m.GuidanceHub)));
 const CommunityHub = dynamic(() => withFeatureMessages(import("@/components/hubs").then((m) => m.CommunityHub)));
 
@@ -277,7 +278,6 @@ export function Home({
   saveIntent = null,
   initialLocale = defaultLocale,
   initialMessages = null,
-  deferredMessages = false,
   flightMarkup,
 }: {
   hasSessionCookie?: boolean;
@@ -296,9 +296,8 @@ export function Home({
   saveIntent?: { kind: "university" | "scholarship"; id: number } | null;
   /** Locale the server resolved from the cookie — keeps SSR and hydration in one language. */
   initialLocale?: Locale;
-  /** That locale's dictionary when it is not English (English is bundled). */
+  /** Just the messages for the initial screen. */
   initialMessages?: Messages | null;
-  deferredMessages?: boolean;
   flightMarkup: string;
 }) {
   // The open destination (one of the fourteen) and, inside a multi-tab
@@ -320,10 +319,13 @@ export function Home({
     let screen: Promise<unknown>;
     if (section === "universities" && pane === "search") screen = loadUniversityExplorer();
     else if (section === "scholarships" && pane === "browse") screen = loadScholarshipHub();
-    else if (section === "visa" && pane === "speaking") screen = loadVisaSpeakingAssistant();
+    else if (section === "visa" && pane === "speaking") screen = Promise.all([loadPractice(), loadVisaSpeakingAssistant()]);
+    else if (section === "tasks" && pane === "tasks") screen = loadTasks();
+    else if (section === "tasks" && pane === "deadlines") screen = loadCalendar();
     else return;
     void screen.catch(() => {});
-    void withFeatureMessages(import("@/components/hubs")).catch(() => {});
+    const hub = import("@/components/hubs");
+    void (section === "tasks" || section === "visa" ? hub : withFeatureMessages(hub)).catch(() => {});
   }, []);
   const onNavigationIntent = useCallback((id: string) => {
     if (!canSpeculate()) return;
@@ -446,7 +448,7 @@ export function Home({
         ? `#${target.section}`
         : `#${target.section}/${target.pane}`;
       writeShellHash(want);
-      window.scrollTo({ top: 0, behavior: "smooth" });
+      window.scrollTo({ top: 0, behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth" });
     }
   }, [openProfileModal, prewarmSearch, writeShellHash]);
 
@@ -573,17 +575,36 @@ export function Home({
     void fetchSavedUniversities(profileId);void fetchSavedScholarships(profileId);
   },[fetchSavedUniversities,fetchSavedScholarships]);
 
-  // Keep shell-level profile summaries in sync with task workflows that may
-  // update linked saved-item context; ignore events for another active profile.
+  // All producers of tasks-updated write tasks only. Their changes affect
+  // dates and the task badge, never either saved catalogue list.
   useEffect(() => {
     const onTasksUpdated = (event: Event) => {
-      const detail = (event as CustomEvent<{ profileId?: number }>).detail;
-      const id = Number(detail?.profileId);
-      if (Number.isSafeInteger(id) && id > 0 && id === activeProfile?.id) hydrateProfileData(id);
+      const id = (event as CustomEvent<{ profileId?: number }>).detail?.profileId;
+      if (id && id === activeProfile?.id) invalidateClientCache("/api/deadlines?", id);
     };
     window.addEventListener("scholarbridge:tasks-updated", onTasksUpdated);
     return () => window.removeEventListener("scholarbridge:tasks-updated", onTasksUpdated);
-  }, [activeProfile?.id, hydrateProfileData]);
+  }, [activeProfile?.id]);
+
+  // Overlap the first data read with the dashboard code and locale. Only
+  // call this after server authentication and when this is the next screen.
+  // The mounted panel reuses the same promise. Failed reads are evicted.
+  const dashboardError = initialMessages?.journey?.ccLoadError ?? englishMessages.journey.ccLoadError;
+  const startDashboardRead = useCallback((profile: StudentProfile) => {
+    if (!profile.onboardingCompleted) return;
+    void getJson(dashboardUrl(profile.id, profileMatchFingerprint(profile)), dashboardError).catch(() => {});
+  }, [dashboardError]);
+
+  // Only overlap personal data with code after an authenticated student has
+  // navigated to a visible calendar. A hover still requests public code only.
+  const calendarOwner = view === "app" && activeProfile?.onboardingCompleted &&
+    activeTab === "tasks" && activePane === "deadlines" && !hiddenNav.includes("tasks") &&
+    visiblePanes("tasks", hiddenNav).some(item => item.id === "deadlines") ? activeProfile.id : null;
+  useEffect(() => {
+    if (!calendarOwner) return;
+    const locale = document.documentElement.lang;
+    void getJson(datesUrl(calendarOwner, isLocale(locale) ? locale : initialLocale), dashboardError).catch(() => {});
+  }, [calendarOwner, initialLocale, dashboardError]);
 
   /** Load the full profile list — only used by the profile picker. */
   const loadAllProfiles = useCallback(async () => {
@@ -613,7 +634,7 @@ export function Home({
       const lastAttempt = SESSION_RESTORE_MAX_ATTEMPTS - 1;
       for (let attempt = 0; attempt < SESSION_RESTORE_MAX_ATTEMPTS; attempt++) {
         try {
-          res = await fetch("/api/auth/session", { cache: "no-store" });
+          res = await fetch("/api/auth/session", { cache: "no-store", priority: "high" });
           data = await res.json().catch(() => ({}));
           if (!shouldRetrySessionRestore(res.status, data.code, attempt)) break;
         } catch (err) {
@@ -636,6 +657,7 @@ export function Home({
         // Deep link (#universities/outlook, #vault, #payments …) wins over the
         // default destination. Unknown/foreign ids fall back to the dashboard.
         const linked = targetFromHash();
+        if (!linked || linked.section === "dashboard") startDashboardRead(data.profile);
         if (linked && (linked.section !== "admin" || data.profile.isAdmin)) {
           prewarmSearch(linked);
           setActiveTabState(linked.section);
@@ -644,12 +666,18 @@ export function Home({
         }
         // Defer non-critical background sweeps until the browser is idle so they
         // never compete with initial route hydration or catalogue fetches.
+        const notifyInbox = () => window.dispatchEvent(new CustomEvent("scholarbridge:notifications-updated", {
+          detail: { profileId: storedId },
+        }));
         const runDeferredSweeps = () => {
+          if (savedOwnerRef.current !== storedId) return;
           try {
             fetch("/api/notifications/sweep", {
               method: "POST",
               headers: { "Content-Type": "application/json" },
               body: JSON.stringify({ profileId: storedId }),
+            }).then(async res => {
+              if (res.ok && (await res.json()).created > 0) notifyInbox();
             }).catch(() => {});
           } catch {
             // ignore
@@ -659,16 +687,23 @@ export function Home({
               method: "POST",
               headers: { "Content-Type": "application/json" },
               body: JSON.stringify({ profileId: storedId }),
-            }).then((res) => {
+            }).then(async (res) => {
               if (res.ok) {
-                window.dispatchEvent(new CustomEvent("scholarbridge:tasks-updated", { detail: { profileId: storedId } }));
+                const result = await res.json();
+                if (!result.generated) return;
+                notifyInbox();
+                window.dispatchEvent(new CustomEvent("scholarbridge:tasks-updated", {
+                  detail: { profileId: storedId, source: "roadmap-generation" },
+                }));
               }
             }).catch(() => {});
           } catch {
             // ignore
           }
         };
-        scheduleWhenIdle(runDeferredSweeps, 1800);
+        // Idle callbacks can fire while the dashboard request is still in
+        // flight. Give the first data and navigation reads a head start.
+        scheduleWhenIdle(runDeferredSweeps, 1800, !linked || linked.section === "dashboard" ? 1400 : 350);
         setRestoreError(null);
         return;
       }
@@ -700,7 +735,7 @@ export function Home({
       return;
     }
     setView("landing");
-  }, [hydrateProfileData, openProfileModal, rememberProfile, prewarmSearch]);
+  }, [hydrateProfileData, openProfileModal, rememberProfile, prewarmSearch, startDashboardRead]);
 
   // Keep the URL hash in step with the open section so the browser Back
   // button works and a section can be shared/bookmarked (#scholarships).
@@ -806,14 +841,18 @@ export function Home({
     // endpoint and never show the "session unavailable" screen to a visitor
     // who was never signed in.
     if (!hasSessionCookie) return;
-    void loadNavbar().catch(() => {});
-    const linked = targetFromHash();
-    if (!linked || linked.section === "dashboard") void loadDashboard().catch(() => {});
-    else prewarmSearch(linked);
-    const timer = window.setTimeout(() => {
+    let mounted = true;
+    // Queue authentication ahead of optional screen downloads on constrained
+    // connections. A discarded Strict Mode mount still sends no second probe.
+    queueMicrotask(() => {
+      if (!mounted) return;
       void loadStoredProfile();
-    }, 0);
-    return () => window.clearTimeout(timer);
+      void loadNavbar().catch(() => {});
+      const linked = targetFromHash();
+      if (!linked || linked.section === "dashboard") void loadDashboard().catch(() => {});
+      else prewarmSearch(linked);
+    });
+    return () => { mounted = false; };
   }, [hasSessionCookie, loadStoredProfile, prewarmSearch]);
 
   /** Open the profile picker for sign-in or switching accounts. */
@@ -829,19 +868,14 @@ export function Home({
 
   useEffect(() => {
     if (!isPickerOpen || activeProfile || !canSpeculate()) return;
-    // Give the form the first paint. Only request a dictionary needed for
-    // the dashboard. English already has all of its dashboard copy.
+    // Keep the sign-in form immediate. Warm only the next screen and its
+    // locale, leaving unrelated features until the user opens them.
     return scheduleWhenIdle(() => {
-      const shell = Promise.all([loadNavbar(), loadDashboard()]);
       const locale = getLocaleCookie();
-      if (deferredMessages && (locale === "uz" || locale === "ru")) void loadShellMessages(locale).catch(() => {});
-      // Translations for secondary panels can follow the critical shell
-      // instead of competing with the sign-in request or first dashboard.
-      void shell.then(() => {
-        if (locale === "en") return loadMessages(locale);
-      }).catch(() => {});
+      void Promise.all([loadNavbar(), loadDashboard(), loadShellMessages(isLocale(locale) ? locale : initialLocale)])
+        .catch(() => {});
     }, 100);
-  }, [activeProfile, deferredMessages, isPickerOpen]);
+  }, [activeProfile, initialLocale, isPickerOpen]);
 
   /** Only fresh, successful same-origin auth responses enter this path.
    * Device-history selections must use handlePickProfile below instead. */
@@ -856,6 +890,7 @@ export function Home({
       // ignore
     }
     hydrateProfileData(p.id);
+    if (!p.isAdmin) startDashboardRead(p);
     setIsPickerOpen(false);
     setView("app");
     setActiveTab(p.isAdmin ? "admin" : "dashboard");
@@ -1177,7 +1212,7 @@ export function Home({
 
   // ---- Restore a returning student's session before showing the landing page ----
   if (view === "restoring") {
-    return <LocaleProvider initialLocale={initialLocale} initialMessages={initialMessages} loadFullMessages={deferredMessages}><SessionRestoreLoader /></LocaleProvider>;
+    return <LocaleProvider initialLocale={initialLocale} initialMessages={initialMessages} loadFullMessages><SessionRestoreLoader /></LocaleProvider>;
   }
 
   // ---- First visit: English landing page ----
@@ -1206,7 +1241,7 @@ export function Home({
   // ---- Brand-new visitor: explore before creating a profile ----
   if (view === "wizard") {
     return (
-      <LocaleProvider initialLocale={initialLocale} initialMessages={initialMessages} loadFullMessages={deferredMessages} loadingFallback={<SessionRestoreLoader />}>
+      <LocaleProvider initialLocale={initialLocale} initialMessages={initialMessages} loadFullMessages={!initialMessages?.onboarding} loadingFallback={<SessionRestoreLoader />}>
         <div className="min-h-screen bg-slate-50 px-4 pt-3 pb-[calc(1rem+env(safe-area-inset-bottom))] sm:py-10">
           <OnboardingWizard
             profile={null}
@@ -1220,7 +1255,7 @@ export function Home({
   }
 
   return (
-    <LocaleProvider initialLocale={initialLocale} initialMessages={initialMessages} loadFullMessages={deferredMessages} loadingFallback={<SessionRestoreLoader />}>
+    <LocaleProvider initialLocale={initialLocale} initialMessages={initialMessages} loadFullMessages loadingFallback={<SessionRestoreLoader />}>
       {/* Content responds to the current profile’s navigation preference. */}
       <div data-settings-active={activeTab === "notifications" || undefined} className="min-h-screen bg-slate-50 flex flex-col font-sans">
       <Navbar
@@ -1246,7 +1281,9 @@ export function Home({
       />
 
       <div className="sb-shell-body flex-1 min-w-0 flex flex-col">
-      <main id="main-content" tabIndex={-1} className="sb-dock-clearance flex-1 w-full px-3 pt-3 sm:px-6 sm:pt-4 lg:px-8">
+      <main id="main-content" tabIndex={-1}
+        aria-busy={activeTab === "dashboard" && activeProfile?.onboardingCompleted && resolvedDashboardProfile !== activeProfile.id || undefined}
+        className="sb-dock-clearance flex-1 w-full px-3 pt-3 aria-busy:min-h-svh sm:px-6 sm:pt-4 lg:px-8">
         <div className="mx-auto w-full max-w-screen-2xl">
         {/*
           The new-account reminder lives in the shell, not in one tab: in the

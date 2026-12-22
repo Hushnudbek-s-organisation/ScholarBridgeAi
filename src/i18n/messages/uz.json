@@ -6870,7 +6870,11 @@
     "empty": "Bu filtrga mos vazifalar yo‘q.",
     "dueOn": "Muddat: {date}",
     "deleteTask": "Vazifani o‘chirish",
-    "filterTasks": "Vazifalarni filtrlash"
+    "filterTasks": "Vazifalarni filtrlash",
+    "inWeek": "Bir haftadan keyin",
+    "thisWeek": "Keyingi 7 kun",
+    "pendingOn": "{date} · {count} ta vazifa",
+    "saveFailed": "O‘zgarishlarni saqlab bo‘lmadi. Qayta urinib ko‘ring."
   },
   "parentDashboard": {
     "title": "Ota-onalar bilan ulashish",
@@ -6951,7 +6955,13 @@
       "university": "Universitet",
       "milestone": "Vazifa",
       "application": "Ariza",
-      "test": "Test"
+      "test": "Test",
+      "document": "Hujjat muddati",
+      "departure": "Jo‘nab ketish",
+      "offer": "Taklifga javob",
+      "deposit": "Depozit",
+      "recommendation": "Tavsiyanoma",
+      "requirement": "Ariza talabi"
     },
     "urgency": {
       "critical": "Juda yaqin",
@@ -6981,7 +6991,11 @@
       "decision": "Qaror",
       "withdrawn": "Bekor qilingan",
       "other": "Holati mavjud emas",
-      "noDeadlineOnFile": "Muddat ko‘rsatilmagan"
+      "noDeadlineOnFile": "Muddat ko‘rsatilmagan",
+      "accepted": "Qabul qilindi",
+      "rejected": "Rad etildi",
+      "waitlisted": "Kutish ro‘yxatida",
+      "deferred": "Qaror keyinga qoldirildi"
     },
     "testTitle": "{test} testi",
     "testAtLocation": "{test} testi · {location}",
@@ -7032,6 +7046,11 @@
     "details": "Batafsil",
     "detailsFor": "Batafsil · {title}",
     "monthCalendar": "Oy taqvimi",
+    "monthOverview": "Oy bo‘yicha xulosa",
+    "monthTotal": "Jami",
+    "monthEmpty": "Bu oyda muddatlar yo‘q.",
+    "busiestDay": "Eng band kun",
+    "featuredDate": "Muddat sanasi",
     "calendarPrevious": "Oldingi oy",
     "calendarNext": "Keyingi oy",
     "calendarDay": "{date}, {count} ta muddat",
@@ -7049,8 +7068,21 @@
       "scholarship": "Grantlarni ochish",
       "test": "Testlarni ochish",
       "milestone": "Vazifalarni ochish",
-      "university": "Universitetlarni ochish"
-    }
+      "university": "Universitetlarni ochish",
+      "document": "Hujjatlarni ochish",
+      "departure": "Safar rejasini ochish",
+      "offer": "Takliflarni ochish",
+      "deposit": "Takliflarni ochish",
+      "recommendation": "Tavsiyanomalarni ochish",
+      "requirement": "Talablarni ochish"
+    },
+    "upNext": "Yaqin muddatlar",
+    "selectedEmpty": "Bu kunga hali reja yo‘q.",
+    "automatic": "Ariza, test, vazifa yoki hujjatni tahrirlasangiz, sanalar ham yangilanadi.",
+    "taskAdded": "Vazifa taqvimga qo‘shildi",
+    "partial": "Ba’zi sanalarni yuklab bo‘lmadi.",
+    "nextDate": "Eng yaqin muddatga o‘tish",
+    "plannedDeparture": "Rejalashtirilgan safar"
   },
   "consultingPanel": {
     "title": "Yakka tartibdagi maslahat",

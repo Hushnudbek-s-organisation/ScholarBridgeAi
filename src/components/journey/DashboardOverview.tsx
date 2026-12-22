@@ -1,11 +1,12 @@
 "use client";
 
+import { DashboardDates } from "../calendar/DashboardDates";
 import { SpeakingShortcut } from "../visa/SpeakingShortcut";
 import {DashboardTools} from "./DashboardTools";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import {
-  ArrowRight, Bookmark, LayoutGrid, CalendarDays, CheckCircle2, ChevronLeft, ChevronRight,
+  ArrowRight, Bookmark, LayoutGrid, CalendarDays, CheckCircle2, ChevronRight,
   Circle, FileCheck2, ListChecks, Sparkles, Target,
 } from "lucide-react";
 import Image from "next/image";
@@ -127,10 +128,7 @@ export function DashboardOverview({ showSpeaking, onResume,data, primaryTitle, p
   getStepDetail: (step: JourneyDashboard["nextSteps"][number]) => string;
 }) {
   const t = useTranslations("journey");
-  const tDeparture = useTranslations("departure");
   const locale = useLocale();
-  const [month, setMonth] = useState(() => new Date(new Date().getFullYear(), new Date().getMonth(), 1));
-  const [selectedDate, setSelectedDate] = useState(() => dateKey(new Date()));
   const [recommendationTab, setRecommendationTab] = useState<"universities" | "scholarships" | "opportunities">("universities");
   const [mission, setMission] = useState<MissionView | null>(null);
   const [missionError, setMissionError] = useState(false);
@@ -237,25 +235,6 @@ export function DashboardOverview({ showSpeaking, onResume,data, primaryTitle, p
     missionHeading.current?.focus();
   }
 
-  const monthDays = useMemo(() => {
-    const offset = (new Date(month.getFullYear(), month.getMonth(), 1).getDay() + 6) % 7;
-    const count = new Date(month.getFullYear(), month.getMonth() + 1, 0).getDate();
-    return [...Array(offset).fill(null), ...Array.from({ length: count }, (_, i) => i + 1)];
-  }, [month]);
-  const monthLabel = locale === "uz"
-    ? ["Yanvar","Fevral","Mart","Aprel","May","Iyun","Iyul","Avgust","Sentabr","Oktabr","Noyabr","Dekabr"][month.getMonth()] + " " + month.getFullYear()
-    : new Intl.DateTimeFormat(locale, { month: "long", year: "numeric" }).format(month);
-  const weekdays = useMemo(() => {
-    if (locale === "uz") return ["Du","Se","Cho","Pa","Ju","Sha","Yak"];
-    const format = new Intl.DateTimeFormat(locale, { weekday: "short" });
-    return Array.from({ length: 7 }, (_, i) => format.format(new Date(2026, 0, 5 + i)));
-  },[locale]);
-  const deadlinesByDate = useMemo(() => {
-    const grouped = new Map<string, JourneyDashboard["deadlines"]>();
-    for (const item of data.deadlines) grouped.set(item.dueDate.slice(0, 10), [...(grouped.get(item.dueDate.slice(0, 10)) ?? []), item]);
-    return grouped;
-  }, [data.deadlines]);
-  const selectedDeadlines = deadlinesByDate.get(selectedDate) ?? [];
   const nextDeadline = data.schollyDeadline === undefined
     ? data.deadlines.find((deadline) =>
         deadline.daysRemaining != null && deadline.daysRemaining >= 0 && deadline.daysRemaining <= 3
@@ -313,9 +292,7 @@ export function DashboardOverview({ showSpeaking, onResume,data, primaryTitle, p
   const tasks = remaining.slice(0, 3);
   const appCounts = data.applications;
   const statusTotal = Math.max(1, appCounts.preparing + appCounts.submitted + appCounts.decision);
-  const moveMonth = (delta: number) => setMonth((current) => new Date(current.getFullYear(), current.getMonth() + delta, 1));
   const readiness = Math.max(0, Math.min(100, Math.round(data.readiness.overall)));
-  const dayLabel = (remaining: number | null) => remaining == null ? t("overviewDateSet") : t("overviewDaysLeft", { count: remaining });
 
   return <>
     <header className="sb-overview-heading">
@@ -372,33 +349,7 @@ export function DashboardOverview({ showSpeaking, onResume,data, primaryTitle, p
         </li>)}</ul>
         {tasks.length > 0 && <Button variant="unstyled" type="button" className="sbOverviewMoreLink" onClick={() => onNavigate("tasks")}>{t("overviewAllTasks")} <ArrowRight aria-hidden /></Button>}
       </section>
-      <section className="sb-overview-panel sbOverviewCalendar">
-        <h2><CalendarDays aria-hidden />{locale==="uz"?"Yaqin muddatlar":t("overviewDeadlines")}</h2>
-        <div className="sbOverviewCalendarBody">
-          <div className="sbOverviewMonthPanel">
-            <div className="sbOverviewMonthTitle">
-              <Button variant="unstyled" type="button" onClick={() => moveMonth(-1)} aria-label={t("overviewPreviousMonth")}><ChevronLeft aria-hidden /></Button>
-              <strong>{monthLabel}</strong>
-              <Button variant="unstyled" type="button" onClick={() => moveMonth(1)} aria-label={t("overviewNextMonth")}><ChevronRight aria-hidden /></Button>
-            </div>
-            <div className="sbOverviewCalendarDays">{weekdays.map((day, i) => <span key={`${day}-${i}`} className="sbOverviewWeekday">{day}</span>)}
-              {monthDays.map((day, i) => {
-                if (day == null) return <span key={`blank-${i}`} />;
-                const key = dateKey(new Date(month.getFullYear(), month.getMonth(), day));
-                const hasDeadline = (deadlinesByDate.get(key)?.length ?? 0) > 0;
-                return <Button variant="unstyled" key={key} type="button" data-selected={selectedDate === key || undefined} data-deadline={hasDeadline || undefined} onClick={() => setSelectedDate(key)} aria-pressed={selectedDate === key}>{day}</Button>;
-              })}
-            </div>
-          </div>
-          <div className="sbOverviewDeadlineDetail">
-            {selectedDeadlines.length ? selectedDeadlines.map((deadline) => <Button variant="unstyled" type="button" key={deadline.id} onClick={() => onNavigate(deadline.tab)}>
-              <strong>{deadline.kind === "departure" ? tDeparture("dateLabel") : deadline.title}</strong>
-              <span className="sbOverviewDeadlineChip" data-urgent={deadline.daysRemaining != null && deadline.daysRemaining >= 0 && deadline.daysRemaining <= 3 || undefined}>{dayLabel(deadline.daysRemaining)}</span>
-            </Button>) : <p>{t("overviewNoDeadlines")}</p>}
-            <Button variant="unstyled" className="sbOverviewOpenCalendar" type="button" onClick={() => onNavigate("tasks/deadlines")}><CalendarDays aria-hidden />{t("overviewOpenCalendar")}</Button>
-          </div>
-        </div>
-      </section>
+      <DashboardDates key={profileId} profileId={profileId} fallback={data.deadlines} onNavigate={onNavigate} />
     </div>
 
     <div className="sb-optional-dashboard contents">

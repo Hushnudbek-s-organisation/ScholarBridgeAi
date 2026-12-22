@@ -359,10 +359,10 @@ export function mountFlightLanding(root, initialLocale, authLabels) {
       };
     }
 
-    function renderWin(w, duplicate) {
+    function renderWin(w) {
       return `
-        <article class="ui-window-card liquid-glass" ${duplicate ? 'aria-hidden="true"' : ""}>
-          <button type="button" class="window-action" data-flight-start ${duplicate ? 'tabindex="-1"' : ""}
+        <article class="ui-window-card liquid-glass">
+          <button type="button" class="window-action" data-flight-start
             aria-label="${w.title} · ${I18N[currentLang].cta_create_profile}"></button>
           <div>
             <div class="window-chrome">
@@ -383,11 +383,32 @@ export function mountFlightLanding(root, initialLocale, authLabels) {
       `;
     }
 
+    // Only the looping desktop marquee needs a second set. Keep the original
+    // buttons mounted when the screen or motion preference changes.
+    const staticRows = window.matchMedia("(max-width:1024px), (pointer:coarse), (prefers-reduced-motion:reduce)");
+    const rows = [byId("marqueeRowTop"), byId("marqueeRowBottom")];
+    function syncMarqueeCopies() {
+      for (const row of rows) {
+        const copies = row.querySelectorAll('.ui-window-card[aria-hidden="true"]');
+        if (staticRows.matches) {
+          for (const copy of copies) copy.remove();
+        } else if (!copies.length) {
+          for (const card of Array.from(row.children)) {
+            const copy = card.cloneNode(true);
+            copy.setAttribute("aria-hidden", "true");
+            copy.querySelector(".window-action").tabIndex = -1;
+            row.append(copy);
+          }
+        }
+      }
+    }
+    staticRows.addEventListener("change", syncMarqueeCopies, { signal });
+
     function renderMarqueeWindows(lang) {
       const wins = getWorkspaceWindows(lang);
-      const row = cards => cards.map(w => renderWin(w, false)).join("") + cards.map(w => renderWin(w, true)).join("");
-      byId("marqueeRowTop").innerHTML = row(wins.top);
-      byId("marqueeRowBottom").innerHTML = row(wins.bottom);
+      rows[0].innerHTML = wins.top.map(renderWin).join("");
+      rows[1].innerHTML = wins.bottom.map(renderWin).join("");
+      syncMarqueeCopies();
     }
 
     // On narrow screens browsers can treat a sliver of the next card as visible.

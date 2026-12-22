@@ -16,7 +16,7 @@ import {readJsonWithSnapshotRecovery} from "./readFailure";
 
 const DEFAULT_TTL_MS = 15_000;
 
-type CacheEntry = { at: number; promise: Promise<unknown> };
+type CacheEntry = { at: number; promise: Promise<unknown>; value?: unknown };
 
 // Map lives on globalThis so Fast Refresh / multiple chunks share one cache.
 const store: Map<string, CacheEntry> =
@@ -24,15 +24,25 @@ const store: Map<string, CacheEntry> =
   new Map<string, CacheEntry>();
 (globalThis as { __sbClientCache?: Map<string, CacheEntry> }).__sbClientCache = store;
 
-/** Drop one endpoint (prefix match) or everything (no argument). */
-export function invalidateClientCache(urlPrefix?: string): void {
+/** Drop one endpoint, optionally scoped to a profile, or everything. */
+export function invalidateClientCache(urlPrefix?: string, profileId?: number): void {
   if (!urlPrefix) {
     store.clear();
     return;
   }
-  for (const key of [...store.keys()]) {
-    if (key.startsWith(urlPrefix)) store.delete(key);
+  for (const key of store.keys()) {
+    if (!key.startsWith(urlPrefix)) continue;
+    if (profileId !== undefined && new URLSearchParams(key.split("?")[1]).get("profileId") !== String(profileId)) continue;
+    store.delete(key);
   }
+}
+
+/** First render of a preloaded screen. Read the very same entry as getJson,
+ * so expiry, invalidation and a changed profile key also hide its result. */
+export function peekClientJson<T>(url: string): T | undefined {
+  if (typeof window === "undefined") return undefined;
+  const hit = store.get(url);
+  return hit && Date.now() - hit.at < DEFAULT_TTL_MS ? hit.value as T | undefined : undefined;
 }
 
 /** `GET url` → parsed JSON, deduplicated for `ttlMs` (0 disables caching). */
@@ -41,7 +51,11 @@ export function cachedFetchJson<T>(url: string, fallback: string, ttlMs: number 
   const now = Date.now();
   const hit = store.get(url);
   if (hit && now - hit.at < ttlMs) return hit.promise as Promise<T>;
-  const promise: Promise<unknown> = freshFetch(url, fallback).catch((err: unknown) => {
+  const promise: Promise<unknown> = freshFetch(url, fallback).then(value => {
+    const entry = store.get(url);
+    if (entry?.promise === promise) entry.value = value;
+    return value;
+  }).catch((err: unknown) => {
     // A failed read must not poison the cache — drop only THIS entry.
     if (store.get(url)?.promise === promise) store.delete(url);
     throw err;

@@ -18,6 +18,8 @@ import {
   testPlans,
 } from "@/db/schema";
 import { and, asc, eq, gte, inArray } from "drizzle-orm";
+import { studentDates } from "@/lib/studentDates.server";
+import { privateNoStoreJson } from "@/lib/apiResponse";
 import { statusLabel } from "@/lib/scholarshipStatus";
 import { daysUntil } from "@/lib/nextActions";
 import { parseListColumn } from "@/lib/chancing";
@@ -31,6 +33,7 @@ import { ADMISSION_PROBABILITY } from "@/lib/chancing";
 import { localeFromRequest } from "@/lib/engineText";
 import {
   localizeCountry,
+  localizeTaskRow,
   localizeMajorOrField,
   localizeScholarshipProvider,
   localizeScholarshipTitle,
@@ -169,6 +172,9 @@ export async function GET(req: Request) {
       return NextResponse.json({ error: "profileId is required" }, { status: 400 });
     }
 
+    // A calendar needs dates, not a ranking of every programme and award.
+    // The full feed remains available to the catalogue and backwards planner.
+    const personalOnly = searchParams.get("view") === "personal";
     const items: any[] = [];
     const now = new Date();
     // Feed rows are translated for the student's locale (en = source values);
@@ -178,27 +184,53 @@ export async function GET(req: Request) {
 
     // --- Private context in one parallel read: what the student saved, and
     //     the profile the scoring engines need. ---
-    const [savedSchRows, savedUnis, profileRows, appRows] = await Promise.all([
-      db.select().from(savedScholarships).where(eq(savedScholarships.profileId, profileId)),
-      db.select().from(savedUniversities).where(eq(savedUniversities.profileId, profileId)),
-      db.select().from(studentProfiles).where(eq(studentProfiles.id, profileId)),
-      db.select().from(applications).where(eq(applications.profileId, profileId)),
+    const [savedSchRows, uniRows, profileRows, appRows] = await Promise.all([
+      db.select({ scholarship: scholarships }).from(savedScholarships)
+        .innerJoin(scholarships, eq(scholarships.id, savedScholarships.scholarshipId))
+        .where(eq(savedScholarships.profileId, profileId)),
+      personalOnly
+        ? db.select({
+            id: universities.id, name: universities.name, country: universities.country,
+            programMajor: universities.programMajor, websiteUrl: universities.websiteUrl,
+            annualTuition: universities.annualTuition, annualTuitionUsd: universities.annualTuitionUsd,
+            tuitionCurrency: universities.tuitionCurrency, tuitionPeriod: universities.tuitionPeriod,
+          }).from(savedUniversities).innerJoin(universities, eq(universities.id, savedUniversities.universityId))
+            .where(eq(savedUniversities.profileId, profileId))
+        : db.select({ university: universities }).from(savedUniversities)
+            .innerJoin(universities, eq(universities.id, savedUniversities.universityId))
+            .where(eq(savedUniversities.profileId, profileId)).then(rows => rows.map(row => row.university)),
+      personalOnly && !searchParams.has("coverageProgramId") ? Promise.resolve([]) :
+        db.select().from(studentProfiles).where(eq(studentProfiles.id, profileId)),
+      db.select({
+        id: applications.id, universityId: applications.universityId, universityName: applications.universityName,
+        programName: applications.programName, applicationRound: applications.applicationRound,
+        intakeTerm: applications.intakeTerm, deadline: applications.deadline, status: applications.status,
+        portalUrl: applications.portalUrl,
+      }).from(applications).where(eq(applications.profileId, profileId)),
     ]);
     const profile = profileRows[0] ?? null;
-    const savedSchIds = savedSchRows.map((s) => s.scholarshipId);
+    const savedScholarshipsRows = savedSchRows.map(row => row.scholarship);
+    const savedSchIds = savedScholarshipsRows.map(row => row.id);
     const savedSchSet = new Set(savedSchIds);
-    const savedUniIds = [...new Set(savedUnis.map((u) => u.universityId))];
+    const savedUniIds = uniRows.map(u => u.id);
 
-    // --- Catalogue rows + cycles + published deadlines for the candidate set
-    //     (saved universities and, below, the high-chance shortlist) ---
-    const [uniRows, activeScholarships, savedScholarshipsRows] = await Promise.all([
-      savedUniIds.length > 0
-        ? db.select().from(universities).where(inArray(universities.id, savedUniIds))
-        : Promise.resolve([] as UniRow[]),
-      db.select().from(scholarships).where(eq(scholarships.isActive, true)),
-      savedSchIds.length > 0
-        ? db.select().from(scholarships).where(inArray(scholarships.id, savedSchIds))
-        : Promise.resolve([]),
+    // These personal events don't depend on matching or cycle resolution.
+    const [activeScholarships, tasks, bookings, plans, otherDates] = await Promise.all([
+      personalOnly || savedSchIds.length >= 3 ? Promise.resolve([]) :
+        db.select().from(scholarships).where(eq(scholarships.isActive, true)),
+      db.select({
+        id: applicationTasks.id, title: applicationTasks.title, category: applicationTasks.category, universityId: applicationTasks.universityId,
+        dueDate: applicationTasks.dueDate, isCompleted: applicationTasks.isCompleted,
+      }).from(applicationTasks).where(eq(applicationTasks.profileId, profileId)),
+      db.select({
+        id: testBookings.id, testDate: testBookings.testDate, testType: testBookings.testType,
+        registered: testBookings.registered, location: testBookings.location,
+      }).from(testBookings).where(eq(testBookings.profileId, profileId)),
+      db.select({
+        id: testPlans.id, testType: testPlans.testType, nextTestDate: testPlans.nextTestDate,
+        targetDate: testPlans.targetDate, currentScore: testPlans.currentScore, targetScore: testPlans.targetScore,
+      }).from(testPlans).where(and(eq(testPlans.profileId, profileId), eq(testPlans.isActive, true))),
+      studentDates(profileId, now),
     ]);
     // A student's explicit save remains part of their personal timeline even
     // if the catalogue record later becomes inactive. Recommendations below
@@ -206,7 +238,6 @@ export async function GET(req: Request) {
     const allScholarships = Array.from(
       new Map([...activeScholarships, ...savedScholarshipsRows].map((s) => [s.id, s])).values()
     );
-    const uniById = new Map<number, UniRow>(uniRows.map((u) => [u.id, u]));
 
     // Coverage refs — the SAME rules the dashboard and the Scholarship Hub
     // use, so "covers a saved university" means one thing everywhere.
@@ -226,7 +257,7 @@ export async function GET(req: Request) {
       degreeLevel: string | null;
       universityFacts: Awaited<ReturnType<typeof loadCatalogueFacts>>;
     } | null = null;
-    if (profile) {
+    if (profile && !personalOnly) {
       try {
         const matchProfile = await toMatchProfileWithActivities(profile);
         scoring = {
@@ -349,7 +380,7 @@ export async function GET(req: Request) {
      * VERIFIED cycle (the same rows the programme deadlines are derived from
      * on the detail page) → nothing. No date, no countdown — ever.
      */
-    function resolvedUniDeadline(u: UniRow): string | null {
+    function resolvedUniDeadline(u: Pick<UniRow, "id">): string | null {
       return appDeadlineByUni.get(u.id) ?? upcomingDeadlineByUni.get(u.id) ?? null;
     }
 
@@ -401,7 +432,7 @@ export async function GET(req: Request) {
         isFullCoverage: cov?.isFullCoverage ?? false,
       });
     }
-    if (savedSchIds.length < 3) {
+    if (!personalOnly && savedSchIds.length < 3) {
       // Top full-coverage awards that apply to a saved university (or, with
       // no saved universities yet, simply the published full-coverage ones).
       // Maximum three, flagged `recommended`, so a brand-new student still
@@ -445,6 +476,8 @@ export async function GET(req: Request) {
     //     catalogue — one batched query, never a per-university loop) ---
     if (uniRows.length > 0) {
       for (const u of uniRows) {
+        // The personal view already has the student's own application below.
+        if (personalOnly && appDeadlineByUni.has(u.id)) continue;
         const deadline = resolvedUniDeadline(u);
         if (!deadline) {
           // Nothing on file → no invented countdown either: NULL stays NULL
@@ -465,7 +498,7 @@ export async function GET(req: Request) {
           });
           continue;
         }
-        const scores = scoreOf(u);
+        const scores = "degreeLevel" in u ? scoreOf(u) : null;
         items.push({
           id: `uni-${u.id}`,
           type: "university",
@@ -488,18 +521,17 @@ export async function GET(req: Request) {
     }
 
     // --- User milestones ---
-    const tasks = await db
-      .select()
-      .from(applicationTasks)
-      .where(eq(applicationTasks.profileId, profileId));
+    items.push(...otherDates);
+    const universityNames = new Map(uniRows.map(u => [u.id, u.name]));
     for (const t of tasks) {
       const due = isoDateOr(t.dueDate);
+      const task = localizeTaskRow({ ...t, universityName: t.universityId ? universityNames.get(t.universityId) : null }, locale);
       items.push({
         id: `task-${t.id}`,
         taskId: t.id,
         type: "milestone",
-        title: t.title,
-        subtitle: t.category,
+        title: task.title,
+        subtitle: task.category,
         date: due,
         status: t.isCompleted ? "COMPLETED" : "PENDING",
         daysRemaining: daysUntil(now, due),
@@ -526,10 +558,6 @@ export async function GET(req: Request) {
     }
 
     // --- Test dates (IELTS / SAT / TOEFL / Duolingo / GRE) ---
-    const [bookings, plans] = await Promise.all([
-      db.select().from(testBookings).where(eq(testBookings.profileId, profileId)),
-      db.select().from(testPlans).where(eq(testPlans.profileId, profileId)),
-    ]);
     for (const b of bookings) {
       const testDay = isoDateOr(b.testDate);
       items.push({
@@ -551,7 +579,6 @@ export async function GET(req: Request) {
 
     const bookedTestDates = new Set(bookings.map((b) => `${String(b.testType).toLowerCase()}|${isoDateOr(b.testDate)}`));
     for (const plan of plans) {
-      if (!plan.isActive) continue;
       const examDate = isoDateOr(plan.nextTestDate);
       const targetDate = isoDateOr(plan.targetDate);
       for (const [testDateKind, candidateDate] of [["planned_exam", examDate], ["preparation_target", targetDate]] as const) {
@@ -615,7 +642,7 @@ export async function GET(req: Request) {
     const critical = withUrgency.filter((i) => i.urgency === "critical").length;
     const soon = withUrgency.filter((i) => i.urgency === "soon").length;
 
-    return NextResponse.json({ items: withUrgency, summary: { critical, soon, total: withUrgency.length } });
+    return privateNoStoreJson({ items: withUrgency, summary: { critical, soon, total: withUrgency.length } });
   } catch (error) {
     console.error("GET /api/deadlines error:", error);
     return NextResponse.json({ error: "Failed to load deadlines" }, { status: 500 });

@@ -1,13 +1,15 @@
 "use client";
 
-import React, { useCallback, useState, useEffect } from "react";
+import React, { useCallback, useState, useEffect, useRef } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { StudentProfile } from "./Navbar";
-import { CheckSquare, Plus, Trash2, Check, Clock } from "lucide-react";
+import { CheckSquare, Plus, Trash2, Check, Clock, ChevronDown, X } from "lucide-react";
 import { AppNote } from "@/components/AppNote";
 import { ShowMoreToggle } from "@/components/ui/hubs";
 import { Button } from "@/components/ui/Button";
-import { ProgressFill } from "@/components/ui/ProgressBar";
+import { shiftDay, useToday, useDateLabels } from "@/components/calendar/dates";
+import { ProgressBar, ProgressFill } from "@/components/ui/ProgressBar";
+import { listenForTaskReminder } from "@/lib/taskReminder";
 
 export interface TaskItem {
   id: number;
@@ -15,6 +17,7 @@ export interface TaskItem {
   universityId?: number | null;
   title: string;
   category: string;
+  categoryKey?: string;
   dueDate: string;
   isCompleted: boolean;
   priority: string;
@@ -25,6 +28,10 @@ interface TaskRoadmapProps {
   activeProfile: StudentProfile | null;
 }
 
+function byPriority(a: TaskItem, b: TaskItem) {
+  return Number(a.isCompleted) - Number(b.isCompleted) || a.dueDate.localeCompare(b.dueDate);
+}
+
 function notifyTasksUpdated(profileId: number) {
   if (typeof window === "undefined") return;
   window.dispatchEvent(new CustomEvent("scholarbridge:tasks-updated", { detail: { profileId } }));
@@ -33,6 +40,17 @@ function notifyTasksUpdated(profileId: number) {
 export function TaskRoadmap({ activeProfile }: TaskRoadmapProps) {
   const tr = useTranslations("taskRoadmap");
   const locale = useLocale();
+  const dates = useDateLabels();
+  const td = useTranslations("deadlineCenter");
+  const today = useToday();
+  const [dayFilter, setDayFilter] = useState<string | null>(null);
+  const [focusRequest, setFocusRequest] = useState<{ id: number } | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [busy, setBusy] = useState<number[]>([]);
+  const [failure, setFailure] = useState<"load" | "save" | null>(null);
+  const titleField = useRef<HTMLInputElement>(null);
+  const request = useRef<AbortController | null>(null);
+  const cancelRead = useCallback(() => request.current?.abort(), []);
   const profileId = activeProfile?.id;
   const [tasks, setTasks] = useState<TaskItem[]>([]);
   const [loading, setLoading] = useState(true);
@@ -43,15 +61,16 @@ export function TaskRoadmap({ activeProfile }: TaskRoadmapProps) {
   // nothing here truncates).
   const [visibleTaskCount, setVisibleTaskCount] = useState(6);
 
-  const categoryLabel = (category: string) => {
-    switch (category) {
+  const categoryLabel = (task: TaskItem) => {
+    switch (task.categoryKey || task.category) {
       case "Document Prep": return tr("categories.documentPrep");
       case "Standardized Test": return tr("categories.standardizedTest");
       case "SOP & Essays": return tr("categories.essays");
       case "LOR": return tr("categories.recommendations");
       case "Financials": return tr("categories.finance");
       case "Visa & Departure": return tr("categories.visaDeparture");
-      default: return tr("categories.other");
+      case "Other": return tr("categories.other");
+      default: return task.category || tr("categories.other");
     }
   };
 
@@ -68,30 +87,69 @@ export function TaskRoadmap({ activeProfile }: TaskRoadmapProps) {
   const [newTitle, setNewTitle] = useState("");
   const [newCategory, setNewCategory] = useState("Document Prep");
   const [newDueDate, setNewDueDate] = useState("");
-  const [newPriority, setNewPriority] = useState("Medium");
+  const newPriority = "Medium";
 
   const fetchTasks = useCallback(async () => {
     if (!profileId) return;
+    cancelRead();
+    const read = new AbortController();
+    request.current = read;
     setLoading(true);
+    setFailure(null);
     try {
-      const res = await fetch(`/api/tasks?profileId=${profileId}`);
+      const res = await fetch(`/api/tasks?profileId=${profileId}&locale=${locale}`, { signal: read.signal });
       const data = await res.json();
-      if (data.tasks) {
-        setTasks(data.tasks);
-      }
-    } catch (err) {
-      console.error(err);
+      if (!res.ok || !Array.isArray(data.tasks)) throw new Error("tasks");
+      if (!read.signal.aborted) setTasks(data.tasks);
+    } catch {
+      if (!read.signal.aborted) setFailure("load");
     } finally {
-      setLoading(false);
+      if (!read.signal.aborted) setLoading(false);
     }
-  }, [profileId]);
+  }, [profileId, cancelRead, locale]);
 
   useEffect(() => {
-    void Promise.resolve().then(fetchTasks);
-  }, [fetchTasks]);
+    let active = true;
+    void Promise.resolve().then(() => { if (active) void fetchTasks(); });
+    const onGenerated = (event: Event) => {
+      const detail = (event as CustomEvent).detail;
+      if (detail?.profileId === profileId && detail.source === "roadmap-generation") void fetchTasks();
+    };
+    window.addEventListener("scholarbridge:tasks-updated", onGenerated);
+    return () => {
+      active = false;
+      cancelRead();
+      window.removeEventListener("scholarbridge:tasks-updated", onGenerated);
+    };
+  }, [fetchTasks, profileId, cancelRead]);
+  useEffect(() => {
+    if (showAddForm) titleField.current?.focus();
+  }, [showAddForm]);
+
+  useEffect(() => {
+    if (!profileId || loading || failure === "load") return;
+    return listenForTaskReminder(profileId, id => {
+      const index = [...tasks].sort(byPriority).findIndex(task => task.id === id);
+      if (index < 0) return;
+      setDayFilter(null);
+      setFilter("All");
+      setVisibleTaskCount(count => Math.max(count, index + 1));
+      setFocusRequest({ id });
+    });
+  }, [profileId, loading, failure, tasks]);
+
+  // Wait for React to commit the expanded list before focusing a hidden row.
+  useEffect(() => {
+    if (!focusRequest) return;
+    const row = document.getElementById(`task-${profileId}-${focusRequest.id}`);
+    row?.focus({ preventScroll: true });
+    row?.scrollIntoView({ block: "center", behavior: "instant" });
+  }, [focusRequest, profileId]);
 
   const handleToggleTask = async (id: number, currentCompleted: boolean) => {
-    if (!profileId) return;
+    if (!profileId || busy.includes(id)) return;
+    setBusy(prev => [...prev,id]);
+    setFailure(null);
     try {
       const res = await fetch("/api/tasks", {
         method: "PATCH",
@@ -99,17 +157,21 @@ export function TaskRoadmap({ activeProfile }: TaskRoadmapProps) {
         body: JSON.stringify({ id, isCompleted: !currentCompleted }),
       });
       const data = await res.json().catch(() => ({}));
-      if (!res.ok || !data.task) return;
-      setTasks((prev) => prev.map((task) => task.id === id ? { ...task, ...data.task } : task));
+      if (!res.ok || !data.task) throw new Error("task");
+      setTasks((prev) => prev.map((task) => task.id === id ? { ...task, isCompleted: data.task.isCompleted } : task));
       notifyTasksUpdated(profileId);
-    } catch (err) {
-      console.error(err);
+    } catch {
+      setFailure("save");
+    } finally {
+      setBusy(prev => prev.filter(value => value !== id));
     }
   };
 
   const handleAddTask = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!activeProfile || !newTitle) return;
+    if (!activeProfile || !newTitle.trim() || !newDueDate || saving) return;
+    setSaving(true);
+    setFailure(null);
 
     try {
       const res = await fetch("/api/tasks", {
@@ -117,7 +179,7 @@ export function TaskRoadmap({ activeProfile }: TaskRoadmapProps) {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           profileId: activeProfile.id,
-          title: newTitle,
+          title: newTitle.trim(),
           category: newCategory,
           dueDate: newDueDate,
           priority: newPriority,
@@ -128,46 +190,60 @@ export function TaskRoadmap({ activeProfile }: TaskRoadmapProps) {
         setTasks((prev) => [data.task, ...prev]);
         notifyTasksUpdated(activeProfile.id);
         setNewTitle("");
+        setNewDueDate("");
+        setDayFilter(null);
+        setFilter("All");
         setShowAddForm(false);
-      }
-    } catch (err) {
-      console.error(err);
+      } else setFailure("save");
+    } catch {
+      setFailure("save");
+    } finally {
+      setSaving(false);
     }
   };
 
   const handleDeleteTask = async (id: number) => {
-    if (!profileId) return;
+    if (!profileId || busy.includes(id)) return;
+    setBusy(prev => [...prev,id]);
+    setFailure(null);
     try {
       const res = await fetch(`/api/tasks?id=${id}`, { method: "DELETE" });
-      if (!res.ok) return;
+      if (!res.ok) throw new Error("task");
       setTasks((prev) => prev.filter((task) => task.id !== id));
       notifyTasksUpdated(profileId);
-    } catch (err) {
-      console.error(err);
+    } catch {
+      setFailure("save");
+    } finally {
+      setBusy(prev => prev.filter(value => value !== id));
     }
   };
 
   const completedCount = tasks.filter((t) => t.isCompleted).length;
   const progressPercent = tasks.length > 0 ? Math.round((completedCount / tasks.length) * 100) : 0;
 
+  const week = Array.from({length: 7}, (_,i) => {
+    const iso = shiftDay(today, i);
+    return { iso, count: tasks.filter(task => !task.isCompleted && task.dueDate === iso).length };
+  });
+  const peak = Math.max(1, ...week.map(day => day.count));
   const filteredTasks = tasks.filter((t) => {
+    if (dayFilter && dayFilter !== t.dueDate) return false;
     if (filter === "Pending") return !t.isCompleted;
     if (filter === "Completed") return t.isCompleted;
     return true;
-  });
+  }).sort(byPriority);
 
   // Monthly plan (spec §4): the same tasks grouped by due-date month, so the
   // student sees "September → October → November" at a glance, not just a
   // flat list. Month names follow the browser locale.
   const monthPlan: { key: string; label: string; tasks: TaskItem[] }[] = [];
   for (const t of [...filteredTasks].sort((a, b) => a.dueDate.localeCompare(b.dueDate))) {
-    const d = new Date(`${t.dueDate}T00:00:00`);
+    const d = new Date(t.dueDate);
     if (Number.isNaN(d.getTime())) continue;
-    const key = `${d.getFullYear()}-${d.getMonth()}`;
-    const label = d.toLocaleDateString(locale, { month: "long", year: "numeric" });
+    const key = t.dueDate.slice(0,7);
     let bucket = monthPlan.find((m) => m.key === key);
     if (!bucket) {
-      bucket = { key, label, tasks: [] };
+      bucket = { key, label: dates.month(d), tasks: [] };
       monthPlan.push(bucket);
     }
     bucket.tasks.push(t);
@@ -191,7 +267,8 @@ export function TaskRoadmap({ activeProfile }: TaskRoadmapProps) {
 
           <Button variant="unstyled"
             type="button"
-            onClick={() => setShowAddForm(!showAddForm)}
+            disabled={saving || loading}
+            onClick={() => { setShowAddForm(!showAddForm); if (!showAddForm && dayFilter) setNewDueDate(dayFilter); }}
             aria-expanded={showAddForm}
             aria-controls="task-roadmap-add-form"
             className="flex min-h-11 shrink-0 items-center gap-1.5 rounded-surface bg-indigo-600 px-4 py-2 text-xs font-semibold text-white shadow-xs transition-colors hover:bg-indigo-700"
@@ -201,14 +278,34 @@ export function TaskRoadmap({ activeProfile }: TaskRoadmapProps) {
         </div>
 
         {/* Progress Bar */}
-        <div className="bg-slate-50 p-4 rounded-surface border border-slate-100 space-y-2">
+        <div className="grid items-center gap-4 rounded-surface border border-slate-100 bg-slate-50 p-4 sm:grid-cols-[minmax(0,1fr)_minmax(290px,0.85fr)]">
+          <div className="space-y-2">
           <div className="flex justify-between items-center text-xs font-semibold text-slate-700">
             <span className="break-words">{tr("progress", { done: completedCount, total: tasks.length })}</span>
             <span className="text-indigo-600 font-bold">{progressPercent}%</span>
           </div>
           <div className="w-full h-2.5 bg-slate-200 rounded-full overflow-hidden">
-            <ProgressFill value={progressPercent} className="h-full bg-gradient-to-r from-indigo-500 to-emerald-500 transition-all duration-300" />
+            <ProgressFill value={progressPercent} className="h-full bg-gradient-to-r from-indigo-500 to-emerald-500 motion-safe:transition-all motion-safe:duration-300" />
           </div>
+          </div>
+          {!loading && (dayFilter || week.some(day => day.count)) && <div className="sb-task-week grid grid-cols-7 items-end gap-1 max-[421px]:-mx-2 max-[421px]:gap-x-0.5" role="group" aria-label={tr("thisWeek")}>
+            <h3 className="col-span-full text-xs font-semibold text-slate-700 max-[421px]:mx-2">{tr("thisWeek")}</h3>
+            {week.map(({iso, count}) => {
+              const date = new Date(iso);
+              const label = tr("pendingOn", {date: dates.day(iso), count});
+              const height = Math.round(count * 27 / peak);
+              return <Button key={iso} variant="unstyled" aria-label={label} title={label}
+                className="group grid min-h-11 min-w-0 justify-items-center rounded-control py-1 text-xs text-slate-700 hover:bg-indigo-100 aria-pressed:bg-indigo-100 aria-pressed:font-bold dark:hover:bg-indigo-950 dark:aria-pressed:bg-indigo-950"
+                aria-pressed={dayFilter === iso} disabled={!count && dayFilter !== iso}
+                onClick={() => { setDayFilter(dayFilter === iso ? null : iso); setFilter("Pending"); setVisibleTaskCount(6); }}>
+                <span className="font-semibold tabular-nums">{count || "–"}</span>
+                <svg width="18" height="31" aria-hidden>
+                  <rect y={29-height} width="18" height={height+2} rx="3" className="fill-indigo-500 motion-safe:transition-all group-aria-pressed:fill-teal-500" />
+                </svg>
+                {dates.weekdays[(date.getUTCDay()+6)%7]}
+              </Button>;
+            })}
+          </div>}
         </div>
 
         {/* Filters */}
@@ -218,7 +315,7 @@ export function TaskRoadmap({ activeProfile }: TaskRoadmapProps) {
               key={st}
               type="button"
               aria-pressed={filter === st}
-              onClick={() => setFilter(st)}
+              onClick={() => { setFilter(st); setDayFilter(null); setVisibleTaskCount(6); }}
               className={`min-h-11 rounded-control px-3 py-2 text-xs font-semibold transition-all ${
                 filter === st
                   ? "bg-indigo-600 text-white shadow-xs"
@@ -228,7 +325,9 @@ export function TaskRoadmap({ activeProfile }: TaskRoadmapProps) {
               {filterLabel(st)}
             </Button>
           ))}
+          {dayFilter && <Button variant="outline" className="min-h-11" onClick={() => setDayFilter(null)}>{dates.day(dayFilter)} <X size={14} aria-hidden /></Button>}
         </div>
+        {failure && <p role="alert" className="text-sm text-rose-700 dark:text-rose-300">{failure === "load" ? <Button variant="outline" onClick={() => void fetchTasks()}>{td("refresh")}</Button> : tr("saveFailed")}</p>}
       </div>
 
       {/* New Task Inline Form */}
@@ -239,6 +338,8 @@ export function TaskRoadmap({ activeProfile }: TaskRoadmapProps) {
             <div className="min-w-0 sm:col-span-2">
               <label htmlFor="task-roadmap-title" className="mb-1 block font-semibold text-slate-700">{tr("taskTitle")}</label>
               <input
+                ref={titleField}
+                maxLength={300}
                 id="task-roadmap-title"
                 type="text"
                 required
@@ -279,9 +380,15 @@ export function TaskRoadmap({ activeProfile }: TaskRoadmapProps) {
             </div>
           </div>
 
-          <div className="flex flex-wrap justify-end gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            {([[0, td("today")], [1, td("tomorrow")], [7, tr("inWeek")]] as const).map(([days, label]) => {
+              const value = shiftDay(today, days);
+              return <Button key={value} variant={newDueDate === value ? "primary" : "outline"} className="min-h-11" aria-pressed={newDueDate === value} onClick={() => setNewDueDate(value)}>{label}</Button>;
+            })}
+            <div className="flex-1" />
             <Button variant="unstyled"
               type="button"
+              disabled={saving}
               onClick={() => setShowAddForm(false)}
               className="min-h-11 rounded-control px-3 py-2 text-xs text-slate-600 hover:bg-slate-200"
             >
@@ -289,6 +396,7 @@ export function TaskRoadmap({ activeProfile }: TaskRoadmapProps) {
             </Button>
             <Button variant="unstyled"
               type="submit"
+              disabled={saving || !newTitle.trim() || !newDueDate}
               className="min-h-11 rounded-control bg-indigo-600 px-4 py-2 text-xs font-semibold text-white hover:bg-indigo-700"
             >
               {tr("saveTask")}
@@ -303,20 +411,22 @@ export function TaskRoadmap({ activeProfile }: TaskRoadmapProps) {
           {monthPlan.map((m) => {
             const done = m.tasks.filter((t) => t.isCompleted).length;
             return (
-              <div key={m.key} className="min-w-0 rounded-overlay border border-slate-200 bg-white p-4 shadow-xs">
-                <div className="flex items-center justify-between">
+              <details key={m.key} className="group min-w-0 rounded-overlay border border-slate-200 bg-white p-4 shadow-xs">
+                <summary className="grid min-h-11 cursor-pointer list-none grid-cols-[1fr_auto_auto] items-center gap-2">
                   <h3 className="text-sm font-extrabold uppercase tracking-wide text-slate-800">
                     {m.label}
                   </h3>
                   <span className="text-xs font-bold text-slate-500" aria-label={tr("monthProgress", { done, total: m.tasks.length })}>
                     {done}/{m.tasks.length}
                   </span>
-                </div>
+                  <ChevronDown size={16} className="motion-safe:transition-transform group-open:rotate-180" aria-hidden />
+                  <ProgressBar value={done*100/m.tasks.length} className="col-span-full h-1.5" label={tr("monthProgress", { done, total: m.tasks.length })} tone={done === m.tasks.length ? "good" : "brand"} />
+                </summary>
                 <ul className="mt-3 space-y-1.5">
                   {m.tasks.map((t) => (
                     <li key={t.id} className="flex items-center gap-2">
                       <Button variant="unstyled"
-                        onClick={() => handleToggleTask(t.id, t.isCompleted)}
+                        disabled={busy.includes(t.id) || loading} onClick={() => handleToggleTask(t.id, t.isCompleted)}
                         aria-label={tr(t.isCompleted ? "markIncomplete" : "markComplete", { title: t.title })}
                         className={`flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-control border transition-colors ${
                           t.isCompleted
@@ -336,7 +446,7 @@ export function TaskRoadmap({ activeProfile }: TaskRoadmapProps) {
                     </li>
                   ))}
                 </ul>
-              </div>
+              </details>
             );
           })}
         </div>
@@ -356,7 +466,8 @@ export function TaskRoadmap({ activeProfile }: TaskRoadmapProps) {
           {filteredTasks.slice(0, visibleTaskCount).map((t) => (
             <div
               key={t.id}
-              className={`flex min-w-0 items-center justify-between gap-3 rounded-overlay border bg-white p-4 shadow-xs transition-all sm:gap-4 ${
+              id={`task-${profileId}-${t.id}`} tabIndex={-1}
+              className={`flex min-w-0 items-center justify-between gap-3 rounded-overlay border bg-white p-4 shadow-xs focus:ring-2 focus:ring-indigo-500 motion-safe:transition-colors sm:gap-4 ${
                 t.isCompleted
                   ? "border-emerald-200 bg-emerald-50/20"
                   : "border-slate-200 hover:border-indigo-300"
@@ -364,7 +475,7 @@ export function TaskRoadmap({ activeProfile }: TaskRoadmapProps) {
             >
               <div className="flex min-w-0 flex-1 items-start gap-3">
                 <Button variant="unstyled"
-                  onClick={() => handleToggleTask(t.id, t.isCompleted)}
+                  disabled={busy.includes(t.id) || loading} onClick={() => handleToggleTask(t.id, t.isCompleted)}
                   aria-label={tr(t.isCompleted ? "markIncomplete" : "markComplete", { title: t.title })}
                   className={`flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-control border transition-colors ${
                     t.isCompleted
@@ -386,11 +497,11 @@ export function TaskRoadmap({ activeProfile }: TaskRoadmapProps) {
 
                   <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500">
                     <span className="max-w-full break-words rounded-control bg-slate-100 px-2 py-0.5 font-semibold text-slate-700">
-                      {categoryLabel(t.category)}
+                      {categoryLabel(t)}
                     </span>
 
                     <span className="flex items-center gap-1 font-semibold text-amber-700">
-                      <Clock className="h-3 w-3 shrink-0" /> {tr("dueOn", { date: new Date(`${t.dueDate}T00:00:00`).toLocaleDateString(locale) })}
+                      <Clock className="h-3 w-3 shrink-0" /> {tr("dueOn", { date: dates.day(t.dueDate) })}
                     </span>
 
                     {t.universityName && (
@@ -403,7 +514,7 @@ export function TaskRoadmap({ activeProfile }: TaskRoadmapProps) {
               </div>
 
               <Button variant="unstyled"
-                onClick={() => handleDeleteTask(t.id)}
+                disabled={busy.includes(t.id) || loading} onClick={() => handleDeleteTask(t.id)}
                 aria-label={tr("deleteTask")}
                 title={tr("deleteTask")}
                 className="flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-control text-slate-300 transition-colors hover:bg-rose-50 hover:text-rose-600"

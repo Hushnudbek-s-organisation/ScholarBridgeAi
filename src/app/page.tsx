@@ -1,7 +1,7 @@
 import { cookies } from "next/headers";
 import { SESSION_COOKIE } from "@/lib/auth";
 import { defaultLocale, isLocale, LOCALE_COOKIE } from "@/i18n/config";
-import { landingMessagesFor, shellMessagesFor } from "@/i18n/messages.server";
+import { landingMessagesFor, onboardingMessagesFor } from "@/i18n/messages.server";
 import { Home } from "./HomeClient";
 import { localizedFlightMarkup } from "@/components/landing/flightMarkup.server";
 
@@ -34,17 +34,18 @@ export default async function Page({
   const hasSessionCookie = Boolean(jar.get(SESSION_COOKIE)?.value);
   const stored = jar.get(LOCALE_COOKIE)?.value;
   const initialLocale = stored && isLocale(stored) ? stored : defaultLocale;
-  // Session restore needs only the loading copy. Fetch non-English dictionaries
-  // alongside the session as immutable chunks reusable on subsequent visits.
-  const deferLocale = !startNow && initialLocale !== "en";
+  // A session cookie always takes precedence over ?start. The restore view
+  // only needs the entry copy, including the fallback for an expired cookie.
+  const showWizard = !hasSessionCookie && startNow;
+  const initialMessages = showWizard ? onboardingMessagesFor(initialLocale)
+    : initialLocale === "en" ? null : landingMessagesFor(initialLocale);
   return (
     <Home
       hasSessionCookie={hasSessionCookie}
       startNow={startNow}
       saveIntent={saveIntent}
       initialLocale={initialLocale}
-      initialMessages={deferLocale ? landingMessagesFor(initialLocale) : shellMessagesFor(initialLocale)}
-      deferredMessages={deferLocale}
+      initialMessages={initialMessages}
       flightMarkup={localizedFlightMarkup(initialLocale)}
     />
   );

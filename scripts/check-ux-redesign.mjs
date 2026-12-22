@@ -17,7 +17,13 @@ const stepBlock = wizard.match(/const STEPS = \[[\s\S]*?\];/)?.[0] ?? "";
 check("onboarding has exactly three steps", (stepBlock.match(/titleKey:/g) ?? []).length === 3);
 check("onboarding merges direction and destinations", stepBlock.includes('titleKey: "direction"') && stepBlock.includes('titleKey: "destinations"'));
 check("advanced onboarding steps are no longer rendered", !/step === [3-7]/.test(wizard) && !wizard.includes("SmartAutofillBox"));
-check("interest selection never disables Next or Skip", !wizard.includes("step2Invalid") && wizard.includes("showError={false}") && wizard.includes("const nextDisabled = saving || (step === 0 && step0Invalid)"));
+// Fresh sign-ups pick interests before account details. Only the account
+// phase can block Next, regardless of which step it occupies.
+check("interest selection never disables Next or Skip",
+  !wizard.includes("step2Invalid") && wizard.includes("showError={false}") &&
+  wizard.includes("const nextDisabled = saving || (phase === 0 && step0Invalid)") &&
+  wizard.includes("disabled={nextDisabled}") &&
+  /onClick=\{handleSkip\}\s+disabled=\{saving\}/.test(wizard));
 check("completion persists step three", (wizard.match(/persist\(3, true\)/g) ?? []).length === 2);
 check("legacy resume mapping is explicit", wizard.includes("requestedStartStep === 0 ? 0 : requestedStartStep <= 2 ? 1 : 2"));
 check("wizard still validates malformed interests on the server", read("src/app/api/profiles/route.ts").includes('code: "study_interests_invalid"') && read("src/app/api/profiles/[id]/route.ts").includes('code: "study_interests_invalid"'));
@@ -40,11 +46,21 @@ check("country table remains on larger screens with the same data", compare.incl
 
 const responsive = read("src/hooks/useResponsivePerPage.ts");
 check("pagination understands the 1536px catalogue breakpoint", responsive.includes('"(min-width: 1536px)"') && responsive.includes('[768, 1024, 1280, 1536]'));
-for (const [name, source] of [["university", explorer], ["scholarship", scholarship]]) {
-  check(`${name} catalogue keeps one tablet column, two at lg and three at 2xl`, source.includes("grid-cols-1") && source.includes("lg:grid-cols-2 2xl:grid-cols-3") && !source.includes("md:grid-cols-2 lg:grid-cols-3") && !source.includes("md:grid-cols-2 xl:grid-cols-3"));
+for (const [name, source, breakpoint] of [["university", explorer, "xl"], ["scholarship", scholarship, "2xl"]]) {
+  const grids = source.split("\n").filter(line => line.includes("className=") && line.includes("grid-cols-1") && line.includes("lg:grid-cols-2"));
+  const key = breakpoint === "xl" ? "xl" : '"2xl"';
+  check(`${name} loading and results grids match pagination at lg and ${breakpoint}`,
+    grids.length === 2 && grids.every(grid => !grid.includes("md:grid-cols") && grid.includes(`lg:grid-cols-2 ${breakpoint}:grid-cols-3`)) &&
+    source.includes(`useResponsivePerPage({ base: 1, lg: 2, ${key}: 3 })`));
 }
-check("university cards align headings, metrics and bottom actions", explorer.includes("group flex h-full flex-col") && explorer.includes("line-clamp-2 min-h-10") && explorer.includes("mb-3 mt-auto grid") && explorer.includes("flex shrink-0 items-center gap-1.5 border-t"));
-check("scholarship cards align headings, metrics and bottom actions", scholarship.includes("flex h-full flex-col") && scholarship.includes("line-clamp-3 min-h-[4.125rem]") && scholarship.includes("mt-auto grid grid-cols-2") && scholarship.includes("flex shrink-0 flex-wrap"));
+check("university cards align headings, facts and wrapping actions",
+  explorer.includes("group flex h-full flex-col") && explorer.includes("line-clamp-2 min-h-10") &&
+  explorer.includes('<dl className="sb-card-facts">') && explorer.includes("mt-auto grid") &&
+  explorer.includes("flex flex-wrap shrink-0 items-center gap-1.5 border-t"));
+check("scholarship cards wrap full award titles, pair metrics and pin actions to the bottom",
+  scholarship.includes("flex h-full min-w-0 flex-col") &&
+  /<h3\s+className="break-words [^"]+"\s+title=\{localizeScholarshipTitle/.test(scholarship) &&
+  scholarship.includes("grid grid-cols-2 gap-3 rounded-surface") && scholarship.includes("mt-auto flex shrink-0 flex-wrap"));
 
 const profile = read("src/components/ProfileModal.tsx");
 check("profile editor has four mounted tab panels", ["account", "academics", "finance", "experience"].every((id) => profile.includes(`id: "${id}"`) && profile.includes(`id="profile-panel-${id}"`) && profile.includes(`hidden={activeSection !== "${id}"}`)));

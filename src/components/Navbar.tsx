@@ -914,7 +914,7 @@ export function Navbar({
           <div className="sb-shell-actions">
             <div className="sb-home-language"><LanguageSwitcher onLocaleChange={onLocaleChange} compact /></div>
             {activeTab !== "notifications" && <span className="sb-shell-theme hidden sm:inline-flex"><ThemeSwitch /></span>}
-            {!narrowDock && <NotificationBell profileId={activeProfileId ?? null} />}
+            <NotificationBell profileId={activeProfileId ?? null} />
             {!hiddenItems.includes("notifications") && <Button variant="unstyled" className="sb-shell-settings sb-shell-icon" onClick={() => go("notifications")} aria-label={labelFor("notifications")}><Settings size={19} aria-hidden /></Button>}
             <Button variant="unstyled" className="sb-shell-avatar h-9 w-9 rounded-full bg-indigo-600 text-sm font-bold text-white" onClick={() => { setDrawerKind("account"); setDrawerOpen(true); }} aria-label={t("dockAccount")} aria-expanded={drawerOpen && account} aria-haspopup="dialog">{initials}</Button>
           </div>
@@ -994,7 +994,6 @@ export function Navbar({
               </div>
               {account ? <>
                 <div className="space-y-3 p-3">
-                  {narrowDock && <NotificationBell profileId={activeProfileId ?? null} />}
                   {renderProfileCard()}
                   {activeProfileId && <SchollyStreakChip key={activeProfileId} profileId={activeProfileId} />}
                   {accountItems.filter(i => ["profile", "notifications", "admin"].includes(i.id)).map(i=>renderItem(i,"account"))}

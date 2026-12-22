@@ -1,3 +1,5 @@
+import { invalidateClientCache } from "./clientCache";
+
 /**
  * One lightweight, in-tab signal for "the application list changed".
  *
@@ -16,6 +18,13 @@ export interface ApplicationsChangedDetail {
 
 export function notifyApplicationsChanged(profileId: number | null): void {
   if (typeof window === "undefined") return;
+  // Some workspace forms use fetch directly. A quick return to the
+  // calendar must already show a saved decision or completed requirement.
+  if (profileId) {
+    for (const endpoint of ["dashboard", "deadlines", "offers", "requirements", "applications", "workspace"]) {
+      invalidateClientCache(`/api/${endpoint}?`, profileId);
+    }
+  }
   window.dispatchEvent(new CustomEvent<ApplicationsChangedDetail>(APPLICATIONS_CHANGED_EVENT, {
     detail: { profileId },
   }));

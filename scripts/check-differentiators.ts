@@ -670,9 +670,11 @@ check("the SOP studio shows the structure bar for the generated draft", sopStudi
 check("the SOP studio shows the structure bar while pasting a draft too", sopStudio.includes("text={existingDraft}"));
 
 const deadlineCenter = read("src/components/DeadlineCenter.tsx");
-check("the deadline list precedes the collapsed calendar and preparation timeline",
+check("the personal calendar precedes the complete list and defers the preparation timeline",
   deadlineCenter.includes("data-deadline-list") &&
-  deadlineCenter.indexOf("data-deadline-list") < deadlineCenter.indexOf("{calendarOpen && (") &&
+  deadlineCenter.includes("<StudentCalendar") &&
+  deadlineCenter.indexOf("<StudentCalendar") < deadlineCenter.indexOf("data-deadline-list") &&
+  deadlineCenter.includes('datesUrl(profileId, locale, scope === "mine")') &&
   deadlineCenter.includes("{timelineOpen && <SmartTimelineCalendar"));
 
 const prepare = read("src/components/journey/PreparePanels.tsx");

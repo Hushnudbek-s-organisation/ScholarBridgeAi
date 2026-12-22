@@ -7,12 +7,14 @@ import {
   useRef,
   useState,
   useSyncExternalStore,
+  type CSSProperties,
   type ReactNode,
   type KeyboardEvent,
 } from "react";
 import { House, LayoutGrid, X } from "lucide-react";
 import { createPortal } from "react-dom";
 import { Button } from "./ui/Button";
+import "./dock.css";
 
 export interface DockGroup {
   id: string;
@@ -39,6 +41,62 @@ function watchDockWidth(notify: () => void) {
 
 export function useNarrowDock() {
   return useSyncExternalStore(watchDockWidth, () => window.matchMedia(narrowDock).matches, () => false);
+}
+
+// Animate just the artwork. The targets and the popover anchor never move.
+// Cache a single batch of measurements per pass across the dock. There are
+// no React updates or geometry reads on subsequent pointer frames.
+function followDockPointer(dock: HTMLElement) {
+  const motion = matchMedia("(any-hover: hover) and (prefers-reduced-motion: no-preference)");
+  let icons: { button: HTMLElement; center: number; radius: number; lift: number }[] = [];
+  let frame = 0;
+  let x = 0;
+  const reset = () => {
+    cancelAnimationFrame(frame);
+    frame = 0;
+    for (const icon of icons) icon.button.style.removeProperty("--sb-proximity");
+    icons = [];
+  };
+  const draw = () => {
+    frame = 0;
+    if (!icons.length) {
+      icons = Array.from(dock.querySelectorAll<HTMLElement>(".sb-dock-trigger, .sb-dock-switch"), button => {
+        const { left, width } = button.getBoundingClientRect();
+        return { button, center: left + width / 2, radius: Math.max(70, width * 1.5), lift: 0 };
+      });
+    }
+    for (const icon of icons) {
+      const distance = Math.min(1, Math.abs(x - icon.center) / icon.radius);
+      const lift = Math.round(50 * (1 + Math.cos(Math.PI * distance)));
+      if (lift === icon.lift) continue;
+      icon.lift = lift;
+      icon.button.style.setProperty("--sb-proximity", String(lift / 100));
+    }
+  };
+  const move = (event: PointerEvent) => {
+    if (event.pointerType !== "mouse" || !motion.matches || document.documentElement.hasAttribute("data-sb-still")) {
+      if (icons.length || frame) reset();
+      return;
+    }
+    x = event.clientX;
+    if (!frame) frame = requestAnimationFrame(draw);
+  };
+  dock.addEventListener("pointermove", move, { passive: true });
+  dock.addEventListener("pointerleave", reset);
+  dock.addEventListener("pointercancel", reset);
+  window.addEventListener("blur", reset);
+  motion.addEventListener("change", reset);
+  return {
+    reset,
+    destroy() {
+      reset();
+      dock.removeEventListener("pointermove", move);
+      dock.removeEventListener("pointerleave", reset);
+      dock.removeEventListener("pointercancel", reset);
+      window.removeEventListener("blur", reset);
+      motion.removeEventListener("change", reset);
+    },
+  };
 }
 
 /** Anchored disclosure navigation (not a menu). Bridge portal focus into dock order. */
@@ -89,6 +147,7 @@ export function GroupedDock({
     bottom: 100,
     width: 340,
     maxHeight: 500,
+    "--sb-dock-pivot": "50%",
   });
   const nav = useRef<HTMLElement>(null);
   const panel = useRef<HTMLDivElement>(null);
@@ -149,44 +208,60 @@ export function GroupedDock({
   }
 
   useLayoutEffect(() => {
-    const root=document.documentElement;
-    const element=nav.current;
-    const header=document.querySelector("[data-sb-shell-header]");
-    if(!element)return;
+    const root = document.documentElement;
+    const element = nav.current;
+    const header = document.querySelector("[data-sb-shell-header]");
+    const viewport = window.visualViewport;
+    if (!element) return;
+    const magnification = followDockPointer(element);
     let frame = 0;
-    const measure=()=>{
+    const keyboardInset = () => viewport
+      ? Math.max(0, innerHeight - viewport.height - viewport.offsetTop) : 0;
+    const positionKeyboard = () => {
+      const inset = keyboardInset();
+      root.style.setProperty("--sb-keyboard-offset", inset ? `${inset / pageScale()}px` : "0px");
+    };
+    const measure = () => {
+      // Read the complete geometry before changing any inherited properties.
+      // Interleaving these reads and writes forces layout across the whole app.
       const scale = pageScale();
-      if(header)root.style.setProperty("--sb-header-height",`${Math.ceil(header.getBoundingClientRect().height / scale)}px`);
-      root.style.setProperty("--sb-dock-height",`${Math.ceil(element.getBoundingClientRect().height / scale)}px`);
-      const sideSpace = Math.floor((root.clientWidth - element.getBoundingClientRect().right) / scale);
+      const headerBox = header?.getBoundingClientRect();
+      const dockBox = element.getBoundingClientRect();
+      const sideSpace = Math.floor((root.clientWidth - dockBox.right) / scale);
+      const offset = keyboardInset() / scale;
+
+      magnification.reset();
+      if (headerBox) root.style.setProperty("--sb-header-height", `${Math.ceil(headerBox.height / scale)}px`);
+      root.style.setProperty("--sb-dock-height", `${Math.ceil(dockBox.height / scale)}px`);
+      root.style.setProperty("--sb-keyboard-offset", `${offset}px`);
       root.style.setProperty("--scholly-docked-right", `max(var(--scholly-edge), calc(${sideSpace}px - var(--scholly-slot)))`);
       // Keep even the largest companion clear of the dock at custom zoom levels.
       root.toggleAttribute("data-wide-dock-margin", sideSpace >= 176);
-      const viewport=window.visualViewport;
-      root.style.setProperty("--sb-keyboard-offset",`${viewport?Math.max(0,innerHeight-viewport.height-viewport.offsetTop)/scale:0}px`);
     };
     const schedule = () => {
       cancelAnimationFrame(frame);
       frame = requestAnimationFrame(measure);
     };
-    const observer=new ResizeObserver(schedule);
+    // The first notification runs after layout and before paint. Reuse it
+    // instead of forcing an extra layout during React's initial commit.
+    const observer = new ResizeObserver(measure);
     const positionObserver = new MutationObserver(schedule);
     positionObserver.observe(root, { attributes: true, attributeFilter: ["data-scholly-docked"] });
     observer.observe(element);
-    if(header)observer.observe(header);
-    measure();
+    if (header) observer.observe(header);
     window.addEventListener("resize", schedule);
-    window.visualViewport?.addEventListener("resize",measure);
-    window.visualViewport?.addEventListener("scroll",measure);
+    viewport?.addEventListener("resize", positionKeyboard);
+    viewport?.addEventListener("scroll", positionKeyboard);
     return ()=>{
+      magnification.destroy();
       observer.disconnect();
       positionObserver.disconnect();
       cancelAnimationFrame(frame);
       window.removeEventListener("resize", schedule);
       root.style.removeProperty("--scholly-docked-right");
       root.removeAttribute("data-wide-dock-margin");
-      window.visualViewport?.removeEventListener("resize",measure);
-      window.visualViewport?.removeEventListener("scroll",measure);
+      viewport?.removeEventListener("resize", positionKeyboard);
+      viewport?.removeEventListener("scroll", positionKeyboard);
       root.style.removeProperty("--sb-dock-height");
       root.style.removeProperty("--sb-header-height");
       root.style.removeProperty("--sb-keyboard-offset");
@@ -208,14 +283,11 @@ export function GroupedDock({
       const viewportWidth = (viewport?.width ?? innerWidth) / scale;
       const width = Math.min(345, viewportWidth - 24);
       const bottom = (innerHeight - rect.top) / scale + 10;
+      const center = (rect.left + rect.width / 2) / scale;
+      const left = Math.max(leftEdge + 12, Math.min(leftEdge + viewportWidth - width - 12, center - width / 2));
       setBox({
-        left: Math.max(
-          leftEdge + 12,
-          Math.min(
-            leftEdge + viewportWidth - width - 12,
-            (rect.left + rect.width / 2) / scale - width / 2,
-          ),
-        ),
+        left,
+        "--sb-dock-pivot": `${center - left}px`,
         bottom,
         width,
         maxHeight: Math.max(44, (rect.top - (viewport?.offsetTop??0)) / scale - 24),
@@ -275,6 +347,8 @@ export function GroupedDock({
   }, [open, close, cancelTimer]);
 
   const current = visibleGroups.find((group) => group.id === open);
+  const selected = current ?? (!dashboardActive ? visibleGroups.find(group => group.active) : undefined);
+  const slot = selected ? visibleGroups.indexOf(selected) + 1 : dashboardActive ? 0 : -1;
   return (
     <>
       <nav
@@ -285,65 +359,68 @@ export function GroupedDock({
         className="sb-grouped-dock print:hidden"
       >
         {sidebarSwitch}
-        <a
-          href="#dashboard"
-          onClick={(event) => {
-            event.preventDefault();
-            close();
-            onDashboard();
-          }}
-          aria-label={dashboardLabel}
-          aria-current={dashboardActive ? "page" : undefined}
-          data-scholly-help="dashboard"
-          className="sb-dock-trigger"
-        >
-          <House aria-hidden className="h-5 w-5"/>
-          <span>{dashboardShortLabel??dashboardLabel}</span>
-        </a>
-        {visibleGroups.map((group) => (
-          <Button
-            key={group.id}
-            ref={(element) => {
-              if (element) triggers.current.set(group.id, element);
-              else triggers.current.delete(group.id);
+        <div className="sb-dock-rail" data-selected={slot >= 0 || undefined}
+          style={{ "--sb-slots": visibleGroups.length + 1, "--sb-slot": Math.max(0,slot) } as CSSProperties}>
+          <a
+            href="#dashboard"
+            onClick={(event) => {
+              event.preventDefault();
+              close();
+              onDashboard();
             }}
-            variant="unstyled"
-            aria-label={group.label}
-            aria-expanded={open === group.id}
-            aria-controls={`dock-panel-${group.id}`}
-            data-scholly-help="dock"
-            data-active={group.active || undefined}
-            onKeyDown={(event) => triggerKey(event, group.id)}
-            onPointerEnter={event => {
-              if (event.pointerType !== "mouse" || event.buttons) return;
-              cancelTimer();
-              if (open === group.id || panel.current?.contains(document.activeElement)) return;
-              const trigger = event.currentTarget;
-              timer.current = setTimeout(() => {
-                timer.current = null;
-                if (!trigger.isConnected || !trigger.offsetWidth || !trigger.matches(":hover") ||
-                    document.querySelector("dialog[open], [aria-modal=true]")) return;
-                preview.current = true;
-                setOpen(group.id);
-              }, 85);
-            }}
-            onPointerLeave={event => leave(event.pointerType)}
-            onPointerDown={cancelTimer}
-            onClick={() => {
-              cancelTimer();
-              const dismiss = open === group.id && !preview.current;
-              preview.current = false;
-              setOpen(dismiss ? null : group.id);
-            }}
+            aria-label={dashboardLabel}
+            aria-current={dashboardActive ? "page" : undefined}
+            data-scholly-help="dashboard"
             className="sb-dock-trigger"
           >
-            {group.icon}
-            <span>{group.shortLabel??group.label}</span>
-            {group.count !== undefined && <span aria-hidden className="sb-dock-count tabular-nums">
-              {group.count}
-            </span>}
-          </Button>
-        ))}
+            <House aria-hidden className="h-5 w-5"/>
+            <span>{dashboardShortLabel??dashboardLabel}</span>
+          </a>
+          {visibleGroups.map((group) => (
+            <Button
+              key={group.id}
+              ref={(element) => {
+                if (element) triggers.current.set(group.id, element);
+                else triggers.current.delete(group.id);
+              }}
+              variant="unstyled"
+              aria-label={group.label}
+              aria-expanded={open === group.id}
+              aria-controls={`dock-panel-${group.id}`}
+              data-scholly-help="dock"
+              data-active={group.active || undefined}
+              onKeyDown={(event) => triggerKey(event, group.id)}
+              onPointerEnter={event => {
+                if (event.pointerType !== "mouse" || event.buttons) return;
+                cancelTimer();
+                if (open === group.id || panel.current?.contains(document.activeElement)) return;
+                const trigger = event.currentTarget;
+                timer.current = setTimeout(() => {
+                  timer.current = null;
+                  if (!trigger.isConnected || !trigger.offsetWidth || !trigger.matches(":hover") ||
+                      document.querySelector("dialog[open], [aria-modal=true]")) return;
+                  preview.current = true;
+                  setOpen(group.id);
+                }, 85);
+              }}
+              onPointerLeave={event => leave(event.pointerType)}
+              onPointerDown={cancelTimer}
+              onClick={() => {
+                cancelTimer();
+                const dismiss = open === group.id && !preview.current;
+                preview.current = false;
+                setOpen(dismiss ? null : group.id);
+              }}
+              className="sb-dock-trigger"
+            >
+              {group.icon}
+              <span>{group.shortLabel??group.label}</span>
+              {group.count !== undefined && <span aria-hidden className="sb-dock-count tabular-nums">
+                {group.count}
+              </span>}
+            </Button>
+          ))}
+        </div>
       </nav>
       {current &&
         createPortal(
@@ -388,7 +465,7 @@ export function GroupedDock({
               if ((event.target as HTMLElement).closest("button,a")) close();
             }}
           >
-            <div className="sb-dock-popover">
+            <div key={current.id} className="sb-dock-popover">
               <h2>{current.label}</h2>
               <div className="sb-dock-links">{current.content}</div>
               <Button variant="unstyled" aria-label={closeLabel} className="absolute right-2 top-1 grid size-11 place-items-center rounded-control" onClick={() => close(true)}><X size={18} aria-hidden /></Button>
