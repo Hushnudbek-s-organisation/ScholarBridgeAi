@@ -25,6 +25,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { startFakeSmtp } from "./test-support/mailbox";
+import { checkAccountMail } from "./test-support/account-mail";
 import { createHash } from "node:crypto";
 import {
   PASSWORD_RESET_TOKEN_BYTES,
@@ -218,13 +219,15 @@ check("addresses that cannot be mailed are rejected before any SMTP work", () =>
 /* ------------------------------------------------------------- 6. mail env */
 
 check("SMTP configuration is read from the environment, with sane defaults", () => {
-  assert.deepEqual(MAIL_ENV_VARS, ["SMTP_HOST", "SMTP_PORT", "SMTP_SECURE", "SMTP_USER", "SMTP_PASS", "MAIL_FROM"]);
+  assert.deepEqual(MAIL_ENV_VARS, ["SMTP_HOST", "SMTP_PORT", "SMTP_SECURE", "SMTP_USER", "SMTP_PASS", "MAIL_FROM", "MAIL_SCRIPT_URL", "MAIL_SCRIPT_SECRET"]);
   assert.equal(mailConfigFromEnv({}), null, "no host is not a configuration");
   assert.equal(mailConfigFromEnv({ SMTP_HOST: "smtp.x.test" }), null, "MAIL_FROM is required too");
   const basic = mailConfigFromEnv({ SMTP_HOST: "smtp.x.test", MAIL_FROM: "no-reply@x.test" });
   assert.deepEqual(basic, { host: "smtp.x.test", port: 587, secure: false, user: null, pass: null, from: "no-reply@x.test" });
   assert.equal(mailConfigured({ SMTP_HOST: "smtp.x.test", MAIL_FROM: "no-reply@x.test" }), true);
   assert.equal(mailConfigured({}), false);
+  assert.equal(mailConfigured({ SMTP_HOST: "smtp.x.test", MAIL_FROM: "Bridge <no-reply@https://site.test>" }), false);
+  assert.equal(mailConfigured({ SMTP_HOST: "smtp.x.test", MAIL_FROM: "no-reply@x.test", SMTP_USER: "missing password" }), false);
 });
 
 check("port 465 implies TLS; SMTP_SECURE=1 does too", () => {
@@ -258,6 +261,7 @@ check("an unconfigured or unreachable server never throws — it returns a reaso
 
 
 async function main() {
+  await checkAsync("the send-only web app authenticates and delivers only the six account templates", checkAccountMail);
   await checkAsync("a full SMTP conversation delivers the message (EHLO, MAIL, RCPT, DATA, QUIT)", async () => {
     const fake = await startFakeSmtp();
     try {
