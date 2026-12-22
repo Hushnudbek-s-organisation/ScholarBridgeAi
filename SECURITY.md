@@ -15,6 +15,22 @@ happen once per environment.
 | Signing | HMAC-SHA256 over `v1.<payload>.<signature>`, key = `SESSION_SECRET` |
 | Lifetime | 7 days, plus a password fingerprint so rotating a password kills old sessions |
 
+New web registrations require a single-use proof of either email ownership or
+Google identity. The server checks the proof in the same transaction that
+creates the student. A change of email requires a separate proof bound to the
+signed-in student. Existing accounts keep their password and Telegram access.
+
+- Email codes expire in 10 minutes. Each has five attempts and a 60-second
+  resend delay. Only keyed digests of addresses, codes and proofs are stored
+  in `scholarbridge_auth.email_challenges`. Verification produces a one-use
+  proof valid for the following 10 minutes. Resending invalidates the old code.
+- Google Identity Services loads when an authentication screen opens. The
+  server verifies the signed Google ID token, audience, issuer, timestamps,
+  verified Gmail or Workspace address and a browser-bound, single-use nonce.
+  Returning users are identified by Google's stable subject. When an address
+  matches an existing account, linking also requires that account's password.
+  Google tokens and passwords are never stored in the private identity tables.
+
 Every privileged route uses one of these helpers instead of trusting an id:
 
 ```ts

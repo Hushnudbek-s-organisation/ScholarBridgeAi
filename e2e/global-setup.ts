@@ -1,5 +1,6 @@
 import EmbeddedPostgres from "embedded-postgres";
 import { isolatedServiceEnvironment } from "./isolated-env";
+import { startFakeSmtp } from "../scripts/test-support/mailbox";
 import { execFileSync, spawn, type ChildProcess } from "node:child_process";
 import { createServer } from "node:net";
 import { mkdtempSync, rmSync, mkdirSync, appendFileSync, writeFileSync } from "node:fs";
@@ -59,6 +60,7 @@ export default async function globalSetup(_config: FullConfig) {
 
   let pg: EmbeddedPostgres | null = null;
   let server: ChildProcess | null = null;
+  let mailbox: Awaited<ReturnType<typeof startFakeSmtp>> | null = null;
   let serverOutput = "";
   const safeFailureFile=resolve(root,"test-results/e2e-safe-failures.jsonl");
   mkdirSync(resolve(root,"test-results"),{recursive:true});writeFileSync(safeFailureFile,"");
@@ -80,6 +82,7 @@ export default async function globalSetup(_config: FullConfig) {
     }
   };
   const cleanup = async () => {
+    mailbox?.server.close();
     if (server && server.exitCode === null && server.signalCode === null) {
       server.kill("SIGTERM");
       await waitForExit(server);
@@ -98,6 +101,8 @@ export default async function globalSetup(_config: FullConfig) {
       password: "e2e-only",
       port: dbPort,
       persistent: false,
+      // Windows can otherwise default to a single-byte database encoding.
+      initdbFlags: ["--encoding=UTF8"],
       // The isolated suite connects over TCP loopback only. Some managed
       // runners cannot create Unix-domain sockets, even in /tmp.
       postgresFlags: ["-h", "127.0.0.1", "-c", "unix_socket_directories="],
@@ -126,6 +131,16 @@ export default async function globalSetup(_config: FullConfig) {
       timeout: 120_000,
     });
 
+    // Isolated loopback mail sink. No test request can reach a real mailbox.
+    const mailFile = join(workDir, "signup-mail.txt");
+    mailbox = await startFakeSmtp({ onMail: text => {
+      if (/^To: [^\s@]+@example\.test\r?$/m.test(text)) writeFileSync(mailFile, text, { mode: 0o600 });
+    } });
+    process.env.E2E_MAIL_FILE = mailFile;
+    env.SMTP_HOST = "127.0.0.1";
+    env.SMTP_PORT = String(mailbox.port);
+    env.MAIL_FROM = "noreply@example.test";
+    env.GOOGLE_CLIENT_ID = process.env.E2E_GOOGLE_BUTTON === "1" ? "1234567890-localtest.apps.googleusercontent.com" : "";
     const serverEnv = { ...env, PORT: String(appPort), NODE_ENV: nextMode === "start" ? "production" as const : "development" as const };
     const artifact=process.env.E2E_BUILT_ARTIFACT_DIR;
     if(artifact&&nextMode!=="start")throw new Error("Archived build E2E requires production start mode");

@@ -405,9 +405,14 @@ test("compact header, dock switch, speaking and shared catalogue search", async 
   await page.getByTestId("speaking-shortcut").click();
   await expect(title).toHaveText("Suhbat mashqlari");
   await expect(page.locator("[data-path-tools],[data-journey-bar],#hub-tab-speaking")).toHaveCount(0);
-  await expect(page.locator(".sb-practice-menu button")).toHaveCount(8);
+  await expect(page.locator("[data-practice-group]")).toHaveCount(3);
+  await expect(page.locator(".sb-practice-activities button")).toHaveCount(2);
   await expect(page.locator(".sb-practice-countries button")).toHaveCount(8);
   await screenshot("new-speaking");
+  await page.locator('[data-mode="admission"]').click();
+  await expect(page.locator(".sb-practice-intro h2")).toHaveText("Universitet intervyusi");
+  await page.locator('[data-practice-group="ielts"]').click();
+  await expect(page.locator(".sb-practice-activities button")).toHaveCount(3);
   await page.getByRole("button", {name:"IELTS · Part 2", exact:true}).click();
   await expect(page.getByRole("button", {name:"IELTS · Part 2", exact:true})).toHaveAttribute("aria-pressed","true");
   const start = page.getByRole("button", {name:"Mashqni boshlash",exact:true});
@@ -420,7 +425,17 @@ test("compact header, dock switch, speaking and shared catalogue search", async 
   await expect(start).toBeVisible();
   await expect(launcher).toBeVisible();
   await page.setViewportSize({width:390,height:844});
-  await page.locator(".sb-practice-menu button").first().click();
+  await page.locator('[data-practice-group="conversation"]').click();
+  for (const id of ["daily", "teacher", "free"]) {
+    const activity = page.locator(`[data-mode="${id}"]`);
+    await activity.click();
+    await expect(activity).toHaveAttribute("aria-pressed", "true");
+  }
+  await page.locator('[data-practice-group="ielts"]').click();
+  await expect(page.locator('[data-mode="part2"]')).toHaveAttribute("aria-pressed","true");
+  await page.locator('[data-practice-group="interviews"]').click();
+  await expect(page.locator('[data-mode="admission"]')).toHaveAttribute("aria-pressed","true");
+  await page.locator('[data-mode="visa"]').click();
   await expect(page.locator(".sb-practice-countries button")).toHaveCount(8);
   await expect(launcher).toHaveAttribute("data-placement", "dock");
   await screenshot("new-speaking-phone");
@@ -604,7 +619,8 @@ test.describe("physical touch events", () => {
     await dock.locator('[aria-controls="dock-panel-plan"]').tap();
     await page.locator('#dock-panel-plan [data-sb-destination="visa/speaking"]').tap();
     await expect(page.locator(".sb-practice-countries button")).toHaveCount(8);
-    await expect(page.locator(".sb-practice-menu button")).toHaveCount(8);
+    await expect(page.locator("[data-practice-group]")).toHaveCount(3);
+    await expect(page.locator(".sb-practice-activities button")).toHaveCount(2);
     await expect(page.locator(".sb-practice-menu h2")).toBeHidden();
     await more.tap();
     await expect(menu).toBeVisible();

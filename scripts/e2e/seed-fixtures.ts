@@ -1,9 +1,12 @@
-import { writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { db, pool } from "@/db";
 import { appConfig, savedScholarships, scholarships, studentProfiles, universities, userDocuments, courses, courseModules, lessons, auditLogs, universityPrograms, sources, universityRankings } from "@/db/schema";
 import { hashPassword } from "@/lib/password";
 
 async function main() {
+  const target = new URL(process.env.DATABASE_URL!);
+  if (target.hostname !== "127.0.0.1" || !/^\/sb_e2e_\d+$/.test(target.pathname)) throw new Error("Use a disposable browser test database");
+  await pool.query(readFileSync("supabase/add_google_sign_in.sql", "utf8"));
   if(process.env.E2E_CONTINUATION_SCHEMA==="1")await(await import("./continuation-schema")).continuationFixtureSchema();
   // Expose all student panes in this disposable audit fixture only.
   await db.insert(appConfig).values({ key: "nav_hidden_items", value: "[]" });

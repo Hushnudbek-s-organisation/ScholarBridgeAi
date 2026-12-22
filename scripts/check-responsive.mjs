@@ -25,6 +25,8 @@ const source = {
   homeClient: read("src/app/HomeClient.tsx"),
   profile: read("src/components/ProfileModal.tsx"),
   profilePicker: read("src/components/ProfilePicker.tsx"),
+  accessPanel: read("src/components/auth/AccessPanel.tsx"),
+  accessStyles: read("src/components/auth/access.css"),
   recLetter: read("src/components/RecLetterPanel.tsx"),
   consulting: read("src/components/ConsultingSection.tsx"),
   deadlines: read("src/components/DeadlineCenter.tsx"),
@@ -77,7 +79,11 @@ check("landing legal links meet 44×44px touch targets and retain visible focus"
   landingFooter.includes('href="/privacy"') && landingFooter.includes('href="/terms"') &&
   /\.footer-minimal a \{[^}]*min-width: 44px;[^}]*min-height: 44px;/.test(source.landingCss) &&
   /\.footer-minimal a:focus-visible \{[^}]*outline: 2px solid/.test(source.landingCss));
-check("profile picker close and sign-in controls meet the 44px minimum", /h-11 w-11/.test(source.profilePicker) && (source.profilePicker.match(/min-h-11/g) ?? []).length >= 5);
+check("profile picker close and sign-in controls meet the 44px minimum",
+  source.profilePicker.includes("<AccessPanel") && source.accessPanel.includes("sb-access-close") &&
+  ["sb-access-close", "sb-access-reveal", "sb-access-input input", "sb-access-primary", "sb-access-methods button", "sb-access-label a"]
+    .every(selector => source.accessStyles.split("}").some(rule =>
+      rule.split("{")[0].includes("." + selector) && /min-height:\s*(44|48)px/.test(rule))));
 check("recommendation brief inputs, actions and disclosures meet 44px targets with visible focus", (source.recLetter.match(/min-h-11/g) ?? []).length >= 7 && /min-w-11/.test(source.recLetter) && (source.recLetter.match(/<summary className=\"[^\"]*min-h-11/g) ?? []).length >= 2 && (source.recLetter.match(/focus-visible:ring-2/g) ?? []).length >= 4);
 check("consulting fields and submit action meet 44px/48px minimums with focus", (source.consulting.match(/min-h-11/g) ?? []).length >= 2 && /min-h-12/.test(source.consulting) && /focus-visible:outline/.test(source.consulting));
 check("consulting and mentor copy wraps instead of forcing mobile overflow", /break-words/.test(source.consulting) && /flex flex-col gap-2 sm:flex-row/.test(source.mentors) && /min-w-0/.test(source.mentors));

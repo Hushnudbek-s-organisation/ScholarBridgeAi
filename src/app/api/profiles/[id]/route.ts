@@ -7,6 +7,7 @@ import { db } from "@/db";
 import { studentProfiles } from "@/db/schema";
 import { eq, sql } from "drizzle-orm";
 import { hashPassword, passwordPolicyProblem, sanitizeProfile } from "@/lib/password";
+import { consumeEmailProof, normalizedMailbox } from "@/lib/emailVerification";
 import { completeReferralIfDue, activateReferralReward } from "@/lib/referrals";
 import { requireAdmin, requireProfileAccess, sessionCookieHeader, invalidateAuthCacheForProfile } from "@/lib/auth";
 import { clampString, optionalNumber, readJsonBody } from "@/lib/request";
@@ -233,27 +234,14 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
     if (!current) {
       return privateNoStoreJson({ error: "Profile not found" }, { status: 404 });
     }
-    if (
-      typeof body.email === "string" &&
-      body.email.trim() &&
-      body.email.trim().toLowerCase() !== current.email.trim().toLowerCase()
-    ) {
+    const requestedEmail = typeof body.email === "string" ? body.email.trim().toLowerCase() : "";
+    const changedEmail = requestedEmail && requestedEmail !== current.email.trim().toLowerCase() ? requestedEmail : null;
+    if (changedEmail) {
       // Reserved for bot-created accounts (see /api/profiles POST).
-      if (isTelegramPlaceholderEmail(body.email.trim())) {
+      if (!normalizedMailbox(changedEmail) || isTelegramPlaceholderEmail(changedEmail)) {
         return privateNoStoreJson(
           { error: "Please provide a valid email address", code: "invalid_email" },
           { status: 400 }
-        );
-      }
-      const [taken] = await db
-        .select({ id: studentProfiles.id })
-        .from(studentProfiles)
-        .where(sql`lower(${studentProfiles.email}) = ${body.email.trim().toLowerCase()} AND ${studentProfiles.id} != ${profileId}`)
-        .limit(1);
-      if (taken) {
-        return privateNoStoreJson(
-          { error: "This email is already used by another account" },
-          { status: 409 }
         );
       }
     }
@@ -278,7 +266,7 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
       .set({
         name: body.name !== undefined ? clampString(body.name, 120) : undefined,
         // An empty email would break sign-in — leave the stored one untouched.
-        email: body.email !== undefined ? clampString(body.email, 320) || undefined : undefined,
+        email: changedEmail ?? undefined,
         passwordHash: newPasswordHash,
         passwordChangedAt: newPasswordHash ? new Date() : undefined,
         // Text fields can now be cleared to NULL ("not chosen yet").
@@ -356,9 +344,17 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
       .returning();
 
     let schollyPointsAwarded = 0;
-    const [updatedProfile] = actorIsTarget ? await db.transaction(async (tx) => {
+    const result = actorIsTarget ? await db.transaction(async (tx) => {
       const [previous] = await tx.select().from(studentProfiles)
         .where(eq(studentProfiles.id, profileId)).for("no key update");
+      if (changedEmail) {
+        // Check ownership before disclosing whether the address is taken.
+        if (!await consumeEmailProof(tx, changedEmail, `change:${profileId}`, body.emailProof)) return [];
+        const [taken] = await tx.select({ id: studentProfiles.id }).from(studentProfiles)
+          .where(sql`lower(${studentProfiles.email}) = ${changedEmail} AND ${studentProfiles.id} != ${profileId}`)
+          .limit(1);
+        if (taken) return "taken" as const;
+      }
       const updated = await updateProfile(tx);
       if (previous && updated[0]) {
         const stillMissing = new Set(missingSchollyProfileFields(updated[0]));
@@ -371,6 +367,13 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
       }
       return updated;
     }) : await updateProfile(db);
+    if (result === "taken") {
+      return privateNoStoreJson({ error: "This email is already used by another account" }, { status: 409 });
+    }
+    const [updatedProfile] = result;
+    if (changedEmail && !updatedProfile) {
+      return privateNoStoreJson({ error: "Verify your new email address.", code: "verification_required" }, { status: 403 });
+    }
 
     // When the profile reaches completion, complete any pending referral.
     if (updatedProfile) {
@@ -422,7 +425,7 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
     response.headers.set("Cache-Control", "no-store");
     return response;
   } catch (error) {
-    console.error("PUT /api/profiles/[id] error:", error);
+    console.error("PUT /api/profiles/[id] failed");
     // Reported before the generic fallback on purpose: a missing column must
     // never be presented as a plain "failed to update" (nor as a success).
     // (Handled at the end of this block so the unique-email check stays first.)

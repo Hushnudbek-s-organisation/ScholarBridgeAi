@@ -457,6 +457,7 @@ test("speaking shows the actual opening prompt and reply lengths with reduced mo
   await page.goto("/#visa/speaking");
   await expect(page.locator(".sb-practice-countries button")).toHaveCount(8);
   await expect(page.locator(".sb-practice-intro")).toHaveCSS("animation-name","none");
+  await page.locator('[data-practice-group="ielts"]').click();
   await page.locator('[data-mode="part2"]').click();
   const prompt = await page.locator(".sb-prompt-preview p").innerText();
   expect(prompt.length).toBeGreaterThan(20);

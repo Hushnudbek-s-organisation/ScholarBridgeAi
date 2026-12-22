@@ -101,8 +101,7 @@ Hosting assumptions (all portable):
 1. Create the database and copy its connection string into `DATABASE_URL`
    (Supabase: *Project settings → Database*; add `?sslmode=require` if the
    host requires SSL).
-2. **Run the canonical schema once** — one file covers everything the app
-   reads or writes (120 tables, 1,309 columns, 106 indexes, 138 FKs, RLS lockdown):
+2. **Run the canonical public schema once** (120 tables, 1,309 columns, 106 indexes, 138 FKs, RLS lockdown):
    paste [`supabase/full_schema.sql`](./supabase/full_schema.sql) into the
    Supabase SQL Editor and Run. It is **additive and idempotent** — safe on a
    fresh database and safe to re-run on an existing one (it only creates
@@ -111,8 +110,18 @@ Hosting assumptions (all portable):
    Then verify that the app's expectations match the live database:
    `npm run db:verify` (exits non-zero and lists every gap if something is
    off). Full table/column reference: [`docs/SUPABASE_SCHEMA.md`](./docs/SUPABASE_SCHEMA.md).
-   The older `supabase/add_*.sql` patches remain safe (all `IF NOT EXISTS`),
-   but the one file above replaces running them one by one.
+   **Before deploying verified signup**, also apply
+   [the private identity tables](./supabase/add_google_sign_in.sql) once as
+   the app database owner. Keep `scholarbridge_auth` outside the Supabase
+   Data API. This step is additive and safe to repeat on existing deployments.
+   Set a persistent `SESSION_SECRET`, configure `SMTP_HOST`, `SMTP_PORT`,
+   `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASS` and a verified `MAIL_FROM`.
+   Check delivery of a six-digit code to a mailbox you control.
+   For Google login, create a Web client in Google Auth Platform and add
+   the exact public HTTPS origin under Authorized JavaScript origins. Set
+   `GOOGLE_CLIENT_ID` to the public client ID and redeploy. The popup uses
+   basic identity only and requires no client secret or redirect endpoint.
+   Leaving this variable unset hides the button and disables Google requests.
 3. First start: visiting `/api/universities` runs the seed (demo catalogue
    and the bootstrap admin from `ADMIN_EMAIL` / `ADMIN_PASSWORD`).
 4. **Supabase only — public API roles are locked down.**

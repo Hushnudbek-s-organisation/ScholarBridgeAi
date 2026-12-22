@@ -6,28 +6,12 @@
  * written to the database.
  */
 import { randomBytes, scryptSync, timingSafeEqual } from "crypto";
-import { MIN_PASSWORD_LENGTH } from "./passwordPolicy";
+import { isCommonPassword, MIN_PASSWORD_LENGTH } from "./passwordPolicy";
 
 const SCRYPT_KEYLEN = 64;
 const SALT_BYTES = 16;
 
 export { MIN_PASSWORD_LENGTH } from "./passwordPolicy";
-
-/** Reject the most common passwords outright. */
-const BLOCKED_PASSWORDS = new Set([
-  "password",
-  "password1",
-  "password123",
-  "12345678",
-  "123456789",
-  "1234567890",
-  "qwerty123",
-  "qwertyuiop",
-  "iloveyou",
-  "admin123",
-  "scholarbridge",
-  "scholarbridgeai",
-]);
 
 /**
  * One canonical form for a password, applied at BOTH ends of its life.
@@ -66,7 +50,7 @@ export function passwordPolicyProblem(rawPlain: string): { problem: PasswordProb
   if (plain.length > 200) {
     return { problem: "too_long", message: "Password is too long (max 200 characters)" };
   }
-  if (BLOCKED_PASSWORDS.has(plain.toLowerCase())) {
+  if (isCommonPassword(plain)) {
     return {
       problem: "too_common",
       message: "This password is too common — please choose another one",

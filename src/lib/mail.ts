@@ -2,8 +2,8 @@
  * Outbound email — a small SMTP client with no third-party dependency.
  *
  * Why hand-written: the rest of the server stack is dependency-light on purpose
- * (`scrypt` for passwords, `crypto` for sessions), and the only email the
- * product actually needs is one plain-text message: the password-reset link.
+ * (`scrypt` for passwords, `crypto` for sessions). Both password resets and
+ * email verification use short plain-text messages.
  * Pulling in a mail library for that would add a transitive tree to every
  * deploy for ~150 lines of protocol.
  *

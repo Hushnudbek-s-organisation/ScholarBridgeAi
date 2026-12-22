@@ -12,6 +12,7 @@ import { FlightLanding } from "@/components/landing/FlightLanding";
 // The front-door dialog is small and latency-critical. A first lazy/Suspense
 // mount delayed it even after prewarming; keep its code ready, but not mounted.
 import { ProfilePicker } from "@/components/ProfilePicker";
+import type { GoogleSignup } from "@/lib/google/config";
 import { LocaleProvider, useLocaleContext } from "@/i18n/LocaleProvider";
 import { defaultLocale, isLocale, type Locale } from "@/i18n/config";
 import { englishMessages, loadShellMessages, withFeatureMessages, type Messages } from "@/i18n/messages";
@@ -273,6 +274,7 @@ function AppFooter({ onNavigate }: { onNavigate: (tab: string) => void }) {
 }
 
 export function Home({
+  googleEnabled = false,
   hasSessionCookie = false,
   startNow = false,
   saveIntent = null,
@@ -281,6 +283,7 @@ export function Home({
   flightMarkup,
 }: {
   hasSessionCookie?: boolean;
+  googleEnabled?: boolean;
   /**
    * `/?start=1` — the "start now" link the public pages use.
    *
@@ -359,10 +362,19 @@ export function Home({
   const [isNewProfile, setIsNewProfile] = useState(false);
   const [isPickerOpen, setIsPickerOpen] = useState(false);
   const [wizardEmail, setWizardEmail] = useState("");
+  const [wizardIdentity, setWizardIdentity] = useState<GoogleSignup | null>(null);
+  const [quickSignup, setQuickSignup] = useState(false);
   const [pickerMessage, setPickerMessage] = useState<"signInToOpenAccount"|"sessionVerifyFailed"|null>(null);
   const pickerRequest = useRef(0);
 
   const openProfileModal = useCallback((isNew = false) => {
+    if (isNew) {
+      setQuickSignup(false);
+      setWizardIdentity(null);
+      setWizardEmail("");
+      setView("wizard");
+      return;
+    }
     setIsNewProfile(isNew);
     setIsProfileModalOpen(true);
   }, []);
@@ -880,6 +892,7 @@ export function Home({
   /** Only fresh, successful same-origin auth responses enter this path.
    * Device-history selections must use handlePickProfile below instead. */
   const commitAuthenticatedProfile = (p:StudentProfile) => {
+    setWizardIdentity(null);
     pickerRequest.current++;
     setActiveProfile(p);
     setProfiles((prev) => (prev.some((profile) => profile.id === p.id) ? prev : [...prev, p]));
@@ -912,12 +925,14 @@ export function Home({
     }
   };
 
-  const handleAddNewFromPicker = (email?: string) => {
+  const handleAddNewFromPicker = (email?: string, verified?: GoogleSignup) => {
     pickerRequest.current++;
     // Carry the address the person just typed in the sign-in form: after a
     // failed sign-in the usual cause is that the account does not exist in this
     // database, and retyping the email is a pointless extra step.
     setWizardEmail(email ?? "");
+    setWizardIdentity(verified ?? null);
+    setQuickSignup(!verified);
     setIsPickerOpen(false);
     setView("wizard");
   };
@@ -928,6 +943,8 @@ export function Home({
    * Sign in, from this device or any other).
    */
   const handleLogout = () => {
+    setWizardIdentity(null);
+    setWizardEmail("");
     try {
       if (activeProfile) {
         sessionStorage.removeItem("scholly:chat:" + activeProfile.id);
@@ -958,7 +975,7 @@ export function Home({
     setView("landing");
   };
 
-  const handleSaveProfile = async (formData: Omit<Partial<StudentProfile>, "gpa"> & { gpa?: number | null; password?: string }) => {
+  const handleSaveProfile = async (formData: Omit<Partial<StudentProfile>, "gpa"> & { gpa?: number | null; password?: string; emailProof?: string }) => {
     // NOTE: errors are intentionally NOT swallowed here — they propagate to
     // ProfileModal so the user sees a clear message instead of a silent fail.
     if (isNewProfile) {
@@ -991,7 +1008,7 @@ export function Home({
       });
       const data = await res.json();
       if (!res.ok || !data.profile) {
-        throw new Error(data.error || "Profil yangilanmadi");
+        throw new Error(data.code === "verification_required" ? data.code : data.error || "Profil yangilanmadi");
       }
       announceSchollyPointsChanged(activeProfile.id, data.schollyPointsAwarded);
       setProfiles((prev) => prev.map((p) => (p.id === data.profile.id ? data.profile : p)));
@@ -1139,6 +1156,7 @@ export function Home({
 
   // ---- Landing / onboarding flow ----
   const handleWizardCreated = (created: StudentProfile) => {
+    setWizardIdentity(null);
     setProfiles((prev) => [created, ...prev]);
     setActiveProfile(created);
     rememberProfile(created.id);
@@ -1167,7 +1185,12 @@ export function Home({
   };
 
   // "Start for free" → step-by-step onboarding wizard.
-  const startOnboarding = () => setView("wizard");
+  const startOnboarding = () => {
+    setQuickSignup(false);
+    setWizardIdentity(null);
+    setWizardEmail("");
+    setView("wizard");
+  };
 
   const confirmCatalogueSave = async () => {
     if (!saveIntent || !activeProfile || saveState === "saving") return;
@@ -1200,11 +1223,14 @@ export function Home({
     <ProfilePicker
       key={isPickerOpen ? "open" : "closed"}
       open={isPickerOpen}
+      initialEmail={quickSignup ? wizardEmail : ""}
       deviceProfiles={deviceProfiles}
       currentId={activeProfile?.id ?? null}
-      onClose={() => {pickerRequest.current++;setIsPickerOpen(false);}}
+      onClose={() => {pickerRequest.current++;setIsPickerOpen(false);setWizardEmail("");}}
       onSelect={handlePickProfile}
       onAuthenticated={commitAuthenticatedProfile}
+      googleEnabled={googleEnabled}
+      onGoogleSignup={identity => handleAddNewFromPicker(identity.email, identity)}
       onAddNew={handleAddNewFromPicker}
       noticeKey={pickerMessage}
     />
@@ -1242,9 +1268,20 @@ export function Home({
   if (view === "wizard") {
     return (
       <LocaleProvider initialLocale={initialLocale} initialMessages={initialMessages} loadFullMessages={!initialMessages?.onboarding} loadingFallback={<SessionRestoreLoader />}>
-        <div className="min-h-screen bg-slate-50 px-4 pt-3 pb-[calc(1rem+env(safe-area-inset-bottom))] sm:py-10">
+        <div className="min-h-screen bg-slate-50">
           <OnboardingWizard
             profile={null}
+            quickSignup={quickSignup}
+            onDismiss={() => { setView(activeProfile ? "app" : "landing"); setWizardEmail(""); setWizardIdentity(null); }}
+            onSignIn={quickSignup ? email => {
+              setWizardEmail(email);
+              setWizardIdentity(null);
+              setView(activeProfile ? "app" : "landing");
+              void openProfilePicker();
+            } : undefined}
+            googleEnabled={googleEnabled}
+            initialGoogle={wizardIdentity}
+            onAuthenticated={commitAuthenticatedProfile}
             initialEmail={wizardEmail}
             onCreated={handleWizardCreated}
             onComplete={handleWizardComplete}

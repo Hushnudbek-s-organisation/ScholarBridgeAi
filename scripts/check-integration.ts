@@ -18,7 +18,9 @@ import { once } from "node:events";
 import type { Server } from "node:http";
 import EmbeddedPostgres from "embedded-postgres";
 import { execSync } from "child_process";
-import { readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { eq, and, inArray, like } from "drizzle-orm";
 
 async function startMockProvider(server: Server): Promise<string> {
@@ -65,12 +67,10 @@ const SECRET = "integration-test-secret-value-0123456789";
 let pg: EmbeddedPostgres | null = null;
 
 async function main() {
-  // Throwaway cluster: a leftover directory from an interrupted run would make
-  // `initdb` fail ("directory exists but is not empty"), so it is always
-  // removed first — the same guard the other embedded-Postgres suites use.
-  rmSync("/tmp/sb-it-pg", { recursive: true, force: true });
+  // Each run owns its disposable database, including on Windows.
   pg = new EmbeddedPostgres({
-    databaseDir: "/tmp/sb-it-pg",
+    databaseDir: mkdtempSync(join(tmpdir(), "sb-it-pg-")),
+    initdbFlags: ["--encoding=UTF8"],
     user: "test",
     password: "test",
     port: PORT,
@@ -4383,6 +4383,11 @@ async function main() {
     check("withdrawn paper closed",(await post({...publish,published:false},admin)).status===200 && (await post({...submit,attempt:crypto.randomUUID()})).status===404);
     await db.delete(schema.studentProfiles).where(eq(schema.studentProfiles.id,examAdmin.id));
   }
+
+  section("Verified signup, email codes and Google identity linking");
+  const { testVerifiedSignup } = await import("./test-verified-signup");
+  await testVerifiedSignup();
+  check("verification and one-time account linking passed", true);
 
   // Close the app's own pool before the server goes away. Killing Postgres
   // under a live pool makes node-postgres report 57P01 admin_shutdown, which

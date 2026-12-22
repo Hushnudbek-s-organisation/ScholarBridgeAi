@@ -958,6 +958,7 @@ async function main() {
     // provider signature, signed Telegram data) and is reviewed in SECURITY.md.
     const PUBLIC = new Set([
       "auth/sign-in POST", "auth/sign-out POST", "auth/telegram/status POST", "auth/telegram/verify POST",
+      "auth/google POST", "auth/email-code POST",
       // Phase AG: recovery exists precisely for someone who cannot authenticate.
       // Both are throttled (per IP and per address), answer one generic sentence
       // and only ever act on a 256-bit token that is stored as a hash.
