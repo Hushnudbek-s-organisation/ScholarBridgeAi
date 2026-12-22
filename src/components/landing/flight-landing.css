@@ -1575,6 +1575,20 @@
     -webkit-backdrop-filter:none;
   }
 }
+/* Reserve the space below the calculator during the first font swaps.
+   The browser remembers each section's actual height once it is visible. */
+@media screen and (max-width:1024px) {
+  .sb-flight-landing :is(.bento-section, .workspace-section, .finale-section) {
+    content-visibility: auto;
+    contain-intrinsic-block-size: auto 680px;
+  }
+  .sb-flight-landing .bento-section { contain-intrinsic-block-size: auto 820px; }
+}
+@media screen and (max-width:820px) {
+  .sb-flight-landing .bento-section { contain-intrinsic-block-size: auto 1420px; }
+  .sb-flight-landing .workspace-section { contain-intrinsic-block-size: auto 700px; }
+  .sb-flight-landing .finale-section { contain-intrinsic-block-size: auto clamp(680px, 1160px - 86vw, 920px); }
+}
 @media (max-width:1024px), (pointer:coarse), (prefers-reduced-motion:reduce) {
   .sb-flight-landing .marquee-rows-stack { mask-image:none; -webkit-mask-image:none; }
   .sb-flight-landing .ui-marquee-row {

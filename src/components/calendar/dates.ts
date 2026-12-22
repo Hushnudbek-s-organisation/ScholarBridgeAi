@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
+import { isLocale, type Locale } from "@/i18n/config";
 
 export const TYPE_PAGES = {
   scholarship: "scholarships/browse",
@@ -105,28 +106,51 @@ export function useLocalDates(items: DeadlineItem[], today: string) {
 const UZ_MONTHS = ["Yanvar","Fevral","Mart","Aprel","May","Iyun","Iyul","Avgust","Sentabr","Oktabr","Noyabr","Dekabr"];
 const UZ_WEEKDAYS = ["Du","Se","Cho","Pa","Ju","Sha","Yak"];
 
-export function dateLabels(locale: string) {
+function createDateLabels(locale: string) {
+  // Uzbek already has local month and weekday names. Building Intl formatters
+  // for each copy of the calendar, agenda and task list would go unused.
+  if (locale === "uz") {
+    return {
+      weekdays: UZ_WEEKDAYS,
+      month: (date: Date) => UZ_MONTHS[date.getUTCMonth()] + " " + date.getUTCFullYear(),
+      short: (date: Date) => UZ_MONTHS[date.getUTCMonth()].slice(0, 3),
+      day: (iso: string) => {
+        const date = new Date(iso);
+        return Number.isNaN(date.getTime()) ? iso
+          : `${date.getUTCDate()}-${UZ_MONTHS[date.getUTCMonth()].toLowerCase()}, ${date.getUTCFullYear()}`;
+      },
+    };
+  }
   const day = new Intl.DateTimeFormat(locale, { dateStyle: "long", timeZone: "UTC" });
   const month = new Intl.DateTimeFormat(locale, { month: "long", year: "numeric", timeZone: "UTC" });
   const short = new Intl.DateTimeFormat(locale, { month: "short", timeZone: "UTC" });
   const weekday = new Intl.DateTimeFormat(locale, { weekday: "short", timeZone: "UTC" });
   return {
-    weekdays: locale === "uz" ? UZ_WEEKDAYS : Array.from({ length: 7 }, (_, i) => weekday.format(Date.UTC(2024,0,i+1))),
-    month: (date: Date) => locale === "uz" ? UZ_MONTHS[date.getUTCMonth()] + " " + date.getUTCFullYear() : month.format(date),
-    short: (date: Date) => locale === "uz" ? UZ_MONTHS[date.getUTCMonth()].slice(0,3) : short.format(date),
+    weekdays: Array.from({ length: 7 }, (_, i) => weekday.format(Date.UTC(2024, 0, i + 1))),
+    month: (date: Date) => month.format(date),
+    short: (date: Date) => short.format(date),
     day: (iso: string) => {
       const date = new Date(iso);
-      if (Number.isNaN(date.getTime())) return iso;
-      return locale === "uz"
-        ? `${date.getUTCDate()}-${UZ_MONTHS[date.getUTCMonth()].toLowerCase()}, ${date.getUTCFullYear()}`
-        : day.format(date);
+      return Number.isNaN(date.getTime()) ? iso : day.format(date);
     },
   };
 }
 
+// Only the three supported languages are cached. The formatters contain no
+// personal data and all date-only values use UTC, independent of the viewer.
+const labelsByLocale = new Map<Locale, ReturnType<typeof createDateLabels>>();
+
+export function dateLabels(locale: string) {
+  if (!isLocale(locale)) return createDateLabels(locale);
+  const existing = labelsByLocale.get(locale);
+  if (existing) return existing;
+  const labels = createDateLabels(locale);
+  labelsByLocale.set(locale, labels);
+  return labels;
+}
+
 export function useDateLabels() {
-  const locale = useLocale();
-  return useMemo(() => dateLabels(locale), [locale]);
+  return dateLabels(useLocale());
 }
 
 export function useTitleForDate() {
