@@ -51,7 +51,7 @@ import EmailVerification, { type EmailProof } from "./auth/EmailVerification";
 const GoogleAccess = dynamic(() => import("./auth/GoogleAccess"), { ssr: false });
 
 /**
- * Where the student says they are right now (product journey `4.1).
+ * The student's current application stage (product journey 4.1).
  * THREE EQUAL choices — "not sure yet" is as respectable as "I know my goal",
  * and none of them forces an answer the student does not have.
  */
