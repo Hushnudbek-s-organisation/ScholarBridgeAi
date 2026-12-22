@@ -156,6 +156,10 @@
 .sb-access[data-screen="signup"] .sb-access-scene { grid-column: 1; grid-row: 1; align-items: flex-start; text-align: left; clip-path: polygon(0 0,100% 0,85% 100%,0 100%); padding: 34px 17% 76% 38px; }
 .sb-access[data-screen="signup"] .sb-access-copy p { margin-left: 0; }
 @media (max-width: 800px) {
+  .sb-access { background-color: #edf2fc; }
+  .dark .sb-access { background-color: #050c1b; }
+  .sb-access-panel { box-shadow: 0 14px 36px #0a17422b; }
+  .dark .sb-access-panel { box-shadow: 0 16px 40px #01081566; }
   .sb-access-panel,.sb-access[data-screen="signup"] .sb-access-panel { width: min(100%,484px); min-height: 0; grid-template-columns: minmax(0,1fr); border-radius: 22px; }
   .sb-access-scene { display: none; }
   .sb-access-form { padding: 15px 28px 20px; }
@@ -175,13 +179,20 @@
   .sb-access-top .sb-access-back + .sb-access-mark i { display: none; }
 }
 @media (prefers-reduced-motion: no-preference) {
+  .sb-access-input input,.sb-access button,.sb-password-gauge span { transition: background-color .18s,box-shadow .2s,border-color .18s,filter .16s; }
+}
+/* A single transition keeps the phone form legible from its first frame. */
+@media (max-width: 800px) and (prefers-reduced-motion: no-preference) {
+  .sb-access-panel { animation: sb-access-phone .23s ease-out both; }
+}
+@media (width > 800px) and (prefers-reduced-motion: no-preference) {
   .sb-access-panel { animation: sb-access-arrive .32s cubic-bezier(.18,.84,.29,1) both; }
   .sb-access-inner { animation: sb-account-fields .28s .05s ease-out both; }
   .sb-access-scene { animation: sb-scene-arrive .48s cubic-bezier(.17,.78,.26,1) both; }
   .sb-access[data-screen="signup"] .sb-access-scene { animation-direction: normal; --scene-x: -18%; }
   .sb-access-plane { animation: sb-paper-plane 4.3s ease-out both; }
-  .sb-access-input input,.sb-access button,.sb-password-gauge span { transition: background-color .18s,box-shadow .2s,border-color .18s,filter .16s; }
 }
+@keyframes sb-access-phone { from { opacity: .84; transform: translateY(7px); } }
 @keyframes sb-access-arrive { from { opacity: 0; transform: translateY(13px) scale(.966); } }
 @keyframes sb-account-fields { from { opacity: 0; transform: translateY(8px); } }
 @keyframes sb-scene-arrive { from { transform: translateX(var(--scene-x,18%)); opacity: .38; } }

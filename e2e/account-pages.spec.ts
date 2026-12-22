@@ -3,6 +3,21 @@ import en from "../src/i18n/messages/en.json";
 import uz from "../src/i18n/messages/uz.json";
 import ru from "../src/i18n/messages/ru.json";
 
+test("the phone form is readable from the first frame of its entrance", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.goto("/login");
+  const panel = page.locator(".sb-access-panel");
+  await expect(panel.locator('input[type="email"]')).toBeVisible();
+  await expect(panel.locator(".sb-access-inner")).toHaveCSS("animation-name", "none");
+  const firstOpacity = await panel.evaluate(element => {
+    const animation = element.getAnimations().find(item => item instanceof CSSAnimation);
+    const effect = animation?.effect as KeyframeEffect | null;
+    return Number(effect?.getKeyframes()[0]?.opacity ?? 1);
+  });
+  expect(firstOpacity).toBeGreaterThanOrEqual(0.8);
+});
+
 test("account pages switch without exposing any form data in the URL", async ({ page }) => {
   await page.goto("/login");
   const dialog = page.getByRole("dialog");
