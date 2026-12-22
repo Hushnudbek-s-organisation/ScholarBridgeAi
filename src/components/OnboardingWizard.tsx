@@ -12,6 +12,8 @@ import { collapsePicks, countrySearchMatch, rankCountryPicks } from "@/lib/count
 import { CountryFlag } from "@/components/CountryFlag";
 import { ShowMoreToggle } from "@/components/ui/hubs";import {
   User,
+  Mail,
+  LockKeyhole,
   GraduationCap,
   Globe2,
   ArrowRight,
@@ -24,7 +26,9 @@ import { ShowMoreToggle } from "@/components/ui/hubs";import {
   EyeOff,
 } from "lucide-react";
 import { StudentProfile } from "./Navbar";
-import { MIN_PASSWORD_LENGTH } from "@/lib/passwordPolicy";
+import { isCommonPassword, MIN_PASSWORD_LENGTH } from "@/lib/passwordPolicy";
+import { AccessPanel } from "./auth/AccessPanel";
+import { PasswordHint } from "./auth/PasswordHint";
 import { DegreeLevelLabel } from "./DegreeLevelLabel";
 import { normalizeDegreeLevel } from "@/lib/degreeLevels";
 import { StudyInterestPicker } from "@/components/StudyInterestPicker";
@@ -40,9 +44,14 @@ import {
 import { isTelegramPlaceholderEmail } from "@/lib/telegram/placeholder";
 import { Button } from "@/components/ui/Button";
 import { ProgressFill } from "@/components/ui/ProgressBar";
+import dynamic from "next/dynamic";
+import type { GoogleSignup } from "@/lib/google/config";
+import EmailVerification, { type EmailProof } from "./auth/EmailVerification";
+
+const GoogleAccess = dynamic(() => import("./auth/GoogleAccess"), { ssr: false });
 
 /**
- * Where the student says they are right now (product journey §4.1).
+ * The student's current application stage (product journey 4.1).
  * THREE EQUAL choices — "not sure yet" is as respectable as "I know my goal",
  * and none of them forces an answer the student does not have.
  */
@@ -60,6 +69,12 @@ interface OnboardingWizardProps {
    * already typed is not asked for again.
    */
   initialEmail?: string;
+  googleEnabled?: boolean;
+  initialGoogle?: GoogleSignup | null;
+  quickSignup?: boolean;
+  onSignIn?: (email: string) => void;
+  onDismiss?: () => void;
+  onAuthenticated?: (profile: StudentProfile) => void;
   onCreated?: (profile: StudentProfile) => void;
   onComplete: (updated: StudentProfile) => void;
 }
@@ -128,7 +143,7 @@ const inputCls =
   "sb-field min-h-11 w-full rounded-surface border px-4 py-3 text-sm text-slate-800 focus:outline-none motion-reduce:transition-none";
 const labelCls = "block text-xs font-bold text-slate-600 uppercase tracking-wide mb-1.5";
 
-export function OnboardingWizard({ profile, initialEmail, onCreated, onComplete }: OnboardingWizardProps) {
+export function OnboardingWizard({ profile, initialEmail, onCreated, onComplete, googleEnabled, initialGoogle, onAuthenticated, quickSignup = false, onSignIn, onDismiss }: OnboardingWizardProps) {
   const { locale } = useLocaleContext();
   const newCopy = {
     en: ["Build your study plan", "GPA (out of 5)", "IELTS score", "Annual budget (USD)", "Explore universities", "Explore scholarships", "Sign in with Telegram", "Use a Telegram account already linked to ScholarBridgeAI."],
@@ -138,6 +153,7 @@ export function OnboardingWizard({ profile, initialEmail, onCreated, onComplete 
   const tCountry = useTranslations("countryNames");
   const tCommon = useTranslations("common");
   const tOnboarding = useTranslations("onboarding");
+  const tPicker = useTranslations("picker");
   const tDisc = useTranslations("careerDiscovery");
   const resumeStudyInterests = selectionsFromProfile(profile?.studyInterests, profile?.targetMajor, {
     // A new profile is created before the interest step; the legacy default
@@ -157,10 +173,12 @@ export function OnboardingWizard({ profile, initialEmail, onCreated, onComplete 
     return null;
   };
   const [onboardingPath, setOnboardingPath] = useState<OnboardingPath | null>(inferPath);
-  const [step, setStep] = useState<number>(startStep);
+  const [step, setStep] = useState<number>(quickSignup && !profile ? STEPS.length - 1 : startStep);
   const fresh = profile == null;
   const phase = fresh ? (step + 1) % STEPS.length : step;
   const [createdId, setCreatedId] = useState<number | null>(profile?.id ?? null);
+  const [google, setGoogle] = useState<GoogleSignup | null>(initialGoogle ?? null);
+  const [emailProof, setEmailProof] = useState<EmailProof | null>(null);
   const [saving, setSaving] = useState(false);
   const [preview, setPreview] = useState<{ title: string; href: string }[]>([]);
   // STEP 7 country wall → search + ranked 12-card preview (the same pattern
@@ -179,8 +197,8 @@ export function OnboardingWizard({ profile, initialEmail, onCreated, onComplete 
   const placeholderEmail = isTelegramPlaceholderEmail(profile?.email) ? profile!.email : "";
   const [form, setForm] = useState<FormState>({
     applicantContext:profile?.applicantContext??null,
-    name: profile?.name || "",
-    email: placeholderEmail ? "" : profile?.email || initialEmail?.trim().toLowerCase() || "",
+    name: profile?.name || initialGoogle?.name || "",
+    email: placeholderEmail ? "" : profile?.email || initialGoogle?.email || initialEmail?.trim().toLowerCase() || "",
     password: "",
     degreeLevel: profile?.degreeLevel || "",
     targetMajor: profile?.targetMajor || "",
@@ -321,11 +339,9 @@ export function OnboardingWizard({ profile, initialEmail, onCreated, onComplete 
         payload.studyInterests = serializeStudyInterestSelections(form.studyInterests);
       }
 
+      if (emailProof?.email === form.email.trim().toLowerCase()) payload.emailProof = emailProof.proof;
       if (createdId == null) {
-        // Create the profile (name + email + password are mandatory
-        // here — this pair is what the student signs in with later, from any
-        // device). The referral code from the URL (?ref=) is applied
-        // server-side.
+        // The proof stays in memory until the verified registration commits.
         let created: StudentProfile;
         const res = await fetch("/api/profiles", {
           method: "POST",
@@ -334,12 +350,18 @@ export function OnboardingWizard({ profile, initialEmail, onCreated, onComplete 
             ...payload,
             name: form.name.trim(),
             email: form.email.trim().toLowerCase(),
-            password: form.password,
+            ...(google ? { googleProof: google.proof } : { password: form.password }),
             referralCode: storedReferralCode(),
           }),
         });
         const data = await res.json();
         if (!res.ok || !data.profile) {
+          if (data.code === "verification_required") {
+            setEmailProof(null);
+            setGoogle(null);
+            setError(tOnboarding("verifyExpired"));
+            return null;
+          }
           failureMessage =
             res.status === 409 || data.code === "email_taken"
               ? tOnboarding("emailTaken")
@@ -383,6 +405,11 @@ export function OnboardingWizard({ profile, initialEmail, onCreated, onComplete 
       });
       const data = await res.json();
       if (!res.ok || !data.profile) {
+        if (data.code === "verification_required") {
+          setEmailProof(null);
+          setError(tOnboarding("verifyExpired"));
+          return null;
+        }
         failureMessage =
           data.code === "study_interests_invalid"
             ? tOnboarding("selectStudyInterest")
@@ -417,7 +444,10 @@ export function OnboardingWizard({ profile, initialEmail, onCreated, onComplete 
   const emailLooksValid = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(emailTrimmed);
   const nameError = !form.name.trim();
   const emailError = placeholderEmail && !emailTrimmed ? false : !emailTrimmed || !emailLooksValid;
-  const passwordError = isNewAccount && form.password.trim().length < MIN_PASSWORD_LENGTH;
+  const passwordError = isNewAccount && !google && (form.password.trim().length < MIN_PASSWORD_LENGTH || form.password.trim().length > 200 || isCommonPassword(form.password));
+  const normalizedEmail = emailTrimmed.toLowerCase();
+  const needsProof = !google && (isNewAccount || (!!normalizedEmail && normalizedEmail !== profile?.email?.trim().toLowerCase()));
+  const verified = !!emailProof && emailProof.email === normalizedEmail;
   const step0Problems: string[] = [];
   if (nameError) step0Problems.push(tOnboarding("errorNameRequired"));
   if (emailError) {
@@ -426,11 +456,12 @@ export function OnboardingWizard({ profile, initialEmail, onCreated, onComplete 
     );
   }
   if (passwordError) step0Problems.push(tOnboarding("weakPassword", { minimum: MIN_PASSWORD_LENGTH }));
-  const step0Invalid = step0Problems.length > 0;
+  const step0Invalid = step0Problems.length > 0 || (needsProof && !verified);
 
   /** Bring the first invalid field into view — the form scrolls on phones. */
   const focusFirstProblem = () => {
-    const id = nameError ? "ob-name" : emailError ? "ob-email" : passwordError ? "ob-password" : null;
+    const id = nameError ? "ob-name" : emailError ? "ob-email" : needsProof && !verified ?
+      (isNewAccount ? "signup-email-code" : "change-email-code") : passwordError ? "ob-password" : null;
     if (!id) return;
     const element = document.getElementById(id);
     element?.scrollIntoView({ block: "center", behavior: "smooth" });
@@ -438,8 +469,9 @@ export function OnboardingWizard({ profile, initialEmail, onCreated, onComplete 
   };
 
   const handleNext = async () => {
+    if (saving) return;
     if (phase === 0 && step0Invalid) {
-      setError(step0Problems.join(" · "));
+      setError(step0Problems.join(" · ") || tOnboarding("verifyRequired"));
       focusFirstProblem();
       return;
     }
@@ -531,8 +563,122 @@ export function OnboardingWizard({ profile, initialEmail, onCreated, onComplete 
   const isLast = step === STEPS.length - 1;
   const nextDisabled = saving || (phase === 0 && step0Invalid);
 
+  // Direct signup and the end of the plan builder use exactly the same form.
+  // The second path keeps all of the student’s optional study choices.
+  if (fresh && phase === 0) {
+    return <AccessPanel mode="signup" title={tOnboarding("createAccount")} titleId="signup-title"
+      onBack={!quickSignup ? handleBack : undefined} backLabel={tOnboarding("back")}
+      onClose={quickSignup ? onDismiss : undefined}>
+      {googleEnabled && onAuthenticated && !google && (
+        <GoogleAccess onAuthenticated={onAuthenticated} onSignup={identity => {
+          setGoogle(identity);
+          setEmailProof(null);
+          setError("");
+          setForm(previous => ({ ...previous, name: previous.name.trim() || identity.name, email: identity.email, password: "" }));
+        }} />
+      )}
+      <form aria-labelledby="signup-title" onSubmit={event => {
+        event.preventDefault();
+        if (needsProof && !verified) {
+          document.getElementById("signup-email-code")?.click();
+          return;
+        }
+        void handleNext();
+      }}>
+        <div className="sb-access-fields">
+          {google && <div className="sb-access-google-ok">
+            <strong role="status"><CheckCircle2 size={17} aria-hidden />{tOnboarding("googleVerified")}</strong>
+            <span>{google.email}</span>
+            <Button variant="unstyled" type="button" className="sb-access-link" onClick={() => {
+              setGoogle(null);
+              setError("");
+              setForm(previous => ({ ...previous, email: "", password: "", name: previous.name === google.name ? "" : previous.name }));
+            }}>{tOnboarding("googleChange")}</Button>
+          </div>}
+          <div>
+            <label className="sb-access-label" htmlFor="ob-name">{tOnboarding("fullNameLabel")}</label>
+            <div className="sb-access-input">
+              <User size={17} aria-hidden />
+              <input id="ob-name" name="name" autoComplete="name" required maxLength={120}
+                placeholder={tOnboarding("fullNamePlaceholder")} value={form.name}
+                onChange={event => set("name", event.target.value)} />
+            </div>
+          </div>
+          {!google && <>
+            <div>
+              <label className="sb-access-label" htmlFor="ob-email">{tOnboarding("emailRequiredLabel")}</label>
+              <div className="sb-access-input">
+                <Mail size={17} aria-hidden />
+                <input id="ob-email" type="email" name="email" required autoComplete="email" inputMode="email"
+                  autoCapitalize="off" autoCorrect="off" spellCheck={false} maxLength={254}
+                  placeholder={tOnboarding("emailPlaceholder")} value={form.email}
+                  onChange={event => {
+                    if (event.target.value.trim().toLowerCase() !== normalizedEmail) setEmailProof(null);
+                    set("email", event.target.value);
+                    setError("");
+                  }}
+                  onBlur={() => set("email", form.email.trim().toLowerCase())} />
+              </div>
+            </div>
+            <div>
+              <label className="sb-access-label" htmlFor="ob-password">{tOnboarding("passwordLabel")}</label>
+              <div className="sb-access-input">
+                <LockKeyhole size={17} aria-hidden />
+                <input id="ob-password" name="new-password" type={showPassword ? "text" : "password"}
+                  required aria-describedby="ob-password-help" value={form.password} autoComplete="new-password"
+                  autoCapitalize="off" autoCorrect="off" spellCheck={false} placeholder="••••••••"
+                  onChange={event => { set("password", event.target.value); setError(""); }} />
+                <Button variant="unstyled" type="button" className="sb-access-reveal"
+                  onClick={() => setShowPassword(value => !value)} aria-pressed={showPassword}
+                  aria-label={showPassword ? tOnboarding("hidePassword") : tOnboarding("showPassword")}>
+                  {showPassword ? <EyeOff size={17} aria-hidden /> : <Eye size={17} aria-hidden />}
+                </Button>
+              </div>
+              <PasswordHint password={form.password} />
+            </div>
+          </>}
+          {error && <p role="alert" className="sb-access-error">{error}</p>}
+        </div>
+        {!google && <EmailVerification key={normalizedEmail} email={normalizedEmail} purpose="signup" verified={verified}
+          onVerified={proof => {
+            setEmailProof(proof);
+            setError("");
+            requestAnimationFrame(() => {
+              const next = nameError ? "#ob-name" : passwordError ? "#ob-password" : ".sb-access-finish";
+              document.querySelector<HTMLElement>(next)?.focus();
+            });
+          }} />}
+        <div className="sb-access-terms">
+          {tOnboarding("consentIntro")}{" "}
+          <a href="/terms" target="_blank" rel="noopener noreferrer">{tOnboarding("termsLabel")}</a>{" "}
+          {tOnboarding("consentAnd")}{" "}
+          <a href="/privacy" target="_blank" rel="noopener noreferrer">{tOnboarding("privacyLabel")}</a>.
+        </div>
+        <Button type="submit" variant="unstyled" hidden={needsProof && !verified} disabled={nextDisabled}
+          className="sb-access-primary sb-access-finish">
+          {saving ? tOnboarding("saving") : tOnboarding("finish")}<ArrowRight size={17} aria-hidden />
+        </Button>
+      </form>
+      {!google && !quickSignup && (
+        <details className="sb-access-telegram">
+          <summary>{newCopy[6]}</summary>
+          <p className="sb-access-hint">{newCopy[7]}</p>
+          <TelegramCodeFlow purpose="login" onLoggedIn={authenticated => {
+            if (onAuthenticated) onAuthenticated(authenticated);
+            else { onCreated?.(authenticated); onComplete(authenticated); }
+          }} />
+        </details>
+      )}
+      <p className="sb-access-switch">{tPicker("existingStudent")}{" "}
+        {onSignIn ? <Button variant="unstyled" className="sb-access-link" onClick={() => onSignIn(normalizedEmail)}>
+          {tPicker("signIn")}
+        </Button> : <a href="/login">{tPicker("signIn")}</a>}
+      </p>
+    </AccessPanel>;
+  }
+
   return (
-    <div className="mx-auto w-full min-w-0 max-w-3xl">
+    <div className={fresh ? "mx-auto w-full min-w-0 max-w-3xl px-4 pt-3 pb-[calc(1rem+env(safe-area-inset-bottom))] sm:py-10" : "mx-auto w-full min-w-0 max-w-3xl"}>
       {/* Progress header */}
       <div className="mb-4 sm:mb-5">
         <h1 className="mb-3 text-2xl font-extrabold text-slate-900 dark:text-slate-50">{newCopy[0]}</h1>
@@ -552,18 +698,11 @@ export function OnboardingWizard({ profile, initialEmail, onCreated, onComplete 
             <StepIcon className="h-4 w-4" />
           </div>
           <h2 className="min-w-0 break-words text-lg font-extrabold text-slate-900 sm:text-xl">
-            {tOnboarding(`stepTitles.${stepInfo.titleKey}` as never)}
+            {google && phase === 0 ? tOnboarding("completeProfile") : tOnboarding(`stepTitles.${stepInfo.titleKey}` as never)}
           </h2>
         </div>
       </div>
 
-      {fresh && phase === 0 && (
-        <details className="mb-3 rounded-overlay border border-slate-200 bg-white p-4 dark:border-slate-700 dark:bg-slate-900">
-          <summary className="min-h-11 cursor-pointer font-semibold">{newCopy[6]}</summary>
-          <p className="mb-3 text-sm text-slate-600 dark:text-slate-300">{newCopy[7]}</p>
-          <TelegramCodeFlow purpose="login" onLoggedIn={(authenticated) => { onCreated?.(authenticated); onComplete(authenticated); }} />
-        </details>
-      )}
       <form
         onSubmit={(event) => { event.preventDefault(); void handleNext(); }}
         key={step}
@@ -577,14 +716,14 @@ export function OnboardingWizard({ profile, initialEmail, onCreated, onComplete 
             {error}
           </div>
         )}
-        {!error && phase === 0 && step0Invalid && (
+        {!error && phase === 0 && !google && step0Problems.length > 0 && (
           <p className="mb-4 text-sm font-semibold text-slate-500 dark:text-slate-400">
             {/* Only pre-existing accounts (no password step) get the short note. */}
             {isNewAccount ? step0Problems.join(" · ") : tOnboarding("identityRequired")}
           </p>
         )}
 
-        {/* STEP 1 — Name, email & password (mandatory on new accounts) */}
+        {/* Identity is verified before the server creates a profile. */}
         {phase === 0 && (
           <div className="space-y-4">
             <div>
@@ -623,7 +762,10 @@ export function OnboardingWizard({ profile, initialEmail, onCreated, onComplete 
                 className={inputCls}
                 placeholder={tOnboarding("emailPlaceholder")}
                 value={form.email}
-                onChange={(e) => set("email", e.target.value)}
+                onChange={(e) => {
+                  if (e.target.value.trim().toLowerCase() !== normalizedEmail) setEmailProof(null);
+                  set("email", e.target.value);
+                }}
                 // Spaces and capitals are the two most common reasons a
                 // correct-looking address fails: normalise on blur.
                 onBlur={() => set("email", form.email.trim().toLowerCase())}
@@ -638,56 +780,10 @@ export function OnboardingWizard({ profile, initialEmail, onCreated, onComplete 
                   {tOnboarding("telegramEmailHint")}
                 </p>
               )}
+              {needsProof && <EmailVerification key={normalizedEmail} email={normalizedEmail}
+                purpose={isNewAccount ? "signup" : "change"} verified={verified}
+                onVerified={proof => { setEmailProof(proof); setError(""); }} />}
             </div>
-            {isNewAccount && (
-              <div>
-                <label className={labelCls} htmlFor="ob-password">{tOnboarding("passwordLabel")}</label>
-                <div className="relative">
-                  <input
-                    id="ob-password"
-                    name="new-password"
-                    type={showPassword ? "text" : "password"}
-                    required
-                    aria-required="true"
-                    aria-invalid={passwordError ? true : undefined}
-                    aria-describedby="ob-password-help"
-                    className={`${inputCls} pr-12`}
-                    placeholder={tOnboarding("passwordPlaceholder", { minimum: MIN_PASSWORD_LENGTH })}
-                    value={form.password}
-                    onChange={(e) => set("password", e.target.value)}
-                    autoComplete="new-password"
-                    autoCapitalize="off"
-                    autoCorrect="off"
-                    spellCheck={false}
-                  />
-                  {/* Reveal the field: a stray space, a wrong keyboard layout or
-                      an autofilled placeholder is invisible otherwise, and the
-                      visitor only sees "the password is too short". */}
-                  <Button variant="unstyled"
-                    type="button"
-                    onClick={() => setShowPassword((v) => !v)}
-                    aria-label={showPassword ? tOnboarding("hidePassword") : tOnboarding("showPassword")}
-                    aria-pressed={showPassword}
-                    className="absolute inset-y-0 right-0 flex w-11 items-center justify-center text-slate-500 hover:text-slate-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 dark:hover:text-slate-200"
-                  >
-                    {showPassword ? <EyeOff className="h-4 w-4" aria-hidden /> : <Eye className="h-4 w-4" aria-hidden />}
-                  </Button>
-                </div>
-                <p id="ob-password-help" className="mt-2 text-sm text-slate-500 dark:text-slate-400">
-                  {passwordError
-                    ? tOnboarding("weakPassword", { minimum: MIN_PASSWORD_LENGTH })
-                    : tOnboarding("passwordHelp")}
-                </p>
-                {form.password.length > 0 && (
-                  <p className="mt-1 text-sm text-slate-500 dark:text-slate-500">
-                    {tOnboarding("passwordLength", {
-                      count: form.password.trim().length,
-                      minimum: MIN_PASSWORD_LENGTH,
-                    })}
-                  </p>
-                )}
-              </div>
-            )}
             <p className="text-sm text-slate-500 dark:text-slate-400">
               {tOnboarding("editProfileLater")}
             </p>

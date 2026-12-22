@@ -5,7 +5,7 @@ import { useLocale, useTranslations } from "next-intl";
 import { countryTranslationKey } from "@/lib/countries";
 import { practiceLanguage } from "./practiceLanguages";
 import { useEffect, useRef, useState } from "react";
-import { Mic, Send, Square, Volume2, AudioLines, ArrowRight, ChevronRight, MessageSquareText, BookOpen, Clock, GraduationCap, Globe2, MessageCircle, SlidersHorizontal } from "lucide-react";
+import { Mic, Send, Square, Volume2, AudioLines, ArrowRight, Check, MessageSquareText, BookOpen, Clock, GraduationCap, Globe2, MessageCircle, SlidersHorizontal } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { WhiteSpeakingOrb } from "./WhiteSpeakingOrb";
 import { SpeakingRoom } from "./SpeakingRoom";
@@ -16,9 +16,26 @@ import { VISA_COUNTRIES, type VisaMessage } from "@/lib/visa-interview";
 type Recognition = {onspeechstart?:()=>void;onspeechend?:()=>void; lang: string; start(): void; stop(): void; abort(): void; onend():void; onerror():void;
   onresult(event: { results:{0:{0:{transcript:string}}} }):void };
 const field = "sb-field mt-1 min-h-11 w-full rounded-control border px-3 py-2";
+type PracticeGroup = "interviews" | "ielts" | "conversation";
+type PracticeMode = "visa" | Activity;
+const groupModes = {
+  interviews: ["visa", "admission"],
+  ielts: ["part1", "part2", "part3"],
+  conversation: ["daily", "teacher", "free"],
+} as const;
+const activityIcons = {
+  visa: Globe2, admission: GraduationCap, part1: BookOpen, part2: Clock,
+  part3: MessageSquareText, daily: MessageCircle, teacher: BookOpen, free: Mic,
+};
 
 export default function SpeakingPractice({visa, onDocuments}: {visa: React.ReactNode; onDocuments?: () => void}) {
-  const [visaMode, setVisaMode] = useState(true);
+  const [group, setGroup] = useState<PracticeGroup>("interviews");
+  const [choices, setChoices] = useState<Record<PracticeGroup, PracticeMode>>({
+    interviews: "visa", ielts: "part1", conversation: "daily",
+  });
+  const selected = choices[group];
+  const visaMode = selected === "visa";
+  const mode: Activity = selected === "visa" ? "daily" : selected;
   const locale = useLocale();
   const countries = useTranslations("countryNames");
   const countryLabel = (name: string) => {
@@ -26,7 +43,6 @@ export default function SpeakingPractice({visa, onDocuments}: {visa: React.React
     return key && countries.has(key) ? countries(key) : name;
   };
   const t = (uz:string,en:string,ru:string) => locale==="uz" ? uz : locale==="ru" ? ru : en;
-  const [mode,setMode] = useState<Activity>("daily");
   const [destination,setDestination] = useState("US");
   const [pace,setPace]=useState(1);
   const [challenge,setChallenge]=useState("normal");
@@ -138,13 +154,17 @@ export default function SpeakingPractice({visa, onDocuments}: {visa: React.React
   }
   const own=turns.filter(x=>x.role==="user");
   const last=turns.filter(x=>x.role==="officer").at(-1)?.text;
-  const options = [
-    ["visa", Globe2, t("Viza","Visa","Виза")],
-    ["admission", GraduationCap, t("Qabul","Admission","В вуз")],
-    ["part1", BookOpen, "IELTS 1"], ["part2", Clock, "IELTS 2"], ["part3", MessageSquareText, "IELTS 3"],
-    ["daily", MessageCircle, t("Kundalik","Daily","Бытовой")],
-    ["teacher", BookOpen, t("Ustoz","Teacher","Учитель")], ["free", Mic, t("Erkin","Free","Свободно")],
-  ] as const;
+  const groups = {
+    interviews: [GraduationCap, t("Intervyular","Interviews","Интервью"), t("Viza va universitet","Visa and university","Виза и поступление")],
+    ielts: [BookOpen, "IELTS", t("Speaking · 1–3-qismlar","Speaking · Parts 1–3","Speaking · Части 1–3")],
+    conversation: [MessageCircle, t("Suhbat","Conversation","Разговор"), t("Kundalik, ustoz va erkin","Daily, teacher and free","Бытовой, учитель и тема")],
+  } as const;
+  const compactNames = {
+    visa: t("Viza","Visa","Виза"), admission: t("Universitet","University","В вуз"),
+    part1: "Part 1", part2: "Part 2", part3: "Part 3",
+    daily: t("Kundalik","Daily","Бытовой"), teacher: t("Ustoz","Teacher","Учитель"),
+    free: t("Erkin","Free","Свободно"),
+  };
   const heading = t("Mashq turi", "Practice type", "Тип практики");
   const cues: Record<Activity, string> = {
     daily:t("Oddiy vaziyatlarda suhbatni davom ettiring.","Take turns in a conversation about everyday life.","Поддерживайте разговор в повседневных ситуациях."),
@@ -163,19 +183,31 @@ export default function SpeakingPractice({visa, onDocuments}: {visa: React.React
       <div className="sb-practice-sidebar">
         <aside className="sb-practice-menu" aria-label={heading}>
           <h2>{heading}</h2>
-          <div>{options.map(([id, Icon, short]) => {
-            const name = id === "visa" ? t("Viza suhbati","Visa interview","Визовое интервью") : titles[id];
-            return <Button type="button" variant="unstyled" key={id} aria-label={name} aria-pressed={visaMode ? id === "visa" : id === mode}
-              data-mode={id} onClick={() => {
-                setVisaMode(id === "visa");
-                if (id !== "visa") setMode(id);
-              }}>
-              <span className="sb-mode-icon"><Icon size={17} aria-hidden /></span>
-              <span className="sb-mode-label">{name}</span>
-              <span className="sb-mode-short">{short}</span>
-              <ChevronRight className="sb-mode-arrow" size={15} aria-hidden />
-            </Button>;
-          })}</div>
+          <div className="sb-practice-groups" role="group" aria-label={heading}>
+            {(Object.keys(groups) as PracticeGroup[]).map(id => {
+              const [Icon, label, hint] = groups[id];
+              return <Button type="button" variant="unstyled" key={id} data-practice-group={id}
+                aria-label={label} aria-pressed={group === id} aria-controls="speaking-activities"
+                onClick={() => setGroup(id)}>
+                <span className="sb-mode-icon"><Icon size={18} aria-hidden /></span>
+                <span>{label}<small>{hint}</small></span>
+              </Button>;
+            })}
+          </div>
+          <div className="sb-practice-activities" id="speaking-activities" key={group}
+            role="group" aria-label={groups[group][1]}>
+            {groupModes[group].map(id => {
+              const Icon = activityIcons[id];
+              const name = id === "visa" ? t("Viza suhbati","Visa interview","Визовое интервью") : titles[id];
+              return <Button type="button" variant="unstyled" key={id} data-mode={id} aria-label={name}
+                aria-pressed={selected === id} onClick={() => setChoices(prev => ({ ...prev, [group]: id }))}>
+                <Icon className="sb-activity-icon" size={15} aria-hidden />
+                <span className="sb-mode-label">{name}</span>
+                <span className="sb-mode-short">{compactNames[id]}</span>
+                {id === selected && <Check className="sb-mode-check" size={15} aria-hidden />}
+              </Button>;
+            })}
+          </div>
         </aside>
         {onDocuments && <Button variant="unstyled" type="button" onClick={onDocuments} className="sb-practice-docs">
           {t("Viza hujjatlari", "Visa documents", "Документы на визу")} <ArrowRight size={15} aria-hidden />

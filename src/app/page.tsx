@@ -1,5 +1,6 @@
 import { cookies } from "next/headers";
 import { SESSION_COOKIE } from "@/lib/auth";
+import { googleClientId } from "@/lib/google/config";
 import { defaultLocale, isLocale, LOCALE_COOKIE } from "@/i18n/config";
 import { landingMessagesFor, onboardingMessagesFor } from "@/i18n/messages.server";
 import { Home } from "./HomeClient";
@@ -41,6 +42,7 @@ export default async function Page({
     : initialLocale === "en" ? null : landingMessagesFor(initialLocale);
   return (
     <Home
+      googleEnabled={Boolean(googleClientId())}
       hasSessionCookie={hasSessionCookie}
       startNow={startNow}
       saveIntent={saveIntent}

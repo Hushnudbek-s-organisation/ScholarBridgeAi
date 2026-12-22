@@ -8,3 +8,12 @@
 
 /** Minimum password length enforced server-side and mirrored in the UI copy. */
 export const MIN_PASSWORD_LENGTH = 8;
+
+// The server and the inline signup hints must flag the same common passwords.
+const common = new Set([
+  "password", "password1", "password123", "12345678", "123456789",
+  "1234567890", "qwerty123", "qwertyuiop", "iloveyou", "admin123",
+  "scholarbridge", "scholarbridgeai",
+]);
+
+export const isCommonPassword = (value: string) => common.has(value.trim().toLowerCase());

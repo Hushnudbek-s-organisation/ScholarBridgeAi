@@ -2,6 +2,7 @@
 import {examRule} from "@/lib/examRecords";
 
 import { ApplicantContextFields } from "@/components/ApplicantContextFields";
+import EmailVerification, { type EmailProof } from "./auth/EmailVerification";
 import type {ApplicantContext} from "@/lib/applicantContext";
 import React, { useState, useEffect, useRef } from "react";
 import { useTranslations } from "next-intl";
@@ -84,6 +85,7 @@ interface ProfileModalProps {
   onSave: (data: Omit<Partial<StudentProfile>, "gpa"> & {
     gpa?: number | null;
     password?: string;
+    emailProof?: string;
   }) => Promise<void>;
 }
 
@@ -110,6 +112,8 @@ export function ProfileModal({ isOpen, isNew, onClose, profile, onSave }: Profil
   // fallback keeps the string out of the UI if a host ever forgets the provider.
   const t = useTranslations("profile");
   const te = useTranslations("profile.editor");
+  const verificationText = useTranslations("onboarding");
+  const [emailProof, setEmailProof] = useState<EmailProof | null>(null);
   const tCountry = useTranslations("countryNames");
   const tStudy = useTranslations("studyInterest");
   const tc = useTranslations("common");
@@ -410,6 +414,8 @@ export function ProfileModal({ isOpen, isNew, onClose, profile, onSave }: Profil
   };
 
   const tgOnlyAccount = !isNew && isTelegramPlaceholderEmail(profile?.email);
+  const mailbox = formData.email.trim().toLowerCase();
+  const needsProof = !!mailbox && (isNew || mailbox !== profile?.email?.trim().toLowerCase());
 
   /** Smart auto-fill → the unsaved form. Only "Save Profile Changes" persists anything. */
   const applyAutofill = (fields: ExtractedProfileFields): number => {
@@ -456,6 +462,10 @@ export function ProfileModal({ isOpen, isNew, onClose, profile, onSave }: Profil
       showValidationError("account", te("emailRequired"), "profile-email");
       return;
     }
+    if (needsProof && emailProof?.email !== mailbox) {
+      showValidationError("account", verificationText("verifyRequired"), isNew ? "signup-email-code" : "change-email-code");
+      return;
+    }
     // An empty interest list is a valid "not decided yet" answer. Only a
     // malformed non-empty selection is rejected; the API validates it too.
     if (formData.studyInterests.length > 0 && !isStudyInterestSelectionValid(formData.studyInterests)) {
@@ -480,6 +490,7 @@ export function ProfileModal({ isOpen, isNew, onClose, profile, onSave }: Profil
       } = formData;
       await onSave({
         ...rest,
+        ...(needsProof && emailProof ? { emailProof: emailProof.proof } : {}),
         targetMajor: studyInterestsTouched.current ? compatibilityTargetMajor(studyInterests) : rest.targetMajor,
         ...(studyInterests.length > 0
           ? { studyInterests: serializeStudyInterestSelections(studyInterests) }
@@ -503,8 +514,11 @@ export function ProfileModal({ isOpen, isNew, onClose, profile, onSave }: Profil
       });
       onClose();
     } catch (err: any) {
-      console.error(err);
-      setErrorMsg(err?.message || te("saveError"));
+      if (err?.message === "verification_required") {
+        setEmailProof(null);
+        setActiveSection("account");
+        setErrorMsg(verificationText("verifyExpired"));
+      } else setErrorMsg(err?.message || te("saveError"));
     } finally {
       setIsSubmitting(false);
     }
@@ -637,11 +651,17 @@ export function ProfileModal({ isOpen, isNew, onClose, profile, onSave }: Profil
                   type="email"
                   required={!tgOnlyAccount}
                   value={formData.email}
-                  onChange={(e) => setFormData({ ...formData, email: e.target.value })}
+                  onChange={(e) => {
+                    if (e.target.value.trim().toLowerCase() !== mailbox) setEmailProof(null);
+                    setFormData({ ...formData, email: e.target.value });
+                  }}
                   className="sb-field min-h-11 w-full rounded-control border px-3 py-2 text-sm text-slate-900 focus:outline-none"
                   placeholder={te("emailPlaceholder")}
                 />
                 {fieldError("profile-email")}
+                {needsProof && <EmailVerification key={mailbox} email={mailbox}
+                  purpose={isNew ? "signup" : "change"} verified={emailProof?.email === mailbox}
+                  onVerified={value => { setEmailProof(value); setErrorMsg(""); }} />}
                 {tgOnlyAccount && (
                   <p className="mt-1 text-sm text-slate-500">
                     {te("telegramEmailHint")}

@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { defaultLocale, isLocale, locales } from "@/i18n/config";
+import { googleClientId } from "@/lib/google/config";
 import {
   frameAncestors,
   isCrossSiteApiWrite,
@@ -44,7 +45,7 @@ const LOCALE_COOKIE = "scholarbridge_locale";
  * Set CSP_REPORT_ONLY=1 to ship the same policy in report-only mode while
  * watching for breakage in the browser console.
  */
-export function contentSecurityPolicy(nonce: string, opts: { miniApp?: boolean } = {}): string {
+export function contentSecurityPolicy(nonce: string, opts: { miniApp?: boolean; google?: boolean } = {}): string {
   const directives: Record<string, string[]> = {
     "default-src": ["'self'"],
     // 'strict-dynamic' lets the app's own (nonced) bundles load what they need
@@ -55,11 +56,12 @@ export function contentSecurityPolicy(nonce: string, opts: { miniApp?: boolean }
       "'self'",
       `'nonce-${nonce}'`,
       "'strict-dynamic'",
+      ...(opts.google ? ["https://accounts.google.com/gsi/client"] : []),
       ...(process.env.NODE_ENV === "production" ? [] : ["'unsafe-eval'"]),
     ],
     // Tailwind/React write inline style attributes — 'unsafe-inline' is
     // required for styles, but it cannot execute code.
-    "style-src": ["'self'", "'unsafe-inline'"],
+    "style-src": ["'self'", "'unsafe-inline'", ...(opts.google ? ["https://accounts.google.com/gsi/style"] : [])],
     // University/logo imagery comes from CDNs and Supabase Storage.
     "img-src": ["'self'", "data:", "blob:", "https:"],
     "font-src": ["'self'", "data:"],
@@ -77,7 +79,7 @@ export function contentSecurityPolicy(nonce: string, opts: { miniApp?: boolean }
     "frame-ancestors": opts.miniApp ? miniAppFrameAncestors() : frameAncestors(),
     "base-uri": ["'self'"],
     "form-action": ["'self'"],
-    "frame-src": ["'self'"],
+    "frame-src": ["'self'", ...(opts.google ? ["https://accounts.google.com/gsi/"] : [])],
     // Skipped for the plain-HTTP desktop/LAN deployment: there it would
     // rewrite the app's own asset URLs to https:// and the page would load
     // without styles or scripts (see `plainHttpDeployment`).
@@ -104,7 +106,7 @@ function applySecurityHeaders(response: NextResponse, csp: string, miniApp = fal
   if (frameOptions) headers.set("X-Frame-Options", frameOptions);
   else headers.delete("X-Frame-Options");
   headers.set("Referrer-Policy", "strict-origin-when-cross-origin");
-  headers.set("Cross-Origin-Opener-Policy", "same-origin");
+  headers.set("Cross-Origin-Opener-Policy", csp.includes("https://accounts.google.com/gsi/client") ? "same-origin-allow-popups" : "same-origin");
   headers.set("Cross-Origin-Resource-Policy", "same-origin");
   headers.set("X-DNS-Prefetch-Control", "off");
   // `microphone=(self)` on purpose: the visa interview asks the student to
@@ -182,7 +184,8 @@ export function proxy(request: NextRequest) {
 
   const nonce = randomNonce();
   const miniApp = isMiniAppPath(pathname);
-  const csp = contentSecurityPolicy(nonce, { miniApp });
+  const google = /^\/(?:(?:en|uz|ru|login|signup)\/?)?$/.test(pathname) && Boolean(googleClientId());
+  const csp = contentSecurityPolicy(nonce, { miniApp, google });
 
   // Hand the policy to Next.js: the App Router reads the nonce out of the
   // *request* Content-Security-Policy header (see

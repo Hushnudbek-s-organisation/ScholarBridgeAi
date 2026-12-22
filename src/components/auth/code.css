@@ -1,0 +1,36 @@
+.sb-code-entry {
+  display: grid; gap: 9px; text-align: center; justify-items: center; min-width: 0;
+  padding: 15px 10px; border-radius: 15px; border: 1px solid var(--sb-border-strong);
+  background: color-mix(in srgb,var(--color-indigo-500) 5%,var(--sb-surface));
+}
+.sb-code-entry p { line-height: 1.45; font-size: 13px; overflow-wrap: anywhere; color: var(--sb-ink-body); }
+.sb-code-slots { position: relative; display: grid; gap: clamp(4px,1vw,8px); width: min(100%,316px); grid-template-columns: repeat(6,minmax(0,1fr)); direction: ltr; }
+.sb-code-slots input {
+  position: absolute; inset: 0; height: 100%; width: 100%; min-width: 0;
+  opacity: .001; cursor: text; letter-spacing: 1.4em; font-size: 18px; padding: 0; margin: 0;
+}
+.sb-code-slots span {
+  display: grid; place-items: center; pointer-events: none; color: var(--sb-ink-heading);
+  font-variant-numeric: tabular-nums; font-size: 20px; font-weight: 650; height: 50px;
+  background: var(--sb-field-bg); border: 1px solid var(--sb-field-border); border-radius: 10px;
+}
+.sb-code-slots:focus-within span[data-caret] {
+  border-color: var(--access-ring,#6486fc); box-shadow: 0 0 0 2px var(--sb-field-ring);
+}
+.sb-code-slots:focus-within span[data-caret]:empty::after { content: ""; width: 2px; height: 21px; background: var(--access-ring,#6486fc); }
+.sb-code-slots[data-error] span { border-color: var(--access-error,#e0546c); }
+.sb-code-done svg { flex: none; }
+.sb-access .sb-code-done { color: var(--access-good); }
+.sb-access .sb-code-entry { background: var(--access-field); border-color: var(--access-border); }
+.sb-access .sb-code-entry p { color: var(--access-muted); }
+@media (prefers-reduced-motion:no-preference) {
+  .sb-code-entry { animation: sb-code-appear .24s ease-out; }
+  .sb-code-done svg { animation: sb-code-check .44s cubic-bezier(.16,.8,.25,1.34); }
+  .sb-code-slots span { transition: border-color .14s,box-shadow .14s; }
+}
+@keyframes sb-code-appear { from {opacity:0;transform:translateY(6px);} }
+@keyframes sb-code-check { from {transform: scale(.4) rotate(-22deg);opacity:0;} 65% {transform: scale(1.25);} }
+@media (forced-colors:active) {
+  .sb-code-slots span { display:none; }
+  .sb-code-slots input { position:static; grid-column:1/-1; opacity:1; padding:12px; text-align:center; letter-spacing:.55em; }
+}

@@ -14,6 +14,9 @@ import { checkSharedRateLimit } from "@/lib/rate-limit-shared";
 import { clampString, readJsonBody } from "@/lib/request";
 import { isTelegramPlaceholderEmail } from "@/lib/telegram/placeholder";
 import { isUniqueViolation } from "@/lib/db-errors";
+import { consumeEmailProof, normalizedMailbox } from "@/lib/emailVerification";
+import { createGoogleProfile } from "@/lib/google/flows";
+import { googleClientId } from "@/lib/google/config";
 import { parseStudyInterestSelections } from "@/lib/studyInterests";
 
 /** Detect a schema-mismatch error (new columns missing in the database). */
@@ -99,12 +102,8 @@ export async function POST(req: Request) {
     // Sign up: one account per email (case-insensitive). If the email already
     // has an account, the visitor must sign in instead of creating a second
     // profile — otherwise email+password sign-in would be ambiguous.
-    const emailInput = clampString(body.email, 320).toLowerCase();
-    // The email is the sign-in identity: it is required, and it is the ONLY
-    // thing that makes the account reachable from another device. A blank
-    // value must never fall back to a shared default address — that made the
-    // first anonymous caller the owner of it and every later sign-up a 500.
-    if (!emailInput || !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(emailInput)) {
+    const emailInput = normalizedMailbox(body.email);
+    if (!emailInput) {
       return privateNoStoreJson(
         { error: "Please provide a valid email address", code: "invalid_email" },
         { status: 400 }
@@ -118,23 +117,13 @@ export async function POST(req: Request) {
         { status: 400 }
       );
     }
-    if (emailInput) {
-      const [existing] = await db
-        .select({ id: studentProfiles.id })
-        .from(studentProfiles)
-        .where(sql`lower(${studentProfiles.email}) = ${emailInput.toLowerCase()}`)
-        .limit(1);
-      if (existing) {
-        return privateNoStoreJson(
-          {
-            error:
-              "An account with this email already exists. Close this window and use Sign in instead.",
-            code: "email_taken",
-          },
-          { status: 409 }
-        );
-      }
-    }
+    const usingGoogle = body.googleProof !== undefined;
+    const verificationRequired = () => privateNoStoreJson(
+      { error: "Verify your email address before continuing.", code: "verification_required" },
+      { status: 403 }
+    );
+    if (usingGoogle ? !googleClientId() || typeof body.googleProof !== "string" :
+      typeof body.emailProof !== "string") return verificationRequired();
 
     // Parse preferredCountries if passed as array. Nothing is invented when
     // the student has not chosen: the column stays NULL (= "not chosen yet").
@@ -163,11 +152,9 @@ export async function POST(req: Request) {
       const n = numOrNull(v);
       return n !== null && n > 0 ? n : null;
     };
-    // Password policy: 8+ characters (a short password is the single easiest
-    // way into an account). Short/missing → NULL, i.e. no password sign-in
-    // yet; it can be set later from Edit Profile.
-    const plainPassword = typeof body.password === "string" ? body.password.trim() : "";
-    if (plainPassword) {
+    // Only a verified Google identity may create a passwordless web account.
+    const plainPassword = !usingGoogle && typeof body.password === "string" ? body.password.trim() : "";
+    if (!usingGoogle) {
       const policyProblem = passwordPolicyProblem(plainPassword);
       if (policyProblem) {
         // `reason` lets the wizard say "choose a less common password" instead
@@ -181,7 +168,7 @@ export async function POST(req: Request) {
 
     let newProfile: typeof studentProfiles.$inferSelect;
     try {
-      [newProfile] = await db.insert(studentProfiles).values({
+      const values: typeof studentProfiles.$inferInsert = {
         name: clampString(body.name, 120) || "New Student Profile",
         email: emailInput,
         degreeLevel: clampString(body.degreeLevel, 60) || null,
@@ -208,7 +195,7 @@ export async function POST(req: Request) {
         extracurriculars: clampString(body.extracurriculars, 4000) || null,
         workExperienceYears: numOrNull(body.workExperienceYears),
         researchPublications: numOrNull(body.researchPublications),
-        preferredLocale: body.preferredLocale || "en",
+        preferredLocale: body.preferredLocale === "uz" || body.preferredLocale === "ru" ? body.preferredLocale : "en",
         // The onboarding wizard saves the step it will resume from on EVERY
         // save — including the very first one, which creates the account. Without
         // this a student who reloads (or comes back on another device) after
@@ -216,10 +203,25 @@ export async function POST(req: Request) {
         // account already existed. Clamped to the wizard's 8 steps.
         onboardingStep: Math.min(Math.max(Number(body.onboardingStep) || 0, 0), 3),
         onboardingCompleted: body.onboardingCompleted === true && body.onboardingStep === 3,
-      // Sign-up password: stored ONLY as a scrypt hash (never plain text).
-        passwordHash: plainPassword ? hashPassword(plainPassword) : null,
-        passwordChangedAt: plainPassword ? new Date() : null,
-      }).returning();
+      };
+      const verified = usingGoogle
+        ? await createGoogleProfile(req, body.googleProof, values)
+        : await db.transaction(async (tx) => {
+            if (!await consumeEmailProof(tx, emailInput, "signup", body.emailProof)) return null;
+            const [existing] = await tx.select({ id: studentProfiles.id }).from(studentProfiles)
+              .where(sql`lower(${studentProfiles.email}) = ${emailInput}`).limit(1);
+            if (existing) return "taken" as const;
+            const [created] = await tx.insert(studentProfiles).values({
+              ...values, passwordHash: hashPassword(plainPassword), passwordChangedAt: new Date(),
+            }).returning();
+            return created;
+          });
+      if (!verified) return verificationRequired();
+      if (verified === "taken") return privateNoStoreJson(
+        { error: "This email already has an account. Sign in instead.", code: "email_taken" },
+        { status: 409 }
+      );
+      newProfile = verified;
     } catch (err) {
       // Two sign-ups for the same address at the same moment: the earlier
       // existence check cannot cover this, so the unique index does.
@@ -289,7 +291,7 @@ export async function POST(req: Request) {
     response.headers.set("Cache-Control", "no-store");
     return response;
   } catch (error) {
-    console.error("POST /api/profiles error:", error);
+    console.error("POST /api/profiles failed");
     // Unique-violation on email (race, or the legacy default email reused).
     if (isUniqueViolation(error)) {
       return privateNoStoreJson(
