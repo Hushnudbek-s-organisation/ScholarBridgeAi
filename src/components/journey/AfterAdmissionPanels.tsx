@@ -14,7 +14,9 @@
  * an admin-published source) entered.
  */
 import React, { useCallback, useEffect, useState } from "react";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
+import { local } from "@/lib/toolIndex";
+import type { ApplicationSummary } from "@/lib/applicationsResponse";
 import { Check, Copy, Mail, Plus, Printer, ShieldCheck, Trash2 } from "lucide-react";
 import { getJson, sendJson, useResource } from "./useResource";
 import {
@@ -450,7 +452,13 @@ interface RecData {
 
 const REC_STATUSES = ["not_requested", "requested", "opened", "submitted"];
 
-export function RecommendationManagerPanel({ profileId, applicationId, universityName }: { profileId: number; applicationId?: number | null; universityName?: string | null }) {
+export function RecommendationManagerPanel({ profileId, applicationId, universityName, availableApplications = [] }: {
+  profileId: number;
+  applicationId?: number | null;
+  universityName?: string | null;
+  availableApplications?: ApplicationSummary[];
+}) {
+  const locale = useLocale();
   const t = useTranslations("journey");
   const ts = useTranslations("samples");
   const { data, loading, error, reload } = useResource<RecData>(
@@ -464,17 +472,27 @@ export function RecommendationManagerPanel({ profileId, applicationId, universit
   const [actionError, setActionError] = useState("");
   const [form, setForm] = useState(() => ({ applicationId: applicationId == null ? "" : String(applicationId), recommenderName: "", recommenderEmail: "", relationship: "", dueDate: "" }));
 
-  const applications = new Map(
-    [...new Map(data.requests.map((r) => [r.applicationId, r.application])).entries()].filter(
-      (e): e is [number, NonNullable<RecRow["application"]>] => e[1] != null
-    )
-  );
-  if (applicationId != null && universityName && !applications.has(applicationId)) {
-    applications.set(applicationId, { id: applicationId, universityName, programName: "", deadline: null });
+  // Each new request needs a real application, even the very first one.
+  // In a selected workspace only show its rows, including in the counters.
+  const applications = new Map<number, { universityName: string; programName: string | null }>();
+  for (const app of availableApplications) applications.set(app.id, app);
+  for (const row of data.requests) {
+    if (row.application && !applications.has(row.applicationId)) applications.set(row.applicationId, row.application);
   }
+  if (applicationId != null && universityName && !applications.has(applicationId)) {
+    applications.set(applicationId, { universityName, programName: null });
+  }
+  const requests = applicationId == null ? data.requests : data.requests.filter(row => row.applicationId === applicationId);
+  const submitted = requests.filter(row => row.status === "submitted").length;
+  const outstanding = requests.length - submitted;
+  const statusLabels: Record<string, string> = {
+    not_requested: t("recStatusNotRequested"), requested: t("recStatusRequested"),
+    opened: t("recStatusOpened"), submitted: t("recStatusSubmitted"),
+  };
 
   const add = async () => {
     if (!form.applicationId || !form.recommenderName.trim()) return;
+    setActionError("");
     setBusy(true);
     try {
       await sendJson(
@@ -492,30 +510,35 @@ export function RecommendationManagerPanel({ profileId, applicationId, universit
     }
   };
 
-  const patch = async (payload: Record<string, unknown>) => {
-    await sendJson("/api/recommendations", { method: "PATCH", body: JSON.stringify({ profileId, ...payload }) }, t("dvUpdateError"));
-    await reload();
+  const mutate = async (url: string, init: RequestInit) => {
+    setActionError("");
+    try {
+      await sendJson(url, init, t("rmUpdateError"));
+      await reload();
+    } catch (e) {
+      setActionError(e instanceof Error ? e.message : t("rmUpdateError"));
+    }
   };
+  const patch = (payload: Record<string, unknown>) =>
+    mutate("/api/recommendations", { method: "PATCH", body: JSON.stringify({ profileId, ...payload }) });
 
-  const remove = async (id: number) => {
-    await fetch(`/api/recommendations?profileId=${profileId}&id=${id}`, { method: "DELETE" });
-    await reload();
-  };
+  const remove = (id: number) =>
+    mutate(`/api/recommendations?profileId=${profileId}&id=${id}`, { method: "DELETE" });
 
   if (loading && data.requests.length === 0) return <Loading label={t("rmLoading")} />;
 
   return (
     <div className="space-y-4">
       <JourneyCard
-        title={t("rmTitle")}
+        title={local(locale, "Tavsiyanomalar", "Recommendation letters", "Рекомендательные письма")}
         subtitle={t("rmSubtitle")}
         action={
           <div className="flex flex-wrap gap-2">
-            <Pill tone="slate">{data.summary.total}</Pill>
-            {data.summary.outstanding > 0 && <Pill tone="warn">{t("rmOutstandingPill", { n: data.summary.outstanding })}</Pill>}
-            {data.summary.submitted > 0 && <Pill tone="good">{t("rmSubmittedPill", { n: data.summary.submitted })}</Pill>}
-            <Button size="sm" onClick={() => setAdding((v) => !v)}>
-              <Plus className="h-3.5 w-3.5" />{t("rmAdd")}</Button>
+            <Pill tone="slate">{requests.length}</Pill>
+            {outstanding > 0 && <Pill tone="warn">{t("rmOutstandingPill", { n: outstanding })}</Pill>}
+            {submitted > 0 && <Pill tone="good">{t("rmSubmittedPill", { n: submitted })}</Pill>}
+            {applications.size > 0 && <Button size="sm" aria-expanded={adding} onClick={() => setAdding((v) => !v)}>
+              <Plus className="h-3.5 w-3.5" />{t("rmAdd")}</Button>}
           </div>
         }
       >
@@ -525,11 +548,11 @@ export function RecommendationManagerPanel({ profileId, applicationId, universit
         {adding && (
           <div className="mb-4 grid gap-2 rounded-surface border border-slate-200 p-3 sm:grid-cols-2 lg:grid-cols-5 dark:border-slate-700">
             <Field label={t("secApplication")}>
-              <select className={inputClass} value={form.applicationId} onChange={(e) => setForm({ ...form, applicationId: e.target.value })}>
+              <select disabled={applicationId != null} className={inputClass} value={form.applicationId} onChange={(e) => setForm({ ...form, applicationId: e.target.value })}>
                 <option value="">{t("rmChoose")}</option>
                 {[...applications.entries()].map(([id, a]) => (
                   <option key={id} value={id}>
-                    {a.universityName}
+                    {a.universityName}{a.programName ? " — " + a.programName : ""}
                   </option>
                 ))}
               </select>
@@ -554,7 +577,9 @@ export function RecommendationManagerPanel({ profileId, applicationId, universit
 
         <p className="flex items-start gap-1.5 text-sm text-slate-500 dark:text-slate-400">
           <ShieldCheck className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden />
-          {t("rmPrivacyNote")}
+          {local(locale, "Xat avtomatik yuborilmaydi. So‘rovni o‘zingiz yuboring va holatini shu yerda yangilang.",
+            "No email is sent automatically. Send the request yourself and update its status here.",
+            "Письмо не отправляется автоматически. Отправьте запрос сами и обновите статус здесь.")}
         </p>
       </JourneyCard>
 
@@ -575,11 +600,11 @@ export function RecommendationManagerPanel({ profileId, applicationId, universit
         />
       </details>
 
-      {data.requests.length === 0 ? (
+      {error && !requests.length ? null : requests.length === 0 ? (
         <Empty title={t("rmEmptyTitle")} hint={t("rmEmptyHint")} />
       ) : (
         <div className="grid gap-2 lg:grid-cols-2">
-          {data.requests.map((r) => (
+          {requests.map((r) => (
             <div key={r.id} className="sb-card-hover rounded-surface border border-slate-200 p-3 dark:border-slate-700">
               <div className="flex flex-wrap items-start justify-between gap-2">
                 <div className="min-w-0">
@@ -589,15 +614,15 @@ export function RecommendationManagerPanel({ profileId, applicationId, universit
                     {r.relationship && ` · ${r.relationship}`}
                   </p>
                 </div>
-                <div className="flex shrink-0 items-center gap-1">
-                  <select className={`${inputClass} w-auto`} value={r.status} onChange={(e) => void patch({ id: r.id, status: e.target.value })}>
+                <div className="flex min-w-0 flex-wrap items-center gap-1">
+                  <select aria-label={r.recommenderName} className={`${inputClass} w-auto max-w-full`} value={r.status} onChange={(e) => void patch({ id: r.id, status: e.target.value })}>
                     {REC_STATUSES.map((s) => (
                       <option key={s} value={s}>
-                        {s.replace(/_/g, " ")}
+                        {statusLabels[s]}
                       </option>
                     ))}
                   </select>
-                  <Button size="sm" variant="danger" onClick={() => void remove(r.id)} aria-label={`Remove ${r.recommenderName}`}>
+                  <Button size="sm" variant="danger" onClick={() => void remove(r.id)} aria-label={t("rmRemoveAria", { name: r.recommenderName })}>
                     <Trash2 className="h-3 w-3" />
                   </Button>
                 </div>
@@ -618,14 +643,19 @@ export function RecommendationManagerPanel({ profileId, applicationId, universit
                     href={`mailto:${r.recommenderEmail}?subject=${encodeURIComponent(`Recommendation request — ${r.application?.universityName ?? "my application"}`)}&body=${encodeURIComponent(r.instructions ?? data.instructionsTemplate)}`}
                     className="inline-flex items-center gap-1 text-xs font-semibold text-indigo-600 hover:underline dark:text-indigo-300"
                   >
-                    <Mail className="h-3.5 w-3.5" />{t("rmEmailDraft")}</a>
+                    <Mail className="h-3.5 w-3.5" />{local(locale, "Xatni pochtada ochish", "Open email draft", "Открыть черновик письма")}</a>
                 )}
                 <Button variant="unstyled"
                   type="button"
                   onClick={() => {
-                    void navigator.clipboard?.writeText(r.instructions ?? data.instructionsTemplate);
-                    setCopied(r.id);
-                    setTimeout(() => setCopied(null), 1500);
+                    if (!navigator.clipboard) {
+                      setActionError(local(locale, "Nusxa olish imkoni yo‘q.", "Clipboard unavailable.", "Буфер обмена недоступен."));
+                      return;
+                    }
+                    void navigator.clipboard.writeText(r.instructions ?? data.instructionsTemplate).then(() => {
+                      setCopied(r.id);
+                      setTimeout(() => setCopied(null), 1500);
+                    }).catch(() => setActionError(local(locale, "Matn nusxalanmadi.", "Could not copy the message.", "Не удалось скопировать текст.")));
                   }}
                   className="inline-flex items-center gap-1 text-xs font-semibold text-slate-500 hover:underline"
                 >

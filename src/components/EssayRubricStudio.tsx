@@ -2,7 +2,8 @@
 
 import React, { useCallback, useEffect, useState } from "react";
 import { WritingTools, readDraft } from "./WritingTools";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
+import { local } from "@/lib/toolIndex";
 import {
   AlertTriangle,
   CheckCircle2,
@@ -167,10 +168,11 @@ export function EssayRubricStudio({
   const t = useTranslations("ai");
   const ts = useTranslations("samples");
   const activeProfileId = activeProfile?.id;
+  const locale = useLocale();
   const cacheKey = "sb:draft:" + activeProfileId + ":essay:" + (applicationId ?? "-") + ":" + (universityId ?? "-");
   const [restored] = useState(() => readDraft(cacheKey));
   const [text, setText] = useState(restored?.text ?? "");
-  const [essayType, setEssayType] = useState(restored?.type ?? "sop");
+  const [essayType, setEssayType] = useState(restored?.type ?? "personal_statement");
   const [targetName, setTargetName] = useState(restored?.target ?? universityName ?? programName ?? "");
   const [wordLimit, setWordLimit] = useState(restored?.limit ?? "");
   const [prompt, setPrompt] = useState(restored?.prompt ?? "");
@@ -401,6 +403,7 @@ export function EssayRubricStudio({
         <div className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
           <select
             className="rounded-control border border-slate-200 px-3 py-2 text-sm"
+            aria-label={local(locale, "Esse turi", "Essay type", "Тип эссе")}
             value={essayType}
             onChange={(e) => setEssayType(e.target.value)}
           >
@@ -412,6 +415,7 @@ export function EssayRubricStudio({
           </select>
           <input
             className="rounded-control border border-slate-200 px-3 py-2 text-sm"
+            aria-label={t("essayTargetPlaceholder")}
             placeholder={t("essayTargetPlaceholder")}
             value={targetName}
             onChange={(e) => setTargetName(e.target.value)}
@@ -419,13 +423,14 @@ export function EssayRubricStudio({
           <input
             className="rounded-control border border-slate-200 px-3 py-2 text-sm"
             type="number"
+            aria-label={t("essayLimitPlaceholder")}
+            min={1} max={5000}
             placeholder={t("essayLimitPlaceholder")}
             value={wordLimit}
             onChange={(e) => setWordLimit(e.target.value)}
           />
           <div className={`rounded-control border px-3 py-2 text-sm font-bold ${overLimit ? "border-rose-200 bg-rose-50 text-rose-700" : "border-slate-200 text-slate-600"}`}>
-            {t("essayWordCount", { words: wordCount })} · {t("peer.characters", { count: text.length })}
-            {limit ? ` / ${limit}` : ""}
+            {t("essayWordCount", { words: wordCount })}{limit ? ` / ${limit}` : ""} · {t("peer.characters", { count: text.length })}
           </div>
         </div>
 

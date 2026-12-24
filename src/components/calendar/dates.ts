@@ -9,7 +9,7 @@ export const TYPE_PAGES = {
   application: "applications/tracker",
   test: "study-plan/tests",
   document: "materials/documents",
-  recommendation: "materials/essays",
+  recommendation: "materials/recommendations",
   requirement: "materials/requirements",
   departure: "visa/departure",
   offer: "offers",

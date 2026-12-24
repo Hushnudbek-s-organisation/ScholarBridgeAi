@@ -35,7 +35,7 @@ function destination(link: string | null) {
   if (/^#[a-z-]+(?:\/[a-z-]+)?$/.test(link)) return link;
   const routes: Record<string, string> = {
     "/scholarships": "#scholarships/browse", "/tasks": "#tasks/tasks",
-    "/profile": "#profile", "/sop": "#materials/essays", "/payments": "#payments",
+    "/profile": "#profile", "/sop": "#materials/sop", "/payments": "#payments",
   };
   return link.startsWith("/") ? routes[link.split("?")[0]] ?? null : null;
 }
