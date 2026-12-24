@@ -102,6 +102,10 @@ export function ApplicationWorkspacePanel({
   onNavigateTab: (tab: string) => void;
 }) {
   const t = useTranslations("journey");
+  const recLabels: Record<string,string> = {
+    not_requested: t("recStatusNotRequested"), requested: t("recStatusRequested"),
+    opened: t("recStatusOpened"), submitted: t("recStatusSubmitted"),
+  };
   const [pendingOnly,showPending]=useState(false);
   const [data, setData] = useState<WorkspaceData | null>(null);
   const ta = useTranslations("applications");
@@ -564,8 +568,8 @@ export function ApplicationWorkspacePanel({
             ))}
             {visibleSections.length === 0 && <Empty title={t("awNoReqs")} hint={t("awNoReqsHint")} />}
             {tab === "documents" && <WorkspaceList title={t("awDocumentsSaved")} empty={t("awNoDocuments")} rows={data.documents.map((d) => `${d.title} · ${d.docType} · ${d.status}${d.expiresAt ? ` · ${t("awExpires", { date: d.expiresAt })}` : ""}`)} onOpen={() => onNavigateTab("materials/documents")} action={t("awManageDocuments")} />}
-            {tab === "essays" && <WorkspaceList title={t("awEssaysSaved")} empty={t("awNoEssays")} rows={data.essays.map((e) => `${e.title} · ${e.essayType} · ${e.wordCount} words · v${e.versionNumber}`)} onOpen={() => onNavigateTab("materials/essays")} action={t("awOpenEssayStudio")} />}
-            {tab === "recommendations" && <WorkspaceList title={t("awRecommendationsSaved")} empty={t("awNoRecommendations")} rows={data.recommendations.map((r) => `${r.recommenderName} · ${r.relationship ?? "—"} · ${r.status}${r.dueDate ? ` · ${r.dueDate}` : ""}`)} onOpen={() => onNavigateTab("materials/essays")} action={t("awManageRecommendations")} />}
+            {tab === "essays" && <WorkspaceList title={t("awEssaysSaved")} empty={t("awNoEssays")} rows={data.essays.map((e) => `${e.title} · ${e.essayType} · ${e.wordCount} words · v${e.versionNumber}`)} onOpen={() => onNavigateTab("materials/essay")} action={t("awOpenEssayStudio")} />}
+            {tab === "recommendations" && <WorkspaceList title={t("awRecommendationsSaved")} empty={t("awNoRecommendations")} rows={data.recommendations.map((r) => `${r.recommenderName} · ${r.relationship ?? "—"} · ${recLabels[r.status] ?? r.status}${r.dueDate ? ` · ${r.dueDate}` : ""}`)} onOpen={() => onNavigateTab("materials/recommendations")} action={t("awManageRecommendations")} />}
             {tab === "tests" && <WorkspaceList title={t("awTestsSaved")} empty={t("awNoTests")} rows={data.tests.map((test) => `${test.testType.toUpperCase()} · ${test.currentScore ?? "—"} → ${test.targetScore ?? "—"}${test.targetDate ? ` · ${test.targetDate}` : ""}`)} onOpen={() => onNavigateTab("study-plan/tests")} action={t("awOpenTestPlanner")} />}
             {tab === "finance" && <WorkspaceList title={t("awFinanceSaved")} empty={t("awNoFinance")} rows={data.finance.map((f) => `${f.name} · ${f.kind} · $${f.amountUsd.toLocaleString()} · ${f.status}`)} onOpen={() => onNavigateTab("funding")} action={t("awOpenFinancialPlan")} />}
           </div>

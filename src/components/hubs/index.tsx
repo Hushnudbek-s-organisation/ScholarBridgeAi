@@ -16,12 +16,12 @@ import dynamic from "next/dynamic";
 import { loadUniversityExplorer, loadScholarshipHub, loadVisaSpeakingAssistant, loadPractice, loadTasks, loadCalendar } from "./loadScreens";
 import { withFeatureMessages } from "@/i18n/messages";
 import { useLocale, useTranslations } from "next-intl";
-import { ArrowRight, BookOpen, CircleHelp, Files, Globe, LayoutList, Plane, Users, ClipboardList, FileText, Folder, GraduationCap, Mail, MessageSquare, Mic, PenLine, type LucideIcon } from "lucide-react";
+import { ArrowLeft, ArrowRight, BookOpen, CircleHelp, Files, Globe, LayoutList, Plane, Users, Folder, GraduationCap, MessageSquare, Mic, type LucideIcon } from "lucide-react";
 import { Empty } from "@/components/ui/journey";
 import { PremiumGate } from "@/components/PremiumGate";
 import { HubPage, HubEmpty, PanelSkeleton, usePaneSelection, type HubPaneDef } from "@/components/ui/hubs";
 import type { StudentProfile } from "@/components/Navbar";
-import { NAV_SECTIONS, NAV_SECTION_LABEL_KEYS, visiblePanes } from "@/lib/navSections";
+import { NAV_SECTIONS, NAV_SECTION_LABEL_KEYS, visiblePanes, isWritingTool, showMaterialsCV, materialsEntry } from "@/lib/navSections";
 import { Button } from "@/components/ui/Button";
 import { fetchJsonWithTimeout } from "@/lib/clientFetch";
 import {
@@ -59,6 +59,7 @@ const TaskRoadmap = dynamic(loadTasks, { loading: panelLoading });
 const DeadlineCenter = dynamic(loadCalendar, { loading: panelLoading });
 const ProfileStrengthPanel = dynamic(() => import("@/components/ProfileStrengthPanel").then((m) => m.ProfileStrengthPanel), { loading: panelLoading });
 const SimilarProfiles = dynamic(() => import("@/components/SimilarProfiles").then((m) => m.SimilarProfiles), { loading: panelLoading });
+const MaterialsHome = dynamic(() => import("./MaterialsHome"), { loading: panelLoading });
 const ApplicationCenter = dynamic(() => import("@/components/ApplicationCenter").then((m) => m.ApplicationCenter), { loading: panelLoading });
 const FaqSection = dynamic(() => import("@/components/FaqSection").then((m) => m.FaqSection), { loading: panelLoading });
 const AnswerVault = dynamic(() => import("@/components/growth/AnswerVault").then((m) => m.AnswerVault), { loading: panelLoading });
@@ -516,6 +517,7 @@ export function FundingHub({ profile, navigate, pane, setPane, hidden }: HubProp
  * APPLICATIONS → My Applications
  * ====================================================================== */
 export function ApplicationsHub({ profile, pane, setPane, navigate, hidden, workspaceId, setWorkspaceId }: HubProps) {
+  const locale = useLocale();
   const t = useTranslations("hubs");
   const td = useTranslations("disclaimers");
   const { panes, visible, label } = usePanes("applications");
@@ -540,6 +542,13 @@ export function ApplicationsHub({ profile, pane, setPane, navigate, hidden, work
       hiddenPanes={hidden}
       note={{ tone: "info", text: td("planning") }}
     >
+      {active === "tracker" && materialsEntry(hidden) === "materials/essays" && (
+        <Button variant="secondary" onClick={() => navigate("materials/essays")}>
+          <Files size={17} aria-hidden />
+          {compactText(locale, "Esse va tavsiyanomalar", "Essays & recommendations", "Эссе и рекомендации")}
+          <ArrowRight size={16} aria-hidden />
+        </Button>
+      )}
       {active === "tracker" && <Shelf quiet profile={profile} route="applications/tracker" profileId={profile.id} />}
       {active === "tracker" && (
         <div className="space-y-4">
@@ -616,14 +625,18 @@ export function MaterialsHub({ profile, pane, setPane, navigate, hidden, workspa
   const locale = useLocale();
   const td = useTranslations("disclaimers");
   const { panes, visible, label } = usePanes("materials");
-  const cvAvailable = !hidden.some(id => ["cv","tools","study-plan"].includes(id));
-  const activeMaterial = useActivePane(pane, visible, hidden);
-  const active = pane === "cv" && cvAvailable ? "cv" : activeMaterial;
+  const cvAvailable = showMaterialsCV(hidden);
   const canOpenPane = (id: string) => visible.some((item) => item.id === id) && !hidden.includes(id);
+  const essayTool = isWritingTool(pane) && canOpenPane("essays") ? pane : null;
+  const selectedPane = essayTool ? "essays" : pane;
+  const activeMaterial = useActivePane(selectedPane, visible, hidden);
+  const active = pane === "cv" && cvAvailable ? "cv" : activeMaterial;
+  const overview = active === "essays" && !essayTool;
+  const writingLabel = compactText(locale, "Esse va tavsiyanomalar", "Essays & recommendations", "Эссе и рекомендации");
   const materialsPanes: HubPaneDef[] = [
-    ...(active === "requirements" ? panes.filter(p=>p.id==="requirements") : []),
+    ...panes.filter(p => p.id === "requirements"),
     {id:"documents",label:compactText(locale,"Fayllar","Files","Файлы")},
-    {id:"essays",label:compactText(locale,"Xat va tavsiyanomalar","Essays & letters","Эссе и письма")},
+    {id:"essays",label:writingLabel},
     ...(cvAvailable ? [{id:"cv",label:"CV"}] : []),
     {id:"interviews",label:compactText(locale,"Suhbat","Interview","Собеседование")},
   ];
@@ -646,19 +659,9 @@ export function MaterialsHub({ profile, pane, setPane, navigate, hidden, workspa
   const current: typeof appsLoad = appsLoad.profileId === profileId
     ? appsLoad
     : { profileId, state: "loading", applications: [], failure: null };
-  // De-stacked toolbars: the documents pane (vault + saved answers) and the
-  // essays pane (four studios that used to form a ~4,000 px wall) each mount
-  // ONE tool at a time. View state only — never a second source of truth.
+  // The URL selects the editor, so a previous visit can never override the
+  // chosen action in the workspace, command palette or application menu.
   const [docsView, setDocsView] = useState<"vault" | "answers">("vault");
-  const [essayTool, setEssayTool] = useState<"sop" | "rubric" | "recommendations" | "outreach">(()=>{
-    try{
-      const v=localStorage.getItem("sb:essay-tool:"+profileId);
-      if(v==="rubric"||v==="recommendations"||v==="outreach")return v;
-    }catch{}
-    return "sop";
-  });
-  useEffect(()=>{if(profileId)try{localStorage.setItem("sb:essay-tool:"+profileId,essayTool)}catch{}},[profileId,essayTool]);
-
   const [sopNotes, setSopNotes] = useState<Record<string, string>>({});
 
   useEffect(() => {
@@ -713,17 +716,17 @@ export function MaterialsHub({ profile, pane, setPane, navigate, hidden, workspa
     setWorkspaceId?.(id);
     navigate("applications/workspace");
   };
-  const openMaterial = (tool: "vault" | "sop" | "recommendations") => {
+  const openMaterial = (tool: "vault" | "essay" | "sop" | "recommendations") => {
     if (tool === "vault") {
       setDocsView("vault");
       setPane("documents");
     } else {
-      setEssayTool(tool);
-      setPane("essays");
+      navigate("materials/" + tool);
     }
   };
 
   if (!profile) return <MissingProfile />;
+  if (hidden.includes("materials") || !active) return null;
 
   const failureKey = (() => {
     const kind = current.failure?.kind;
@@ -759,7 +762,9 @@ export function MaterialsHub({ profile, pane, setPane, navigate, hidden, workspa
         )}
       </div>
     ) : current.applications.length > 0 ? (
-      <div className="grid min-w-0 gap-3 rounded-surface border border-indigo-200/80 bg-white/80 p-3 dark:border-indigo-400/25 dark:bg-white/45 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end">
+      <div className={overview
+        ? "min-w-0 rounded-overlay border border-border bg-surface px-3 py-2 shadow-xs"
+        : "grid min-w-0 gap-3 rounded-surface border border-indigo-200/80 bg-white/80 p-3 dark:border-indigo-400/25 dark:bg-white/45 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end"}>
         <div className="min-w-0">
           <label htmlFor="materials-app" className="mb-1 flex items-center gap-2 text-sm font-semibold text-slate-800 dark:text-indigo-100">
             <GraduationCap className="size-4 shrink-0 text-indigo-600 dark:text-indigo-300" aria-hidden />
@@ -779,23 +784,30 @@ export function MaterialsHub({ profile, pane, setPane, navigate, hidden, workspa
             ))}
           </select>
         </div>
-        {effectiveId && (
+        {!overview && effectiveId && !hidden.includes("applications") && !hidden.includes("workspace") && (
           <Button variant="outline" type="button" onClick={() => openWorkspace(effectiveId)}>
             {t("openWorkspace")} <ArrowRight className="size-4 shrink-0" aria-hidden />
           </Button>
         )}
-        <p className="break-words text-sm text-slate-600 dark:text-slate-300 sm:col-span-2">
+        {!overview && <p className="break-words text-sm text-slate-600 dark:text-slate-300 sm:col-span-2">
           {effectiveId ? (
             deadlineLabel ? tm("deadline", { date: deadlineLabel }) : tm("deadlineMissing")
           ) : tm("libraryHint")}
-        </p>
+        </p>}
       </div>
     ) : (
       <div data-testid="applications-empty" className="rounded-overlay border border-slate-200 bg-white px-4 py-3 text-sm text-slate-600 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300">
         <p className="font-bold text-slate-800 dark:text-slate-100">{t("noApplicationsYet")}</p>
-        <p className="mt-1">{t("noApplicationsHint")}</p>
+        {!overview && <p className="mt-1">{t("noApplicationsHint")}</p>}
+        {!hidden.includes("applications") && !hidden.includes("tracker") && (
+          <Button size="sm" className="mt-2" variant="secondary" onClick={() => navigate("applications/tracker")}>
+            {tn("myApplications")} <ArrowRight size={15} aria-hidden />
+          </Button>
+        )}
       </div>
     );
+
+  if (overview) return <MaterialsHome profile={profile} context={context} navigate={navigate} hidden={hidden} />;
 
   return (
     <HubPage
@@ -857,18 +869,10 @@ export function MaterialsHub({ profile, pane, setPane, navigate, hidden, workspa
       )}
       {active === "essays" && scopeReady && (
         <div className="space-y-4">
-          <MaterialToolPicker
-            label={tp("essays")}
-            value={essayTool}
-            onChange={setEssayTool}
-            tools={[
-              { id: "sop", title: tm("sop"), hint: tm("sopHint"), badge: tn("proBadge"), icon: PenLine },
-              { id: "rubric", title: tm("rubric"), hint: tm("rubricHint"), badge: tn("proBadge"), icon: ClipboardList },
-              { id: "recommendations", title: tm("recommendations"), hint: tm("recommendationsHint"), icon: FileText },
-              { id: "outreach", title: tm("outreach"), hint: tm("outreachHint"), icon: Mail },
-            ]}
-          />
-          {(essayTool === "sop" || essayTool === "rubric") && (
+          <Button variant="ghost" onClick={() => navigate("materials/essays")}>
+            <ArrowLeft size={16} aria-hidden /> {writingLabel}
+          </Button>
+          {(essayTool === "sop" || essayTool === "essay") && (
             <Gated
               profileId={profile.id}
               feature="ai_essay"
@@ -902,6 +906,7 @@ export function MaterialsHub({ profile, pane, setPane, navigate, hidden, workspa
           {essayTool === "recommendations" && (
             <RecommendationManagerPanel
               key={`recommendations-${profile.id}-${effectiveId ?? "none"}`}
+              availableApplications={current.applications}
               profileId={profile.id}
               applicationId={effectiveId}
               universityName={selectedApplication?.universityName ?? null}

@@ -553,9 +553,11 @@ test("the compact directory and sidebar expose the same 11 shortcuts",async({pag
   await expect(directory.locator(shortcuts)).toHaveCount(11);
   expect(await directory.locator(shortcuts).evaluateAll(rows=>rows.map(row=>row.getAttribute("data-sb-destination")))).toEqual(expected);
   await directory.locator('[data-sb-destination="materials"]').click();
-  await expect(page.locator("#hub-tab-documents")).toHaveAttribute("aria-selected","true");
-  await expect(page.locator(".sb-pane-strip [role=tab]")).toHaveCount(4);
-  await page.locator("#hub-tab-cv").click();
+  await expect(page).toHaveURL(/#materials\/essays$/);
+  const materials = page.getByTestId("materials-home");
+  await expect(materials.getByRole("heading", { name: "Esse va tavsiyanomalar" })).toBeVisible();
+  await expect(materials.locator('[data-material="documents"]')).toBeVisible();
+  await materials.locator('[data-material="cv"]').click();
   await expect(page.locator("#hub-panel-cv")).toBeVisible();
   await page.locator(".sb-dock-switch").click();
   const side=page.getByTestId("side-navigation");
