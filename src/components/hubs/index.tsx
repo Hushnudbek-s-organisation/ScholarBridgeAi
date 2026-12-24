@@ -807,8 +807,6 @@ export function MaterialsHub({ profile, pane, setPane, navigate, hidden, workspa
       </div>
     );
 
-  if (overview) return <MaterialsHome profile={profile} context={context} navigate={navigate} hidden={hidden} />;
-
   return (
     <HubPage
       compactHeader
@@ -818,11 +816,12 @@ export function MaterialsHub({ profile, pane, setPane, navigate, hidden, workspa
       activePane={active || undefined}
       onPaneChange={setPane}
       hiddenPanes={hidden}
-      headerContent={active === "cv" ? undefined : context}
-      note={{ tone: "warn", text: td("ai"), compact: true }}
+      headerContent={overview || active === "cv" ? undefined : context}
+      note={overview ? undefined : { tone: "warn", text: td("ai"), compact: true }}
     >
+      {overview && <MaterialsHome profile={profile} context={context} navigate={navigate} hidden={hidden} />}
       {active === "cv" && <PlanningStudio activeProfile={profile} cvOnly />}
-      {!scopeReady && active && active !== "cv" && active !== "interviews" && (
+      {!overview && !scopeReady && active && active !== "cv" && active !== "interviews" && (
         current.state === "loading" ? <PanelSkeleton rows={3} /> : <HubEmpty title={tm("scopeUnavailable")} />
       )}
       {active === "requirements" && scopeReady && (
@@ -867,7 +866,7 @@ export function MaterialsHub({ profile, pane, setPane, navigate, hidden, workspa
           )}
         </div>
       )}
-      {active === "essays" && scopeReady && (
+      {active === "essays" && essayTool && scopeReady && (
         <div className="space-y-4">
           <Button variant="ghost" onClick={() => navigate("materials/essays")}>
             <ArrowLeft size={16} aria-hidden /> {writingLabel}

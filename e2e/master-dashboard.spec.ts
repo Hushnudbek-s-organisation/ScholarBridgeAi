@@ -593,7 +593,7 @@ test("dock cancels stale previews, restores focus and handles a narrow mouse vie
   await expect(panel).toBeHidden();
   await groups.last().hover();
   await expect(page.locator("#dock-panel-more")).toBeVisible();
-  await expect(panel.locator("[data-sb-destination]")).toHaveText(["Arizalarim","Hujjatlar va insholar","Viza va safar","Scholly va maslahat","Hamjamiyat va kurslar"]);
+  await expect(panel.locator("[data-sb-destination]")).toHaveText(["Arizalarim","Esse va tavsiyanomalar","Viza va safar","Scholly va maslahat","Hamjamiyat va kurslar"]);
   await page.setViewportSize({width:1366,height:820});
   await expect(panel).toBeHidden();
   await page.evaluate(()=>{document.body.style.zoom="1.25"});

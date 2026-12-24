@@ -157,6 +157,8 @@ test("writing stays reachable with files and study plan hidden", async ({ page }
   await directory.locator('[data-sb-destination="materials"]').click();
   const home = page.getByTestId("materials-home");
   await expect(home).toBeVisible();
+  await expect(page.locator("#hub-tab-essays")).toHaveAttribute("aria-selected", "true");
+  await expect(page.locator("#hub-panel-essays")).toContainText("Write an essay");
   await expect(home.locator('[data-material="documents"]')).toHaveCount(0);
   await expect(home.locator('[data-material="cv"]')).toBeVisible();
   await home.locator("#materials-app").selectOption("801");
@@ -180,5 +182,6 @@ test("writing stays reachable with files and study plan hidden", async ({ page }
   await write.focus();
   await page.keyboard.press("Enter");
   await expect(page).toHaveURL(/#materials\/essay$/);
+  await expect(home).toBeHidden();
   await expect(page.locator("#hub-panel-essays")).toBeVisible();
 });
