@@ -28,7 +28,7 @@ export const dynamic = "force-dynamic";
  *    link is the only live one;
  *  - a row is stored with the token's SHA-256 hash only — never the token;
  *  - the email is plain text with one link, 60-minute expiry;
- *  - when SMTP is not configured the request still answers 200 and the reason
+ *  - when mail is not configured the request still answers 200 and the reason
  *    is logged for the admin, because a student cannot fix a deployment.
  */
 export async function POST(req: Request) {
@@ -91,7 +91,7 @@ export async function POST(req: Request) {
     // from the last time mail did work.
     if (!mailConfigured()) {
       console.error(
-        `[auth] password reset skipped: SMTP is not configured (missing ${missingMailEnv().join(", ") || "SMTP_HOST/MAIL_FROM"}) — no link was created`
+        `[auth] password reset skipped: check the mail settings (${missingMailEnv().join(", ")}) — no link was created`
       );
       return NextResponse.json(generic, { headers: { "Cache-Control": "no-store" } });
     }
@@ -127,7 +127,7 @@ export async function POST(req: Request) {
         .update(passwordResetTokens)
         .set({ usedAt: new Date() })
         .where(eq(passwordResetTokens.tokenHash, tokenHash));
-      console.error(`[auth] password reset email failed (${sent.reason}): ${sent.detail ?? "no detail"}`);
+      console.error(`[auth] password reset email failed (${sent.reason})`);
     }
 
     return NextResponse.json(generic, { headers: { "Cache-Control": "no-store" } });

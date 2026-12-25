@@ -114,8 +114,9 @@ Hosting assumptions (all portable):
    [the private identity tables](./supabase/add_google_sign_in.sql) once as
    the app database owner. Keep `scholarbridge_auth` outside the Supabase
    Data API. This step is additive and safe to repeat on existing deployments.
-   Set a persistent `SESSION_SECRET`, configure `SMTP_HOST`, `SMTP_PORT`,
-   `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASS` and a verified `MAIL_FROM`.
+   Set a persistent `SESSION_SECRET`. Choose the [send-only Google option](#account-mail-without-a-custom-domain)
+   or configure `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`,
+   `SMTP_PASS` and a verified email address in `MAIL_FROM`.
    Check delivery of a six-digit code to a mailbox you control.
    For Google login, create a Web client in Google Auth Platform and add
    the exact public HTTPS origin under Authorized JavaScript origins. Set
@@ -154,6 +155,34 @@ Hosting assumptions (all portable):
    once in the audit log and reduces spendable points without changing lifetime
    points or level.
 
+
+### Account mail without a custom domain
+
+For a small deployment, Google Apps Script can send the same verification codes
+and one-time reset links as SMTP. The sender is the Google account owner and is
+visible to recipients. Check [Google’s daily recipient quotas](https://developers.google.com/apps-script/guides/services/quotas)
+before choosing this option. Use a project and account you control.
+
+1. Generate 32 random bytes and encode them as base64url without padding. Store
+   the 43-character value as `MAIL_SCRIPT_SECRET` in the server's secret store.
+   Compute the lowercase hex SHA-256 digest of that UTF-8 string. Pass only
+   the digest to the generator. Keep the original key out of code and logs.
+2. Use the same canonical HTTPS origin as `APP_URL`, without a trailing slash.
+   Run `node --import tsx scripts/render-account-mail.ts https://app.example.org DIGEST`
+   with your origin and digest. Paste its output into a private standalone
+   [Apps Script](https://script.google.com/home) project.
+3. [Deploy a web app](https://developers.google.com/apps-script/guides/web) as
+   the owner. Allow requests from anyone so the web server can reach it.
+   Keep editor access private. Check that Google only requests permission
+   to send mail. The handler checks the server credential, a fresh request ID,
+   a single recipient and the exact allowed message before each delivery.
+4. Store the deployment URL ending in `/exec` as `MAIL_SCRIPT_URL` on the server,
+   deploy and verify a real code in an inbox you control. Both variables
+   take precedence over SMTP. Clear both to return to SMTP.
+
+Run `npm run test:password-reset` to exercise both mail options offline.
+Regenerate and redeploy the script whenever the key, site origin, or localized
+message templates change. Archive old deployments when rotating a key.
 
 ## 3. Domain and canonical URL
 
