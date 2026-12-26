@@ -235,7 +235,7 @@ export default function StudentReader({
                 t("Yutuqlar", "Achievements", "Достижения"),
               )}
               {button(
-                "materials/essays",
+                "materials/essay",
                 t("Esse ustaxonasi", "Essay studio", "Эссе"),
               )}
               <Button

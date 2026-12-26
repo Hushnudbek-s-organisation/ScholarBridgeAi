@@ -19,6 +19,9 @@ import {
   NAV_SECTIONS,
   NAV_UTILITY_SECTIONS,
   resolveNavTarget,
+  materialsEntry,
+  showMaterialsCV,
+  isWritingTool,
 } from "../src/lib/navSections";
 
 const ROOT = join(import.meta.dirname, "..");
@@ -96,6 +99,23 @@ check("pane deep links, legacy aliases and utility ids all resolve", () => {
   assert.equal(resolveNavTarget("definitely-not-a-section"), null);
   assert.ok(LINKABLE_SECTION_IDS.includes("dashboard"));
   assert.ok(LINKABLE_SECTION_IDS.includes("chancing"));
+});
+
+check("writing tools are independent of the file vault and study planner", () => {
+  const hidden = ["documents", "study-plan"];
+  assert.equal(materialsEntry(hidden), "materials/essays");
+  assert.equal(showMaterialsCV(hidden), true);
+  assert.equal(showMaterialsCV([...hidden, "cv"]), false);
+  assert.equal(materialsEntry(["essays"]), "materials/documents");
+  assert.equal(materialsEntry(["materials"]), null);
+  assert.equal(materialsEntry(["essays", "documents", "requirements", "interviews"]), null);
+  for (const id of ["essay", "sop", "recommendations", "outreach"]) {
+    assert.equal(isWritingTool(id), true);
+    assert.equal(resolveNavTarget("materials/" + id)?.pane, id);
+  }
+  assert.equal(resolveNavTarget("recommendations")?.pane, "recommendations");
+  assert.equal(resolveNavTarget("sop")?.pane, "sop");
+  assert.equal(isWritingTool("essays"), false);
 });
 
 check("public university / scholarship landing pages stay login-free", () => {

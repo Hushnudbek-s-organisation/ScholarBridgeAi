@@ -218,7 +218,6 @@ export const NAV_SECTIONS: NavSectionMeta[] = [
     label: "Application Materials",
     description:
       "The reusable material behind every application: requirements, documents and saved answers, essays and recommendations, interview practice.",
-    premium: true,
     stage: "prepare",
     panes: [
       { id: "requirements", label: "Requirements", description: "What each university asks for, with the source and the date we last verified it." },
@@ -436,8 +435,8 @@ export const LEGACY_SECTION_ALIASES: Record<string, { section: string; pane?: st
   requirements: { section: "materials", pane: "requirements" },
   documents: { section: "materials", pane: "documents" },
   vault: { section: "materials", pane: "documents" },
-  sop: { section: "materials", pane: "essays" },
-  recommendations: { section: "materials", pane: "essays" },
+  sop: { section: "materials", pane: "sop" },
+  recommendations: { section: "materials", pane: "recommendations" },
   interviews: { section: "materials", pane: "interviews" },
   // After admission
   departure: { section: "visa", pane: "departure" },
@@ -467,6 +466,23 @@ export interface NavTarget {
   pane: string | null;
   /** Utility screen (Premium, Telegram & alerts …) instead of a destination. */
   utility: boolean;
+}
+
+// Each editor has its own URL. All four share the "essays" visibility switch.
+const WRITING_TOOLS = ["essay", "sop", "recommendations", "outreach"] as const;
+export function isWritingTool(pane: string | null): pane is (typeof WRITING_TOOLS)[number] {
+  return WRITING_TOOLS.some(id => id === pane);
+}
+
+export function materialsEntry(hidden: string[]): string | null {
+  if (hidden.includes("materials")) return null;
+  const pane = ["essays", "documents", "requirements", "interviews"].find(id => !hidden.includes(id));
+  return pane ? "materials/" + pane : null;
+}
+
+// The standalone CV builder lives in Applications even if the study planner is off.
+export function showMaterialsCV(hidden: string[]): boolean {
+  return !["materials", "cv", "tools"].some(id => hidden.includes(id));
 }
 
 /** Former profile-editor destinations now launch the separate edit modal. */
@@ -503,7 +519,7 @@ export function resolveNavTarget(id: string, pane?: string | null): NavTarget | 
 
   const destination = NAV_SECTIONS.find((s) => s.id === clean);
   if (destination) {
-    if ((destination.id === "materials" && wantedPane === "cv") ||
+    if ((destination.id === "materials" && (wantedPane === "cv" || isWritingTool(wantedPane))) ||
         (destination.id === "community" && wantedPane === "stories") ||
         (destination.id === "funding" && wantedPane === "deposits")) {
       return { section: destination.id, pane: wantedPane, utility: false };

@@ -132,3 +132,56 @@ test("timed practice keeps the current question through preparation and answer",
   await expect(question).not.toHaveText(questionText);
   await expect(panel.getByRole("checkbox").first()).not.toBeChecked();
 });
+
+test("writing stays reachable with files and study plan hidden", async ({ page }, testInfo) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.addInitScript(() => localStorage.setItem("scholarbridge_theme", "light"));
+  await page.route("**/api/config/boot", async route => {
+    const response = await route.fetch();
+    const config = await response.json();
+    await route.fulfill({ response, json: { ...config, nav: { hidden: ["documents", "study-plan"] } } });
+  });
+  const sample = { id: 801, universityName: "Example A", programName: "Physics" };
+  await page.route("**/api/applications?profileId=*", route => route.fulfill({ json: {
+    applications: [sample, { ...sample, id: 802, universityName: "Example B" }],
+  } }));
+  await page.route("**/api/recommendations?profileId=*", route => route.fulfill({ json: {
+    requests: [{ id: 1, applicationId: 801, application: sample, recommenderName: "Example Teacher", status: "requested" }],
+    instructionsTemplate: "", summary: { total: 1, outstanding: 1, submitted: 0, notRequested: 0 },
+  } }));
+  await page.goto("/#directory");
+  const directory = page.locator(".sb-compact-directory");
+  await expect(directory).toBeVisible();
+  await expect(directory.locator('[data-sb-destination="study-plan"]')).toHaveCount(0);
+  await directory.locator('[data-sb-destination="materials"]').click();
+  const home = page.getByTestId("materials-home");
+  await expect(home).toBeVisible();
+  await expect(page.locator("#hub-tab-essays")).toHaveAttribute("aria-selected", "true");
+  await expect(page.locator("#hub-panel-essays")).toContainText("Write an essay");
+  await expect(home.locator('[data-material="documents"]')).toHaveCount(0);
+  await expect(home.locator('[data-material="cv"]')).toBeVisible();
+  await home.locator("#materials-app").selectOption("801");
+  for (const width of [375, 1280]) {
+    await page.setViewportSize({ width, height: 850 });
+    await expect(home.getByRole("button", { name: "Write an essay" })).toBeVisible();
+    await expect(home.getByRole("button", { name: "My requests" })).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1);
+    await page.screenshot({ path: testInfo.outputPath("materials-" + width + ".png"), animations: "disabled", fullPage: true });
+  }
+  await home.getByRole("button", { name: "My requests" }).click();
+  await expect(page).toHaveURL(/#materials\/recommendations$/);
+  await expect(page.getByText("Example Teacher", { exact: true })).toBeVisible();
+  await page.locator("#materials-app").selectOption("802");
+  await expect(page.getByText("Example Teacher", { exact: true })).toHaveCount(0);
+  await page.getByRole("button", { name: journey.rmAdd, exact: true }).click();
+  await expect(page.locator("#hub-panel-essays select:disabled")).toHaveValue("802");
+  await page.goBack();
+  await expect(home.locator("#materials-app")).toHaveValue("802");
+  const write = home.getByRole("button", { name: "Write an essay" });
+  await write.focus();
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(/#materials\/essay$/);
+  await expect(home).toBeHidden();
+  await expect(page.locator("#hub-panel-essays")).toBeVisible();
+});

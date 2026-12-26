@@ -74,6 +74,8 @@ import { CommandPalette, type PaletteItem } from "./CommandPalette";
 import {
   DEFAULT_HIDDEN_NAV_ITEMS,
   NAV_GROUP_I18N,
+  materialsEntry,
+  showMaterialsCV,
   NAV_SECTIONS,
   NAV_UTILITY_SECTIONS,
   isNewBadgeActive,
@@ -360,6 +362,7 @@ function studentNavigation(locale: string, hiddenItems: string[]) {
       return [{id: speaking ? target : section, target, label, group, icon: speaking ? Mic : shortcutIcons[section] ?? ICONS[section] ?? Sparkles}];
     });
   }
+  const materials = materialsEntry(hiddenItems);
   const home = links("home", [["dashboard",local(locale,"Bosh sahifa","Home","Главная")]]);
   const groups = [
     {g:"explore", label:local(locale,"Izlanish","Discover","Поиск"), items:links("explore", [
@@ -374,7 +377,9 @@ function studentNavigation(locale: string, hiddenItems: string[]) {
     ])},
     {g:"applications", label:local(locale,"Arizalar","Applications","Заявки"), items:links("applications", [
       ["applications/tracker",local(locale,"Arizalarim","My applications","Мои заявки")],
-      ["materials/documents",local(locale,"Hujjatlar va insholar","Documents & essays","Документы и эссе")],
+      ...(materials ? [[materials, materials === "materials/essays"
+        ? local(locale,"Esse va tavsiyanomalar","Essays & recommendations","Эссе и рекомендации")
+        : local(locale,"Ariza materiallari","Application materials","Материалы заявки")] as [string, string]] : []),
       ["visa/visa",local(locale,"Viza va safar","Visa & departure","Виза и поездка")],
     ])},
     {g:"help", label:local(locale,"Yordam","Help","Помощь"), items:links("help", [
@@ -399,7 +404,12 @@ export function SectionDirectory({ hidden, navigate }: {
   }
   const hints: Record<string, string> = {
     funding: local(locale, "Byudjet · Depozitlar · Imtiyoz va shablonlar", "Budget · Deposits · Waivers & templates", "Бюджет · Депозиты · Льготы и шаблоны"),
-    materials: local(locale, "Fayllar · Xat va tavsiyanomalar · CV · Suhbat", "Files · Essays & letters · CV · Interview", "Файлы · Эссе и письма · Резюме · Собеседование"),
+    materials: [
+      !hidden.includes("essays") && local(locale, "Motivatsion xat", "Statement of purpose", "Мотивационное письмо"),
+      showMaterialsCV(hidden) && "CV",
+      !hidden.includes("documents") && local(locale, "Fayllar", "Files", "Файлы"),
+      !hidden.includes("interviews") && local(locale, "Suhbat", "Interview", "Собеседование"),
+    ].filter(Boolean).join(" · "),
     visa: local(locale, "Speaking · Viza · Apostil va bank · Jo‘nash ro‘yxati", "Speaking · Visa · Apostille & funds · Departure", "Speaking · Виза · Апостиль и банк · Отъезд"),
     guidance: local(locale, "Scholly · Mutaxassis maslahati", "Scholly · Expert advice", "Scholly · Консультации"),
     community: local(locale, "Muhokamalar · Kurslar · Talabalar tajribasi", "Discussions · Courses · Student stories", "Обсуждения · Курсы · Истории студентов"),
@@ -646,6 +656,15 @@ export function Navbar({
     for (const section of NAV_SECTIONS) {
       if (hiddenItems.includes(section.id)) continue;
       for (const pane of visiblePanes(section.id, hiddenItems)) {
+        if (section.id === "materials" && pane.id === "essays") {
+          const group = labelFor(section.id);
+          out.push(
+            { id: "materials/essay", label: local(locale, "Esse yozish", "Write an essay", "Написать эссе"), group, icon: Pencil, premium: true, searchTerms: "essay essey esse insho personal statement supplemental scholarship grant эссе" },
+            { id: "materials/recommendations", label: local(locale, "Tavsiyanomalar", "Recommendation letters", "Рекомендации"), group, icon: Mail, searchTerms: "tavfsiyanoma tavsiyanoma tavsiya xati ustoz recommendation reference letter LOR рекомендательное письмо" },
+            { id: "materials/sop", label: local(locale, "Motivatsion xat", "Statement of purpose", "Мотивационное письмо"), group, icon: FileText, premium: true, searchTerms: "SOP motivation letter" },
+            { id: "materials/outreach", label: local(locale, "Professorga xat", "Email a professor", "Письмо профессору"), group, icon: Send, searchTerms: "outreach supervisor ilmiy rahbar" },
+          );
+        }
         out.push({
           id: `${section.id}/${pane.id}`,
           label: `${labelFor(section.id)} → ${tp(pane.id as never)}`,
@@ -657,6 +676,10 @@ export function Navbar({
         for(const [key,route,uz,en,ru,terms] of tools) if(route===section.id+"/"+pane.id)out.push({id:"tool:"+key,label:local(locale,uz,en,ru),searchTerms:[terms,uz,en,ru].join(" "),group:labelFor(section.id),icon:Sparkles});
       }
     }
+    if (showMaterialsCV(hiddenItems)) out.push({
+      id: "materials/cv", label: local(locale, "Rezyume (CV)", "CV / résumé", "Резюме (CV)"),
+      group: labelFor("materials"), icon: Briefcase, searchTerms: "resume cv rezyume резюме",
+    });
     return out;
   }, [hiddenItems, labelFor, tp, t,locale]);
 
@@ -694,7 +717,8 @@ export function Navbar({
         return;
       }
       if(id.startsWith("guide:")){window.dispatchEvent(new CustomEvent("sb-student",{detail:id.slice(6)}));return}
-      const target = id === "materials" ? "materials/documents" : id === "study-plan" ? "study-plan/tests" : id;
+      const target = id === "materials" ? materialsEntry(hiddenItems) : id === "study-plan" ? "study-plan/tests" : id;
+      if (!target) return;
       setActiveTab(toolDestination(target));
       // New destination → start at the top (especially on phones).
       try {
@@ -703,7 +727,7 @@ export function Navbar({
         window.scrollTo(0, 0);
       }
     },
-    [setActiveTab, activeProfileId]
+    [setActiveTab, activeProfileId, hiddenItems]
   );
 
   const initials = (activeProfile?.name || "?")

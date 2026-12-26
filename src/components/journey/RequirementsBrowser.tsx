@@ -122,7 +122,7 @@ const BLUEPRINT: {
   },
 ];
 
-type MaterialShortcut = "vault" | "sop" | "recommendations";
+type MaterialShortcut = "vault" | "essay" | "sop" | "recommendations";
 
 export function RequirementsBrowser({ profileId, applications, applicationId, onOpenWorkspace, onOpenMaterial, canOpenMaterial }: {
   profileId: number;
@@ -411,7 +411,7 @@ export function RequirementsBrowser({ profileId, applications, applicationId, on
                   <ul className="space-y-2">
                     {items.map((item) => {
                       const tool = item.section === "documents" ? "vault"
-                        : item.section === "essays" ? "sop"
+                        : item.section === "essays" ? (/(^|[.])sop$/i.test(item.itemKey) ? "sop" : "essay")
                         : item.section === "recommendations" ? "recommendations" : null;
                       return (
                         <li key={item.id}>
@@ -435,7 +435,7 @@ export function RequirementsBrowser({ profileId, applications, applicationId, on
                               </div>
                               {tool && canOpenMaterial(tool) && (
                                 <Button size="sm" variant="outline" onClick={() => onOpenMaterial(tool)}>
-                                  {tm(tool)} <ArrowRight className="size-4" aria-hidden />
+                                  {tool === "essay" ? t("awOpenEssayStudio") : tm(tool)} <ArrowRight className="size-4" aria-hidden />
                                 </Button>
                               )}
                             </div>
