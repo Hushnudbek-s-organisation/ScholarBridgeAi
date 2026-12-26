@@ -71,24 +71,26 @@ test("small screens keep the controls and localized labels visible with reduced 
         expect(rect!.width).toBeGreaterThanOrEqual(44);
       }
       const picture = panel.locator(width > 800 ? ".sb-access-landscape" : ".sb-access-top");
-      const background = await picture.evaluate((el, mobile) =>
-        getComputedStyle(el, mobile ? "::before" : null).backgroundImage, width <= 800);
-      expect(background).toMatch(/tower-bridge-dusk/);
-      const image = await page.evaluate(async () => {
-        const resource = performance.getEntriesByType("resource").find(r => r.name.includes("/tower-bridge-dusk"));
-        if (!resource) return null;
-        const img = new Image();
-        img.src = resource.name;
-        await img.decode();
-        return img.naturalWidth;
-      });
-      expect(image).toBeGreaterThanOrEqual(520);
+      // A cached background can paint without a Resource Timing entry on
+      // later navigations. Decode the actual sources on the visible element.
+      const images = await picture.evaluate(async (el, mobile) => {
+        const style = getComputedStyle(el, mobile ? "::before" : null);
+        const sources = Array.from(style.backgroundImage.matchAll(/url\("([^"]+)"\)/g), match => match[1]);
+        return Promise.all(sources.map(async source => {
+          const img = new Image();
+          img.src = source;
+          await img.decode();
+          return [new URL(img.src).pathname, img.naturalWidth];
+        }));
+      }, width <= 800);
+      const standard = ["/tower-bridge-dusk.webp", 520];
+      expect(images).toEqual(width > 800 ? [standard, ["/tower-bridge-dusk@2x.webp", 960]] : [standard]);
       if (width > 800) {
         const textBox = await panel.locator(".sb-access-copy").boundingBox();
         const photo = await picture.boundingBox();
         // The highest spire begins 41% down the photograph.
         expect(photo!.y + photo!.height * 0.41).toBeGreaterThanOrEqual(textBox!.y + textBox!.height + 10);
-      } else expect(image).toBe(520);
+      }
     }
   }
 });
