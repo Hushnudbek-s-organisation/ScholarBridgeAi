@@ -1,5 +1,5 @@
 /**
- * Outbound email — a small SMTP client with no third-party dependency.
+ * Outbound account email via authenticated Google Apps Script or SMTP.
  *
  * Why hand-written: the rest of the server stack is dependency-light on purpose
  * (`scrypt` for passwords, `crypto` for sessions). Both password resets and
@@ -10,7 +10,8 @@
  * Configuration is entirely by environment — no host, brand or credential is
  * in the source:
  *
- *   SMTP_HOST      required to send at all
+ *   MAIL_SCRIPT_URL + MAIL_SCRIPT_SECRET   optional send-only delivery
+ *   SMTP_HOST      required for SMTP when no script is selected
  *   SMTP_PORT      default 587 (submission)
  *   SMTP_SECURE    "1"/"true" → implicit TLS; port 465 implies it; otherwise STARTTLS
  *   SMTP_USER      optional; when set, AUTH LOGIN is used
@@ -28,6 +29,7 @@
  */
 import { createConnection, type Socket } from "node:net";
 import { connect as tlsConnect, type TLSSocket } from "node:tls";
+import { scriptConfigIssues, sendScriptMail, type ScriptMailConfig } from "./scriptMail";
 
 export interface MailConfig {
   host: string;
@@ -43,6 +45,8 @@ export type MailFailureReason =
   | "connect_failed"
   | "timeout"
   | "smtp_error"
+  | "delivery_failed"
+  | "quota_exhausted"
   | "tls_required"
   | "bad_recipient";
 
@@ -54,7 +58,7 @@ export type MailResult =
 export function mailConfigFromEnv(env: Record<string, string | undefined> = process.env): MailConfig | null {
   const host = (env.SMTP_HOST ?? "").trim();
   const from = (env.MAIL_FROM ?? "").trim();
-  if (!host || !from) return null;
+  if (!host || !validSender(from)) return null;
   const port = Number((env.SMTP_PORT ?? "587").trim()) || 587;
   // 465 is the implicit-TLS submission port: TLS starts before the greeting, and
   // a plaintext client there just hangs. Treat the port as authoritative so a
@@ -62,21 +66,32 @@ export function mailConfigFromEnv(env: Record<string, string | undefined> = proc
   const secure = port === 465 || ["1", "true", "yes"].includes((env.SMTP_SECURE ?? "").trim().toLowerCase());
   const user = (env.SMTP_USER ?? "").trim() || null;
   const pass = (env.SMTP_PASS ?? "").trim() || null;
+  if (!!pass !== !!user) return null;
   return { host, port, secure, user, pass, from };
 }
 
+// A partial configuration must never silently route account secrets to a
+// different provider. Either clear both script settings or supply both.
+export function deliveryConfig(env: Record<string, string | undefined> = process.env): MailConfig | ScriptMailConfig | null {
+  const issues = scriptConfigIssues(env);
+  if (!issues) return mailConfigFromEnv(env);
+  return issues.length ? null : { url: env.MAIL_SCRIPT_URL!.trim(), secret: env.MAIL_SCRIPT_SECRET!.trim() };
+}
+
 export function mailConfigured(env: Record<string, string | undefined> = process.env): boolean {
-  return mailConfigFromEnv(env) !== null;
+  return deliveryConfig(env) !== null;
 }
 
 /** Where the deployment should be read from — used by admin diagnostics. */
-export const MAIL_ENV_VARS = ["SMTP_HOST", "SMTP_PORT", "SMTP_SECURE", "SMTP_USER", "SMTP_PASS", "MAIL_FROM"] as const;
+export const MAIL_ENV_VARS = ["SMTP_HOST", "SMTP_PORT", "SMTP_SECURE", "SMTP_USER", "SMTP_PASS", "MAIL_FROM", "MAIL_SCRIPT_URL", "MAIL_SCRIPT_SECRET"] as const;
 
 /** Which required variable is missing (for the admin panel, never for users). */
 export function missingMailEnv(env: Record<string, string | undefined> = process.env): string[] {
+  const issues = scriptConfigIssues(env);
+  if (issues) return issues;
   const missing: string[] = [];
   if (!(env.SMTP_HOST ?? "").trim()) missing.push("SMTP_HOST");
-  if (!(env.MAIL_FROM ?? "").trim()) missing.push("MAIL_FROM");
+  if (!validSender(env.MAIL_FROM ?? "")) missing.push("MAIL_FROM");
   const user = (env.SMTP_USER ?? "").trim();
   const pass = (env.SMTP_PASS ?? "").trim();
   if (user && !pass) missing.push("SMTP_PASS");
@@ -98,6 +113,10 @@ function encodeHeader(value: string): string {
 export function bareAddress(value: string): string {
   const match = /<([^>]+)>/.exec(value);
   return (match ? match[1] : value).trim();
+}
+
+function validSender(value: string): boolean {
+  return !/[\r\n]/.test(value) && /^[^@\s<>,;]+@(?:[a-z\d-]+\.)+[a-z\d-]+$/i.test(bareAddress(value));
 }
 
 const COMMAND_TIMEOUT_MS = 10_000;
@@ -210,9 +229,10 @@ function waitForConnect(socket: Socket, ms: number): Promise<void> {
  */
 export async function sendMail(
   message: { to: string; subject: string; text: string },
-  config: MailConfig | null = mailConfigFromEnv()
+  config: MailConfig | ScriptMailConfig | null = deliveryConfig()
 ): Promise<MailResult> {
   if (!config) return { ok: false, reason: "not_configured" };
+  if ("url" in config) return sendScriptMail(message, config);
   const to = bareAddress(message.to);
   if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(to)) return { ok: false, reason: "bad_recipient" };
 

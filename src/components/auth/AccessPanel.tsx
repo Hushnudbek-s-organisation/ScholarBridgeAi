@@ -47,14 +47,7 @@ export function AccessPanel({ mode, title, titleId, onClose, onBack, backLabel, 
             <strong>{joining ? t("journeyTitle") : t("welcomeBack")}</strong>
             <p>{joining ? t("journeyText") : t("welcomeText")}</p>
           </div>
-          <span className="sb-access-landscape">
-            <svg viewBox="0 0 80 68" className="sb-access-plane" fill="none">
-              <path fill="var(--paper-lit)" d="M4 27 76 4 25 39Z" />
-              <path fill="var(--paper-fold)" d="M25 39 76 4 32 59Z" />
-              <path fill="var(--paper-shadow)" d="m32 59 3-16 12 6Z" />
-              <path fill="var(--paper-wing)" d="M35 43 76 4 56 55Z" />
-            </svg>
-          </span>
+          <span className="sb-access-landscape" />
         </div>
       </div>
     </div>

@@ -70,7 +70,8 @@ export default function EmailVerification({ email, purpose, verified, onVerified
         } else if (result.code === "invalid_code") {
           setError(t("codeInvalid"));
           input.current?.select();
-        } else setError(result.code === "invalid_email" ? t("errorEmailInvalid") : t("codeFailed"));
+        } else if (result.code === "mail_unavailable") setError(t("codeUnsent"));
+        else setError(result.code === "invalid_email" ? t("errorEmailInvalid") : t("codeFailed"));
         return;
       }
       if (action === "send" && result.requestId) {

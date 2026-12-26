@@ -70,11 +70,38 @@ test("small screens keep the controls and localized labels visible with reduced 
         expect(rect!.height).toBeGreaterThanOrEqual(44);
         expect(rect!.width).toBeGreaterThanOrEqual(44);
       }
+      const picture = panel.locator(width > 800 ? ".sb-access-landscape" : ".sb-access-top");
+      // A cached background can paint without a Resource Timing entry on
+      // later navigations. Decode the actual sources on the visible element.
+      const images = await picture.evaluate(async (el, mobile) => {
+        const style = getComputedStyle(el, mobile ? "::before" : null);
+        const sources = Array.from(style.backgroundImage.matchAll(/url\("([^"]+)"\)/g), match => match[1]);
+        return Promise.all(sources.map(async source => {
+          const img = new Image();
+          img.src = source;
+          await img.decode();
+          return [new URL(img.src).pathname, img.naturalWidth];
+        }));
+      }, width <= 800);
+      const standard = ["/tower-bridge-dusk.webp", 520];
+      expect(images).toEqual(width > 800 ? [standard, ["/tower-bridge-dusk@2x.webp", 960]] : [standard]);
       if (width > 800) {
         const textBox = await panel.locator(".sb-access-copy").boundingBox();
-        const plane = await panel.locator(".sb-access-plane").boundingBox();
-        expect(plane!.y).toBeGreaterThanOrEqual(textBox!.y + textBox!.height);
+        const photo = await picture.boundingBox();
+        // The highest spire begins 41% down the photograph.
+        expect(photo!.y + photo!.height * 0.41).toBeGreaterThanOrEqual(textBox!.y + textBox!.height + 10);
       }
     }
   }
+});
+
+test("short phones leave room for credentials without downloading the decorative photo", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 640 });
+  const photos: string[] = [];
+  page.on("request", request => {
+    if (request.url().includes("/tower-bridge-dusk")) photos.push(request.url());
+  });
+  await page.goto("/login");
+  await expect(page.locator(".sb-access-primary")).toBeInViewport();
+  expect(photos).toEqual([]);
 });

@@ -15,7 +15,8 @@
  */
 import EmbeddedPostgres from "embedded-postgres";
 import { execSync } from "child_process";
-import { readFileSync, readdirSync, rmSync, statSync } from "fs";
+import { mkdtempSync, readFileSync, readdirSync, statSync } from "fs";
+import { tmpdir } from "os";
 import { join } from "path";
 
 let passed = 0;
@@ -34,7 +35,6 @@ const section = (t: string) => console.log(`\n${t}`);
 const PORT = 55444;
 const DB = "sbport";
 const URL_ = `postgresql://test:test@127.0.0.1:${PORT}/${DB}`;
-const PG_DIR = "/tmp/sb-port-pg";
 const ROOT = join(__dirname, "..");
 
 let pg: EmbeddedPostgres | null = null;
@@ -135,8 +135,12 @@ async function main() {
   // -------------------------------------------------------------------------
   // Real database
   // -------------------------------------------------------------------------
-  rmSync(PG_DIR, { recursive: true, force: true });
-  pg = new EmbeddedPostgres({ databaseDir: PG_DIR, user: "test", password: "test", port: PORT, persistent: false, onLog: () => {}, onError: () => {} });
+  pg = new EmbeddedPostgres({
+    databaseDir: mkdtempSync(join(tmpdir(), "sb-port-pg-")),
+    // Match production and the integration suite on non-UTF8 Windows hosts.
+    initdbFlags: ["--encoding=UTF8"],
+    user: "test", password: "test", port: PORT, persistent: false, onLog: () => {}, onError: () => {},
+  });
   await pg.initialise();
   await pg.start();
   await pg.createDatabase(DB);

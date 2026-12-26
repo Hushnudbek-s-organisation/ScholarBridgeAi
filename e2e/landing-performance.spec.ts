@@ -49,6 +49,8 @@ test("calculator, flight animation, scene artwork and step images survive hydrat
   await page.locator("#gpaSlider").press("End");
   await expect(page.locator("#liveFitScore")).toHaveText("87%");
   await expect(page.locator("#liveMatchList .match-row")).toHaveCount(3);
+  const row = page.locator("#marqueeRowTop");
+  await expect(row).toHaveCSS("animation-play-state", "paused");
   for (const [n, fraction] of [[1, 0.4], [2, 0.7], [3, 1], [0, 0]]) {
     await page.evaluate(f => window.scrollTo({
       top: (document.documentElement.scrollHeight - innerHeight) * f,
@@ -61,10 +63,18 @@ test("calculator, flight animation, scene artwork and step images survive hydrat
     const image = await layer.evaluate(async element => {
       const img = new Image();
       img.src = getComputedStyle(element).backgroundImage.slice(5, -2);
-      await img.decode();
+      // Check the visible result of each crossfade before jumping again.
+      // The slower background zoom is independent of the fade.
+      const fades = element.getAnimations().filter(
+        (a): a is CSSTransition => a instanceof CSSTransition && a.transitionProperty === "opacity",
+      );
+      await Promise.all([img.decode(), ...fades.map(fade => fade.finished)]);
       return img.naturalWidth;
     });
     expect(image).toBeGreaterThan(0);
+    await expect(layer).toHaveCSS("opacity", "0.68");
+    if (n === 2) await expect(row).toHaveCSS("animation-play-state", "running");
+    if (n === 0) await expect(row).toHaveCSS("animation-play-state", "paused");
   }
   for (const id of ["navLogoImg", "bentoImg1", "bentoImg2", "bentoImg3", "bentoImg4"]) {
     const img = page.locator("#" + id);

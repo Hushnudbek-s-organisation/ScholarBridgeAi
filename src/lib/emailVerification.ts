@@ -4,6 +4,7 @@ import { db } from "@/db";
 import { sessionSecret } from "@/lib/auth";
 import { isTelegramPlaceholderEmail } from "@/lib/telegram/placeholder";
 import { sendMail } from "@/lib/mail";
+import { codeMessage } from "@/lib/codeMessage";
 
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 export type VerificationPurpose = "signup" | `change:${number}`;
@@ -28,15 +29,6 @@ function keyed(...parts: string[]) {
   return createHmac("sha256", sessionSecret()).update(JSON.stringify(["email-verification-v1", ...parts])).digest("hex");
 }
 export const addressKey = (address: string) => keyed("address", address);
-
-export function codeMessage(code: string, locale: unknown) {
-  const [subject, intro, expiry, safety] = locale === "uz"
-    ? ["ScholarBridgeAI tasdiqlash kodi", "Tasdiqlash kodingiz", "Kod 10 daqiqa amal qiladi.", "Kodni hech kimga bermang. Kodni siz so‘ramagan bo‘lsangiz, xabarni eʼtiborsiz qoldiring."]
-    : locale === "ru"
-      ? ["Код подтверждения ScholarBridgeAI", "Ваш код подтверждения", "Код действует 10 минут.", "Никому не сообщайте код. Если вы его не запрашивали, проигнорируйте это письмо."]
-      : ["Your ScholarBridgeAI verification code", "Your verification code", "This code expires in 10 minutes.", "Do not share it with anyone. If you didn’t request it, you can ignore this email."];
-  return { subject, text: `${intro}\n\n${code}\n\n${expiry}\n${safety}\n\nScholarBridgeAI` };
-}
 
 /** Reserve the address before sending. Even two concurrent requests from
  * different servers cannot deliver two different active codes. */

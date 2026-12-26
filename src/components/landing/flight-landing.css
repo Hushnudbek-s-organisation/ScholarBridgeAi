@@ -338,13 +338,14 @@
       background-position: center;
       opacity: 0;
       transform: scale(1.05);
-      transition: opacity 1.1s cubic-bezier(0.22, 1, 0.36, 1), transform 8s ease-out;
+      transition: opacity .55s cubic-bezier(0.22, 1, 0.36, 1), transform 0s .55s;
       filter: saturate(1.12) contrast(1.05);
     }
 
     .sb-flight-landing .scene-layer.is-active {
       opacity: 0.68;
       transform: scale(1.0);
+      transition: opacity .55s cubic-bezier(0.22, 1, 0.36, 1), transform 8s ease-out;
     }
 
     .sb-flight-landing .scene-scrim {
@@ -1141,6 +1142,8 @@
       animation: marqueeRight 40s linear infinite;
     }
 
+    .sb-flight-landing .giant-ticker-mask[data-offscreen] .giant-ticker-track,
+    .sb-flight-landing .marquee-rows-stack[data-offscreen] .ui-marquee-row,
     .sb-flight-landing .ui-marquee-row:hover,
     .sb-flight-landing .ui-marquee-row:focus-within {
       animation-play-state: paused;
@@ -1170,6 +1173,14 @@
 
     .sb-flight-landing .ui-window-card:hover {
       transform: translateY(-4px);
+    }
+
+    /* Keep the glass tint and rim without blurring a different portion of
+       the moving background under every card on every animation frame. */
+    .sb-flight-landing .ui-window-card.liquid-glass {
+      -webkit-backdrop-filter: none;
+      backdrop-filter: none;
+      background-color: rgba(5, 10, 22, 0.79);
     }
 
     .sb-flight-landing .window-chrome {
@@ -1566,7 +1577,7 @@
 
 @media (max-width:1024px), (hover:none), (pointer:coarse), (prefers-reduced-motion:reduce) {
   .sb-flight-landing :is(#constellationCanvas, .flight-overlay, .flight-jet-wrap, .page-grain) { display:none; }
-  .sb-flight-landing .scene-layer { transform:none; transition:opacity .2s ease; }
+  .sb-flight-landing .scene-layer, .sb-flight-landing .scene-layer.is-active { transform:none; transition:opacity .2s ease; }
 }
 
 @media (max-width:1024px), (pointer:coarse) {
