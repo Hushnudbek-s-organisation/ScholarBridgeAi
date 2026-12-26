@@ -133,27 +133,29 @@
 
 .sb-access-scene {
   position: relative; isolation: isolate; overflow: hidden; display: flex; flex-direction: column; align-items: flex-end;
-  background: radial-gradient(ellipse at 80% 12%,#11759982,transparent 54%),radial-gradient(ellipse at 20% 68%,#6853d9,transparent 56%),linear-gradient(155deg,#263a9b,#163988 65%,#111c41);
-  clip-path: polygon(0 0,100% 0,100% 100%,15% 100%); padding: 34px 38px 76% 17%; text-align: right;
+  background: #081b43;
+  clip-path: polygon(0 0,100% 0,100% 100%,11% 100%); padding: 34px 38px calc(75% + 24px) 14%; text-align: right;
   color: white;
 }
-.sb-access-scene::before { content: ""; position: absolute; inset: 0; opacity: .3; background: radial-gradient(circle,#d6f8ff 1px,transparent 1.25px) 0 0 / 33px 33px; mask-image: linear-gradient(45deg,black,transparent 80%); z-index:-1; }
 .sb-access-mark { display: inline-flex; align-items: center; gap: 0; font-weight: 720; font-size: 16px; letter-spacing: -.05em; }
 .sb-access-mark span { color: #91ecff; margin-left: .15em; }
 .sb-access-mark i { width: 32px; height: 32px; margin-right: 8px; background: #1b2c4a url("/icon-192.png") center/cover; border-radius: 10px; border: 1px solid #ffffff54; }
-.sb-access-copy { margin-top: 32px; }
+.sb-access-copy { margin-top: 32px; text-shadow: 0 2px 12px #02133357; }
 .sb-access-copy strong { display: block; max-width: 306px; text-wrap: balance; font-size: clamp(32px,3.75vw,44px); font-weight: 735; line-height: 1.08; letter-spacing: -.042em; color: #fff; }
 .sb-access-copy p { max-width: 275px; margin: 12px 0 0 auto; color: #def4ff; font-size: 15px; line-height: 1.5; text-wrap: balance; }
-.sb-access-landscape { position: absolute; inset: auto 0 0; aspect-ratio: 540 / 420; width: 100%; background: url("/access-bridge.svg") center bottom/contain no-repeat; z-index:-1; }
-.sb-access-plane {
-  --paper-lit: #f0feff;
-  --paper-fold: #75e7f9;
-  --paper-shadow: #6595e8;
-  --paper-wing: #c9f8ff;
-  position: absolute; top: 4.5%; width: 12%; left: 72%; filter: drop-shadow(0 6px 7px #1d277451);
+/* Keep both towers in frame as localized form heights change. The sky
+   blends into the panel above the photo on taller forms. */
+.sb-access-landscape {
+  position: absolute; inset: auto 0 0; width: 100%; aspect-ratio: 4 / 5; z-index: -1;
+  background: url("/tower-bridge-dusk.webp") center bottom / cover no-repeat;
+  background-image: image-set(url("/tower-bridge-dusk.webp") 1x, url("/tower-bridge-dusk@2x.webp") 2x);
+}
+.sb-access-landscape::after {
+  content: ""; position: absolute; inset: 0;
+  background: linear-gradient(#081b43 0%, #081b4380 23%, transparent 48%, transparent 84%, #06133040);
 }
 .sb-access[data-screen="signup"] .sb-access-panel { grid-template-columns: minmax(0,1fr) minmax(0,1.1fr); }
-.sb-access[data-screen="signup"] .sb-access-scene { grid-column: 1; grid-row: 1; align-items: flex-start; text-align: left; clip-path: polygon(0 0,100% 0,85% 100%,0 100%); padding: 34px 17% 76% 38px; }
+.sb-access[data-screen="signup"] .sb-access-scene { grid-column: 1; grid-row: 1; align-items: flex-start; text-align: left; clip-path: polygon(0 0,100% 0,89% 100%,0 100%); padding-inline: 38px 14%; }
 .sb-access[data-screen="signup"] .sb-access-copy p { margin-left: 0; }
 @media (max-width: 800px) {
   .sb-access { background-color: #edf2fc; }
@@ -178,6 +180,26 @@
   .sb-access-mark { font-size: 14px; }
   .sb-access-top .sb-access-back + .sb-access-mark i { display: none; }
 }
+/* A short skyline on tall phones leaves the form in view and skips the
+   desktop image on compact screens and landscape keyboards. */
+@media (max-width: 800px) and (min-height: 700px) {
+  .sb-access-top {
+    margin: -15px -28px 21px; padding: 8px 16px 56px; color: #fff;
+    position: relative; isolation: isolate; background: #081b43;
+  }
+  .sb-access-top::before {
+    content: ""; position: absolute; inset: 0 0 0 auto; width: min(80%,222px); z-index: -1;
+    background: linear-gradient(180deg,#06194053,transparent 51%),
+      linear-gradient(90deg,#081b43,transparent 46%),
+      url("/tower-bridge-dusk.webp") right calc(41% - 32px) / 100% auto no-repeat;
+  }
+  .sb-access-top .sb-access-mark span { color: #a5edff; }
+  .sb-access-top :is(.sb-access-close,.sb-access-back) { color: #fff; background: #06193791; }
+  .sb-access-top :is(.sb-access-close,.sb-access-back):hover { color: #fff; background: #0b2558e0; }
+}
+@media (max-width: 520px) and (min-height: 700px) {
+  .sb-access-top { margin: -13px -18px 18px; padding-inline: 13px; }
+}
 @media (prefers-reduced-motion: no-preference) {
   .sb-access-input input,.sb-access button,.sb-password-gauge span { transition: background-color .18s,box-shadow .2s,border-color .18s,filter .16s; }
 }
@@ -190,10 +212,8 @@
   .sb-access-inner { animation: sb-account-fields .28s .05s ease-out both; }
   .sb-access-scene { animation: sb-scene-arrive .48s cubic-bezier(.17,.78,.26,1) both; }
   .sb-access[data-screen="signup"] .sb-access-scene { animation-direction: normal; --scene-x: -18%; }
-  .sb-access-plane { animation: sb-paper-plane 4.3s ease-out both; }
 }
 @keyframes sb-access-phone { from { opacity: .84; transform: translateY(7px); } }
 @keyframes sb-access-arrive { from { opacity: 0; transform: translateY(13px) scale(.966); } }
 @keyframes sb-account-fields { from { opacity: 0; transform: translateY(8px); } }
 @keyframes sb-scene-arrive { from { transform: translateX(var(--scene-x,18%)); opacity: .38; } }
-@keyframes sb-paper-plane { 0% { opacity: 0; transform: translate(-48px,23px) rotate(8deg); } 25% {opacity:1;} 70% {transform: translate(2px,-4px) rotate(-4deg);} }

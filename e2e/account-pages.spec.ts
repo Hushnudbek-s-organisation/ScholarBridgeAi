@@ -70,11 +70,36 @@ test("small screens keep the controls and localized labels visible with reduced 
         expect(rect!.height).toBeGreaterThanOrEqual(44);
         expect(rect!.width).toBeGreaterThanOrEqual(44);
       }
+      const picture = panel.locator(width > 800 ? ".sb-access-landscape" : ".sb-access-top");
+      const background = await picture.evaluate((el, mobile) =>
+        getComputedStyle(el, mobile ? "::before" : null).backgroundImage, width <= 800);
+      expect(background).toMatch(/tower-bridge-dusk/);
+      const image = await page.evaluate(async () => {
+        const resource = performance.getEntriesByType("resource").find(r => r.name.includes("/tower-bridge-dusk"));
+        if (!resource) return null;
+        const img = new Image();
+        img.src = resource.name;
+        await img.decode();
+        return img.naturalWidth;
+      });
+      expect(image).toBeGreaterThanOrEqual(520);
       if (width > 800) {
         const textBox = await panel.locator(".sb-access-copy").boundingBox();
-        const plane = await panel.locator(".sb-access-plane").boundingBox();
-        expect(plane!.y).toBeGreaterThanOrEqual(textBox!.y + textBox!.height);
-      }
+        const photo = await picture.boundingBox();
+        // The highest spire begins 41% down the photograph.
+        expect(photo!.y + photo!.height * 0.41).toBeGreaterThanOrEqual(textBox!.y + textBox!.height + 10);
+      } else expect(image).toBe(520);
     }
   }
+});
+
+test("short phones leave room for credentials without downloading the decorative photo", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 640 });
+  const photos: string[] = [];
+  page.on("request", request => {
+    if (request.url().includes("/tower-bridge-dusk")) photos.push(request.url());
+  });
+  await page.goto("/login");
+  await expect(page.locator(".sb-access-primary")).toBeInViewport();
+  expect(photos).toEqual([]);
 });

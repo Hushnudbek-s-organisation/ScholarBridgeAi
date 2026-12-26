@@ -490,6 +490,13 @@ export function mountFlightLanding(root, initialLocale, authLabels) {
         .forEach(card => reveal.observe(card));
     }
 
+    // Observe the stationary containers, not their moving children. Pausing
+    // preserves the scroll position of both rows when a visitor returns.
+    const loops = typeof IntersectionObserver === "undefined" ? null : new IntersectionObserver(entries => {
+      for (const entry of entries) entry.target.toggleAttribute("data-offscreen", !entry.isIntersecting);
+    });
+    root.querySelectorAll(".giant-ticker-mask, .marquee-rows-stack").forEach(el => loops?.observe(el));
+
     // Load each background when the visitor reaches it.
     const scenes = root.querySelectorAll(".scene-stage .scene-layer");
     let activeSceneIdx = 0;
@@ -625,6 +632,7 @@ export function mountFlightLanding(root, initialLocale, authLabels) {
     function dispose() {
       controller.abort();
       reveal?.disconnect();
+      loops?.disconnect();
       clearInterval(stars);
       clearInterval(headline);
       clearTimeout(headlineSwap);
