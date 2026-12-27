@@ -11,7 +11,7 @@ test("the current section follows scrolling in the menu without a duplicate head
   await expect(page.locator(".nav-center-pill, .scene-pills, [data-scene]")).toHaveCount(0);
   await expect(page.locator(".nav-bar > *")).toHaveCount(2);
   const menu = page.locator("#flight-page-sections");
-  for (const id of ["steps", "workspace", "start", "hero"]) {
+  for (const id of ["calculator", "steps", "workspace", "start", "hero"]) {
     await page.locator("[data-flight-menu]").click();
     await menu.locator(`a[href="#${id}"]`).click();
     await expect(menu).toBeHidden();
@@ -36,6 +36,13 @@ test("landing language, title size and header fit before and after hydration", a
     for (const width of [320, 390, 640, 820, 1280, 1440]) {
       await page.setViewportSize({ width, height: 844 });
       await expect(page.locator("#navStartBtn")).toBeInViewport({ ratio: 1 });
+      const startLabel = page.locator("#navStartBtn [data-i18n]");
+      expect(await startLabel.evaluate(el => el.clientHeight / parseFloat(getComputedStyle(el).lineHeight))).toBeLessThan(1.1);
+      for (const link of await page.locator(".hero-map a,.hero-actions a[href='#calculator']").all()) {
+        await expect(link).toBeInViewport({ ratio: 1 });
+      }
+      const overflow = await page.evaluate(() => document.documentElement.scrollWidth > innerWidth);
+      expect(overflow, lang + " at " + width).toBe(false);
       const heights = await page.locator("#heroRotatingWord").evaluate((word, texts) => {
         const initial = word.textContent;
         const values = texts.map(text => {
@@ -72,6 +79,27 @@ test("only the moving desktop rows need copies, and changing modes preserves key
   await expect(copies).toHaveCount(0);
   await expect(originals).toHaveCount(6);
   await expect(originals.first()).toBeFocused();
+});
+
+test("the landing motion switch stops looping previews without changing calculator inputs", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.setViewportSize({ width: 1366, height: 800 });
+  await page.goto("/");
+  await expect(page.locator(".altimeter-tick").first()).toBeAttached();
+  await page.locator('.hero-actions a[href="#calculator"]').click();
+  await expect(page.locator("#calculatorTitle")).toBeInViewport({ ratio: 1 });
+  await page.locator("[data-preset=jasur]").click();
+  await page.locator("[data-flight-menu]").click();
+  const motion = page.locator("[data-flight-motion]");
+  await expect(motion).toHaveAccessibleName(copy.en.pause_motion);
+  await motion.click();
+  await expect(motion).toHaveAccessibleName(copy.en.play_motion);
+  await expect(page.locator("#marqueeRowTop")).toHaveCSS("animation-name", "none");
+  await expect(page.locator(".ui-window-card")).toHaveCount(6);
+  await motion.click();
+  await expect(page.locator(".ui-window-card")).toHaveCount(12);
+  await expect(page.locator("#budgetSlider")).toHaveValue("0");
+  await expect(page.locator("#liveFitScore")).toHaveText("75%");
 });
 
 test("phone theme, sample budget and keyboard access to all six tools", async ({ page }) => {

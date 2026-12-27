@@ -107,9 +107,14 @@ check("the landing route entry passes one locale, never three", () => {
     const full = messagesFor(locale);
     assert.ok(JSON.stringify(wizard).length < JSON.stringify(full).length / 4);
     assert.equal(wizard.dashboard, undefined);
-    const prior = locale === "en" ? JSON.parse(read("src/i18n/staged/en-bootstrap.json")) : full;
+    const entry = JSON.parse(read(`src/i18n/staged/${locale}-entry.json`));
+    const extra = JSON.parse(read(`src/i18n/staged/${locale}-onboarding.json`));
+    if (locale !== "en") assert.deepEqual(entry, landingMessagesFor(locale));
+    assert.ok(Buffer.byteLength(JSON.stringify(entry)) < 24000);
+    assert.ok(Buffer.byteLength(JSON.stringify(extra)) < 85000);
+    assert.deepEqual({ ...landingMessagesFor(locale), ...extra }, wizard);
     for (const key of ["common", "countryNames", "degrees", "onboarding", "profile", "studyInterest", "careerDiscovery", "careers", "telegram"] as const) {
-      assert.deepEqual(wizard[key], prior[key]);
+      assert.deepEqual(wizard[key], full[key]);
     }
   }
   const home = read("src/app/HomeClient.tsx");
@@ -195,7 +200,9 @@ check("below-fold landing images are lazy and the restored animation tears down 
   assert.match(interactions, /controller\.abort\(\)/);
   assert.match(interactions, /cancelAnimationFrame\(scrollFrame\)/);
   assert.match(interactions, /clearInterval\(headline\)/);
-  assert.match(interactions, /clearInterval\(stars\)/);
+  assert.doesNotMatch(markup, /constellationCanvas|page-grain/, "the landing must not repaint a window-sized star field");
+  assert.doesNotMatch(interactions, /getContext\("2d"\)|drawCanvas/);
+  assert.match(interactions, /headlineObserver\?\.disconnect\(\)/);
   assert.match(interactions, /clearTimeout\(headlineSwap\)/);
 });
 

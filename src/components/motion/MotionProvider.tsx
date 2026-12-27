@@ -1,7 +1,7 @@
 "use client";
 
 import { LazyMotion, MotionConfig } from "framer-motion";
-import type { ReactNode } from "react";
+import { createContext, useContext, useLayoutEffect, useState, type ReactNode } from "react";
 import { MOTION_TOKENS } from "@/components/ui/tokens";
 
 /**
@@ -19,16 +19,42 @@ import { MOTION_TOKENS } from "@/components/ui/tokens";
  * makes any accidental `motion.*` import fail loudly instead of silently
  * pulling the full bundle back into the first load.
  */
-const loadFeatures = () => import("./features").then((module) => module.default);
+function createMotionLoader() {
+  let landing: Promise<void> | undefined;
+  return {
+    // LazyMotion starts its async loader on mount. The public page uses CSS
+    // only. Release the pending import as soon as that page leaves the tree.
+    defer() {
+      let resume!: () => void;
+      landing = new Promise<void>(resolve => { resume = resolve; });
+      return () => {
+        landing = undefined;
+        resume();
+      };
+    },
+    async load() {
+      if (landing) await landing;
+      return (await import("./features")).default;
+    },
+  };
+}
+
+const MotionLoader = createContext<ReturnType<typeof createMotionLoader> | null>(null);
+
+export function useLandingMotion() {
+  const loader = useContext(MotionLoader);
+  useLayoutEffect(() => loader?.defer(), [loader]);
+}
 
 export function MotionProvider({ children }: { children: ReactNode }) {
+  const [loader] = useState(createMotionLoader);
   return (
-    <LazyMotion features={loadFeatures} strict>
+    <LazyMotion features={loader.load} strict>
       <MotionConfig
         reducedMotion="user"
         transition={{ duration: MOTION_TOKENS.duration.page, ease: MOTION_TOKENS.ease.out }}
       >
-        {children}
+        <MotionLoader.Provider value={loader}>{children}</MotionLoader.Provider>
       </MotionConfig>
     </LazyMotion>
   );

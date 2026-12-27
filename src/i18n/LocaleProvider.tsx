@@ -5,13 +5,14 @@ import React, {
   useCallback,
   useContext,
   useEffect,
+  useEffectEvent,
   useMemo,
   useRef,
   useState,
 } from "react";
 import { NextIntlClientProvider } from "next-intl";
 import { defaultLocale, isLocale, type Locale } from "./config";
-import { dictionaries, englishMessages, loadMessages, loadShellMessages, registerMessages, subscribeMessages, type Messages } from "./messages";
+import { dictionaries, englishMessages, loadLandingMessages, loadMessages, loadOnboardingMessages, loadShellMessages, registerMessages, subscribeMessages, type Messages } from "./messages";
 import { getLocaleCookie, setLocaleCookie } from "./locale";
 
 interface LocaleContextValue {
@@ -44,6 +45,7 @@ export function LocaleProvider({
   initialLocale = defaultLocale,
   initialMessages = null,
   loadFullMessages = false,
+  publicView,
   loadingFallback,
 }: {
   children: React.ReactNode;
@@ -62,6 +64,7 @@ export function LocaleProvider({
    */
   initialMessages?: Messages | null;
   loadFullMessages?: boolean;
+  publicView?: "landing" | "onboarding";
   loadingFallback?: React.ReactNode;
 }) {
   const [locale, setLocaleState] = useState<Locale>(initialLocale);
@@ -74,19 +77,33 @@ export function LocaleProvider({
   useEffect(()=>subscribeMessages((changedLocale,loaded)=>{if(changedLocale===locale)setMessages(loaded);}),[locale]);
 
   const [failedLocale, setFailedLocale] = useState<Locale | null>(null);
+  const needsOnboarding = publicView === "onboarding" && !(messages.onboarding && messages.careerDiscovery && messages.studyInterest);
+  const onboardingBase = needsOnboarding ? messages : null;
   useEffect(() => {
-    if (!loadFullMessages) return;
+    if (!loadFullMessages && !onboardingBase) return;
     let live = true;
-    void loadShellMessages(locale).catch(() => loadMessages(locale)).then((loaded) => {
+    const request = onboardingBase ? loadOnboardingMessages(locale, onboardingBase) : loadShellMessages(locale);
+    void request.catch(() => loadMessages(locale)).then((loaded) => {
       if (!live) return;
-      registerMessages(locale, loaded);
+      if (loaded.dashboard) registerMessages(locale, loaded);
       setMessages(loaded);
       setFailedLocale(null);
     }).catch(() => {
       if (live) setFailedLocale(locale);
     });
     return () => { live = false; };
-  }, [loadFullMessages, locale]);
+  }, [loadFullMessages, locale, onboardingBase]);
+
+  const loadForSwitch = useCallback((next: Locale) => {
+    if (publicView === "landing") {
+      if (next === initialLocale && initialMessages?.picker) return Promise.resolve(initialMessages);
+      return loadLandingMessages(next);
+    }
+    if (publicView === "onboarding") return loadOnboardingMessages(next);
+    return loadMessages(next);
+  }, [initialLocale, initialMessages, publicView]);
+
+  const readPersistedMessages = useEffectEvent((next: Locale) => loadForSwitch(next));
 
   // Read the persisted choice on mount (no-op when the server already did) and
   // fetch that language's dictionary if it is not the one we shipped.
@@ -97,9 +114,9 @@ export function LocaleProvider({
       const stored = getLocaleCookie();
       const next = isLocale(stored) ? stored : initialLocale;
       if (!live || request !== localeRequest.current || next === initialLocale) return;
-      const loaded = await loadMessages(next);
+      const loaded = await readPersistedMessages(next);
       if (!live || request !== localeRequest.current) return;
-      registerMessages(next, loaded);
+      if (loaded.dashboard) registerMessages(next, loaded);
       setLocaleState(next);
       setMessages(loaded);
     }).catch(() => {});
@@ -119,13 +136,13 @@ export function LocaleProvider({
       setMessages(ready);
       return;
     }
-    void loadMessages(next).then((loaded) => {
+    void loadForSwitch(next).then((loaded) => {
       if (request !== localeRequest.current) return;
-      registerMessages(next, loaded);
+      if (loaded.dashboard) registerMessages(next, loaded);
       setLocaleState(next);
       setMessages(loaded);
     }).catch(() => {});
-  }, []);
+  }, [loadForSwitch]);
 
   // Keep <html lang> truthful when the language changes without a reload:
   // assistive tech re-pronounces the page from the new lang attribute.
@@ -162,7 +179,7 @@ export function LocaleProvider({
           return typeof node === "string" ? node : (path[path.length - 1] ?? key);
         }}
       >
-        {loadFullMessages && !messages.dashboard && failedLocale !== locale && loadingFallback
+        {((loadFullMessages && !messages.dashboard) || needsOnboarding) && failedLocale !== locale && loadingFallback
           ? loadingFallback
           : children}
       </NextIntlClientProvider>

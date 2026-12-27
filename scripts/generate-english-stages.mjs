@@ -27,7 +27,21 @@ for (const locale of ["en", "uz", "ru"]) {
       picker, telegram, theme, appError, disclaimers,
       journey: { daysNoDate, daysToday, daysTomorrow, daysYesterday, daysLeft, daysAgo, ccLoadError: journey.ccLoadError },
     });
+  } else {
+    const { landing, picker, telegram, theme, appError, journey } = canonical;
+    writeStage(`src/i18n/staged/${locale}-entry.json`, {
+      landing: { navAria: landing.navAria, signIn: landing.signIn },
+      picker, telegram, theme, appError, journey: { ccLoadError: journey.ccLoadError },
+    });
   }
+  // Only the extra strings needed when a visitor starts their plan. The
+  // first step needs career discovery even before they choose a path.
+  const { common, countryNames, degrees, onboarding, profile, studyInterest, careerDiscovery, careers, journey } = canonical;
+  writeStage(`src/i18n/staged/${locale}-onboarding.json`, {
+    common, countryNames, degrees, onboarding, profile, studyInterest, careerDiscovery, careers,
+    journey: Object.fromEntries(Object.entries(journey).filter(([key]) =>
+      /^(careerTitle|careerBlurb|ui|ccLoadError)/.test(key))),
+  });
   const bootstrap = {}, practice = {}, features = {};
   for (const [key, value] of Object.entries(canonical)) {
     (speaking.has(key) ? practice : deferred.has(key) ? features : bootstrap)[key] = value;

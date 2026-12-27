@@ -2,6 +2,7 @@ import { expect, test } from "@playwright/test";
 import { readFileSync } from "node:fs";
 import copy from "../src/components/landing/flight-copy.json";
 import { LOCALE_COOKIE } from "../src/i18n/config";
+import en from "../src/i18n/messages/en.json";
 import uz from "../src/i18n/messages/uz.json";
 import ru from "../src/i18n/messages/ru.json";
 
@@ -17,6 +18,11 @@ test("the first HTML contains localized calculator results without waiting for s
       await expect(page.locator("#liveFitScore")).toHaveText("92%");
       await expect(page.locator("#inlineFitText")).toHaveText("92%");
       await expect(page.locator("#budgetValLabel")).toHaveText(`≤ $8k/${copy[locale].budget_unit}`);
+      await expect(page.locator("#workspace .window-action")).toHaveCount(6);
+      await expect(page.locator("#workspace .window-action").first()).toContainText(copy[locale].tools_dashboard);
+      const map = page.locator(".hero-map");
+      await expect(map.getByRole("link", { name: copy[locale].nav_universities })).toHaveAttribute("href", "/universities");
+      await expect(map.getByRole("link", { name: copy[locale].nav_scholarships })).toHaveAttribute("href", "/scholarships");
     }
   } finally {
     await context.close();
@@ -24,7 +30,7 @@ test("the first HTML contains localized calculator results without waiting for s
 });
 
 test("direct onboarding keeps the localized first step without the entire dictionary", async ({ page, baseURL }) => {
-  for (const [locale, messages] of [["uz", uz], ["ru", ru]] as const) {
+  for (const [locale, messages] of [["en", en], ["uz", uz], ["ru", ru]] as const) {
     await page.context().addCookies([{ name: LOCALE_COOKIE, value: locale, url: baseURL! }]);
     const response = await page.goto("/?start=1");
     const html = await response!.text();
@@ -35,6 +41,28 @@ test("direct onboarding keeps the localized first step without the entire dictio
   }
 });
 
+test("changing landing language downloads just the public labels and preserves the study choices", async ({ page }) => {
+  await page.setViewportSize({ width: 1366, height: 800 });
+  await page.goto("/");
+  await expect(page.locator(".altimeter-tick").first()).toBeAttached();
+  for (const [locale, messages] of [["uz", uz], ["ru", ru], ["en", en]] as const) {
+    const start = await page.evaluate(() => performance.now());
+    await page.locator(`.nav-bar [data-lang="${locale}"]`).click();
+    await expect(page.locator("html")).toHaveAttribute("lang", locale);
+    await expect(page.locator(".nav-bar [data-flight-sign-in]")).toHaveText(messages.landing.signIn);
+    await expect(page.locator(".hero-h1")).toContainText(copy[locale].s1_h1_prefix);
+    const scripts = await page.evaluate(since => performance.getEntriesByType("resource")
+      .filter((r): r is PerformanceResourceTiming => r.startTime > since && /\.js(?:\?|$)/.test(r.name))
+      .map(r => r.decodedBodySize), start);
+    expect(scripts.every(size => size < 90_000)).toBe(true);
+  }
+  await page.locator('.nav-bar [data-lang="uz"]').click();
+  await expect(page.locator("html")).toHaveAttribute("lang", "uz");
+  await page.locator(".hero-copy [data-flight-start]").click();
+  await expect(page.locator("#onboarding-path-subtitle")).toHaveText(uz.careerDiscovery.pathSubtitle);
+  await expect(page.getByRole("radio").first()).toContainText(uz.careerDiscovery.path.goal.title);
+});
+
 test("calculator, flight animation, scene artwork and step images survive hydration", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 940 });
   await page.emulateMedia({ reducedMotion: "no-preference" });
@@ -42,6 +70,10 @@ test("calculator, flight animation, scene artwork and step images survive hydrat
   await expect(page.locator("#flightJet")).toHaveAttribute("style", /translate3d/);
   const jet = page.locator("#flightJet");
   const before = await jet.getAttribute("style");
+  // The guide pauses outside the viewport, so check its rotation while visible.
+  const guide = page.locator("#heroRotatingWord");
+  await expect(guide).toBeInViewport();
+  await expect(guide).not.toHaveText(copy.en.rot_words[0], { timeout: 7500 });
   await expect(page.locator("#liveFitScore")).toHaveText("92%");
   await page.locator('[data-preset="jasur"]').click();
   await expect(page.locator("#liveFitScore")).toHaveText("75%");
@@ -50,6 +82,8 @@ test("calculator, flight animation, scene artwork and step images survive hydrat
   await expect(page.locator("#liveFitScore")).toHaveText("87%");
   await expect(page.locator("#liveMatchList .match-row")).toHaveCount(3);
   const row = page.locator("#marqueeRowTop");
+  // Don't accidentally hover a card as it scrolls under the last preset click.
+  await page.mouse.move(5, 5);
   await expect(row).toHaveCSS("animation-play-state", "paused");
   for (const [n, fraction] of [[1, 0.4], [2, 0.7], [3, 1], [0, 0]]) {
     await page.evaluate(f => window.scrollTo({
@@ -73,7 +107,14 @@ test("calculator, flight animation, scene artwork and step images survive hydrat
     });
     expect(image).toBeGreaterThan(0);
     await expect(layer).toHaveCSS("opacity", "0.68");
-    if (n === 2) await expect(row).toHaveCSS("animation-play-state", "running");
+    if (n === 2) {
+      await expect(row).toHaveCSS("animation-play-state", "running");
+      const bounds = await row.boundingBox();
+      await page.mouse.move(500, bounds!.y + 30);
+      await expect(row).toHaveCSS("animation-play-state", "paused");
+      await page.mouse.move(5, 5);
+      await expect(row).toHaveCSS("animation-play-state", "running");
+    }
     if (n === 0) await expect(row).toHaveCSS("animation-play-state", "paused");
   }
   for (const id of ["navLogoImg", "bentoImg1", "bentoImg2", "bentoImg3", "bentoImg4"]) {
@@ -82,7 +123,6 @@ test("calculator, flight animation, scene artwork and step images survive hydrat
     await expect.poll(() => img.evaluate((element: HTMLImageElement) => element.naturalWidth)).toBeGreaterThan(0);
   }
   await expect(jet).not.toHaveAttribute("style", before!);
-  await expect(page.locator("#heroRotatingWord")).not.toHaveText(copy.en.rot_words[0]);
 });
 
 test("restoring a dashboard shares its reads and leaves saved lists alone after roadmap generation", async ({ page, baseURL }) => {
