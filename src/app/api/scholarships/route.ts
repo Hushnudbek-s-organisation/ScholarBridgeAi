@@ -20,7 +20,7 @@ import { fitBucket, type ChanceBucket } from "@/lib/scholarshipGates";
 import { combinedRelevance } from "@/lib/scholarshipRanking";
 import { localeFromRequest, translateReasons } from "@/lib/engineText";
 import { withStatus } from "@/lib/scholarshipStatus";
-import { seedDatabase } from "@/db/seed";
+import { seedForRequest } from "@/db/requestSeed";
 import { db } from "@/db";
 import { savedScholarships, savedUniversities, universities } from "@/db/schema";
 import { eq, inArray } from "drizzle-orm";
@@ -102,7 +102,7 @@ export async function GET(req: Request) {
 }
 async function readPage(req: Request) {
   try {
-    await seedDatabase();
+    await seedForRequest("catalogue");
     // Match sentences are translated for the caller's language (cookie).
     const locale = localeFromRequest(req);
     const { searchParams } = new URL(req.url);

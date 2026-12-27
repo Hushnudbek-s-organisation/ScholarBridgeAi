@@ -2,12 +2,11 @@ import { NextResponse } from "next/server";
 import { db } from "@/db";
 import { forumCategories, forumThreads } from "@/db/schema";
 import { eq, sql } from "drizzle-orm";
-import { seedForum } from "@/db/seed";
+import { seedForRequest } from "@/db/requestSeed";
 import { requireAdmin } from "@/lib/auth";
 import { requireFeatureSession } from "@/lib/premium";
 import { clampString, readJsonBody } from "@/lib/request";
 import { isUniqueViolation } from "@/lib/db-errors";
-import { requestPathSeedingEnabled } from "@/lib/db/requestSeeding";
 
 const SLUG_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
@@ -18,7 +17,7 @@ export async function GET(req: Request) {
     if (!member.ok) return member.response;
     // Demo forum content is a seed step, not a request step (see
     // `lib/db/requestSeeding.ts`); it still runs on first use outside production.
-    if (requestPathSeedingEnabled()) await seedForum();
+    await seedForRequest("forum");
     const rows = await db
       .select({
         id: forumCategories.id,

@@ -82,6 +82,9 @@ test("public university catalogue searches and filters real seeded records", asy
       && url.searchParams.get("view") === "expanded" && response.ok();
   });
   await search.press("Enter");
+  // The exiting command palette can still contain the same names while
+  // results arrive. Verify dismissal, then check the result headings.
+  await expect(search).toBeHidden();
   await expect(page.locator(".sb-query-chip")).toHaveText("Phase12 E2E");
   const cataloguePayload = await (await searchResponse).json() as { universities?: Array<Record<string, unknown>> };
   const unverifiedApiRow = cataloguePayload.universities?.find((university) => university.name === fixtures.unverifiedUniversityName);
@@ -89,14 +92,14 @@ test("public university catalogue searches and filters real seeded records", asy
   for (const field of ["worldRanking", "annualTuitionUsd", "annualLivingEstUsd", "minIelts", "postStudyWorkVisaYears"]) {
     expect(unverifiedApiRow?.[field], `unverified ${field} must not be emitted by the search API`).toBeNull();
   }
-  await expect(page.getByText(fixtures.verifiedUniversityName, { exact: true })).toBeVisible();
-  await expect(page.getByText(fixtures.unverifiedUniversityName, { exact: true })).toBeVisible();
+  await expect(verified).toBeVisible();
+  await expect(unverified).toBeVisible();
   await page.getByRole("button", { name: /Clear search.*Phase12 E2E/i }).click();
   await expect(page.locator(".sb-query-chip")).toHaveCount(0);
   const country = page.getByRole("combobox", { name: en.scholarshipDetail.allCountries, exact: true });
   await country.selectOption("Germany");
-  await expect(page.getByText(fixtures.verifiedUniversityName, { exact: true })).toBeVisible();
-  await expect(page.getByText(fixtures.unverifiedUniversityName, { exact: true })).toHaveCount(0);
+  await expect(verified).toBeVisible();
+  await expect(unverified).toHaveCount(0);
 });
 
 test("authenticated dashboard and saved scholarship/deadline state are profile-scoped", async ({ page }) => {

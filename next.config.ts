@@ -50,6 +50,10 @@ const nextConfig: NextConfig = {
     ],
   },
   experimental: {
+    // Warm the public catalogues in instrumentation.ts, but avoid loading
+    // every admin and student route before a web worker can serve the home page.
+    // Leave the separately packaged desktop server on its existing default.
+    preloadEntriesOnStart: process.env.NEXT_OUTPUT_STANDALONE === "1",
     optimizePackageImports: ["lucide-react", "framer-motion", "next-intl"],
   },
   modularizeImports: {

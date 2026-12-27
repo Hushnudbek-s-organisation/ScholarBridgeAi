@@ -23,8 +23,7 @@ import { completionSummary } from "@/lib/calculations";
  * explicitly by an admin via `POST /api/admin/courses/seed`.
  */
 
-import { seedCourses } from "@/db/seed";
-import { requestPathSeedingEnabled } from "@/lib/db/requestSeeding";
+import { seedForRequest } from "@/db/requestSeed";
 import { ensureSchemaOnce } from "@/lib/schemaGate";
 
 /** Seed the demo course once per PROCESS (not once per route bundle) — and not
@@ -32,8 +31,7 @@ import { ensureSchemaOnce } from "@/lib/schemaGate";
  *  admin seed endpoint (`POST /api/admin/courses/seed`). */
 async function ensureCatalogueSeeded() {
   await ensureSchemaOnce("seed:courses", async () => {
-    if (!requestPathSeedingEnabled()) return;
-    await seedCourses();
+    await seedForRequest("courses");
   });
 }
 
