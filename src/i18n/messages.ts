@@ -7,6 +7,27 @@ export type Messages=typeof en;
 export const englishMessages = entry as unknown as Messages;
 export const dictionaries:Record<string,Messages>={en:englishMessages};
 export const MESSAGE_LOCALES=["en","uz","ru"] as const;
+
+/** A public language switch should not load the dashboard or authenticated
+ * tools. Leave partial copies local to the provider so a later sign-in can
+ * still request the full set of messages for the destination. */
+export async function loadLandingMessages(locale: Locale): Promise<Messages> {
+  const ready = dictionaries[locale];
+  if (ready?.picker) return ready;
+  if (locale === "en") return englishMessages;
+  const entry = locale === "uz" ? await import("./staged/uz-entry.json") : await import("./staged/ru-entry.json");
+  return entry.default as unknown as Messages;
+}
+
+export async function loadOnboardingMessages(locale: Locale, current?: Messages): Promise<Messages> {
+  const [base, wizard] = await Promise.all([
+    current ?? loadLandingMessages(locale),
+    locale === "uz" ? import("./staged/uz-onboarding.json") :
+      locale === "ru" ? import("./staged/ru-onboarding.json") : import("./staged/en-onboarding.json"),
+  ]);
+  return { ...base, ...wizard.default, journey: { ...base.journey, ...wizard.default.journey } } as Messages;
+}
+
 const listeners=new Set<(locale:string,messages:Messages)=>void>();
 export function subscribeMessages(listener:(locale:string,messages:Messages)=>void){listeners.add(listener);return ()=>{listeners.delete(listener);};}
 // Share the import and the merged dictionary across intent, locale changes

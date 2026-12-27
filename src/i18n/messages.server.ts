@@ -29,9 +29,7 @@ export function clientMessagesFor(locale: string | null | undefined): Messages |
   return dictionaries[code];
 }
 
-/** Keep the same translation tiers that rendered /?start=1 before splitting
- * the entry bundle. English used the bootstrap tier, whereas the other
- * locales also received the optional feature namespaces. */
+/** Direct visits need all three study paths, including the undecided one. */
 export function onboardingMessagesFor(locale: string): Messages {
   const {
     common, countryNames, degrees, onboarding, profile, studyInterest,
@@ -39,8 +37,7 @@ export function onboardingMessagesFor(locale: string): Messages {
   } = messagesFor(locale);
   return {
     ...landingMessagesFor(locale),
-    common, countryNames, degrees, onboarding, profile,
-    ...(locale === "en" ? {} : { studyInterest, careerDiscovery, careers }),
+    common, countryNames, degrees, onboarding, profile, studyInterest, careerDiscovery, careers,
     journey: Object.fromEntries(Object.entries(journey).filter(([key]) =>
       /^(careerTitle|careerBlurb|ui|ccLoadError)/.test(key))),
   } as Messages;

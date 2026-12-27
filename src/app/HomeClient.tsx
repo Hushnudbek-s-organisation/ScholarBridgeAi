@@ -58,7 +58,8 @@ const panelLoading = () => <PanelSkeleton rows={4} />;
 const StudentPath = dynamic(() => import("@/components/tools/StudentPath").then((m) => m.StudentPath));
 const SettingsPanel = dynamic(() => import("@/components/SettingsPanel").then((m) => m.SettingsPanel), { loading: panelLoading });
 const ProfileModal = dynamic(() => import("@/components/ProfileModal").then((m) => m.ProfileModal), { loading: panelLoading });
-const OnboardingWizard = dynamic(() => import("@/components/OnboardingWizard").then((m) => m.OnboardingWizard), { loading: panelLoading });
+const loadOnboarding = () => import("@/components/OnboardingWizard");
+const OnboardingWizard = dynamic(() => loadOnboarding().then((m) => m.OnboardingWizard), { loading: panelLoading });
 const loadDashboard = () => import("@/components/journey/JourneyControlCenter").then((m) => m.JourneyControlCenter);
 const JourneyControlCenter = dynamic(loadDashboard, { loading: panelLoading });
 const DailyStreakCard = dynamic(() => import("@/components/DailyStreakCard").then(m => m.DailyStreakCard));
@@ -1186,6 +1187,8 @@ export function Home({
 
   // "Start for free" → step-by-step onboarding wizard.
   const startOnboarding = () => {
+    // Start the screen and its localized copy in parallel after the click.
+    void loadOnboarding().catch(() => {});
     setQuickSignup(false);
     setWizardIdentity(null);
     setWizardEmail("");
@@ -1244,7 +1247,7 @@ export function Home({
   // ---- First visit: English landing page ----
   if (view === "landing") {
     return (
-      <LocaleProvider initialLocale={initialLocale} initialMessages={initialMessages}>
+      <LocaleProvider initialLocale={initialLocale} initialMessages={initialMessages} publicView="landing">
         <>
           {restoreError && (
             <SessionNotice
@@ -1267,7 +1270,7 @@ export function Home({
   // ---- Brand-new visitor: explore before creating a profile ----
   if (view === "wizard") {
     return (
-      <LocaleProvider initialLocale={initialLocale} initialMessages={initialMessages} loadFullMessages={!initialMessages?.onboarding} loadingFallback={<SessionRestoreLoader />}>
+      <LocaleProvider initialLocale={initialLocale} initialMessages={initialMessages} publicView="onboarding" loadingFallback={<SessionRestoreLoader />}>
         <div className="min-h-screen bg-slate-50">
           <OnboardingWizard
             profile={null}

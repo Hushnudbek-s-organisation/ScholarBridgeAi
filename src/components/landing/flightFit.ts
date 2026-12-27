@@ -7,32 +7,32 @@ export const PRESETS = {
 
 const CATALOGUE_PROGRAMMES: Array<{
   name: string; subKey: string; minGpa: number; minIelts: number;
-  cost: number; isFullGrant?: boolean; badgeType: string;
+  cost: number; isFullGrant?: boolean;
 }> = [
   {
     name: "Alpine Institute",
     subKey: 'match_informatics',
-    minGpa: 4.3, minIelts: 6.5, cost: 2, badgeType: "emerald"
+    minGpa: 4.3, minIelts: 6.5, cost: 2
   },
   {
     name: "Danube Scholarship",
     subKey: 'match_scholarship_example',
-    minGpa: 4.0, minIelts: 6.0, cost: 0, isFullGrant: true, badgeType: "gold"
+    minGpa: 4.0, minIelts: 6.0, cost: 0, isFullGrant: true
   },
   {
     name: "Helvetia Tech",
     subKey: 'match_computer_science',
-    minGpa: 4.7, minIelts: 7.5, cost: 4, badgeType: "cyan"
+    minGpa: 4.7, minIelts: 7.5, cost: 4
   },
   {
     name: "Seoul Science Fellowship",
     subKey: 'match_ai_computing',
-    minGpa: 4.4, minIelts: 6.5, cost: 0, isFullGrant: true, badgeType: "gold"
+    minGpa: 4.4, minIelts: 6.5, cost: 0, isFullGrant: true
   },
   {
     name: "Pacific Computing College",
     subKey: 'match_computing',
-    minGpa: 4.8, minIelts: 7.5, cost: 12, badgeType: "emerald"
+    minGpa: 4.8, minIelts: 7.5, cost: 12
   }
 ];
 
@@ -53,22 +53,21 @@ export function calculateFit(
   }).sort((a, b) => b.fit - a.fit).slice(0, 3);
 
   const rows = scored.map((item) => {
-    const badgeLabel = item.isFullGrant ? `${dict.match_grant_badge} · ${item.fit}%` : `${item.fit}% ${dict.match_fit_suffix}`;
-    const badgeStyle = item.badgeType === "gold"
-      ? "background:var(--gold-soft);color:var(--gold);border:1px solid rgba(245,208,138,0.35)"
-      : item.badgeType === "cyan"
-        ? "background:var(--accent-soft);color:var(--accent);border:1px solid rgba(56,189,248,0.35)"
-        : "background:var(--emerald-soft);color:var(--emerald);border:1px solid rgba(52,211,153,0.35)";
+    const icon = item.isFullGrant ? "scholarship" : "university";
+    const grant = item.isFullGrant ? `<span class="grant-note">${dict.match_grant_badge}</span>` : "";
     const subText = budget < item.cost
       ? `${dict[item.subKey]} · ${dict.match_over_budget}`
       : dict[item.subKey];
     return `
-      <div class="match-row">
+      <div class="match-row match-${icon}">
+        <svg class="match-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+          <use href="#match-${icon}"></use>
+        </svg>
         <div>
           <span class="match-row__title">${item.name}</span>
-          <span class="match-row__sub">${subText}</span>
+          <span class="match-row__sub">${subText}${grant}</span>
         </div>
-        <span class="match-badge" style="${badgeStyle}">${badgeLabel}</span>
+        <span class="match-badge"><strong>${item.fit}%</strong> ${dict.match_fit_suffix}</span>
       </div>
     `;
   }).join("");

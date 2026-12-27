@@ -1,13 +1,15 @@
 "use client";
 
 import { useEffect, useRef, useState, type MouseEvent } from "react";
-import { createPortal } from "react-dom";
+import { createPortal, preload } from "react-dom";
+import globe from "../../../public/landing/flight/bg0.webp";
 import { Button } from "@/components/ui/Button";
 import dynamic from "next/dynamic";
 import { useTranslations } from "next-intl";
 import { isLocale, type Locale } from "@/i18n/config";
 import { useLocaleContext } from "@/i18n/LocaleProvider";
 import { useTheme } from "@/components/ThemeProvider";
+import { useLandingMotion } from "@/components/motion/MotionProvider";
 import "./flight-landing.css";
 
 const SchollyModel = dynamic(() => import("@/components/SchollyModel").then((module) => module.SchollyModel));
@@ -18,6 +20,9 @@ export function FlightLanding({ markup, onStart, onSignIn }: {
   onStart: () => void;
   onSignIn: () => void;
 }) {
+  // Only this screen uses the photo. Start it with the HTML, before CSS discovery.
+  preload(globe.src, { as: "image", fetchPriority: "high" });
+  useLandingMotion();
   const { locale, setLocale } = useLocaleContext();
   const t = useTranslations("landing");
   const themeLabels = useTranslations("theme");
@@ -33,6 +38,7 @@ export function FlightLanding({ markup, onStart, onSignIn }: {
     ru: { menu: "Открыть меню навигации", signIn: "Войти" },
   });
   const [menuOpen, setMenuOpen] = useState(false);
+  const [paused, setPaused] = useState(false);
   const [mascot, setMascot] = useState<Element | null>(null);
   const [showModel, setShowModel] = useState(false);
   const [waving, setWaving] = useState(false);
@@ -106,7 +112,7 @@ export function FlightLanding({ markup, onStart, onSignIn }: {
     if (!element) return;
     let disposed = false;
     void import("./flight-interactions").then(({ mountFlightLanding }) => {
-      if (!disposed) interactions.current = mountFlightLanding(element, activeLocale.current, authLabels.current);
+      if (!disposed) interactions.current = mountFlightLanding(element, activeLocale.current, authLabels.current, setPaused);
     }).catch(error => console.error("Landing interactions unavailable", error));
     return () => {
       disposed = true;
@@ -114,17 +120,6 @@ export function FlightLanding({ markup, onStart, onSignIn }: {
       interactions.current = null;
     };
   }, []);
-
-  // Sign-in and onboarding use Inter. Request it on intent without delaying
-  // the public page's own fonts or loading protected data.
-  const requestedFont = useRef(false);
-  function prepareForm(target: EventTarget) {
-    if (requestedFont.current || !document.fonts || !(target instanceof Element)) return;
-    if (!target.closest("[data-flight-start],[data-flight-sign-in],[data-flight-menu]")) return;
-    requestedFont.current = true;
-    const family = getComputedStyle(document.body).fontFamily;
-    void document.fonts.load("500 14px " + family).catch(() => { requestedFont.current = false; });
-  }
 
   function activate(event: MouseEvent<HTMLDivElement>) {
     if (!(event.target instanceof Element)) return;
@@ -146,7 +141,13 @@ export function FlightLanding({ markup, onStart, onSignIn }: {
       window.scrollTo({ top: 0, behavior: "instant" });
       onStart();
     }
-    if (actions.hasAttribute("data-flight-sign-in")) onSignIn();
+    if (actions.hasAttribute("data-flight-sign-in")) {
+      const trigger = root.current?.querySelector<HTMLButtonElement>("[data-flight-menu]");
+      if (menuOpen) trigger?.focus({ preventScroll: true });
+      trigger?.setAttribute("aria-expanded", "false");
+      setMenuOpen(false);
+      onSignIn();
+    }
     if (actions.hasAttribute("data-flight-theme")) toggleTheme();
     if (actions.hasAttribute("data-flight-menu")) {
       actions.setAttribute("aria-expanded", String(!menuOpen));
@@ -157,13 +158,11 @@ export function FlightLanding({ markup, onStart, onSignIn }: {
   // Build-owned markup from the supplied design. Incoming content never enters this HTML.
   return <>
     <div ref={root} className="sb-flight-landing" data-flight-actions={menuOpen}
-      onFocus={event => prepareForm(event.target)}
-      onPointerOver={event => prepareForm(event.target)}
       onClick={activate} dangerouslySetInnerHTML={html} />
     {mascot && createPortal(
       <Button variant="unstyled" type="button" className="flight-scholly-wave" onClick={wave} onFocus={() => setShowModel(true)}
         aria-label={locale === "uz" ? "Scholly bilan salomlashish" : locale === "ru" ? "Помахать Scholly" : "Wave to Scholly"}>
-        {showModel && <SchollyModel motion={waving ? "wave" : "idle"} />}
+        {showModel && <SchollyModel motion={waving ? "wave" : "idle"} paused={paused} />}
       </Button>, mascot)}
   </>;
 }

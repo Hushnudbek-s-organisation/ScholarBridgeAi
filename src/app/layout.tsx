@@ -20,7 +20,7 @@ import { IdleVersionWatcher } from "@/components/IdleVersionWatcher";
 const interLatin = localFont({
   src: "../../node_modules/@fontsource-variable/inter/files/inter-latin-wght-normal.woff2",
   variable: "--font-inter-latin",
-  // The flight landing uses Barlow. Reserve bandwidth for its own fonts and CSS.
+  // Only request the writing systems used on the current page.
   preload: false,
   display: "swap",
   weight: "100 900",
