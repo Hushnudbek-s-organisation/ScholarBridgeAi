@@ -998,6 +998,26 @@ html:not(.dark) .sb-flight-landing {
 }
 @media (max-width: 760px) {
   .sb-flight-landing { --gap: 5vw; --nav-h: 68px; }
+  /* Keep tap feedback, but avoid dozens of simultaneous colour changes. */
+  .sb-flight-landing :is(.flight-button,.lang-btn,.ui-window-card,.preset-pill,.flight-theme,.flight-mobile-menu,.flight-sign-in) {
+    transition-property: transform;
+  }
+  /* Reserve the phone layouts until each group approaches the screen.
+     After the first visit the browser remembers its actual height. */
+  @supports (contain-intrinsic-block-size: auto 1px) {
+    .sb-flight-landing .bento-grid-12 {
+      content-visibility: auto;
+      contain-intrinsic-block-size: auto 1332px;
+    }
+    .sb-flight-landing .marquee-rows-stack {
+      content-visibility: auto;
+      contain-intrinsic-block-size: auto 514px;
+    }
+    .sb-flight-landing .finale-lang-card {
+      content-visibility: auto;
+      contain-intrinsic-block-size: auto 242px;
+    }
+  }
   .sb-flight-landing .nav-brand { font-size: 18px; gap: 7px; }
   .sb-flight-landing #navLogoImg { width: 33px; height: 33px; border-radius: 10px; }
   .sb-flight-landing .nav-right-cluster { gap: 5px; }
