@@ -10,6 +10,8 @@
  */
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { AsyncTtlCache } from "../src/lib/asyncTtlCache";
+import { CacheRevisionChangedError, revisionFencedCache } from "../src/lib/revisionFencedCache";
 import {
   LocalCacheRevisionStore,
   setCacheRevisionStore,
@@ -40,8 +42,60 @@ function check(name: string, condition: boolean, detail = "") {
 }
 const read = (p: string) => readFileSync(join(process.cwd(), p), "utf8");
 
+async function checkCatalogueReads() {
+  let now = 0, reads = 0, loads = 0, revision = 1;
+  const cache = new AsyncTtlCache<string, number>(50, 1, () => now);
+  const key = async () => { reads++; return String(revision); };
+  const load = async () => ++loads;
+  const visit = () => revisionFencedCache(cache, key, load);
+  check("a cold catalogue read validates before and after loading", await visit() === 1 && reads === 2);
+  reads = 0;
+  check("a completed catalogue needs only one current revision read", await visit() === 1 && reads === 1);
+  reads = 0;
+  revision++;
+  check("a remote edit replaces the previous snapshot immediately", await visit() === 2 && reads === 2);
+
+  // The same key can point to a different promise by the time the DB responds.
+  reads = 0;
+  const expiring = visit();
+  now += 50;
+  check("expiry during the check still fences the replacement", await expiring === 3 && reads === 2);
+  reads = 0;
+  const invalidated = visit();
+  cache.clear();
+  check("an invalidated entry cannot return during the check", await invalidated === 4 && reads === 2);
+
+  const updatable = new AsyncTtlCache<string, number>(50, 1);
+  let finish!: (value: number) => void;
+  const pending = new Promise<number>(resolve => { finish = resolve; });
+  const request = () => revisionFencedCache(updatable, key, async () => revision === 2 ? pending : revision);
+  const first = request();
+  await Promise.resolve();
+  const second = request();
+  await Promise.resolve();
+  revision = 3;
+  finish(2);
+  const results = await Promise.all([first, second]);
+  check("both readers reject stale results from one pending load", results.every(value => value === 3));
+
+  const privateCache = new AsyncTtlCache<string, number>(50, 5);
+  await revisionFencedCache(privateCache, key, load);
+  reads = 0;
+  await revisionFencedCache(privateCache, key, load);
+  check("multi-entry caches retain both checks", reads === 2);
+
+  let changes = 0;
+  try {
+    await revisionFencedCache(cache, async () => String(++changes), load);
+    check("continuous changes fail closed", false);
+  } catch (error) {
+    check("continuous changes fail closed after one retry", error instanceof CacheRevisionChangedError && changes === 4);
+  }
+}
+
 async function main() {
   console.log("Shared cache revision — cross-instance invalidation");
+  await checkCatalogueReads();
 
   // A single shared store stands in for `public.cache_revisions`: every
   // "instance" reads the SAME monotonic revision from it.

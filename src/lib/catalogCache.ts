@@ -18,9 +18,8 @@ import { assessedUniversitiesCacheKey } from "@/lib/assessment/version";
  * This module keeps the *unfiltered* base dataset in process memory for a
  * short TTL and hands out fresh copies, so the routes still perform every
  * filter, sort, match score and pagination step exactly as before — only the
- * database round trips disappear. Warm responses are therefore identical in
- * content (and ordering) to a cold one, but produced in single-digit
- * milliseconds.
+ * base queries are reused. A warm read still checks the database revision
+ * so changes made by another server are visible on the next request.
  *
  * Invalidation:
  *   • TTL (5 min by default, `CATALOG_CACHE_TTL_MS`) is the safety net;
@@ -31,9 +30,8 @@ import { assessedUniversitiesCacheKey } from "@/lib/assessment/version";
  *     id and are dropped by `invalidateProfileMatchCache()` whenever the
  *     student edits their profile or activity portfolio.
  *
- * Note: an in-process cache is per Node instance. With several instances an
- * admin edit may take up to the TTL to appear on the OTHER instances, which is
- * why the TTL stays small.
+ * The TTL also bounds staleness when the shared revision is unavailable
+ * or a direct database edit did not bump it.
  */
 import { db } from "@/db";
 import {
@@ -134,9 +132,25 @@ type SchoolNameRow = Pick<UniRow, "id" | "name" | "canonicalName" | "shortName" 
   "websiteUrl" | "officialWebsiteUrl" | "universityType" | "programMajor" | "isActive">;
 const namesCache = new AsyncTtlCache<string, SchoolNameRow[]>(CATALOG_TTL_MS, 1);
 const atlasCache = new AsyncTtlCache<string, AtlasSchool[]>(CATALOG_TTL_MS, 1);
-const universitiesCache = new AsyncTtlCache<string, UniversitiesBundle>(CATALOG_TTL_MS, 1);
-const scholarshipsCache = new AsyncTtlCache<string, ScholarshipsBundle>(CATALOG_TTL_MS, 1);
 const opportunitiesCache = new AsyncTtlCache<string, OpportunitiesBundle>(CATALOG_TTL_MS, 1);
+
+// Next can load instrumentation, pages and route handlers as separate modules
+// in the same Node process. Keep just the two public startup snapshots together.
+// Profiles, scores, localised results and user data never enter this object.
+function createPublicSnapshots() {
+  return {
+    revision: "",
+    universitiesCache: new AsyncTtlCache<string, UniversitiesBundle>(CATALOG_TTL_MS, 1),
+    scholarshipsCache: new AsyncTtlCache<string, ScholarshipsBundle>(CATALOG_TTL_MS, 1),
+  };
+}
+const worker = globalThis as typeof globalThis & {
+  __scholarBridgePublicSnapshots?: ReturnType<typeof createPublicSnapshots>;
+};
+const publicSnapshots = process.env.NODE_ENV === "production"
+  ? (worker.__scholarBridgePublicSnapshots ??= createPublicSnapshots())
+  : createPublicSnapshots();
+const { universitiesCache, scholarshipsCache } = publicSnapshots;
 
 type MatchProfile = Awaited<ReturnType<typeof toMatchProfileWithActivities>>;
 type ChancingProfile = Awaited<ReturnType<typeof chancingProfileWithActivities>>;
@@ -489,6 +503,8 @@ export function invalidateProfileMatchCache(profileId?: number) {
 
 /** Test hook: clear everything. */
 export function resetCatalogCacheForTests() {
+  publicSnapshots.revision = "";
+  lastSharedCatalogRevision = "";
   universitiesCache.clear();
   atlasCache.clear(); namesCache.clear();
   scholarshipsCache.clear();
@@ -514,8 +530,23 @@ export type { UniversityData };
 let lastSharedCatalogRevision = "";
 /** Checked on read, including detail reads, not just on the writer instance. */
 export async function ensureCatalogRevision(): Promise<string> {
-  const {revision,shared}=await readCacheRevision("catalogue");
-  const key=cacheRevisionKeyPart(revision,shared);
-  if(key!==lastSharedCatalogRevision){universitiesCache.clear();atlasCache.clear(); namesCache.clear();scholarshipsCache.clear();opportunitiesCache.clear();clearUniversityDetails();invalidateMatchMemo();invalidateLocalizeMemo();lastSharedCatalogRevision=key;}
+  const { revision, shared } = await readCacheRevision("catalogue");
+  const key = cacheRevisionKeyPart(revision, shared);
+  // A new module has no local revision yet. Its first read must not evict a
+  // public snapshot which startup has already filled under the correct key.
+  if (key !== publicSnapshots.revision) {
+    universitiesCache.clear();
+    scholarshipsCache.clear();
+    publicSnapshots.revision = key;
+  }
+  if (key !== lastSharedCatalogRevision) {
+    atlasCache.clear();
+    namesCache.clear();
+    opportunitiesCache.clear();
+    clearUniversityDetails();
+    invalidateMatchMemo();
+    invalidateLocalizeMemo();
+    lastSharedCatalogRevision = key;
+  }
   return key;
 }
