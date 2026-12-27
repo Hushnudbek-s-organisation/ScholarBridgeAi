@@ -61,6 +61,15 @@ export class AsyncTtlCache<K, V> {
     return !!entry && entry.expiresAt !== Infinity && entry.expiresAt > this.now();
   }
 
+  /** Single-entry catalogues can identify a completed load before the key
+   * lookup. A pending load or a cache shared by multiple keys never qualifies. */
+  settledSingleton(): Promise<V> | undefined {
+    if (this.maxEntries !== 1) return undefined;
+    const entry = this.entries.values().next().value;
+    if (!entry || entry.expiresAt === Infinity || entry.expiresAt <= this.now()) return undefined;
+    return entry.promise;
+  }
+
   get freshSize(): number {
     let count = 0;
     for (const key of this.entries.keys()) if (this.hasFresh(key)) count++;
