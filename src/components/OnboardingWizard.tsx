@@ -2,7 +2,7 @@
 
 import { ApplicantContextFields } from "@/components/ApplicantContextFields";
 import type {ApplicantContext} from "@/lib/applicantContext";
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useTranslations } from "next-intl";
 import { useLocaleContext } from "@/i18n/LocaleProvider";
 import { TelegramCodeFlow } from "@/components/telegram/TelegramCodeFlow";
@@ -143,7 +143,12 @@ const inputCls =
   "sb-field min-h-11 w-full rounded-surface border px-4 py-3 text-sm text-slate-800 focus:outline-none motion-reduce:transition-none";
 const labelCls = "block text-xs font-bold text-slate-600 uppercase tracking-wide mb-1.5";
 
+const noUpdates = () => () => {};
+
 export function OnboardingWizard({ profile, initialEmail, onCreated, onComplete, googleEnabled, initialGoogle, onAuthenticated, quickSignup = false, onSignIn, onDismiss }: OnboardingWizardProps) {
+  // The server can paint this form before its handlers attach. A native GET
+  // on an early click would strip ?start=1 and send the student back home.
+  const hydrated = useSyncExternalStore(noUpdates, () => true, () => false);
   const { locale } = useLocaleContext();
   const newCopy = {
     en: ["Build your study plan", "GPA (out of 5)", "IELTS score", "Annual budget (USD)", "Explore universities", "Explore scholarships", "Sign in with Telegram", "Use a Telegram account already linked to ScholarBridgeAI."],
@@ -561,7 +566,7 @@ export function OnboardingWizard({ profile, initialEmail, onCreated, onComplete,
   const StepIcon = stepInfo.icon;
   const progressPct = Math.round((step / (STEPS.length - 1)) * 100);
   const isLast = step === STEPS.length - 1;
-  const nextDisabled = saving || (phase === 0 && step0Invalid);
+  const nextDisabled = !hydrated || saving || (phase === 0 && step0Invalid);
 
   // Direct signup and the end of the plan builder use exactly the same form.
   // The second path keeps all of the student’s optional study choices.
@@ -577,7 +582,7 @@ export function OnboardingWizard({ profile, initialEmail, onCreated, onComplete,
           setForm(previous => ({ ...previous, name: previous.name.trim() || identity.name, email: identity.email, password: "" }));
         }} />
       )}
-      <form aria-labelledby="signup-title" onSubmit={event => {
+      <form aria-busy={!hydrated || saving} aria-labelledby="signup-title" onSubmit={event => {
         event.preventDefault();
         if (needsProof && !verified) {
           document.getElementById("signup-email-code")?.click();
@@ -704,6 +709,7 @@ export function OnboardingWizard({ profile, initialEmail, onCreated, onComplete,
       </div>
 
       <form
+        aria-busy={!hydrated || saving}
         onSubmit={(event) => { event.preventDefault(); void handleNext(); }}
         key={step}
         className="relative min-w-0 rounded-overlay border border-slate-200 bg-white p-4 shadow-md animate-fadeIn sm:p-6 lg:p-8"

@@ -10,7 +10,6 @@
 </svg>
 
 <div class="scene-stage" aria-hidden="true">
-  <div class="scene-layer is-active" id="sceneLayer0"></div>
   <div class="scene-layer" id="sceneLayer1"></div>
   <div class="scene-layer" id="sceneLayer2"></div>
   <div class="scene-layer" id="sceneLayer3"></div>
@@ -23,6 +22,10 @@
     <path d="M10.5 3a1.5 1.5 0 0 1 3 0l.6 6 8 5v2l-8-2.5-.6 5 2.5 2v1.4l-4-1-4 1v-1.4l2.5-2-.6-5-8 2.5v-2l8-5z" />
   </svg>
 </aside>
+
+<!-- Native navigation is available before the interactive picker and wizard load. -->
+<form id="flight-onboarding" action="/" method="get" hidden><input type="hidden" name="start" value="1" /></form>
+<form id="flight-access" action="/login" method="get" hidden></form>
 
 <header class="nav-shell">
   <nav class="nav-bar" data-i18n-aria="aria_navigation" aria-label="Primary navigation">
@@ -39,8 +42,8 @@
       <button class="flight-theme" type="button" data-flight-theme aria-label="Switch theme">
         <svg aria-hidden="true" class="flight-icon theme-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.4 1.4M17.6 17.6 19 19M5 19l1.4-1.4M17.6 6.4 19 5"/></svg><svg aria-hidden="true" class="flight-icon theme-moon" viewBox="0 0 24 24"><path d="M20.9 13.1A9 9 0 1 1 10.9 3a7.3 7.3 0 0 0 10 10.1z"/></svg>
       </button>
-      <button class="flight-sign-in flight-sign-in-desktop" type="button" data-flight-sign-in>Sign in</button>
-      <button type="button" class="flight-button nav-start" id="navStartBtn" data-flight-start>
+      <button class="flight-sign-in flight-sign-in-desktop" type="submit" form="flight-access" data-flight-sign-in>Sign in</button>
+      <button type="submit" form="flight-onboarding" class="flight-button nav-start" id="navStartBtn" data-flight-start>
         <span data-i18n="cta_start">Get started</span><svg aria-hidden="true" class="flight-icon" viewBox="0 0 24 24"><path d="M4 12h15m-6-6 6 6-6 6"/></svg>
       </button>
       <button class="flight-mobile-menu" type="button" aria-expanded="false" aria-label="Open navigation menu" aria-controls="flight-page-sections" data-flight-menu>
@@ -54,7 +57,7 @@
       <button type="button" class="lang-btn" data-lang="en">EN</button>
       <button type="button" class="lang-btn" data-lang="ru">RU</button>
     </div>
-    <button class="flight-sign-in flight-sign-in-mobile" type="button" data-flight-sign-in>Sign in</button>
+    <button class="flight-sign-in flight-sign-in-mobile" type="submit" form="flight-access" data-flight-sign-in>Sign in</button>
     <a href="#hero" data-i18n="nav_home">Overview</a>
     <a href="#calculator" data-i18n="nav_calc">Match calculator</a>
     <a href="#steps" data-i18n="nav_steps">How it works</a>
@@ -84,8 +87,18 @@
             <span class="serif-italic" data-i18n="s1_h1_suffix"></span>
           </h1>
           <p class="hero-lead" data-i18n="s1_lead"></p>
+          <form class="campus-search" role="search" method="get" action="/universities" data-i18n-aria="search_label" aria-label="Search universities">
+            <svg class="flight-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="7.5"/><path d="m16 16 5 5"/></svg>
+            <input type="search" name="search" maxlength="120" enterkeyhint="search" autocomplete="off" spellcheck="false"
+              data-i18n-aria="search_label" aria-label="Search universities" data-i18n-placeholder="search_hint" placeholder="Search by university, city or subject" />
+            <button type="submit" class="campus-submit" data-i18n-aria="search_submit" aria-label="Search">
+              <span data-i18n="search_submit">Search</span>
+              <svg aria-hidden="true" class="flight-icon" viewBox="0 0 24 24"><path d="M4 12h15m-6-6 6 6-6 6"/></svg>
+            </button>
+            <div id="campus-choices" role="listbox" data-i18n-aria="search_choices" aria-label="Search results" hidden></div>
+          </form>
           <div class="hero-actions">
-            <button type="button" class="flight-button flight-primary" data-flight-start>
+            <button type="submit" form="flight-onboarding" class="flight-button flight-primary" data-flight-start>
               <span data-i18n="hero_start">Build my plan</span><svg aria-hidden="true" class="flight-icon" viewBox="0 0 24 24"><path d="M4 12h15m-6-6 6 6-6 6"/></svg>
             </button>
             <a href="#calculator" class="flight-button flight-secondary">
@@ -94,12 +107,13 @@
           </div>
         </div>
         <div class="hero-map">
-          <svg class="hero-route" aria-hidden="true" viewBox="0 0 560 290" fill="none">
-            <path d="M107 206C127 136 243 59 302 127C358 191 208 209 267 120C301 69 376 50 453 83" stroke="currentColor" stroke-linecap="round" stroke-width="1.65" stroke-dasharray="3 7"/>
-            <g transform="translate(312 84) rotate(3)">
-              <path d="m-25 0 51-17-19 43-8-14-15 6 4-12z" fill="#a4dbff"/>
-              <path d="M-25 0 26-17-12 6Zm24 12 27-29L7 26z" fill="#fff"/>
-              <path d="M-16 18-1 12l27-29z" fill="#458fd4"/>
+          <div class="scene-layer is-active" id="sceneLayer0" aria-hidden="true"></div>
+          <svg class="hero-route" aria-hidden="true" viewBox="0 0 960 190" fill="none">
+            <path d="M120 140 C220 34 365 20 470 70 C600 132 730 5 840 85" stroke="currentColor" stroke-linecap="round" stroke-width="1.45" stroke-dasharray="2 7" vector-effect="non-scaling-stroke"/>
+            <g class="route-plane">
+              <path d="m-23 0 46-15-17 39-7-13-14 6 4-11z" fill="#a4dbff"/>
+              <path d="M-23 0 23-15-11 6Zm22 11 24-26L6 24z" fill="#fff"/>
+              <path d="M-15 17-1 11l24-26z" fill="#458fd4"/>
             </g>
           </svg>
           <a class="map-stop map-universities" href="/universities">
@@ -202,7 +216,7 @@
             </div>
             <div class="match-foot">
               <span data-i18n="c2_foot"></span>
-              <button type="button" class="flight-button button-action" data-flight-start>
+              <button type="submit" form="flight-onboarding" class="flight-button button-action" data-flight-start>
                 <span data-i18n="c2_btn"></span><svg aria-hidden="true" class="flight-icon" viewBox="0 0 24 24"><path d="M4 12h15m-6-6 6 6-6 6"/></svg>
               </button>
             </div>
@@ -210,7 +224,7 @@
         </div>
       </div>
 
-      <div class="giant-ticker-mask" aria-hidden="true">
+      <div class="giant-ticker-mask" data-offscreen aria-hidden="true">
         <div class="giant-ticker-track">
           <span class="giant-ticker-item">TU Munich <strong data-i18n="ticker_universities">UNIVERSITIES</strong></span>
           <span class="giant-ticker-item">Stipendium Hungaricum <strong data-i18n="ticker_scholarships">SCHOLARSHIPS</strong></span>
@@ -241,77 +255,105 @@
         </h2>
         <p data-i18n="s2_sub"></p>
       </div>
-      <div class="bento-grid-12">
+      <div class="photo-guide">
+        <div class="chapter-switch" role="radiogroup" data-i18n-aria="s2_eyebrow" aria-label="How it works">
+          <label>
+            <input type="radio" name="guide-chapter" value="1" aria-controls="chapter-1" checked />
+            <span aria-hidden="true">01</span><span data-i18n="b1_pill"></span>
+          </label>
+          <label>
+            <input type="radio" name="guide-chapter" value="2" aria-controls="chapter-2" />
+            <span aria-hidden="true">02</span><span data-i18n="b2_pill"></span>
+          </label>
+          <label>
+            <input type="radio" name="guide-chapter" value="3" aria-controls="chapter-3" />
+            <span aria-hidden="true">03</span><span data-i18n="b3_pill"></span>
+          </label>
+          <label>
+            <input type="radio" name="guide-chapter" value="4" aria-controls="chapter-4" />
+            <span aria-hidden="true">04</span><span data-i18n="b4_pill"></span>
+          </label>
+        </div>
+        <div class="chapter-arrows" hidden>
+          <button type="button" data-move="-1" data-i18n-aria="step_prev" aria-label="Previous step">
+            <svg class="flight-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12H5m6-6-6 6 6 6"/></svg>
+          </button>
+          <button type="button" data-move="1" data-i18n-aria="step_next" aria-label="Next step">
+            <svg class="flight-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h15m-6-6 6 6-6 6"/></svg>
+          </button>
+        </div>
+        <div class="bento-grid-12" aria-live="polite">
 
-        <article class="bento-card bento-card--span-7">
-          <img class="bento-card__photo" id="bentoImg1" src="/landing/flight/step1.webp" decoding="async" loading="lazy" fetchpriority="low" data-i18n-alt="step_alt_1" alt="Step 1 Profile" />
-          <div class="bento-card__scrim"></div>
-          <div class="bento-card__top">
-            <span class="bento-step-num">01</span>
-            <span class="bento-tag-pill" data-i18n="b1_pill"></span>
-          </div>
-          <div class="bento-card__bottom">
-            <h3 class="bento-card__title" data-i18n="b1_title"></h3>
-            <p class="bento-card__desc" data-i18n="b1_desc"></p>
-            <div class="bento-mini-pills">
-              <span class="bento-mini-pill">GPA 4.8 / 5.0</span>
-              <span class="bento-mini-pill">IELTS 7.5</span>
-              <span class="bento-mini-pill" data-i18n="b1_p3"></span>
+          <article class="bento-card" id="chapter-1">
+            <img class="bento-card__photo" id="bentoImg1" src="/landing/flight/step1.webp" decoding="async" loading="lazy" fetchpriority="low" data-i18n-alt="step_alt_1" alt="Step 1 Profile" />
+            <div class="bento-card__scrim"></div>
+            <div class="bento-card__top">
+              <span class="bento-step-num">01</span>
+              <span class="bento-tag-pill" data-i18n="b1_pill"></span>
             </div>
-          </div>
-        </article>
+            <div class="bento-card__bottom">
+              <h3 class="bento-card__title" data-i18n="b1_title"></h3>
+              <p class="bento-card__desc" data-i18n="b1_desc"></p>
+              <div class="bento-mini-pills">
+                <span class="bento-mini-pill">GPA 4.8 / 5.0</span>
+                <span class="bento-mini-pill">IELTS 7.5</span>
+                <span class="bento-mini-pill" data-i18n="b1_p3"></span>
+              </div>
+            </div>
+          </article>
 
-        <article class="bento-card bento-card--span-5">
-          <img class="bento-card__photo" id="bentoImg2" src="/landing/flight/step2.webp" decoding="async" loading="lazy" fetchpriority="low" data-i18n-alt="step_alt_2" alt="Step 2 Universities and Grants" />
-          <div class="bento-card__scrim"></div>
-          <div class="bento-card__top">
-            <span class="bento-step-num">02</span>
-            <span class="bento-tag-pill" data-i18n="b2_pill"></span>
-          </div>
-          <div class="bento-card__bottom">
-            <h3 class="bento-card__title" data-i18n="b2_title"></h3>
-            <p class="bento-card__desc" data-i18n="b2_desc"></p>
-            <div class="bento-mini-pills">
-              <span class="bento-mini-pill">TU Munich</span>
-              <span class="bento-mini-pill"  data-i18n="b2_p2"></span>
+          <article class="bento-card" id="chapter-2">
+            <img class="bento-card__photo" id="bentoImg2" src="/landing/flight/step2.webp" decoding="async" loading="lazy" fetchpriority="low" data-i18n-alt="step_alt_2" alt="Step 2 Universities and Grants" />
+            <div class="bento-card__scrim"></div>
+            <div class="bento-card__top">
+              <span class="bento-step-num">02</span>
+              <span class="bento-tag-pill" data-i18n="b2_pill"></span>
             </div>
-          </div>
-        </article>
+            <div class="bento-card__bottom">
+              <h3 class="bento-card__title" data-i18n="b2_title"></h3>
+              <p class="bento-card__desc" data-i18n="b2_desc"></p>
+              <div class="bento-mini-pills">
+                <span class="bento-mini-pill">TU Munich</span>
+                <span class="bento-mini-pill"  data-i18n="b2_p2"></span>
+              </div>
+            </div>
+          </article>
 
-        <article class="bento-card bento-card--span-5">
-          <img class="bento-card__photo" id="bentoImg3" src="/landing/flight/step3.webp" decoding="async" loading="lazy" fetchpriority="low" data-i18n-alt="step_alt_3" alt="Step 3 SOP and Roadmap" />
-          <div class="bento-card__scrim"></div>
-          <div class="bento-card__top">
-            <span class="bento-step-num">03</span>
-            <span class="bento-tag-pill" data-i18n="b3_pill"></span>
-          </div>
-          <div class="bento-card__bottom">
-            <h3 class="bento-card__title" data-i18n="b3_title"></h3>
-            <p class="bento-card__desc" data-i18n="b3_desc"></p>
-            <div class="bento-mini-pills">
-              <span class="bento-mini-pill">SOP · 9.1 / 10</span>
-              <span class="bento-mini-pill"  data-i18n="b3_p2"></span>
+          <article class="bento-card" id="chapter-3">
+            <img class="bento-card__photo" id="bentoImg3" src="/landing/flight/step3.webp" decoding="async" loading="lazy" fetchpriority="low" data-i18n-alt="step_alt_3" alt="Step 3 SOP and Roadmap" />
+            <div class="bento-card__scrim"></div>
+            <div class="bento-card__top">
+              <span class="bento-step-num">03</span>
+              <span class="bento-tag-pill" data-i18n="b3_pill"></span>
             </div>
-          </div>
-        </article>
+            <div class="bento-card__bottom">
+              <h3 class="bento-card__title" data-i18n="b3_title"></h3>
+              <p class="bento-card__desc" data-i18n="b3_desc"></p>
+              <div class="bento-mini-pills">
+                <span class="bento-mini-pill">SOP · 9.1 / 10</span>
+                <span class="bento-mini-pill"  data-i18n="b3_p2"></span>
+              </div>
+            </div>
+          </article>
 
-        <article class="bento-card bento-card--span-7">
-          <img class="bento-card__photo" id="bentoImg4" src="/landing/flight/step4.webp" decoding="async" loading="lazy" fetchpriority="low" data-i18n-alt="step_alt_4" alt="Step 4 Visa and Departure" />
-          <div class="bento-card__scrim"></div>
-          <div class="bento-card__top">
-            <span class="bento-step-num">04</span>
-            <span class="bento-tag-pill" data-i18n="b4_pill"></span>
-          </div>
-          <div class="bento-card__bottom">
-            <h3 class="bento-card__title" data-i18n="b4_title"></h3>
-            <p class="bento-card__desc" data-i18n="b4_desc"></p>
-            <div class="bento-mini-pills">
-              <span class="bento-mini-pill"  data-i18n="b4_p1"></span>
-              <span class="bento-mini-pill"  data-i18n="b4_p2"></span>
-              <span class="bento-mini-pill"  data-i18n="b4_p3"></span>
+          <article class="bento-card" id="chapter-4">
+            <img class="bento-card__photo" id="bentoImg4" src="/landing/flight/step4.webp" decoding="async" loading="lazy" fetchpriority="low" data-i18n-alt="step_alt_4" alt="Step 4 Visa and Departure" />
+            <div class="bento-card__scrim"></div>
+            <div class="bento-card__top">
+              <span class="bento-step-num">04</span>
+              <span class="bento-tag-pill" data-i18n="b4_pill"></span>
             </div>
-          </div>
-        </article>
+            <div class="bento-card__bottom">
+              <h3 class="bento-card__title" data-i18n="b4_title"></h3>
+              <p class="bento-card__desc" data-i18n="b4_desc"></p>
+              <div class="bento-mini-pills">
+                <span class="bento-mini-pill"  data-i18n="b4_p1"></span>
+                <span class="bento-mini-pill"  data-i18n="b4_p2"></span>
+                <span class="bento-mini-pill"  data-i18n="b4_p3"></span>
+              </div>
+            </div>
+          </article>
+        </div>
       </div>
     </div>
   </section>
@@ -329,12 +371,12 @@
         <p data-i18n="s3_sub"></p>
       </div>
     </div>
-    <div class="marquee-rows-stack">
+    <div class="marquee-rows-stack" data-offscreen>
       <div class="ui-marquee-row ui-marquee-row--left" id="marqueeRowTop">
 
         <article class="ui-window-card">
           <h3>
-            <button type="button" class="window-action" data-flight-start>
+            <button type="submit" form="flight-onboarding" class="window-action" data-flight-start>
               <span data-i18n="tools_dashboard"></span><svg aria-hidden="true" class="flight-icon" viewBox="0 0 24 24"><path d="M5 19 19 5M5.5 5H19v13.5"/></svg>
             </button>
           </h3>
@@ -361,7 +403,7 @@
 
         <article class="ui-window-card">
           <h3>
-            <button type="button" class="window-action" data-flight-start>
+            <button type="submit" form="flight-onboarding" class="window-action" data-flight-start>
               <span data-i18n="tools_grants"></span><svg aria-hidden="true" class="flight-icon" viewBox="0 0 24 24"><path d="M5 19 19 5M5.5 5H19v13.5"/></svg>
             </button>
           </h3>
@@ -378,7 +420,7 @@
 
         <article class="ui-window-card">
           <h3>
-            <button type="button" class="window-action" data-flight-start>
+            <button type="submit" form="flight-onboarding" class="window-action" data-flight-start>
               <span data-i18n="tools_review"></span><svg aria-hidden="true" class="flight-icon" viewBox="0 0 24 24"><path d="M5 19 19 5M5.5 5H19v13.5"/></svg>
             </button>
           </h3>
@@ -398,7 +440,7 @@
 
         <article class="ui-window-card">
           <h3>
-            <button type="button" class="window-action" data-flight-start>
+            <button type="submit" form="flight-onboarding" class="window-action" data-flight-start>
               <span data-i18n="tools_chat"></span><svg aria-hidden="true" class="flight-icon" viewBox="0 0 24 24"><path d="M5 19 19 5M5.5 5H19v13.5"/></svg>
             </button>
           </h3>
@@ -414,7 +456,7 @@
 
         <article class="ui-window-card">
           <h3>
-            <button type="button" class="window-action" data-flight-start>
+            <button type="submit" form="flight-onboarding" class="window-action" data-flight-start>
               <span data-i18n="tools_plan"></span><svg aria-hidden="true" class="flight-icon" viewBox="0 0 24 24"><path d="M5 19 19 5M5.5 5H19v13.5"/></svg>
             </button>
           </h3>
@@ -430,7 +472,7 @@
 
         <article class="ui-window-card">
           <h3>
-            <button type="button" class="window-action" data-flight-start>
+            <button type="submit" form="flight-onboarding" class="window-action" data-flight-start>
               <span data-i18n="tools_interview"></span><svg aria-hidden="true" class="flight-icon" viewBox="0 0 24 24"><path d="M5 19 19 5M5.5 5H19v13.5"/></svg>
             </button>
           </h3>
@@ -459,7 +501,7 @@
           </h2>
           <p data-i18n="s4_lead"></p>
           <div class="hero-actions">
-            <button type="button" class="flight-button flight-primary" data-flight-start>
+            <button type="submit" form="flight-onboarding" class="flight-button flight-primary" data-flight-start>
               <span data-i18n="cta_create_profile"></span><svg aria-hidden="true" class="flight-icon" viewBox="0 0 24 24"><path d="M4 12h15m-6-6 6 6-6 6"/></svg>
             </button>
             <a href="https://t.me/scholarbridge_uz" target="_blank" rel="noopener" class="flight-button flight-secondary">
