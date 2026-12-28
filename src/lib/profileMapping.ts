@@ -226,7 +226,14 @@ export function toUniversityData(
   facts: CatalogueFact[] = [],
   context: FactContext = {},
 ): UniversityData {
-  const requirements = resolveAcademicRequirements(facts, context);
+  return toUniversityDataFromRequirements(row, resolveAcademicRequirements(facts, context));
+}
+
+/** Reuse the very same scoped facts for ordering, scoring and the card. */
+export function toUniversityDataFromRequirements(
+  row: UniversityMappingRow,
+  requirements: ReturnType<typeof resolveAcademicRequirements>,
+): UniversityData {
   const summary = requirements.requirementGroup ? null : requirements.summary;
   const gpa = summary?.gpa;
   const verified = row.verificationStatus === "verified";

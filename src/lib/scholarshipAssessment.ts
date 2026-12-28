@@ -20,9 +20,9 @@ export function scholarshipAssessment(
   facts: CatalogueFact[],
   today: string,
   computeFit = calculateScholarshipMatch,
+  academic = resolveAcademicRequirements(facts, { degreeLevel: profile.degreeLevel }),
 ) {
   const scope = { degreeLevel: profile.degreeLevel };
-  const academic = resolveAcademicRequirements(facts, scope);
   const summary = academic.requirementGroup ? null : academic.summary;
   const gpa = summary?.gpa;
   const fitInput = {

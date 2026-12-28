@@ -1,5 +1,7 @@
 import {observeSearch} from "@/lib/searchMetrics";
-import { toUniversityData } from "@/lib/profileMapping";
+import { reportReadFailure } from "@/lib/readFailure.server";
+import { catalogueAcademics } from "@/lib/catalogueAcademics";
+import { toUniversityDataFromRequirements } from "@/lib/profileMapping";
 import { scholarshipAssessment } from "@/lib/scholarshipAssessment";
 import { todayYmd } from "@/lib/catalogueOrder";
 import { compareScholarshipDeadlines, compareScholarshipStatus, publishedYearlyScholarshipUsd, scholarshipWindow } from "@/lib/scholarshipBrowsing";
@@ -10,7 +12,7 @@ import { presentedCatalogueFacts } from "@/lib/catalogueFacts.server";
 import { privateNoStoreJson } from "@/lib/apiResponse";
 import { authenticate } from "@/lib/auth";
 import {
-  calculateScholarshipMatch,
+  calculateScholarshipMatch, scholarshipMatchFields,
   calculateUniversityMatch,
   CATALOGUE_FIT_VERSION, hasUniversityMatchEvidence, type UniversityData,
 } from "@/lib/matching";
@@ -19,7 +21,7 @@ import { profileMatchFingerprint } from "@/lib/profileMatchFingerprint";
 import { fitBucket, type ChanceBucket } from "@/lib/scholarshipGates";
 import { combinedRelevance } from "@/lib/scholarshipRanking";
 import { localeFromRequest, translateReasons } from "@/lib/engineText";
-import { withStatus } from "@/lib/scholarshipStatus";
+import { computeScholarshipStatus, expectedPeriodLabel, statusLabel } from "@/lib/scholarshipStatus";
 import { seedForRequest } from "@/db/requestSeed";
 import { db } from "@/db";
 import { savedScholarships, savedUniversities, universities } from "@/db/schema";
@@ -138,33 +140,23 @@ async function readPage(req: Request) {
     const groupBy: ScholarshipGroupOption = SCHOLARSHIP_GROUP_OPTIONS.includes(groupParam) ? groupParam : "none";
     const wantFacets = searchParams.get("facets") === "1";
 
-    // Cached base catalogue — the same active-only visibility boundary, the
-    // same resolved USD mirrors, without re-reading every scholarship (and its
-    // source links) on each filter change. The array handed out is a copy.
-    const bundle = await getCachedScholarshipsBundle();
-    let allScholarships = [...bundle.entries];
-
-    let profileData = null;
-    let matchProfile = null;
-    let originalProfile = null;
-    /** Owner/admin-verified profile whose PRIVATE saved-university list may steer ordering. */
-    let personalisedProfileId: number | null = null;
-    if (profileIdStr) {
-      const pId = Number(profileIdStr);
-      // Personalised matching reads private profile data (GPA, scores,
-      // degree), so only the owner — or an admin — gets it. Anyone else
-      // silently receives the public, unpersonalised list.
-      const auth = await authenticate(req);
-      if (Number.isSafeInteger(pId) && pId > 0 && auth.ok && (auth.session.profile.id === pId || auth.session.isAdmin)) {
-        const cached = await getCachedProfileForMatching(pId);
-        if (cached) {
-          profileData = cached.profileData;
-          matchProfile = cached.matchProfile;
-          originalProfile = cached.chancingProfile;
-          personalisedProfileId = pId;
-        }
-      }
-    }
+    // The public catalogue is independent of the session. Resolve ownership
+    // before any private matches or saved-university reads.
+    const pId = Number(profileIdStr);
+    const [bundle, owner] = await Promise.all([
+      getCachedScholarshipsBundle(),
+      (async () => {
+        if (!Number.isSafeInteger(pId) || pId <= 0) return null;
+        const auth = await authenticate(req);
+        if (!auth.ok || (auth.session.profile.id !== pId && !auth.session.isAdmin)) return null;
+        return getCachedProfileForMatching(pId);
+      })(),
+    ]);
+    let allScholarships = bundle.entries;
+    const profileData = owner?.profileData ?? null;
+    const matchProfile = owner?.matchProfile ?? null;
+    const originalProfile = owner?.chancingProfile ?? null;
+    const personalisedProfileId = owner ? pId : null;
 
     if (searchParams.get("saved") === "1") {
       if (personalisedProfileId == null) {
@@ -188,10 +180,13 @@ async function readPage(req: Request) {
     const today = todayYmd(now);
     const fingerprint = profileMatchFingerprint(matchProfile);
     const computeFit: typeof calculateScholarshipMatch = (profile, award) =>
-      memoizeMatch("scholarship-fit", fingerprint, award.id, { ...award }, () => calculateScholarshipMatch(profile, award));
+      memoizeMatch("scholarship-fit", fingerprint, award.id, scholarshipMatchFields(award), () => calculateScholarshipMatch(profile, award));
     const assessmentFor = (row: (typeof allScholarships)[number]) =>
       matchProfile && originalProfile && row.verificationStatus === "verified"
-        ? scholarshipAssessment(matchProfile, originalProfile, row, bundle.facts.get(row.id) ?? [], today, computeFit)
+        ? scholarshipAssessment(
+          matchProfile, originalProfile, row, bundle.facts.get(row.id) ?? [], today, computeFit,
+          catalogueAcademics(bundle.facts.get(row.id), { degreeLevel: matchProfile.degreeLevel }, today),
+        )
         : null;
 
     if (searchParams.get("summary") === "match-count") {
@@ -260,7 +255,13 @@ async function readPage(req: Request) {
     let unisById: Map<number, UniversityData> | null = null;
     if (matchProfile && allScholarships.some((s) => s.universityId != null)) {
       const uniBundle = await getCachedUniversitiesBundle();
-      unisById = new Map(uniBundle.unis.map(uni => [uni.id, toUniversityData(uni, uniBundle.facts.get(uni.id), { degreeLevel: matchProfile?.degreeLevel })]));
+      const linked = new Set(allScholarships.map(s => s.universityId));
+      unisById = new Map();
+      for (const uni of uniBundle.unis) {
+        if (!linked.has(uni.id)) continue;
+        const requirements = catalogueAcademics(uniBundle.facts.get(uni.id), { degreeLevel: matchProfile.degreeLevel }, today);
+        unisById.set(uni.id, toUniversityDataFromRequirements(uni, requirements));
+      }
     }
     const uniMatchMemo = new Map<number, number | null>();
     const universityMatchFor = (universityId: number | null): number | null => {
@@ -269,63 +270,54 @@ async function readPage(req: Request) {
       const uni = unisById?.get(universityId);
       // An award linked to a university that is not in the catalogue has no
       // university part — it is not scored as a zero.
-      const fit = uni ? calculateUniversityMatch(matchProfile, uni) : null;
+      const fit = uni ? memoizeMatch("fit", fingerprint, uni.id, uni as unknown as Record<string, unknown>,
+        () => calculateUniversityMatch(matchProfile, uni)) : null;
       const score = fit && hasUniversityMatchEvidence(fit.breakdown) ? fit.matchScore : null;
       uniMatchMemo.set(universityId, score);
       return score;
     };
 
-    const mapped = allScholarships.map((s) => {
-      const isVerified = s.verificationStatus === "verified";
-      // The cached catalogue already suppresses unverified money, dates and links.
-      const assessment = assessmentFor(s);
-      const academics = assessment?.academic;
-      const matchInfo = assessment?.fit;
+    const effectiveSort = !profileData && (sortBy === "fit" || sortBy === "requirements") ? "deadline" : sortBy;
+    const byRelevance = effectiveSort === "relevance";
+    const needAssessment = wantFacets || byRelevance || effectiveSort === "fit" || effectiveSort === "requirements" ||
+      filters.fit.length > 0 || filters.chance.length > 0;
+    type Award = (typeof allScholarships)[number];
+    function assess(row: Award) {
+      const assessment = assessmentFor(row);
       const matchScore = assessment?.matchScore ?? null;
-      const statusInfo = withStatus(s, locale, now);
-      const window = scholarshipWindow(s, statusInfo.computedStatus, today);
       const chanceBucket: ChanceBucket | null = matchProfile ? assessment?.bucket ?? "unknown" : null;
-      const universityFit = isVerified ? universityMatchFor(s.universityId) : null;
+      return { assessment, matchScore, chanceBucket };
+    }
+    function relevanceFor(s: Award, fit: ReturnType<typeof assess>) {
+      const universityFit = s.verificationStatus === "verified" ? universityMatchFor(s.universityId) : null;
       const relevance = combinedRelevance({
-        fit: matchScore, university: universityFit, chance: chanceBucket === "unknown" ? null : chanceBucket,
+        fit: fit.matchScore, university: universityFit, chance: fit.chanceBucket === "unknown" ? null : fit.chanceBucket,
       });
-      const src = sourceMap.get(s.id) || null;
-      // Saved-university coverage (Module 1) — empty refs means no private
-      // saved list was available, and every flag below stays honestly false.
-      const cov = savedUniRefs.length > 0 ? evaluateScholarshipForSavedUnis({...s,catalogueFacts:bundle.facts?.get(s.id)??[]}, savedUniRefs) : null;
+      const cov = savedUniRefs.length ? evaluateScholarshipForSavedUnis({
+        ...s, catalogueFacts: bundle.facts.get(s.id) ?? [],
+      }, savedUniRefs) : null;
+      return { cov, universityFit, relevanceScore: relevance.score };
+    }
+
+    // Carry only what filtering and ordering need. On deadline, title and
+    // amount views without personal facets, assessment can wait for the page.
+    const mapped = allScholarships.map(award => {
+      const computedStatus = computeScholarshipStatus(award, now);
+      const dates = scholarshipWindow(award, computedStatus, today);
+      const fit = needAssessment ? assess(award) : null;
+      const relevant = byRelevance && fit ? relevanceFor(award, fit) : null;
+      const matchScore = fit?.matchScore ?? null;
       return {
-        ...s,
-        ...window,
-        checkedRequirements: assessment?.checked ?? 0,
-        eligibilityChecks: assessment?.checks ?? [],
-        eligibilityBasis: assessment?.eligibilityBasis ?? null,
-        requirementFacts: Object.entries(academics?.evidence ?? {}).flatMap(([fieldKey, fact]) =>
-          fact.isOfficialMinimum ? [{ ...fact, fieldKey }] : []
-        ),
-        coverageAssessment:cov,
-        coverageState:cov?.coverageState??"unknown",
-        coveredUniversities: cov?.coveredUniNames ?? [],
-        coversSavedUni: cov?.coversSavedUni ?? false,
-        isFullForSavedUni: cov?.isFullForSavedUni ?? false,
-        isFullCoverage: cov ? cov.isFullCoverage : false,
-        covTier: cov ? coverageTier(cov) : 0,
-        matchScore,
-        fitVersion: CATALOGUE_FIT_VERSION,
-        isEligible: chanceBucket === "meets" ? true : chanceBucket === "below" ? false : null,
-        matchReasons: translateReasons(locale, "scholarship", matchInfo?.reasonDetails, matchInfo?.reasons),
-        matchIssues: translateReasons(locale, "scholarship", matchInfo?.issueDetails, matchInfo?.potentialIssues),
-        matchBreakdown: matchInfo?.breakdown ?? null,
-        // Personal filters read these two; the browser also shows them.
-        chanceBucket,
-        fitBucket: fitBucket(matchScore),
-        universityMatchScore: universityFit,
-        relevanceScore: relevance.score,
-        computedStatus: statusInfo.computedStatus,
-        statusLabel: statusInfo.statusLabel,
-        expectedLabel: statusInfo.expectedLabel,
-        sourceUrl: isVerified ? (safeAcademicLink(src?.sourceUrl) ?? safeAcademicLink(s.sourceUrl)) : null,
-        sourceTitle: isVerified ? (src?.sourceTitle ?? null) : null,
-        sourceLastVerifiedAt: isVerified ? (src?.lastVerifiedAt ?? null) : null,
+        award, fit, relevant, dates, computedStatus,
+        id: award.id, title: award.title, country: award.country,
+        degreeLevels: award.degreeLevels, coverageType: award.coverageType,
+        meritBased: award.meritBased, financialNeedBased: award.financialNeedBased,
+        opensOn: dates.opensOn, closesOn: dates.closesOn,
+        checkedRequirements: fit?.assessment?.checked ?? 0,
+        chanceBucket: fit?.chanceBucket ?? null,
+        matchScore, fitBucket: fitBucket(matchScore),
+        covTier: relevant?.cov ? coverageTier(relevant.cov) : 0,
+        relevanceScore: relevant?.relevanceScore ?? null,
       };
     });
 
@@ -367,7 +359,7 @@ async function readPage(req: Request) {
     const semanticScores = new Map<number, number>();
     if (sortBy === "relevance" && search && search.length >= 4 && results.length > 1) {
       try {
-        const candidates = results.slice(0, 63).map((row) => [row.title, row.provider, row.country, row.description].filter(Boolean).join(". "));
+        const candidates = results.slice(0, 63).map((row) => [row.title, row.award.provider, row.country, row.award.description].filter(Boolean).join(". "));
         for (const item of await rankSemanticTexts(search, candidates, { profileId: personalisedProfileId, timeoutMs: 3_500, limit: candidates.length })) {
           const row = results[item.index];
           if (row) semanticScores.set(row.id, item.similarity);
@@ -377,7 +369,6 @@ async function readPage(req: Request) {
       }
     }
 
-    const effectiveSort = !profileData && (sortBy === "fit" || sortBy === "requirements") ? "deadline" : sortBy;
     const byRequirements = (a: (typeof results)[number], b: (typeof results)[number]) =>
       requirementRank[a.chanceBucket ?? "unknown"] - requirementRank[b.chanceBucket ?? "unknown"];
     results.sort((a, b) => {
@@ -390,7 +381,7 @@ async function readPage(req: Request) {
           return byRequirements(a, b) || b.checkedRequirements - a.checkedRequirements ||
             compareScholarshipDeadlines(a, b);
         case "amount":
-          return compareScore(publishedYearlyScholarshipUsd(a), publishedYearlyScholarshipUsd(b)) ||
+          return compareScore(publishedYearlyScholarshipUsd(a.award), publishedYearlyScholarshipUsd(b.award)) ||
             compareScholarshipDeadlines(a, b);
         case "title":
           return a.title.localeCompare(b.title) || a.id - b.id;
@@ -424,14 +415,50 @@ async function readPage(req: Request) {
     // Paginate after filtering and sorting.
     // Rows are localized LAST — every filter above ran on canonical English
     // data, so canonical dropdown values like "Full Tuition" never break.
-    // `covTier` is an internal ordering key — the payload carries the honest
-    // booleans (`coversSavedUni`, `isFullForSavedUni`) instead. It is stripped
-    // for every row; the translation then runs on the PAGE only (translating
-    // the whole catalogue to return 24 rows was wasted work).
-    const visible = results.map(({ covTier: _covTier, ...row }) => row);
-    if(search)observeSearch("scholarship",search,visible.length);
-    const paginated = paginatedPayload("scholarships", visible, searchParams);
-    const pageRows = paginated.scholarships as typeof visible;
+    if (search) observeSearch("scholarship", search, results.length);
+    const paginated = paginatedPayload("scholarships", results, searchParams);
+    const pageRows = (paginated.scholarships as typeof results).map(({ award: s, fit, relevant, dates, computedStatus }) => {
+      const isVerified = s.verificationStatus === "verified";
+      const evaluated = fit ?? assess(s);
+      const { assessment, matchScore, chanceBucket } = evaluated;
+      const academics = assessment?.academic;
+      const matchInfo = assessment?.fit;
+      const { universityFit, cov, relevanceScore } = relevant ?? relevanceFor(s, evaluated);
+      const src = sourceMap.get(s.id) || null;
+      return {
+        ...s,
+        ...dates,
+        checkedRequirements: assessment?.checked ?? 0,
+        eligibilityChecks: assessment?.checks ?? [],
+        eligibilityBasis: assessment?.eligibilityBasis ?? null,
+        requirementFacts: Object.entries(academics?.evidence ?? {}).flatMap(([fieldKey, fact]) =>
+          fact.isOfficialMinimum ? [{ ...fact, fieldKey }] : []
+        ),
+        coverageAssessment:cov,
+        coverageState:cov?.coverageState??"unknown",
+        coveredUniversities: cov?.coveredUniNames ?? [],
+        coversSavedUni: cov?.coversSavedUni ?? false,
+        isFullForSavedUni: cov?.isFullForSavedUni ?? false,
+        isFullCoverage: cov ? cov.isFullCoverage : false,
+        matchScore,
+        fitVersion: CATALOGUE_FIT_VERSION,
+        isEligible: chanceBucket === "meets" ? true : chanceBucket === "below" ? false : null,
+        matchReasons: translateReasons(locale, "scholarship", matchInfo?.reasonDetails, matchInfo?.reasons),
+        matchIssues: translateReasons(locale, "scholarship", matchInfo?.issueDetails, matchInfo?.potentialIssues),
+        matchBreakdown: matchInfo?.breakdown ?? null,
+        // Personal filters read these two; the browser also shows them.
+        chanceBucket,
+        fitBucket: fitBucket(matchScore),
+        universityMatchScore: universityFit,
+        relevanceScore,
+        computedStatus,
+        statusLabel: statusLabel(computedStatus, locale),
+        expectedLabel: expectedPeriodLabel(s, locale),
+        sourceUrl: isVerified ? (safeAcademicLink(src?.sourceUrl) ?? safeAcademicLink(s.sourceUrl)) : null,
+        sourceTitle: isVerified ? (src?.sourceTitle ?? null) : null,
+        sourceLastVerifiedAt: isVerified ? (src?.lastVerifiedAt ?? null) : null,
+      };
+    });
     // §4: funding facts carry the same field-level evidence envelope. An
     // amount without a verified official source stays `legacy_unknown`; it is
     // never presented as a guaranteed stipend or an official minimum.
@@ -468,7 +495,13 @@ async function readPage(req: Request) {
       ...(groupBy !== "none" ? { groupBy } : {}),
     });
   } catch (error) {
-    console.error("GET /api/scholarships error:", error);
-    return privateNoStoreJson({ error: "Failed to fetch scholarships" }, { status: 500 });
+    const diagnostic = reportReadFailure("scholarships GET", error);
+    const response = privateNoStoreJson(
+      { error: "Scholarship data is temporarily unavailable. Please try again shortly.", code: "data_unavailable" },
+      { status: 503 },
+    );
+    response.headers.set("X-Request-Id", diagnostic.requestId);
+    response.headers.set("X-Failure-Class", diagnostic.category);
+    return response;
   }
 }

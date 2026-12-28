@@ -23,7 +23,8 @@ import { evaluateApplicantRequirementGroup, evaluateRequirementGroup } from "../
 import { paginateArray } from "../src/lib/pagination";
 import { practiceKind, practicePercent } from "../src/lib/practiceExams";
 import { textFilter } from "../src/lib/searchText";
-import { searchUniversities, catalogueFilter } from "../src/lib/catalogueQuery";
+import { catalogueAcademics } from "../src/lib/catalogueAcademics";
+import { searchUniversities, catalogueFilter, universitySuggestions, searchAwards } from "../src/lib/catalogueQuery";
 import { prioritizeInstitutionName } from "../src/lib/catalogueSearch";
 import { withScopedDetailRequirements } from "../src/lib/universityDetailRequirements";
 import type { CatalogueFact } from "../src/lib/evidencePolicy";
@@ -118,6 +119,51 @@ check("institution codes exclude incidental text, including cached programme nam
   assert.equal(textFilter("MIT")("MIT-Sloan"), true);
   assert.equal(catalogueFilter("MIT grant")(["RMIT scholarship"]), false);
   assert.equal(catalogueFilter("MIT grant")(["MIT scholarship"]), true);
+});
+
+check("quick suggestions keep exact matches, visibility and spelling fallback independent", () => {
+  const schools = [
+    ...Array.from({ length: 6 }, (_, i) => ({ id: i + 1, name: "MIT Centre " + i, country: "Canada" })),
+    { id: 7, name: "Massachusetts Institute of Technology", shortName: "MIT", country: "United States", city: "Cambridge" },
+    { id: 8, name: "MIT", country: "Canada", isActive: false },
+    { id: 9, name: "University of Chicago", country: "United States", city: "Chicago" },
+  ];
+  const ids = (q: string, eligible?: number[]) =>
+    universitySuggestions(schools, q, eligible && new Set(eligible)).map(row => row.id);
+  assert.deepEqual(ids("m.i.t."), [7], "exact names can appear after the first five prefixes");
+  assert.deepEqual(ids("mit", [2, 5, 8]), [2, 5]);
+  assert.deepEqual(ids("mit", []), []);
+  assert.deepEqual(ids("centre"), [1, 2, 3, 4, 5]);
+  assert.deepEqual(ids("Chciago"), [9]);
+  assert.equal(universitySuggestions(schools, "Chciago")[0].correction, true);
+  assert.deepEqual(ids("M"), []);
+  assert.deepEqual(ids("MIT"), [7]);
+  const edited = schools.map(row => row.id === 7 ? { ...row, shortName: "RIT" } : row);
+  assert.deepEqual(universitySuggestions(edited, "RIT").map(row => row.id), [7]);
+  const awards = [{ title: "Chicago scholarship", country: "United States", provider: "Test Foundation" }];
+  assert.deepEqual(searchAwards(awards, "Chciago"), awards);
+  assert.deepEqual(searchAwards([{ ...awards[0], title: "London award" }], "Chciago"), []);
+});
+
+check("snapshot academics separate degrees, admission scopes, UTC days and editorial corrections", () => {
+  const day = "2026-12-20";
+  const facts: CatalogueFact[] = [{
+    entityType: "university", entityId: 1, fieldKey: "min_ielts", valueType: "official_requirement",
+    verificationStatus: "verified", degreeLevel: "Bachelor", sourceUrl: "https://example.edu/admissions",
+    publisherOfficial: true, verifiedAt: "2026-11-26", valueNumeric: 7, unit: "9",
+  }];
+  const context = { degreeLevel: "Bachelor" };
+  const first = catalogueAcademics(facts, context, day);
+  assert.equal(first.summary.ielts?.single, 7);
+  assert.equal(catalogueAcademics(facts, context, day), first);
+  assert.equal(catalogueAcademics(facts, { degreeLevel: "Master" }, day).summary.ielts, null);
+  assert.notEqual(catalogueAcademics(facts, { ...context, applicantScope: "Visiting" }, day), first);
+  assert.notEqual(catalogueAcademics(facts, { ...context, admissionCycle: "2027" }, day), first);
+  assert.notEqual(catalogueAcademics(facts, context, "2026-12-21"), first);
+  const edited = [{ ...facts[0], valueNumeric: 6.5 }];
+  assert.equal(catalogueAcademics(edited, context, day).summary.ielts?.single, 6.5);
+  assert.equal(first.summary.ielts?.single, 7);
+  assert.equal(catalogueAcademics([], context, day).summary.ielts, null);
 });
 
 check("test plans group practice labels without treating unrelated tests as SAT", () => {

@@ -93,8 +93,18 @@ export default async function ScholarshipsPage({
     const coverage = catalogueParam(params, "coverage", 20);
     const status = catalogueParam(params, "status", 20);
     countries = [...new Set(bundle.entries.map((scholarship) => scholarship.country))].sort();
-    const candidates = bundle.entries.map((row) => ({ ...row, ...scholarshipBrowsingWindow(row, now) })).filter((row) => {
-      const matchesStatus = !status || row.computedStatus === status;
+    // Keep the original snapshot rows through search. Deadline windows are
+    // request-local because an exact closing time can change within a day.
+    const windows = new Map<number, ReturnType<typeof scholarshipBrowsingWindow>>();
+    function datesFor(row: (typeof bundle.entries)[number]) {
+      const cached = windows.get(row.id);
+      if (cached) return cached;
+      const dates = scholarshipBrowsingWindow(row, now);
+      windows.set(row.id, dates);
+      return dates;
+    }
+    const candidates = bundle.entries.filter(row => {
+      const matchesStatus = !status || datesFor(row).computedStatus === status;
       const category = row.coverageType.trim().toLowerCase();
       const matchesCoverage = !coverage || (
         coverage === "full" ? category === "full funding"
@@ -106,11 +116,11 @@ export default async function ScholarshipsPage({
         (!country || countriesMatch(row.country, country)) &&
         (!degree || parseScholarshipDegreeLevels(row.degreeLevels).some((level) => supportsDegreeLevel(level, degree)));
     });
-    const found = searchAwards(candidates, search);
+    const found = searchAwards(candidates, search).map(award => ({ id: award.id, award, ...datesFor(award) }));
     groups = roundGroups(found.map(row => row.computedStatus), locale);
     const page = paginateArray(found.sort(compareScholarshipDeadlines), requestedPage, ITEMS_PER_PAGE);
     ({ page: currentPage, totalPages, total: totalItems } = page);
-    rows = page.items.map((scholarship) => ({
+    rows = page.items.map(({ award: scholarship, computedStatus, closesOn }) => ({
       id: scholarship.id,
       title: scholarship.title,
       provider: scholarship.provider,
@@ -118,9 +128,9 @@ export default async function ScholarshipsPage({
       coverage_type: scholarship.coverageType,
       amount_usd_value: resolvedUsdScholarshipAmount(scholarship),
       award_period: scholarship.awardPeriod,
-      action: scholarshipOfficialAction(scholarship),
-      deadline_date: scholarship.closesOn,
-      state: scholarship.computedStatus,
+      action: scholarshipOfficialAction({ ...scholarship, computedStatus }),
+      deadline_date: closesOn,
+      state: computedStatus,
     }));
   } catch (error) {
     // Keep database/provider details out of the public response and logs.

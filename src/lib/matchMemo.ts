@@ -1,15 +1,9 @@
 /**
  * Per-process memo for fit ("match") and positioning ("chance") scores.
  *
- * WHY
- * ---
- * `/api/universities` scores the **whole filtered catalogue** on every request,
- * not just the page it returns: `calculateUniversityMatch` for each row and
- * `evaluateUniversityAndProgramChance` for each row (5-layer positioning engine,
- * QS benchmark lookup, cohort maths). A student typing in the search box sends a
- * request per keystroke, and every one of them recomputes hundreds of scores that
- * cannot have changed — the profile has not changed, the university has not
- * changed.
+ * A profile order may require scoring every filtered school. Rank, tuition
+ * and name orders can score only the visible page. The same student can
+ * move between them without recalculating unchanged scores.
  *
  * KEY
  * ---
@@ -55,6 +49,17 @@ function store(): Store {
   return g[MEMO_KEY]!;
 }
 
+// Only register fresh, flat snapshots created here. Generic memo callers
+// (including frozen wrappers with mutable children) keep the normal digest.
+const flatDigests = new WeakMap<object, string>();
+export function prepareMatchInput<T extends object>(input: T): Readonly<T> {
+  const snapshot = Object.freeze({ ...input });
+  if (Object.values(snapshot).every(value => value == null || typeof value !== "object")) {
+    flatDigests.set(snapshot, digestEntity(snapshot as Record<string, unknown>));
+  }
+  return snapshot;
+}
+
 /** FNV-1a over the entity's score-relevant values. */
 function digestEntity(entity: Record<string, unknown>): string {
   let hash = 0x811c9dc5;
@@ -96,7 +101,7 @@ export function memoizeMatch<T>(
   if (MAX_ENTRIES === 0 || TTL_MS === 0) return compute();
   // No profile → every visitor shares one bucket, and the result would be the
   // "no profile" answer only. Still correct, and cheap.
-  const key = `${kind}|${profileFingerprint}|${String(entityId ?? "")}|${digestEntity(entity)}`;
+  const key = `${kind}|${profileFingerprint}|${String(entityId ?? "")}|${flatDigests.get(entity) ?? digestEntity(entity)}`;
   const cache = store();
   const now = Date.now();
 

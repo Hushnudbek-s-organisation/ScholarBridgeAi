@@ -130,8 +130,9 @@ check("source-linked ranks preserve ties and bands and reject contradictory valu
 check("the public profile links its displayed QS rank to the source", () => {
   const text = source("src/app/universities/[id]/page.tsx");
   assert.match(text, /bundle\?\.qsRankings\.get\(u\.id\)/);
-  assert.match(text, /href=\{qsPosition\.sourceUrl\}/);
-  assert.match(text, /QS \{qsPosition\.year\} \{qsPosition\.label\}/);
+  // The compact badge shows the rank first. Both values must be inside
+  // the same link to the source for that edition.
+  assert.match(text, /href=\{qsPosition\.sourceUrl\}[^>]*>\s*<Trophy[^>]*\/>\s*\{qsPosition\.label\} · QS \{qsPosition\.year\}\s*<\/a>/);
 });
 
 check("the chancing screens cannot fall back to an undated stored rank", () => {

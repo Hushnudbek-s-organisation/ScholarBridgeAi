@@ -7,6 +7,7 @@ import { subjectAffinity } from "@/lib/subjectAffinity";
 import { catalogueTuition } from "@/lib/catalogueTuition";
 import { safeAcademicLink, selectUniversityCardSummary } from "@/lib/universityCardSummary";
 import {resolveAcademicRequirements} from "@/lib/universityDetailRequirements";
+import { catalogueAcademics } from "@/lib/catalogueAcademics";
 import {EvidenceNote} from "@/components/EvidenceNote";
 import type { Metadata } from "next";
 import { PublicCatalogLink as Link } from "@/components/PublicCatalogLink";
@@ -100,15 +101,25 @@ export default async function UniversitiesPage({
     const maxTuition = maxTuitionValue === "" ? null : Number(maxTuitionValue);
     const maxIelts = ieltsValue === "" ? null : Number(ieltsValue);
     const fields = (id: number) => bundle.programFieldsByUni.get(id) ?? [];
+    const majorScores = new Map<string, number>();
+    function matchesMajor(field: string) {
+      let score = majorScores.get(field);
+      if (score == null) {
+        score = subjectAffinity([major], field).score;
+        majorScores.set(field, score);
+      }
+      return score > 0;
+    }
     const found = searchUniversities(active, search, bundle).filter((row) => (
       (!country || countriesMatch(row.country, country)) &&
       (!degree || supportsDegreeLevel(row.degreeLevel, degree)) &&
-      (!major || [row.programMajor, ...fields(row.id)].some((field) => field && subjectAffinity([major], field).score > 0)) &&
+      (!major || [row.programMajor, ...fields(row.id)].some((field) => field && matchesMajor(field))) &&
       (!qsYear || bundle.qsRankings.get(row.id)?.year === qsYear)
     ));
     type Candidate = (typeof found)[number];
     const tuitionFor = (u: Candidate) => catalogueTuition(u, bundle.cardEvidence.programmes.get(u.id) ?? [], degree, major);
-    const academicsFor = (u: Candidate) => resolveAcademicRequirements(bundle.facts.get(u.id) ?? [], { degreeLevel: degree || null });
+    const day = new Date().toISOString().slice(0, 10);
+    const academicsFor = (u: Candidate) => catalogueAcademics(bundle.facts.get(u.id), { degreeLevel: degree || null }, day);
     const projected = found.map((university) => ({
       university,
       rank: bundle.qsRankings.get(university.id) ?? null,
