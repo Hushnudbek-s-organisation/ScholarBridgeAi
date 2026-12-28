@@ -1,7 +1,7 @@
 import type copy from "./flight-copy.json";
 
 type Labels = (typeof copy)["en"];
-type Destination = { name: string; href: string; category: "school" | "all" | "award" };
+type Destination = { name: string; href: string; category: "school" | "all" | "award" | "example" };
 
 function destinations(rows: unknown, query: string, labels: Labels) {
   const choices: Destination[] = [];
@@ -83,6 +83,10 @@ export function mountFlightSearch(root: HTMLElement, signal: AbortSignal, labels
       option.textContent = name;
       return option;
     }));
+    const preview = choices[0]?.category === "example";
+    list.toggleAttribute("data-examples", preview);
+    list.setAttribute("aria-label", preview ? labels().quick_title : labels().search_choices);
+    if (preview) list.dataset.heading = labels().quick_title;
     const opening = list.hidden;
     list.hidden = false;
     list.scrollTop = 0;
@@ -90,10 +94,23 @@ export function mountFlightSearch(root: HTMLElement, signal: AbortSignal, labels
     input.setAttribute("aria-expanded", "true");
   }
 
+  function examples() {
+    const copy = labels();
+    // Real catalogue links, without a lookup or any personal search history.
+    show([
+      { name: copy.quick_cs, href: "/universities?" + new URLSearchParams({ search: copy.quick_cs }), category: "example" },
+      { name: copy.quick_global, href: "/scholarships?coverage=full", category: "example" },
+      { name: copy.quick_location, href: "/universities?country=Germany", category: "example" },
+      { name: copy.quick_tech, href: "/universities?search=ETH+Zurich", category: "example" },
+      { name: copy.quick_nus, href: "/universities?search=NUS", category: "example" },
+    ]);
+  }
+
   function lookup() {
     cancelLookup();
     const query = input.value.trim();
-    if (composing || !query) return close();
+    if (composing) return close();
+    if (!query) return examples();
     // Keep both submit destinations available on slow/offline connections.
     show(destinations([], query, labels()));
     if (query.length < 2) return;
@@ -125,7 +142,7 @@ export function mountFlightSearch(root: HTMLElement, signal: AbortSignal, labels
   input.addEventListener("compositionend", () => { composing = false; lookup(); }, { signal });
   input.addEventListener("input", lookup, { signal });
   input.addEventListener("click", () => {
-    if (list.hidden && input.value.trim()) lookup();
+    if (list.hidden) lookup();
   }, { signal });
   input.addEventListener("focus", lookup, { signal });
   input.addEventListener("keydown", event => {

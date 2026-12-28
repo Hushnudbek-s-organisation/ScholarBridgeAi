@@ -17,7 +17,7 @@ test("the first HTML contains localized calculator results without waiting for s
       await expect(page.locator("#liveMatchList .match-row")).toHaveCount(3);
       await expect(page.locator("#liveFitScore")).toHaveText("92%");
       await expect(page.locator("#inlineFitText")).toHaveText("92%");
-      await expect(page.locator("#budgetValLabel")).toHaveText(`≤ $8k/${copy[locale].budget_unit}`);
+      await expect(page.locator("#budgetValLabel")).toHaveText(copy[locale].budget_line.replace("{n}", "8"));
       await expect(page.locator("#workspace .window-action")).toHaveCount(6);
       await expect(page.locator("#workspace .window-action").first()).toContainText(copy[locale].tools_dashboard);
       const map = page.locator(".hero-map");

@@ -39,7 +39,7 @@
         <button type="button" class="lang-btn" data-lang="en">EN</button>
         <button type="button" class="lang-btn" data-lang="ru">RU</button>
       </div>
-      <button class="flight-theme" type="button" data-flight-theme aria-label="Switch theme">
+      <button class="flight-theme" type="button" data-flight-theme data-i18n-aria="theme_label" aria-label="Switch theme">
         <svg aria-hidden="true" class="flight-icon theme-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.4 1.4M17.6 17.6 19 19M5 19l1.4-1.4M17.6 6.4 19 5"/></svg><svg aria-hidden="true" class="flight-icon theme-moon" viewBox="0 0 24 24"><path d="M20.9 13.1A9 9 0 1 1 10.9 3a7.3 7.3 0 0 0 10 10.1z"/></svg>
       </button>
       <button class="flight-sign-in flight-sign-in-desktop" type="submit" form="flight-access" data-flight-sign-in>Sign in</button>
@@ -200,7 +200,7 @@
               <label class="slider-item">
                 <span class="slider-meta">
                   <span data-i18n="c1_budget_lbl"></span>
-                  <strong id="budgetValLabel">≤ $8k/yil</strong>
+                  <strong id="budgetValLabel"></strong>
                 </span>
                 <input type="range" class="glass-slider" id="budgetSlider" min="0" max="25" step="1" value="8" data-i18n-aria="aria_budget" aria-label="Budget" />
               </label>
@@ -224,22 +224,60 @@
         </div>
       </div>
 
-      <div class="giant-ticker-mask" data-offscreen aria-hidden="true">
-        <div class="giant-ticker-track">
-          <span class="giant-ticker-item">TU Munich <strong data-i18n="ticker_universities">UNIVERSITIES</strong></span>
-          <span class="giant-ticker-item">Stipendium Hungaricum <strong data-i18n="ticker_scholarships">SCHOLARSHIPS</strong></span>
-          <span class="giant-ticker-item">ETH Zurich <strong data-i18n="ticker_universities">UNIVERSITIES</strong></span>
-          <span class="giant-ticker-item">NUS Singapore <strong data-i18n="ticker_programmes">PROGRAMMES</strong></span>
-          <span class="giant-ticker-item">KAIST Korea <strong>GKS</strong></span>
-          <span class="giant-ticker-item">DAAD Germany <strong data-i18n="ticker_funding">FUNDING</strong></span>
-          <span class="giant-ticker-item">TU Munich <strong data-i18n="ticker_universities">UNIVERSITIES</strong></span>
-          <span class="giant-ticker-item">Stipendium Hungaricum <strong data-i18n="ticker_scholarships">SCHOLARSHIPS</strong></span>
-          <span class="giant-ticker-item">ETH Zurich <strong data-i18n="ticker_universities">UNIVERSITIES</strong></span>
-          <span class="giant-ticker-item">NUS Singapore <strong data-i18n="ticker_programmes">PROGRAMMES</strong></span>
-          <span class="giant-ticker-item">KAIST Korea <strong>GKS</strong></span>
-          <span class="giant-ticker-item">DAAD Germany <strong data-i18n="ticker_funding">FUNDING</strong></span>
+      <section class="route-directory" aria-labelledby="route-heading">
+        <h2 class="flight-kicker" id="route-heading">
+          <svg class="flight-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/></svg>
+          <span data-i18n="passport_label"></span>
+        </h2>
+        <div class="route-list">
+          <article class="route-pass pass-de">
+            <div class="route-view">
+              <div>
+                <span class="route-city"><b aria-hidden="true">DE</b><span data-i18n="destination_muc"></span></span>
+                <h3 data-i18n="destination_de"></h3>
+              </div>
+              <svg class="city-etching" aria-hidden="true" width="150" height="88" viewBox="0 0 150 88" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.55">
+                <circle cx="115" cy="35" r="25" fill="currentColor" opacity=".14" stroke="none"/>
+                <path d="M2 68 32 46l14 12 22-19 19 16 19-22 43 35" opacity=".25"/>
+                <path d="M4 72h12V60l8-6 8 6v12h4V43l6-10 6 10v29h5V30h11v42m-12-42h13v-5c0-5-5-6-6.5-11-2 5-6.5 6-6.5 11zm6.5-16V8m-3 3h6M64 42l14-10 14 10M64 52h28m0 20V30h11v42M91 30h13v-5c0-5-5-6-6.5-11-2 5-6.5 6-6.5 11zm6.5-16V8m-3 3h6M109 72V58l10-8 9 8v14h19M14 72h110M59 36v8m38-8v8M73 72v-8a5 5 0 0 1 10 0v8M78 40v5m-9 13v3m18-3v3M42 50v5m-18 7v3m95-6v4M39 81h70m5 0h10"/>
+              </svg>
+            </div>
+            <a href="/universities?search=TUM"><span data-i18n="passport_uni"></span><strong>TUM</strong><svg aria-hidden="true" class="flight-icon" viewBox="0 0 24 24"><path d="M5 19 19 5M5 5h14v14"/></svg></a>
+            <a href="/scholarships?search=DAAD"><span data-i18n="passport_grant"></span><strong>DAAD</strong><svg aria-hidden="true" class="flight-icon" viewBox="0 0 24 24"><path d="M5 19 19 5M5 5h14v14"/></svg></a>
+          </article>
+          <article class="route-pass pass-hu">
+            <div class="route-view">
+              <div>
+                <span class="route-city"><b aria-hidden="true">HU</b><span data-i18n="destination_bud"></span></span>
+                <h3 data-i18n="destination_hu"></h3>
+              </div>
+              <svg class="city-etching" aria-hidden="true" width="150" height="88" viewBox="0 0 150 88" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.55">
+                <circle cx="47" cy="35" r="25" fill="currentColor" opacity=".14" stroke="none"/>
+                <path d="M2 72h144M9 72V50l4-12 4 12v22M17 57l15-7 11 5V39l4-12 4 12v33m-2-19 10-8V33m31 12 10 8V39l4-12 4 12v33m0-16 11-7 15 8m0 15V50l4-12 4 12v22M56 46h38l-5-7c0-14-13-15-14-25-2 10-14 11-14 25zm19-32V6m-3 4h6M60 46v25m30-25v25m-21 0V59l6-7 6 7v12m-59-9h16m73 0h18M28 55v4m91-5v4M12 77h47m8 0h32m8 0h20m-96 5h55m12 0h26"/>
+                <path d="M33 45v-9m88 9v-9M51 33l7-9m34 0 7 9" opacity=".5"/>
+              </svg>
+            </div>
+            <a href="/universities?search=BME"><span data-i18n="passport_uni"></span><strong>BME</strong><svg aria-hidden="true" class="flight-icon" viewBox="0 0 24 24"><path d="M5 19 19 5M5 5h14v14"/></svg></a>
+            <a href="/scholarships?search=Stipendium+Hungaricum"><span data-i18n="passport_grant"></span><strong>Stipendium Hungaricum</strong><svg aria-hidden="true" class="flight-icon" viewBox="0 0 24 24"><path d="M5 19 19 5M5 5h14v14"/></svg></a>
+          </article>
+          <article class="route-pass pass-kr">
+            <div class="route-view">
+              <div>
+                <span class="route-city"><b aria-hidden="true">KR</b><span data-i18n="destination_dae"></span></span>
+                <h3 data-i18n="destination_kr"></h3>
+              </div>
+              <svg class="city-etching" aria-hidden="true" width="150" height="88" viewBox="0 0 150 88" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.55">
+                <circle cx="116" cy="35" r="25" fill="currentColor" opacity=".14" stroke="none"/>
+                <path d="M3 59q16-13 25-13l21-18 25 14 30-20 15 14 29 12" opacity=".3"/>
+                <path d="M3 73h144M30 72l7-32h7l8 32M26 39h30l-4-7H30zm4-7 3-6h17l2 6M41 25V8m-6 21 2 3m10-3-2 3M35 48l8 5-12 14m15-19-6 5 11 14M55 69h91M57 69l46-19 42 19M83 71c4-30 32-30 36 0M80 72c4-41 39-41 42 0M70 64v4m9-8v8m11-13v14m11-17v17m10-15v14m12-9v9m11-4v4M26 81h50m9 0h37"/>
+                <path d="M6 64h14m-9-4v12m49-17v-9h7v8m4 0V41h8v9" opacity=".55"/>
+              </svg>
+            </div>
+            <a href="/universities?search=KAIST"><span data-i18n="passport_uni"></span><strong>KAIST</strong><svg aria-hidden="true" class="flight-icon" viewBox="0 0 24 24"><path d="M5 19 19 5M5 5h14v14"/></svg></a>
+            <a href="/scholarships?search=GKS"><span data-i18n="passport_grant"></span><strong>GKS</strong><svg aria-hidden="true" class="flight-icon" viewBox="0 0 24 24"><path d="M5 19 19 5M5 5h14v14"/></svg></a>
+          </article>
         </div>
-      </div>
+      </section>
     </div>
   </section>
 
@@ -408,7 +446,7 @@
             </button>
           </h3>
           <div class="window-body preview-grants">
-            <div class="preview-line"><span>Danube Scholarship</span><strong data-i18n="tools_award"></strong></div>
+            <div class="preview-line"><span data-i18n="match_danube"></span><strong data-i18n="tools_award"></strong></div>
             <div class="preview-line"><span data-i18n="tools_de"></span><strong data-i18n="tools_fee"></strong></div>
             <div class="preview-line"><span data-i18n="tools_kr"></span><strong data-i18n="tools_flight"></strong></div>
           </div>

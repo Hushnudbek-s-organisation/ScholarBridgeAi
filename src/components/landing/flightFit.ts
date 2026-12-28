@@ -6,31 +6,31 @@ export const PRESETS = {
 };
 
 const CATALOGUE_PROGRAMMES: Array<{
-  name: string; subKey: string; minGpa: number; minIelts: number;
+  nameKey: string; subKey: string; minGpa: number; minIelts: number;
   cost: number; isFullGrant?: boolean;
 }> = [
   {
-    name: "Alpine Institute",
+    nameKey: "match_alpine",
     subKey: 'match_informatics',
     minGpa: 4.3, minIelts: 6.5, cost: 2
   },
   {
-    name: "Danube Scholarship",
+    nameKey: "match_danube",
     subKey: 'match_scholarship_example',
     minGpa: 4.0, minIelts: 6.0, cost: 0, isFullGrant: true
   },
   {
-    name: "Helvetia Tech",
+    nameKey: "match_helvetia",
     subKey: 'match_computer_science',
     minGpa: 4.7, minIelts: 7.5, cost: 4
   },
   {
-    name: "Seoul Science Fellowship",
+    nameKey: "match_seoul",
     subKey: 'match_ai_computing',
     minGpa: 4.4, minIelts: 6.5, cost: 0, isFullGrant: true
   },
   {
-    name: "Pacific Computing College",
+    nameKey: "match_pacific",
     subKey: 'match_computing',
     minGpa: 4.8, minIelts: 7.5, cost: 12
   }
@@ -40,7 +40,7 @@ export function calculateFit(
   { gpa, ielts, budget }: typeof PRESETS.aziza,
   dict: Record<string, string | string[]>,
 ) {
-  const budgetLabel = budget === 0 ? dict.budget_zero : `≤ $${budget}k/${dict.budget_unit}`;
+  const budgetLabel = budget === 0 ? dict.budget_zero : String(dict.budget_line).replace("{n}", String(budget));
   const gpaNorm = Math.min(1, Math.max(0, (gpa - 3.0) / 2.0));
   const ieltsNorm = Math.min(1, Math.max(0, (ielts - 5.0) / 3.5));
   const budgetBonus = budget >= 12 ? 0.14 : budget >= 6 ? 0.115 : 0.09;
@@ -53,7 +53,7 @@ export function calculateFit(
   }).sort((a, b) => b.fit - a.fit).slice(0, 3);
 
   const matches = scored.map(item => ({
-    name: item.name,
+    name: String(dict[item.nameKey]),
     score: item.fit,
     icon: item.isFullGrant ? "scholarship" : "university",
     subtitle: budget < item.cost

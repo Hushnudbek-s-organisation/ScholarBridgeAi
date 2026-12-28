@@ -185,7 +185,7 @@ export function mountFlightLanding(root, initialLocale, authLabels, onMotionChan
     });
     root.querySelectorAll("[data-i18n-aria]").forEach((el) => {
       const label = dict[el.getAttribute("data-i18n-aria")];
-      if (typeof label === "string") el.setAttribute("aria-label", label);
+      if (typeof label === "string" && !el.hasAttribute("data-flight-theme")) el.setAttribute("aria-label", label);
     });
     root.querySelectorAll("[data-i18n-alt]").forEach((el) => {
       const label = dict[el.getAttribute("data-i18n-alt")];
@@ -255,7 +255,7 @@ export function mountFlightLanding(root, initialLocale, authLabels, onMotionChan
     }
   });
   if (reveal) {
-    root.querySelectorAll(".section-title, .bento-card, .finale-main-card, .finale-lang-card, .marquee-rows-stack")
+    root.querySelectorAll(".section-title, .route-pass, .bento-card, .finale-main-card, .finale-lang-card, .marquee-rows-stack")
       .forEach(card => reveal.observe(card));
   }
 
@@ -264,7 +264,7 @@ export function mountFlightLanding(root, initialLocale, authLabels, onMotionChan
   const loops = typeof IntersectionObserver === "undefined" ? null : new IntersectionObserver(entries => {
     for (const entry of entries) entry.target.toggleAttribute("data-offscreen", !entry.isIntersecting);
   });
-  root.querySelectorAll(".giant-ticker-mask, .marquee-rows-stack").forEach(el => loops?.observe(el));
+  root.querySelectorAll(".marquee-rows-stack").forEach(el => loops?.observe(el));
 
   // Load each background when the visitor reaches it.
   const scenes = [0, 1, 2, 3].map(index => byId("sceneLayer" + index));

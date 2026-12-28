@@ -177,7 +177,8 @@ check("the hero is visible in server HTML, without waiting for animation hydrati
   const route = read("src/app/page.tsx");
   const home = read("src/app/HomeClient.tsx");
   const landing = read("src/components/landing/flight-markup.html");
-  assert.match(route, /flightMarkup=\{localizedFlightMarkup\(initialLocale\)\}/);
+  assert.match(route, /flightMarkup=\{localizedFlightMarkup\(initialLocale, preview\)\}/);
+  assert.match(route, /preview = hasSessionCookie && params\.preview === "landing" && !startNow && !saveIntent/);
   assert.match(home, /<FlightLanding markup=\{flightMarkup\}/);
   assert.match(landing, /<h1[\s>]/);
   assert.doesNotMatch(landing, /<script\b|<h1[^>]*opacity\s*:\s*0/i);

@@ -9,10 +9,23 @@ const flightMarkup = readFileSync(join(process.cwd(), "src/components/landing/fl
   .trim();
 
 type FlightLocale = keyof typeof flightCopy;
-const markupByLocale = new Map<FlightLocale, string>();
+const markupByLocale = new Map<string, string>();
 
-export function localizedFlightMarkup(locale: FlightLocale): string {
-  const cached = markupByLocale.get(locale);
+// Keep the native forms useful even when scripts are slow or disabled.
+// A preview never puts session data in cached public markup.
+function returningVisitor(template: string) {
+  return template
+    .replace('<input type="hidden" name="start" value="1" />', "")
+    .replace(/<button class="flight-sign-in [^<]+<\/button>/g, "")
+    .replaceAll(" data-flight-start", "")
+    .replace(/data-i18n="(?:nav_start|s4_eyebrow|cta_start)"/g, 'data-i18n="return_short"')
+    .replace(/data-i18n="(?:cta_create_profile|c2_btn|hero_start)"/g, 'data-i18n="return_link"')
+    .replace('data-i18n="s4_lead"', 'data-i18n="return_lead"');
+}
+
+export function localizedFlightMarkup(locale: FlightLocale, returning = false): string {
+  const key = returning ? locale + "-return" : locale;
+  const cached = markupByLocale.get(key);
   if (cached !== undefined) return cached;
 
   const copy = flightCopy[locale] as Record<string, string | string[]>;
@@ -33,7 +46,7 @@ export function localizedFlightMarkup(locale: FlightLocale): string {
       </div>
       <span class="match-badge"><strong>${score}%</strong> <span data-i18n="match_fit_suffix"></span></span>
     </div>`).join("");
-  const markup = flightMarkup
+  const markup = (returning ? returningVisitor(flightMarkup) : flightMarkup)
     .replace(/class="(lang-btn|lang-card-btn)" data-lang="(uz|en|ru)"/g, (_, name, lang) =>
       `class="${name}${lang === locale ? " is-active" : ""}" data-lang="${lang}" aria-pressed="${lang === locale}"`)
     .replace(/(id="heroRotatingWord">)[^<]*/, (_, opening) => opening + escapeText(copy.rot_words[0]))
@@ -48,6 +61,6 @@ export function localizedFlightMarkup(locale: FlightLocale): string {
       const label = copy[key];
       return typeof label === "string" ? opening + escapeText(label) : unchanged;
     });
-  markupByLocale.set(locale, markup);
+  markupByLocale.set(key, markup);
   return markup;
 }
