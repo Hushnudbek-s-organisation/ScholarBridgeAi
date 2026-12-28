@@ -55,6 +55,11 @@ export default async function globalSetup(_config: FullConfig) {
   Reflect.set(env, "NODE_ENV", nextMode === "start" ? "production" : "development");
   env.NEXT_TELEMETRY_DISABLED = "1";
   env.LD_LIBRARY_PATH = [embeddedLibrary, env.LD_LIBRARY_PATH].filter(Boolean).join(":");
+  // Exercise language lookups in the disposable database without ever
+  // contacting a hosted provider, even if Next loads a local .env file.
+  env.CATALOGUE_TRANSLATE_URL = "";
+  env.CATALOGUE_TRANSLATE_SECRET = "";
+  env.CATALOGUE_TRANSLATION_CACHE = "1";
   env.E2E_FIXTURE_FILE = fixtureFile;
   env.E2E_CONTINUATION_SCHEMA=process.env.E2E_CONTINUATION_SCHEMA??(process.env.PERF_STAGE?"0":"1");
 

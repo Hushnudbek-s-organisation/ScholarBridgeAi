@@ -28,6 +28,7 @@ import { join } from "node:path";
 import {
   localizeUniversityRow,
   localizeScholarshipRow,
+  localizeCoverageType,
   localizeMajorOrField,
   localizeDegreeLevel,
   localizeStudyMode,
@@ -36,6 +37,10 @@ import {
   localizeFundingType,
   localizeHighlights,
 } from "../src/lib/catalogLocalizer";
+import {
+  canTranslate, catalogueKey, catalogueSource, groupCatalogueText, protectedPhrase,
+  splitCatalogueText, unpackCatalogueGroup, validTranslation,
+} from "../src/lib/catalogueTranslationText.server";
 import { formatProgrammeDuration } from "../src/lib/format";
 import { orderUniversityProgrammes } from "../src/lib/universityProgrammeOrder";
 import { invalidateLocalizeMemo, localizeMemoStats } from "../src/lib/localizeMemo";
@@ -65,6 +70,55 @@ check("generated English stages and small country-label projection exactly match
 });
 check("client-used country/catalogue helpers never import a full server dictionary registry",()=>{
  for(const path of ["src/lib/countries.ts","src/lib/catalogLocalizer.ts"]){const source=readFileSync(join(ROOT,path),"utf8");assert.doesNotMatch(source,/from ["'][^"']*messages\.server["']/);assert.match(source,/staged\/country-names\.json/);}
+});
+
+check("public prose keeps dates, prices, scores, names and original layout", () => {
+  const line = " Send a portfolio.  Tuition is $10,500.\nSource: https://example.test/info?a=2  ";
+  const pieces = splitCatalogueText(line);
+  assert.equal(pieces.join(""), line);
+  assert.ok(!groupCatalogueText(pieces).flat().some(part => part.includes("example.test")));
+  for (const bad of ["contact@example.test", "password: do not send", "https://example.test/apply", "GPA", "1.78"]) {
+    assert.equal(canTranslate(bad), false, bad);
+  }
+  assert.equal(localizeCoverageType("tuition", "uz"), "Kontrakt to‘lovi");
+  assert.equal(localizeCoverageType("Tuition", "ru"), "Оплата обучения");
+  assert.equal(localizeCoverageType("Tuition", "en"), "Tuition");
+  assert.equal(catalogueSource("A scholarship to start in July."), "en");
+  assert.equal(catalogueSource("Arizani kuzda topshiring."), "uz");
+  assert.equal(catalogueSource("Стипендия для выпускников."), "ru");
+  assert.notEqual(catalogueKey(line), catalogueKey(line + " updated"));
+  assert.notEqual(catalogueKey(line, "uz"), catalogueKey(line));
+  assert.equal(validTranslation("College: 未来技术学院", "Fakultet: 未来技术学院"), true);
+  assert.equal(validTranslation("College: 未来技术学院", "Fakultet: língāngāng"), false);
+  assert.equal(validTranslation("Excellence Scholarship", "Стипендия для優秀ных студентов"), false);
+  assert.equal(validTranslation("Fee 75% of $13,000", "13 000 dollarning 75 foizi"), true);
+  assert.equal(validTranslation("Apply by 11:59 p.m.", "23:59 gacha topshiring."), true);
+  for (const invalid of ["To‘lov 2026.", "2027-yil. 15 dollar.", "<img onerror=unsafe>2027", "2027 http://bad.example"]) {
+    assert.equal(validTranslation("Apply in 2027.", invalid), false);
+  }
+  const source = "Apply with IELTS 6.5 by 2027-02-19.";
+  const { body, originals } = protectedPhrase(source);
+  assert.ok(!body.includes("2027"));
+  const html = '<p id="t0">SBV003Z gacha SBV001Z SBV002Z bilan ariza bering.</p>';
+  assert.equal(unpackCatalogueGroup([source], html, [originals])[0].translated, "2027-02-19 gacha IELTS 6.5 bilan ariza bering.");
+  for (const invalid of [html.replace("t0", "t1"), html + html, html.replace("001", "002"),
+    html.replace("SBV002Z", ""), html.replace("SBV003Z", "<script>")]) {
+    assert.deepEqual(unpackCatalogueGroup([source], invalid, [originals]), []);
+  }
+});
+check("unverified awards translate without publishing hidden financial facts", () => {
+  const award = {
+    title: "Award",
+    description: "Current award details are unverified.",
+    requirements: "Confirm current eligibility, award coverage, required documents, and dates with the official provider.",
+    amountUsdValue: null,
+  };
+  for (const locale of ["uz", "ru"] as const) {
+    const view = localizeScholarshipRow(award, locale);
+    assert.notEqual(view.description, award.description);
+    assert.notEqual(view.requirements, award.requirements);
+    assert.equal(view.amountUsdValue, null);
+  }
 });
 
 /** Minimal CSV reader for a single column (the file has quoted commas). */

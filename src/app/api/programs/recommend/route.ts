@@ -1,3 +1,6 @@
+import { catalogueLanguage } from "@/lib/catalogueTranslation.server";
+import { localeFromRequest } from "@/lib/engineText";
+import { presentRecommendation } from "@/lib/recommendationPresentation.server";
 import {parseExamInput} from "@/lib/examRecords";
 import {resolveAcademicRequirements,academicDecisionEnvelope} from "@/lib/universityDetailRequirements";
 import {parseApplicantContext,recordedToefl} from "@/lib/applicantContext";
@@ -475,10 +478,17 @@ export async function POST(req: Request) {
 
   // ---- Match (pure, deterministic) ----------------------------------------
   const results = recommend(input, catalog, limit);
+  const locale = localeFromRequest(req);
+  const language = await catalogueLanguage(locale, {
+    programme: results.map(r => r.program),
+    schoolCard: results.map(r => r.university),
+    requirements: results.flatMap(r => r.eligibility.textRequirements.map(item => ({ valueText: item.text }))),
+    awardCard: results.flatMap(r => r.affordability.scholarshipMatches),
+  });
 
   return NextResponse.json({
     results: results.map((r) => ({
-      ...r,
+      ...presentRecommendation(r, input, locale, language),
       positioning: undefined,
       positioningState: "unknown_no_verified_cohort",
       // Compatibility alias for clients written against the interim shape; it

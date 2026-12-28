@@ -16,7 +16,7 @@ import { PanelDialog } from "@/components/ui/PanelDialog";
 import { ProgrammeGuide } from "./ProgrammeGuide";
 import style from "./UniversityView.module.css";
 
-export function PublicProgrammeBrowser({ programmes }: { programmes: VerifiedCardProgramme[] }) {
+export function PublicProgrammeBrowser({ programmes }: { programmes: (VerifiedCardProgramme & { displayName?: string })[] }) {
   const { locale } = useLocaleContext();
   const t = useTranslations("university");
   const [query, setQuery] = useState("");
@@ -24,7 +24,7 @@ export function PublicProgrammeBrowser({ programmes }: { programmes: VerifiedCar
   const [selected, setSelected] = useState<number | null>(null);
   const [limit, setLimit] = useState(8);
   const rows = useMemo(() => programmes.map(program => {
-    const name = localizeProgramName(program.name, locale);
+    const name = program.displayName ?? localizeProgramName(program.name, locale);
     const degree = normalizeDegreeLevel(program.degreeLevel) || program.degreeLevel || "";
     const special = programmeTypeKey(program.degreeLevel);
     const label = special ? t(special) : degree ? localizeDegreeLevel(degree, locale) : t("detailNavigation.otherLevels");
@@ -70,6 +70,9 @@ export function PublicProgrammeBrowser({ programmes }: { programmes: VerifiedCar
       {t("detailNavigation.morePrograms", { count: Math.min(12, found.length - limit) })}
     </Button>}
     {current && <PanelDialog title={current.name} onClose={() => setSelected(null)} className={"max-w-2xl " + style.dialog}>
+      {current.name !== current.program.name && (
+        <p className="mb-2 break-words text-sm text-ink-body" dir="auto">{current.program.name}</p>
+      )}
       <div className={style.between}>
         <strong>{current.label}</strong>
         <a href={current.program.sourceUrl} className={style.source} target="_blank" rel="noopener noreferrer">

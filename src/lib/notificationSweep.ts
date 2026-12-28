@@ -34,7 +34,9 @@ import { examRule, validExamNumber } from "@/lib/examRecords";
 import { toMatchProfileWithActivities } from "@/lib/profileMapping";
 import { createNotification, profileLang } from "@/lib/notifications";
 import { NOTIFY_TEXTS } from "@/lib/notificationTexts";
-import { localizeTaskRow } from "@/lib/catalogLocalizer";
+import { localizeCountry } from "@/lib/catalogLocalizer";
+import { catalogueLanguage } from "@/lib/catalogueTranslation.server";
+import { roadmapLanguage } from "@/lib/roadmapLanguage.server";
 import { calendarDaysUntil, parseReminderDays, reminderBucket, reminderTimezone } from "@/lib/telegram/reminders";
 
 async function exists(profileId: number, type: string, link: string): Promise<boolean> {
@@ -123,6 +125,7 @@ async function sweepProfile(profileId: number, _windowDays: number, now: Date): 
     .innerJoin(scholarships, eq(scholarships.id, savedScholarships.scholarshipId))
     .where(eq(savedScholarships.profileId, profileId));
   const savedIds = new Set(saved.map(row => row.scholarship.id));
+  const labels = await roadmapLanguage(lang, saved.map(row => row.scholarship));
   for (const { scholarship: sch } of saved) {
     const window = scholarshipBrowsingWindow(sch, now);
     if (!sch.isActive || sch.verificationStatus !== "verified" || !window.closesOn || !scholarshipAcceptsApplications(window.computedStatus)) continue;
@@ -131,7 +134,7 @@ async function sweepProfile(profileId: number, _windowDays: number, now: Date): 
     if (daysLeft === null) continue;
     const bucket = reminderBucket(daysLeft, offsets);
     if (bucket === null) continue;
-    const t = NOTIFY_TEXTS.deadlineApproaching(lang, { title: sch.title, daysLeft, date: due });
+    const t = NOTIFY_TEXTS.deadlineApproaching(lang, { title: labels.language.text(sch.title), daysLeft, date: due });
     if (await notifyOnce(profileId, "deadline_approaching", `/scholarships?id=${sch.id}&due=${due}&r=${bucket}`, t.title, t.body)) created++;
   }
 
@@ -150,7 +153,7 @@ async function sweepProfile(profileId: number, _windowDays: number, now: Date): 
     if (daysLeft === null) continue;
     const bucket = reminderBucket(daysLeft, offsets);
     if (bucket === null) continue;
-    const t = NOTIFY_TEXTS.milestoneDue(lang, { title: localizeTaskRow(task, lang).title, daysLeft, date: due });
+    const t = NOTIFY_TEXTS.milestoneDue(lang, { title: labels.task(task).title, daysLeft, date: due });
     if (await notifyOnce(profileId, "milestone_due", `/tasks?task=${task.id}&due=${due}&r=${bucket}`, t.title, t.body)) created++;
   }
 
@@ -169,16 +172,17 @@ async function sweepProfile(profileId: number, _windowDays: number, now: Date): 
         inArray(scholarships.country, countries), eq(scholarships.isActive, true), eq(scholarships.verificationStatus, "verified")));
       const candidates = rows.filter(row => !savedIds.has(row.id) &&
         scholarshipAcceptsApplications(scholarshipBrowsingWindow(row, now).computedStatus));
-      const [facts, matchProfile] = await Promise.all([
+      const [facts, matchProfile, candidateLabels] = await Promise.all([
         loadCatalogueFacts("scholarship", candidates.map(row => row.id)),
         candidates.length ? toMatchProfileWithActivities(profile) : null,
+        catalogueLanguage(lang, { awardCard: candidates.map(row => ({title: row.title})) }, { readOnly: true }),
       ]);
       let notified = 0;
       for (const sch of candidates) {
         if (!matchProfile || notified >= 3) break; // never spam in one sweep
         const match = scholarshipAssessment(matchProfile, matchProfile, sch, facts.get(sch.id) ?? [], todayYmd(now));
         if (match.bucket === "below" || match.matchScore == null || match.matchScore < 60) continue;
-        const t = NOTIFY_TEXTS.newMatch(lang, { title: sch.title, country: sch.country, score: match.matchScore });
+        const t = NOTIFY_TEXTS.newMatch(lang, { title: candidateLabels.text(sch.title), country: localizeCountry(sch.country, lang), score: match.matchScore });
         if (await notifyOnce(profileId, "scholarship_opened", `/scholarships?id=${sch.id}`, t.title, t.body)) {
           created++;
           notified++;
@@ -313,7 +317,8 @@ export async function notifyScholarshipDeadlineChanged(
   for (const profileId of await saversOf(sch.id)) {
     try {
       const lang = await profileLang(profileId);
-      const t = NOTIFY_TEXTS.deadlineChanged(lang, { title: sch.title, oldDate: before, newDate: after });
+      const language = await catalogueLanguage(lang, { awardCard: [sch] }, { readOnly: true });
+      const t = NOTIFY_TEXTS.deadlineChanged(lang, { title: language.text(sch.title), oldDate: before, newDate: after });
       if (await notifyOnce(profileId, "deadline_changed", `/scholarships?id=${sch.id}&deadline=${after}`, t.title, t.body)) sent++;
     } catch (err) {
       console.warn("[notify] deadline_changed failed:", err instanceof Error ? err.message : err);
@@ -331,7 +336,8 @@ export async function notifyScholarshipOpened(sch: typeof scholarships.$inferSel
   for (const profileId of await saversOf(sch.id)) {
     try {
       const lang = await profileLang(profileId);
-      const t = NOTIFY_TEXTS.scholarshipOpened(lang, { title: sch.title, deadline: window.closesOn });
+      const language = await catalogueLanguage(lang, { awardCard: [sch] }, { readOnly: true });
+      const t = NOTIFY_TEXTS.scholarshipOpened(lang, { title: language.text(sch.title), deadline: window.closesOn });
       if (await notifyOnce(profileId, "scholarship_opened", `/scholarships?id=${sch.id}&opened=${cycle}`, t.title, t.body)) sent++;
     } catch (err) {
       console.warn("[notify] scholarship_opened failed:", err instanceof Error ? err.message : err);

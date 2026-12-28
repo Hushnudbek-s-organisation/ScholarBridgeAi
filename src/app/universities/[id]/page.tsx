@@ -1,3 +1,4 @@
+import { catalogueLanguage } from "@/lib/catalogueTranslation.server";
 import { postgresId } from "@/lib/pagination";
 import { and, eq } from "drizzle-orm";
 import { db } from "@/db";
@@ -49,12 +50,13 @@ import {
   localizeCity,
   localizeCountry,
   localizeDegreeLevel,
+  localizeProgramName,
   localizeHighlights,
   localizeUniversityType,
   universityDescriptionState,
 } from "@/lib/catalogLocalizer";
 import { formatMoney, formatNumber } from "@/lib/format";
-import { SourceLanguageProse } from "@/components/SourceLanguageProse";
+import { CatalogueOriginal, SourceLanguageProse } from "@/components/SourceLanguageProse";
 import { reconcileEmbeddedRank } from "@/lib/universityProse";
 
 /**
@@ -180,37 +182,39 @@ export default async function UniversityDetailPage({ params }: DetailPageProps) 
   const verifiedValue = (value: number | null, decimals = 0) =>
     verified ? number(value, decimals) : null;
 
-  const country = localizeCountry(u.country, locale);
-  const place = [localizeCity(u.city, locale), country].filter(Boolean).join(", ");
-  const type = u.universityType ? localizeUniversityType(u.universityType, locale) : null;
-  const degree = u.degreeLevel ? localizeDegreeLevel(u.degreeLevel, locale) : null;
-  // 348 of the 356 stored descriptions are machine-generated sentences that the
-  // dictionary layer cannot render faithfully. Those keep their English text and
-  // get the "source language: English" label rather than a half-translated
-  // sentence; readable copy renders as ordinary localized prose.
-  // `u.worldRanking` is the corrected QS 2026 figure (docs/QS2026_RANK_VERIFICATION_2026-10-23.md);
-  // the stored prose and the ranking chip were generated before that correction
-  // and still state the old sequence — 178 of 194 disagree. Passing the rank in
-  // makes the page state one QS number, not two.
-  const description = verified && u.description ? universityDescriptionState(u.description, locale, qsPosition?.rank ?? null) : null;
-  // `highlights` is a JSON-array column; localize the array, then flatten it to
-  // the labels the page lists.
-  // Compared against the same corrected numbers the localized chips carry, so a
-  // rank fix alone never counts as "translated" when the chip is still English.
+  // Correct embedded rank numbers before deriving any translation key.
+  const rank = qsPosition?.rank ?? null;
+  const original = verified && u.description ? reconcileEmbeddedRank(u.description, rank) : "";
   const storedHighlights = verified && u.highlights
-    ? listValues(u.highlights).map((item) => reconcileEmbeddedRank(item, qsPosition?.rank ?? null))
+    ? listValues(u.highlights).map(item => reconcileEmbeddedRank(item, rank))
     : [];
-  const highlights = verified && u.highlights
-    ? listValues(localizeHighlights(u.highlights, locale, qsPosition?.rank ?? null))
-    : [];
-  // Badges fall under the same rule: a badge that could not be rendered cleanly
-  // stays in English, and the list says so once instead of labelling each chip.
-  const highlightsInSource =
-    locale !== "en" && highlights.some((item, index) => item === storedHighlights[index]);
-  // The request's revision-checked bundle already contains the same verified
-  // programmes and deadlines. Keep both sections on that one snapshot.
   const programmeEvidence = bundle.cardEvidence;
-  const publishedProgrammes = programmeEvidence.programmes.get(u.id) ?? [];
+  const programmes = programmeEvidence.programmes.get(u.id) ?? [];
+  const language = await catalogueLanguage(locale, {
+    school: [{ city: u.city, universityType: u.universityType, description: original, highlights: storedHighlights }],
+    awardCard: awards,
+    programmeCard: programmes.map(p => ({ name: p.name, field: p.field, sourceTitle: p.tuition?.sourceTitle })),
+  }, { detail: true });
+
+  const country = localizeCountry(u.country, locale);
+  const place = [language.text(u.city, localizeCity(u.city, locale)), country].filter(Boolean).join(", ");
+  const type = u.universityType ? language.text(u.universityType, localizeUniversityType(u.universityType, locale)) : null;
+  const degree = u.degreeLevel ? localizeDegreeLevel(u.degreeLevel, locale) : null;
+  const known = universityDescriptionState(original, locale, rank);
+  const description = language.prose(original, { text: known.text, sourceLanguage: known.verbatim });
+  const highlights = verified && u.highlights
+    ? listValues(localizeHighlights(u.highlights, locale, rank)).map((value, i) => language.text(storedHighlights[i], value))
+    : [];
+  const highlightsInSource = locale !== "en" && highlights.some((item, i) => item === storedHighlights[i]);
+  const publishedProgrammes = programmes.map(programme => {
+    const displayName = language.text(programme.name, localizeProgramName(programme.name, locale));
+    const sourceTitle = programme.tuition?.sourceTitle;
+    return {
+      ...programme,
+      ...(displayName === programme.name ? {} : { displayName }),
+      ...(programme.tuition && sourceTitle ? { tuition: { ...programme.tuition, sourceTitle: language.text(sourceTitle) } } : {}),
+    };
+  });
   const source = bundle?.sourceMap.get(u.id) ?? null;
 
   // Costs show the stored currency first and the USD comparison second; when
@@ -263,7 +267,7 @@ export default async function UniversityDetailPage({ params }: DetailPageProps) 
     .slice(0, 5);
 
   const overviewFacts = [
-    { icon: <Building2 className="h-3.5 w-3.5" aria-hidden />, label: t.typeLabel, value: type ?? degree },
+    { icon: <Building2 className="h-3.5 w-3.5" aria-hidden />, label: type ? t.typeLabel : copy.university.dim.level, value: type ?? degree },
     { icon: <Trophy className="h-3.5 w-3.5" aria-hidden />, label: t.rankLabel, value: qsPosition?.label ?? null },
     { icon: <CalendarDays className="h-3.5 w-3.5" aria-hidden />, label: t.qsYearLabel, value: qsPosition ? String(qsPosition.year) : null },
     { icon: <CalendarDays className="h-3.5 w-3.5" aria-hidden />, label: t.foundedLabel, value: verifiedValue(u.foundedYear) },
@@ -380,7 +384,7 @@ export default async function UniversityDetailPage({ params }: DetailPageProps) 
               {description && description.text ? (
                 <SourceLanguageProse
                   text={description.text}
-                  showLabel={description.verbatim}
+                  showLabel={description.sourceLanguage}
                   label={t.sourceLanguageLabel}
                 />
               ) : (
@@ -407,6 +411,10 @@ export default async function UniversityDetailPage({ params }: DetailPageProps) 
                   )}
                 </>
               )}
+              <CatalogueOriginal locale={locale} values={[
+                language.original(original, description.text),
+                ...storedHighlights.map((item, i) => language.original(item, highlights[i])),
+              ]} />
             </Section>
 
             <Section id="fields" title={nav.programmes} icon={<BookOpen className="h-4 w-4" aria-hidden />}>
@@ -453,7 +461,7 @@ export default async function UniversityDetailPage({ params }: DetailPageProps) 
               <ul>
                 {relatedAwards.map((award) => <li key={award.id}>
                   <Link href={`/scholarships/${award.id}`} className="inline-flex min-h-11 items-center text-blue-700 underline dark:text-blue-300">
-                    {award.title}
+                    {language.text(award.title)}
                   </Link>
                 </li>)}
               </ul>

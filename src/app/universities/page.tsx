@@ -1,3 +1,4 @@
+import { catalogueLanguage } from "@/lib/catalogueTranslation.server";
 import { PublicCatalogCompare, PublicCompareButton } from "@/components/PublicCatalogCompare";
 import { catalogueParam, PublicCatalogFilters, type CatalogueQuery } from "@/components/PublicCatalogFilters";
 import { searchUniversities } from "@/lib/catalogueQuery";
@@ -135,6 +136,10 @@ export default async function UniversitiesPage({
     groups = countryGroups(projected.map(({ university }) => university.country), locale);
     const page = paginateArray(projected, requestedPage, ITEMS_PER_PAGE);
     ({ page: currentPage, totalPages, total: totalItems } = page);
+    const language = await catalogueLanguage(locale, {
+      schoolCard: page.items.map(({ university }) => university),
+      programmeCard: page.items.map(({ university, tuition }) => ({ name: (tuition ?? tuitionFor(university))?.programme })),
+    });
     rows = page.items.map(({ university, rank, tuition: filterTuition, academic: filterAcademic }) => {
       const card = selectUniversityCardSummary(
         university, bundle.cardEvidence.programmes.get(university.id) ?? [],
@@ -150,11 +155,12 @@ export default async function UniversitiesPage({
         name: university.name,
         country: university.country,
         verification_status: university.verificationStatus,
-        city: university.city,
+        city: language.text(university.city, localizeCity(university.city, locale)),
         flag_emoji: university.flagEmoji,
         qs_ranking: rank,
-        program_major: university.programMajor,
-        university_type: university.universityType,
+        program_major: language.text(university.programMajor, university.programMajor?.split(",")
+          .map(field => localizeMajorOrField(field.trim(), locale)).join(", ")),
+        university_type: language.text(university.universityType, localizeUniversityType(university.universityType, locale)),
         annual_tuition_usd: tuition?.amount ?? null,
         tuition_estimated: tuition?.estimated ?? false,
         annual_living_est_usd: verified ? costs.annualLivingEstUsd : null,
@@ -162,7 +168,7 @@ export default async function UniversitiesPage({
         post_study_work_visa_years: verified ? university.postStudyWorkVisaYears : null,
         official_website_url: card.admissionsUrl,
         tuition_source_url: tuition?.source ?? safeAcademicLink(university.sourceUrl),
-        tuition_programme: tuition?.programme ?? null,
+        tuition_programme: tuition?.programme ? language.text(tuition.programme) : null,
         deadline: card.deadline && (!degree || supportsDegreeLevel(card.deadline.degreeLevel, degree)) ? card.deadline.date : null,
         ieltsEvidence: academic.evidence.ielts,
         recorded_min_ielts: verified ? university.minIelts : null,
@@ -225,7 +231,7 @@ export default async function UniversitiesPage({
                   ? { key: "rank", icon: <Trophy className="h-3 w-3" aria-hidden />, label: `QS ${university.qs_ranking.year} ${university.qs_ranking.label}`, strong: true }
                   : null,
                 university.university_type
-                  ? { key: "type", icon: <Building2 className="h-3 w-3" aria-hidden />, label: localizeUniversityType(university.university_type, locale), strong: false }
+                  ? { key: "type", icon: <Building2 className="h-3 w-3" aria-hidden />, label: university.university_type, strong: false }
                   : null,
                 ...majors.map((major, index) => ({
                   key: `major-${index}`,
@@ -245,7 +251,7 @@ export default async function UniversitiesPage({
                   <div className={styles.location}>
                     <span>
                       <CountryFlag country={university.country} flagEmoji={university.flag_emoji} />
-                      <span>{[localizeCity(university.city, locale), localizeCountry(university.country, locale)].filter(Boolean).join(", ")}</span>
+                      <span>{[university.city, localizeCountry(university.country, locale)].filter(Boolean).join(", ")}</span>
                     </span>
                     {university.tuition_source_url && university.annual_tuition_usd != null && (
                       <a href={university.tuition_source_url} target="_blank" rel="noopener noreferrer">

@@ -1,3 +1,4 @@
+import { catalogueLanguage } from "@/lib/catalogueTranslation.server";
 import { postgresId } from "@/lib/pagination";
 import { PublicStructuredData } from "@/components/PublicStructuredData";
 import { cache } from "react";
@@ -43,7 +44,7 @@ import {
   localizeScholarshipTitle,
   localizeTuitionCoverage,
 } from "@/lib/catalogLocalizer";
-import { SourceLanguageProse } from "@/components/SourceLanguageProse";
+import { CatalogueOriginal, SourceLanguageProse } from "@/components/SourceLanguageProse";
 import { formatMoney } from "@/lib/format";
 import { formatScholarshipDate, scholarshipBrowsingWindow, scholarshipOfficialAction } from "@/lib/scholarshipBrowsing";
 import { statusLabel as scholarshipStatusLabel } from "@/lib/scholarshipStatus";
@@ -85,6 +86,12 @@ function formatDate(value: string | Date | null | undefined, locale: Locale): st
 
 const scholarshipBundleForRequest = cache(() => getCachedScholarshipsBundle().catch(() => null));
 
+// Metadata and the HTML share the same public row in this request. Resolve
+// all of its visible labels once, including on a cold translation cache.
+type PublicAward = NonNullable<Awaited<ReturnType<typeof scholarshipBundleForRequest>>>["entries"][number];
+const awardLanguageForRequest = cache((locale: Locale, award: PublicAward) =>
+  catalogueLanguage(locale, { award: [award] }, { detail: true }));
+
 export async function generateMetadata({ params }: DetailPageProps): Promise<Metadata> {
   const { id } = await params;
   const locale = await getPageLocale();
@@ -94,8 +101,9 @@ export async function generateMetadata({ params }: DetailPageProps): Promise<Met
   const bundle = await scholarshipBundleForRequest();
   const scholarship = bundle?.entries.find((entry) => entry.id === numericId);
   if (!scholarship) return { title: t.notFoundTitle };
-  const title = localizeScholarshipTitle(scholarship.title, locale);
-  const provider = localizeScholarshipProvider(scholarship.provider, locale);
+  const language = await awardLanguageForRequest(locale, scholarship);
+  const title = language.text(scholarship.title, localizeScholarshipTitle(scholarship.title, locale));
+  const provider = language.text(scholarship.provider, localizeScholarshipProvider(scholarship.provider, locale));
   return {
     title: formatMessage(t.metaTitle, { title }),
     description: formatMessage(t.metaDescription, { title, provider }),
@@ -145,6 +153,7 @@ export default async function ScholarshipDetailPage({ params, searchParams }: De
   }
 
   const s = scholarship;
+  const languageRequest = awardLanguageForRequest(locale, s);
 
   // Locate the owning university name for the sidebar note (if any).
   let universityName: string | null = null;
@@ -153,18 +162,19 @@ export default async function ScholarshipDetailPage({ params, searchParams }: De
     universityName = unis?.unis.find((u) => u.id === s.universityId)?.name ?? null;
   }
 
-  const title = localizeScholarshipTitle(s.title, locale);
-  const provider = localizeScholarshipProvider(s.provider, locale);
+  const language = await languageRequest;
+  const title = language.text(s.title, localizeScholarshipTitle(s.title, locale));
+  const provider = language.text(s.provider, localizeScholarshipProvider(s.provider, locale));
   const country = localizeCountry(s.country, locale);
-  const coverage = localizeCoverageType(s.coverageType, locale);
+  const coverage = language.text(s.coverageType, localizeCoverageType(s.coverageType, locale));
   // Prose is translated as far as the deterministic dictionaries reach; what is
   // still English keeps its own label so it is never read as a translation.
-  const description = localizeProse(s.description, locale, localizeScholarshipDescription);
-  const requirements = localizeProse(s.requirements, locale, localizeScholarshipRequirements);
-  const tuitionCoverage = localizeProse(s.tuitionCoverage, locale, localizeTuitionCoverage);
-  const englishRequirement = localizeProse(s.englishRequirements, locale, localizeEnglishRequirement);
+  const description = language.prose(s.description, localizeProse(s.description, locale, localizeScholarshipDescription));
+  const requirements = language.prose(s.requirements, localizeProse(s.requirements, locale, localizeScholarshipRequirements));
+  const tuitionCoverage = language.prose(s.tuitionCoverage, localizeProse(s.tuitionCoverage, locale, localizeTuitionCoverage));
+  const englishRequirement = language.prose(s.englishRequirements, localizeProse(s.englishRequirements, locale, localizeEnglishRequirement));
 
-  const degrees = listValues(s.degreeLevels).map((v) => localizeDegreeLevel(v, locale));
+  const degrees = listValues(s.degreeLevels).map((v) => language.text(v, localizeDegreeLevel(v, locale)));
   // Internal tokens (`[]`, `["*"]`, `["__not_applicable__"]`) are NEVER shown
   // raw. The canonical parser turns each into a translated, honest label.
   const scope = copy.eligibility?.scope;
@@ -183,17 +193,19 @@ export default async function ScholarshipDetailPage({ params, searchParams }: De
   const gpaValue = gpaMinimum ? `${gpaMinimum.single}${gpaMinimum.unit ? ` / ${gpaMinimum.unit.replace(/^GPA /, "")}` : ""}` : t.notPublished;
   const majors = degreesParsed.scope === "restricted"
     ? listValues(s.eligibleMajors).map((v) =>
-        /^all( majors| fields)?$/i.test(v.trim()) ? t.allMajors : localizeMajorOrField(v, locale))
+        /^all( majors| fields)?$/i.test(v.trim()) ? t.allMajors : language.text(v, localizeMajorOrField(v, locale)))
     : listValues(s.eligibleMajors)
         .filter((v) => v !== "*" && v !== "__not_applicable__")
-        .map((v) => localizeMajorOrField(v, locale));
+        .map((v) => language.text(v, localizeMajorOrField(v, locale)));
   const countries = listValues(s.eligibleCountries)
     .filter((v) => v !== "*" && v !== "__not_applicable__")
-    .map((v) => /^(all|any)$/i.test(v.trim()) ? t.allCountries : localizeCountry(v, locale));
+    .map((v) => /^(all|any)$/i.test(v.trim()) ? t.allCountries : language.text(v, localizeCountry(v, locale)));
   const majorsLabel = scopeValue(s.eligibleMajors, majors);
   const countriesLabel = scopeValue(s.eligibleCountries, countries);
-  const documents = listValues(s.requiredDocuments);
-  const rounds = listValues(s.rounds);
+  const originalDocuments = listValues(s.requiredDocuments);
+  const documents = originalDocuments.map(value => language.text(value));
+  const originalRounds = listValues(s.rounds);
+  const rounds = originalRounds.map(value => language.text(value));
 
   const window = scholarshipBrowsingWindow(s);
   const deadlineLabel = formatScholarshipDate(window.closesOn, locale);
@@ -202,8 +214,8 @@ export default async function ScholarshipDetailPage({ params, searchParams }: De
   // The funding cell is a table cell: a long English sentence does not fit and
   // would be unlabelled, so an untranslatable funding description falls back to
   // the (localized) coverage type rather than showing source prose here.
-  const localizedFunding = localizeFundingType(s.fundingType, locale);
-  const fundingValue = isEnglishProse(localizedFunding) ? coverage : localizedFunding || coverage;
+  const localizedFunding = language.text(s.fundingType, localizeFundingType(s.fundingType, locale));
+  const fundingValue = locale !== "en" && isEnglishProse(localizedFunding) ? coverage : localizedFunding || coverage;
 
   const languageLine =
     (englishRequirement.text.trim() ? englishRequirement.text : null) ||
@@ -250,10 +262,9 @@ export default async function ScholarshipDetailPage({ params, searchParams }: De
   if (s.travelAllowance != null && s.travelAllowance > 0) {
     benefitLines.push(`${t.travelAllowance}: ${formatMoney(s.travelAllowance, "USD")}`);
   }
-  // An accommodation line we cannot state in this language is omitted rather
-  // than printed as raw English prose inside a localized bullet list.
-  if (s.accommodation && s.accommodation.trim() && !isEnglishProse(s.accommodation)) {
-    benefitLines.push(`${t.accommodation}: ${s.accommodation}`);
+  const accommodation = language.text(s.accommodation);
+  if (accommodation.trim() && (locale === "en" || !isEnglishProse(accommodation))) {
+    benefitLines.push(`${t.accommodation}: ${accommodation}`);
   }
 
   const sections = [
@@ -314,6 +325,15 @@ export default async function ScholarshipDetailPage({ params, searchParams }: De
                 <MapPin className="h-3.5 w-3.5 shrink-0" aria-hidden />
                 <span className="break-words">{country}</span>
               </p>
+              <CatalogueOriginal locale={locale} values={[
+                language.original(s.title, title), language.original(s.provider, provider),
+                language.original(s.coverageType, coverage), language.original(s.description, description.text),
+                language.original(s.requirements, requirements.text), language.original(s.tuitionCoverage, tuitionCoverage.text),
+                language.original(s.englishRequirements, englishRequirement.text),
+                language.original(s.fundingType, fundingValue), language.original(s.accommodation, accommodation),
+                ...originalDocuments.map((v, i) => language.original(v, documents[i])),
+                ...originalRounds.map((v, i) => language.original(v, rounds[i])),
+              ]} />
             </header>
 
             {deadlinePassed && (
@@ -367,8 +387,8 @@ export default async function ScholarshipDetailPage({ params, searchParams }: De
               <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-500">{t.documents}</h3>
               {documents.length > 0 ? (
                 <ul className="mt-2 space-y-1.5 text-sm text-slate-700">
-                  {documents.map((doc) => (
-                    <li key={doc} className="flex items-start gap-2">
+                  {documents.map((doc, i) => (
+                    <li key={i} className="flex items-start gap-2">
                       <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-slate-400" aria-hidden />
                       <span className="break-words">{doc}</span>
                     </li>

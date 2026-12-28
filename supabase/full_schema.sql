@@ -474,6 +474,13 @@ CREATE TABLE IF NOT EXISTS "career_discoveries" (
   "created_at" timestamp NOT NULL DEFAULT now(),
   "updated_at" timestamp NOT NULL DEFAULT now()
 );
+CREATE TABLE IF NOT EXISTS "catalogue_translations" (
+  "source_hash" text PRIMARY KEY,
+  "uz" text,
+  "ru" text,
+  "en" text,
+  "updated_at" timestamp NOT NULL DEFAULT now()
+);
 CREATE TABLE IF NOT EXISTS "course_categories" (
   "id" serial PRIMARY KEY,
   "name" text NOT NULL,
@@ -2001,6 +2008,11 @@ ALTER TABLE "career_discoveries" ADD COLUMN IF NOT EXISTS "recommendations" json
 ALTER TABLE "career_discoveries" ADD COLUMN IF NOT EXISTS "selected_career_id" text;
 ALTER TABLE "career_discoveries" ADD COLUMN IF NOT EXISTS "created_at" timestamp NOT NULL DEFAULT now();
 ALTER TABLE "career_discoveries" ADD COLUMN IF NOT EXISTS "updated_at" timestamp NOT NULL DEFAULT now();
+-- ---------- catalogue_translations ----------
+ALTER TABLE "catalogue_translations" ADD COLUMN IF NOT EXISTS "uz" text;
+ALTER TABLE "catalogue_translations" ADD COLUMN IF NOT EXISTS "ru" text;
+ALTER TABLE "catalogue_translations" ADD COLUMN IF NOT EXISTS "en" text;
+ALTER TABLE "catalogue_translations" ADD COLUMN IF NOT EXISTS "updated_at" timestamp NOT NULL DEFAULT now();
 -- ---------- course_categories ----------
 ALTER TABLE "course_categories" ADD COLUMN IF NOT EXISTS "name" text;
 ALTER TABLE "course_categories" ADD COLUMN IF NOT EXISTS "slug" text;

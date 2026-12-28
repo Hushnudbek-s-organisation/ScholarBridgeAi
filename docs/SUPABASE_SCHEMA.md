@@ -415,6 +415,21 @@ Migration: `supabase/add_ai_cost_accounting.sql` (additive; rollback notes insid
 | `created_at` | timestamp |  | yes |  |
 | `updated_at` | timestamp |  | yes |  |
 
+### `catalogue_translations`
+
+Ochiq katalogdagi jumlalar tarjimalari. Faqat server foydalanadi. Asl matn
+o‘zgarganda yangi kalit hosil bo‘ladi. Shaxsiy qaydlar, profil maydonlari
+va insholar bu jadvalga yuborilmaydi. Kamida bitta tarjima bo‘lishi kerak.
+RLS yoqilgan. `anon` va `authenticated` rollariga ruxsat berilmaydi.
+
+| column | type | null | default | notes |
+|---|---|---|---|---|
+| `source_hash` | text |  | — | PK, manba tili va asl jumlaning SHA-256 qiymati |
+| `uz` | text | yes | — | O‘zbekcha tarjima |
+| `ru` | text | yes | — | Ruscha tarjima |
+| `en` | text | yes | — | Inglizcha tarjima |
+| `updated_at` | timestamp |  | yes | Oxirgi yangilanish vaqti |
+
 ### `certificates`
 
 | column | type | null | default | notes |

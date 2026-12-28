@@ -1,3 +1,4 @@
+import { catalogueLanguage } from "@/lib/catalogueTranslation.server";
 import {observeSearch} from "@/lib/searchMetrics";
 import { searchText, textFilter } from "@/lib/searchText";
 import {resolveDocumentStatuses} from "@/lib/documentReviews.server";
@@ -19,7 +20,7 @@ import {
 import { guardStudent, serverError } from "@/lib/journey/api";
 import { NAV_SECTIONS } from "@/lib/navSections";
 import { localeFromRequest } from "@/lib/engineText";
-import { localizeCity, localizeCountry, localizeScholarshipProvider } from "@/lib/catalogLocalizer";
+import { localizeCity, localizeCountry, localizeDegreeLevel, localizeProgramName, localizeScholarshipProvider } from "@/lib/catalogLocalizer";
 
 export const dynamic = "force-dynamic";
 
@@ -192,29 +193,33 @@ async function readPage(req: Request) {
     const exact = matchedUnis.filter(u => [u.shortName, u.name, u.name.replace(/\s*\([^()]+\)\s*$/, "")]
       .some(value => value && searchText(value) === normalized));
     const unis = exact.length ? exact : matchedUnis;
+    // Only public results. A search can also return essays, drafts and files,
+    // whose contents must remain completely outside the translation service.
+    const language = await catalogueLanguage(locale, { schoolCard: unis, programmeCard: programs, awardCard: schs });
+    const label = (en: string, uz: string, ru: string) => ({ en, uz, ru })[locale];
     for (const u of unis)
       // The row id travels on the `scholarbridge:focus-record` event, so the
       // tab stays a real section id the sidebar already understands.
-      found.push({ kind: "university", site:u.site, id: u.id, title: u.name, subtitle: `${localizeCity(u.city, locale)}, ${localizeCountry(u.country, locale)}`, group: "explore", tab: "universities/search" });
+      found.push({ kind: "university", site:u.site, id: u.id, title: u.name, subtitle: `${language.text(u.city, localizeCity(u.city, locale))}, ${localizeCountry(u.country, locale)}`, group: "explore", tab: "universities/search" });
     for (const p of programs)
-      found.push({ kind: "program", id: p.id, universityId: p.universityId, title: p.name,
-        subtitle: [p.school, p.degree].filter(Boolean).join(" · "), group: "explore", tab: "universities/search" });
+      found.push({ kind: "program", id: p.id, universityId: p.universityId, title: language.text(p.name, localizeProgramName(p.name, locale)),
+        subtitle: [p.school, localizeDegreeLevel(p.degree, locale)].filter(Boolean).join(" · "), group: "explore", tab: "universities/search" });
     for (const s of schs)
-      found.push({ kind: "scholarship", id: s.id, title: s.title, subtitle: `${localizeScholarshipProvider(s.provider, locale)} · ${localizeCountry(s.country, locale)}`, group: "explore", tab: "scholarships/browse" });
+      found.push({ kind: "scholarship", id: s.id, title: language.text(s.title), subtitle: `${language.text(s.provider, localizeScholarshipProvider(s.provider, locale))} · ${localizeCountry(s.country, locale)}`, group: "explore", tab: "scholarships/browse" });
     for (const a of apps)
-      found.push({ kind: "application", id: a.id, title: a.universityName || "Application", subtitle: a.programName ?? "Your application", group: "applications", tab: "applications/workspace" });
+      found.push({ kind: "application", id: a.id, title: a.universityName || label("Application", "Ariza", "Заявка"), subtitle: a.programName ?? label("Your application", "Arizangiz", "Ваша заявка"), group: "applications", tab: "applications/workspace" });
     for (const d of await resolveDocumentStatuses(docs))
       found.push({ kind: "document", id: d.id, title: d.title, subtitle: `${d.docType} · ${d.status}`, group: "applications", tab: "materials/documents" });
     for (const s of stories)
-      found.push({ kind: "story", id: s.id, title: s.admittedUniversity, subtitle: s.major ?? "Admission story", group: "plan", tab: "profile/stories" });
+      found.push({ kind: "story", id: s.id, title: s.admittedUniversity, subtitle: s.major ?? label("Admission story", "Qabul tarixi", "История поступления"), group: "plan", tab: "profile/stories" });
     for (const c of courseRows)
-      found.push({ kind: "course", id: c.id, title: c.title, subtitle: c.description ?? "Course", group: "help", tab: "community/courses" });
+      found.push({ kind: "course", id: c.id, title: c.title, subtitle: c.description ?? label("Course", "Kurs", "Курс"), group: "help", tab: "community/courses" });
     for (const t of tasks)
       found.push({ kind: "task", id: t.id, title: t.title, subtitle: t.kind, group: "applications", tab: "tasks/tasks" });
     for (const a of activities)
       found.push({ kind: "activity", id: a.id, title: a.title, subtitle: a.category, group: "plan", tab: "profile/activities" });
     for (const e of essays)
-      found.push({ kind: "essay", id: e.id, title: e.title || e.essayType, subtitle: "Essay", group: "applications", tab: "materials/essays" });
+      found.push({ kind: "essay", id: e.id, title: e.title || e.essayType, subtitle: label("Essay", "Insho", "Эссе"), group: "applications", tab: "materials/essays" });
 
     observeSearch("global",q,found.length);
     return privateNoStoreJson({

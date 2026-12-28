@@ -17,11 +17,11 @@ const stepBlock = wizard.match(/const STEPS = \[[\s\S]*?\];/)?.[0] ?? "";
 check("onboarding has exactly three steps", (stepBlock.match(/titleKey:/g) ?? []).length === 3);
 check("onboarding merges direction and destinations", stepBlock.includes('titleKey: "direction"') && stepBlock.includes('titleKey: "destinations"'));
 check("advanced onboarding steps are no longer rendered", !/step === [3-7]/.test(wizard) && !wizard.includes("SmartAutofillBox"));
-// Fresh sign-ups pick interests before account details. Only the account
-// phase can block Next, regardless of which step it occupies.
+// Fresh sign-ups pick interests before account details. After hydration, only saving
+// and the account phase can block Next, regardless of the order of the steps.
 check("interest selection never disables Next or Skip",
   !wizard.includes("step2Invalid") && wizard.includes("showError={false}") &&
-  wizard.includes("const nextDisabled = saving || (phase === 0 && step0Invalid)") &&
+  wizard.includes("const nextDisabled = !hydrated || saving || (phase === 0 && step0Invalid)") &&
   wizard.includes("disabled={nextDisabled}") &&
   /onClick=\{handleSkip\}\s+disabled=\{saving\}/.test(wizard));
 check("completion persists step three", (wizard.match(/persist\(3, true\)/g) ?? []).length === 2);

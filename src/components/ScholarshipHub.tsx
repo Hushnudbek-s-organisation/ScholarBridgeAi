@@ -1,4 +1,5 @@
 "use client";
+import { CatalogueOriginal } from "@/components/SourceLanguageProse";
 import {visit} from "@/lib/returnPath";
 import {AwardCoverageNote} from "@/components/AwardCoverageNote";
 
@@ -94,6 +95,9 @@ export interface Scholarship {
   meritBased?: boolean | null;
   description: string;
   requirements: string;
+  originalDescription?: string;
+  originalRequirements?: string;
+  officialTitle?: string | null;
   websiteUrl: string;
   verificationStatus?: string | null;
   matchScore?: number | null;
@@ -1045,6 +1049,9 @@ export function ScholarshipHub({
                       <p className="text-sm leading-relaxed">{s.requirements}</p>
                     </div>
 
+                    <CatalogueOriginal locale={locale} values={[
+                      s.officialTitle !== s.title ? s.officialTitle : null, s.originalDescription, s.originalRequirements,
+                    ]} />
                     {/* Source credibility footnote */}
                     <div className="flex items-center justify-between text-xs text-slate-500 border-t border-slate-200/70 pt-2 dark:border-slate-800/60">
                       {s.sourceUrl ? (

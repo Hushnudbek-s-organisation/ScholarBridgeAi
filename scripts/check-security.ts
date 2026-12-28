@@ -1218,7 +1218,13 @@ async function main() {
     assert.match(src, /eq\(p\.verificationStatus, "verified"\)/);
     assert.match(src, /isNotNull\(p\.lastVerifiedAt\)/);
     assert.match(src, /loadCatalogueFacts\("program", \[program\], db, programmeGuideFields\)/);
-    assert.match(src, /privateNoStoreJson\(\{ entries: programmeGuide\(rows\.get\(program\) \?\? \[\], program\) \}\)/);
+    assert.match(src, /const entries = programmeGuide\(rows\.get\(program\) \?\? \[\], program\);/);
+    // Translation may receive only the verified projection and its courses,
+    // never raw evidence or arbitrary input from the request.
+    assert.match(src, /catalogueLanguage\(localeFromRequest\(request\), \{\s*guide: entries, course: entries\.flatMap\(entry => entry\.courses \?\? \[\]\),\s*\}, \{ detail: true \}\)/);
+    assert.match(src, /privateNoStoreJson\(\{ entries: entries\.map\(entry => \{/);
+    assert.equal((src.match(/catalogueLanguage\(/g) ?? []).length, 1);
+    assert.doesNotMatch(src, /request\.(?:json|formData|text)\(|\.\.\.rows\b|\.\.\.request\b/);
     assert.doesNotMatch(src, /profiles|profileId|session|cookies|\.notes/i);
   });
 

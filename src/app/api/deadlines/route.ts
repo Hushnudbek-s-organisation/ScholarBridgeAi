@@ -30,10 +30,11 @@ import { toMatchProfileWithActivities, toUniversityData } from "@/lib/profileMap
 import { calculateUniversityMatch } from "@/lib/matching";
 import { assessCatalogueProgramme } from "@/lib/assessment/adapters";
 import { ADMISSION_PROBABILITY } from "@/lib/chancing";
+import { roadmapLanguage } from "@/lib/roadmapLanguage.server";
 import { localeFromRequest } from "@/lib/engineText";
 import {
   localizeCountry,
-  localizeTaskRow,
+  localizeApplicationCycleRow,
   localizeMajorOrField,
   localizeScholarshipProvider,
   localizeScholarshipTitle,
@@ -523,9 +524,20 @@ export async function GET(req: Request) {
     // --- User milestones ---
     items.push(...otherDates);
     const universityNames = new Map(uniRows.map(u => [u.id, u.name]));
+    const shown = new Set(items.filter(item => item.type === "scholarship").map(item => item.id));
+    const selected = allScholarships.filter(row => shown.has("sch-" + row.id));
+    const localized = await roadmapLanguage(locale, selected);
+    const awardById = new Map(selected.map(row => ["sch-" + row.id, row]));
+    for (const item of items) {
+      if (item.type !== "scholarship") continue;
+      const original = awardById.get(item.id);
+      if (!original) continue;
+      item.title = localized.language.text(original.title, item.title);
+      item.subtitle = localized.language.text(original.provider, item.subtitle);
+    }
     for (const t of tasks) {
       const due = isoDateOr(t.dueDate);
-      const task = localizeTaskRow({ ...t, universityName: t.universityId ? universityNames.get(t.universityId) : null }, locale);
+      const task = localized.task({ ...t, universityName: t.universityId ? universityNames.get(t.universityId) : null });
       items.push({
         id: `task-${t.id}`,
         taskId: t.id,
@@ -544,11 +556,12 @@ export async function GET(req: Request) {
     for (const a of appRows) {
       if (a.status === "withdrawn") continue;
       const due = isoDateOr(a.deadline);
+      const cycle = localizeApplicationCycleRow({ intake: a.intakeTerm, applicationType: a.applicationRound }, locale);
       items.push({
         id: `app-${a.id}`,
         type: "application",
         title: `${a.universityName}${a.programName ? ` — ${a.programName}` : ""}`,
-        subtitle: [a.applicationRound, a.intakeTerm].filter(Boolean).join(" · "),
+        subtitle: [cycle.applicationType, cycle.intake].filter(Boolean).join(" · "),
         date: due,
         status: String(a.status || "PENDING").toUpperCase(),
         daysRemaining: daysUntil(now, due),

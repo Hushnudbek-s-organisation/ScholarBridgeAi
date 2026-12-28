@@ -1,3 +1,4 @@
+import { catalogueLanguage } from "@/lib/catalogueTranslation.server";
 import { db } from "@/db";
 import { savedUniversities } from "@/db/schema";
 import { eq } from "drizzle-orm";
@@ -22,7 +23,7 @@ import { getCachedScholarshipsBundle, getUniversityAtlas, getUniversityNameRows,
 import { paginatedPayload } from "@/lib/pagination";
 import { supportsDegreeLevel } from "@/lib/degreeLevels";
 import { countriesMatch } from "@/lib/countries";
-import { localizeUniversityRow } from "@/lib/catalogLocalizer";
+import { localizeUniversityRow, localizeCity, localizeProgramName } from "@/lib/catalogLocalizer";
 import { memoizeMatch, prepareMatchInput } from "@/lib/matchMemo";
 import { profileMatchFingerprint } from "@/lib/profileMatchFingerprint";
 import { toUniversityDataFromRequirements } from "@/lib/profileMapping";
@@ -375,7 +376,8 @@ async function readPage(req: Request) {
           scope:item.tuitionCoverage?.slice(0,350), deadline:item.deadlineDate });
       }
       awards.sort((a,b)=>(a.deadline||"9999").localeCompare(b.deadline||"9999"));
-      return privateNoStoreJson({awards:includeAwards&&funding?awards:undefined,schools:results.map(({ uni: u, matchScore })=>{
+      const localized = await catalogueLanguage(locale, { awardCard: awards });
+      return privateNoStoreJson({awards:includeAwards&&funding?awards.map(a => ({...a, title: localized.text(a.title)})):undefined,schools:results.map(({ uni: u, matchScore })=>{
         const indicative=tuitionFor(u);
         const verified=u.verificationStatus==="verified";
         return {id:u.id,name:u.name,city:u.city,country:u.country,shortName:u.shortName,
@@ -447,15 +449,26 @@ async function readPage(req: Request) {
     payload.sortFellBackToRank = ordering.fellBackToRank;
     payload.admissionDataUnavailable = ordering.admissionDataUnavailable;
     const page = payload.universities as typeof results;
-    if (!profileData && searchParams.get("view") !== "expanded") {
+    const compact = !profileData && searchParams.get("view") !== "expanded";
+    const language = await catalogueLanguage(locale, {
+      ...(compact ? { schoolCard: page.map(({ uni }) => uni) } : { school: page.map(({ uni }) => uni) }),
+      programmeCard: page.map(({ uni }) => ({ name: tuitionFor(uni)?.programme })),
+    });
+    const tuitionLabel = (university: (typeof page)[number]["uni"]) => {
+      const fee = tuitionFor(university);
+      return !fee?.programme ? fee : {
+        ...fee, programme: language.text(fee.programme, localizeProgramName(fee.programme, locale)),
+      };
+    };
+    if (compact) {
       payload.universities = page.map(({ uni: university }) => ({
-        id: university.id, name: university.name, country: university.country, city: university.city,
+        id: university.id, name: university.name, country: university.country, city: university.city ? language.text(university.city, localizeCity(university.city, locale)) : null,
         degreeLevel: university.degreeLevel, worldRanking: university.worldRanking, qsRankYear: university.qsRankYear,
         verificationStatus: university.verificationStatus, officialWebsiteUrl: university.officialWebsiteUrl,
         annualTuitionUsd: university.annualTuitionUsd,
         annualLivingEstUsd: university.annualLivingEstUsd,
         postStudyWorkVisaYears: university.postStudyWorkVisaYears,
-        catalogueTuition: tuitionFor(university),
+        catalogueTuition: tuitionLabel(university),
         matchScore: null,
         minIelts: academicFor(university.id).summary.ielts?.single ?? null,
       }));
@@ -500,9 +513,9 @@ async function readPage(req: Request) {
         university, bundle.programsByUni?.get(university.id) ?? [], profileData, chancingProfile, false,
       );
       return {
-        ...localizeUniversityRow(university, locale),
+        ...language.fields("school", university, localizeUniversityRow(university, locale)),
         programmeDiscovery,
-        catalogueTuition: tuitionFor(university),
+        catalogueTuition: tuitionLabel(university),
         cardSummary: selectUniversityCardSummary(university, bundle.cardEvidence.programmes.get(university.id) ?? [], bundle.cardEvidence.deadlines.get(university.id) ?? [], {
           degreeLevel: degreeLevel && degreeLevel !== "All" ? degreeLevel : profileData?.degreeLevel,
           targetMajor: majorFilter && majorFilter !== "All" ? majorFilter : profileData?.targetMajor,

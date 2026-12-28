@@ -1,4 +1,5 @@
 "use client";
+import { CatalogueOriginal } from "@/components/SourceLanguageProse";
 import { CampusCard } from "./tools/Campus";
 import {StudyNotes} from "./tools/StudyNotes";
 import {visit,setSchool} from "@/lib/returnPath";
@@ -83,6 +84,7 @@ interface UniversityDetailData {
   qsRankYear?: number | null;
   qsRanking?: SourcedQsRanking | null;
   /** Set by the API when the description could not be translated. */
+  originalDescription?: string;
   descriptionSourceLanguage?: "en" | null;
   universityType: string | null;
   foundedYear: number | null;
@@ -162,6 +164,7 @@ interface ProgramData {
   name: string;
   field: string | null;
   officialName?: string | null;
+  originalDescription?: string;
   officialField?: string | null;
   degree: string | null;
   description?: string | null;
@@ -206,6 +209,7 @@ interface ProgramData {
     requirementType: string;
     minimumValue: number | null;
     valueText: string | null;
+    originalValueText?: string;
     unit?: string | null;
     evidence?: PresentedFact;
     sourceUrl: string | null;
@@ -806,6 +810,15 @@ export function UniversityDetail({
   const levelName = (level: ProgrammeGroup) => level === "other" ? t("guide.additional") :
     level === "PhD" ? "PhD" : localizeDegreeLevel(level, locale);
   const p = programs.find((program) => program.id === openedProgramId);
+  function requirementLabel(key: string) {
+    const labels: Record<string, string> = {
+      ib: "IB", alevel: "A-Level", ap: "AP", ielts: "IELTS", toefl: "TOEFL", sat: "SAT", act: "ACT",
+      duolingo: "Duolingo", gpa: "GPA",
+      subject: { en: "Subject requirements", uz: "Fanlar bo‘yicha talablar", ru: "Требования по предметам" }[locale],
+      other: { en: "Other requirements", uz: "Boshqa talablar", ru: "Другие требования" }[locale],
+    };
+    return labels[key] ?? key;
+  }
   const openedDuration = p && formatProgrammeDuration(p.durationYears, p.durationUnit, locale);
   const hasLongReqs = p && (p.requirements.length > 0 || Boolean(p.recordedRequirements?.length) || Boolean(p.requirementGroup) || Object.values(p.recordedFlags ?? {}).some(Boolean));
 
@@ -962,6 +975,7 @@ export function UniversityDetail({
               >
                 {uni.description && uni.description !== "" ? uni.description : t("descriptionUnavailable")}
               </p>
+              <CatalogueOriginal locale={locale} values={[uni.originalDescription]} />
               {campuses.length > 0 && (
                 <section className="mt-5">
                   <h3 className="flex items-center gap-2 font-bold text-ink-heading">
@@ -1711,7 +1725,14 @@ export function UniversityDetail({
               )}
             </div>
           </div>
+          {p.officialName && p.officialName !== p.name && (
+            <p className="mt-2 break-words text-sm text-ink-body" dir="auto">{p.officialName}</p>
+          )}
           {p.description && <p className="mt-3 text-sm text-ink-body">{p.description}</p>}
+          <CatalogueOriginal locale={locale} values={[
+            p.originalDescription, ...p.requirements.map(r => r.originalValueText),
+            ...(p.recordedRequirements?.map(r => r.originalValueText) ?? []),
+          ]} />
           <div className="mt-2.5 flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-600">
             {p.tuitionAmount != null && <span><b>{t("tuitionLabel")}</b> {tVal(fmtMoney(p.tuitionAmount, p.tuitionCurrency, p.tuitionPeriod))}</span>}
             {p.minIelts != null && <span><b>{t("ieltsLabel")}</b> {p.minIelts}</span>}
@@ -1792,14 +1813,14 @@ export function UniversityDetail({
                 <div className="space-y-1">
                   {p.requirements.map((r, i) => (
                     <div key={i} className="text-sm text-slate-600">
-                      <b className="capitalize">{r.requirementType}:</b>{" "}
+                      <b className="capitalize">{requirementLabel(r.requirementType)}:</b>{" "}
                       {r.minimumValue != null ? r.minimumValue : r.valueText ? r.valueText : r.evidence?.valueType==="not_published"?t("minimumNotPublished"):r.evidence?.valueType==="not_applicable"?t("requirementNotApplicable"):t("notSpecified")}
                       {r.unit&&<span> / {r.unit}</span>}
-                      <EvidenceNote compact label={r.requirementType} fact={r.evidence??null}/>
+                      <EvidenceNote compact label={requirementLabel(r.requirementType)} fact={r.evidence??null}/>
                     </div>
                   ))}
                   {p.requirementGroup&&<div><EvidenceNote label={t("publishedCriteria")} fact={p.requirementGroup}/><RequirementGroupView evaluation={evaluateGroup(p.requirementGroup.value)}/></div>}
-                  {Boolean(p.recordedRequirements?.length)&&<div className="border-t border-slate-200 pt-2"><p className="text-sm font-semibold">{t("recordedCatalogueValue")}</p>{p.recordedRequirements?.map((row,index)=><div key={index} className="mt-1 text-sm break-words"><span>{row.requirementType}: {row.minimumValue??row.valueText??t("notSpecified")}{row.minimumValue!=null&&["gpa", "toefl"].includes(row.requirementType)?` (${t("scoreScaleNotRecorded")})`:""}</span><EvidenceNote compact label={row.requirementType} fact={row.evidence??null}/></div>)}</div>}
+                  {Boolean(p.recordedRequirements?.length)&&<div className="border-t border-slate-200 pt-2"><p className="text-sm font-semibold">{t("recordedCatalogueValue")}</p>{p.recordedRequirements?.map((row,index)=><div key={index} className="mt-1 text-sm break-words"><span>{requirementLabel(row.requirementType)}: {row.minimumValue??row.valueText??t("notSpecified")}{row.minimumValue!=null&&["gpa", "toefl"].includes(row.requirementType)?` (${t("scoreScaleNotRecorded")})`:""}</span><EvidenceNote compact label={requirementLabel(row.requirementType)} fact={row.evidence??null}/></div>)}</div>}
                   <div className="flex flex-wrap gap-x-3 gap-y-0.5 pt-1 border-t border-slate-100">
                     {Object.values(p.recordedFlags??{}).some(Boolean)&&<p className="w-full text-sm text-slate-500">{t("recordedCatalogueValue")}</p>}
                     {(p.recordedFlags?.portfolioRequired??p.portfolioRequired) && <span className="text-xs text-slate-500">{t("flagPortfolio")}</span>}

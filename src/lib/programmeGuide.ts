@@ -21,6 +21,7 @@ export type GuideSection = keyof typeof categories;
 export interface GuideCourse {
   code: string;
   title: string;
+  officialTitle?: string;
   units: string;
   source: string | null;
   groups: string[];
@@ -31,6 +32,8 @@ export interface GuideRecord {
   year: string;
   source: string;
   scope: string;
+  originalText?: string;
+  originalScope?: string;
   estimate: boolean;
   amount: number | null;
   currency: string;

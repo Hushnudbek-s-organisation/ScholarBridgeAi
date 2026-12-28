@@ -4,7 +4,9 @@ import {useData,useText,field,grid,Status} from "./tools/common";
 import { textFilter } from "@/lib/searchText";
 
 import { useEffect, useState } from "react";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
+import type { Locale } from "@/i18n/config";
+import { CatalogueOriginal } from "./SourceLanguageProse";
 import { ArrowUpRight, BookOpen, ChevronDown, FileText, Landmark, Search, Wallet } from "lucide-react";
 import type { GuideRecord, GuideSection } from "@/lib/programmeGuide";
 import { formatMoney } from "@/lib/format";
@@ -24,6 +26,7 @@ function Source({ url }: { url: string }) {
 
 function CourseList({ record }: { record: GuideRecord }) {
   const t = useTranslations("university");
+  const locale = useLocale() as Locale;
   const [term, setTerm] = useState("");
   const [group, setGroup] = useState("");
   const [limit, setLimit] = useState(8);
@@ -33,11 +36,12 @@ function CourseList({ record }: { record: GuideRecord }) {
   const query = normalize(term);
   const match = textFilter(term);
   const matches = courses.filter(course => (!group || course.groups.includes(group))
-    && (normalize(course.code ?? "").startsWith(query) || match(course.title)));
+    && (normalize(course.code ?? "").startsWith(query) || match(course.title) || (!!course.officialTitle && match(course.officialTitle))));
 
   return <div className={style.courseList}>
     <p>{t("guide.courseHint")}</p>
     {record.text && <p>{record.text}</p>}
+    <CatalogueOriginal locale={locale} values={[record.originalScope, record.originalText]} />
     <div className={style.filters}>
       <label className={style.search}>
         <Search size={17} aria-hidden />
@@ -56,10 +60,11 @@ function CourseList({ record }: { record: GuideRecord }) {
     </div>
     {matches.length > 0 && <table className={style.courseTable}>
       <thead><tr><th scope="col">{t("guide.courses")}</th><th scope="col">{t("guide.units")}</th></tr></thead>
-      <tbody>{matches.slice(0, limit).map(({ code, title, units, source }, i) =>
+      <tbody>{matches.slice(0, limit).map(({ code, title, units, source, officialTitle }, i) =>
         <tr key={code + i}><th scope="row">
           <strong>{source ? <a href={source} target="_blank" rel="noopener noreferrer">{code} ↗</a> : code}</strong>
           {title}
+          {officialTitle && <small className="block mt-1 font-normal text-ink-body" dir="auto">{officialTitle}</small>}
         </th><td>{units || "—"}</td></tr>)}</tbody>
     </table>}
     {matches.length > limit && <Button type="button" variant="secondary" onClick={() => setLimit(n => n + 20)}>
@@ -70,6 +75,16 @@ function CourseList({ record }: { record: GuideRecord }) {
 
 function GuideContent({ section, rows }: { section: GuideSection; rows: GuideRecord[] }) {
   const t = useTranslations("university");
+  const locale = useLocale() as Locale;
+  const tr = useText();
+  const unit = (raw: string) => {
+    const label = raw.replaceAll("_", " ");
+    if (/^units?$/i.test(label)) return tr("birlik", label, "ед.");
+    if (/^credits?$/i.test(label)) return tr("kredit", label, "кред.");
+    if (/^quarter units?$/i.test(label)) return tr("chorak krediti", label, "четвертных ед.");
+    if (/^semester units?$/i.test(label)) return tr("semestr krediti", label, "семестровых ед.");
+    return label;
+  };
   const years = [...new Set(rows.map(row => row.year).filter(Boolean))];
   const [year, setYear] = useState(() => {
     const main = rows.find(row => row.year && (section === "fees"
@@ -99,8 +114,9 @@ function GuideContent({ section, rows }: { section: GuideSection; rows: GuideRec
     {units.length > 0 && <>
       <div className={style.units}>{units.map((row, index) => <div key={index}>
         <span>{t(row.field === "program_minimum_units" ? "guide.programUnits" : "guide.degreeUnits")}</span>
-        <b>{row.amount} <small>{row.unit.replaceAll("_", " ")}</small></b>
+        <b>{row.amount} <small>{unit(row.unit)}</small></b>
         {row.text && <p>{row.text}</p>}
+        <CatalogueOriginal locale={locale} values={[row.originalScope, row.originalText]} />
         <Source url={row.source} />
       </div>)}</div>
       {units.length > 1 && <p>{t("guide.unitHint")}</p>}
@@ -114,6 +130,7 @@ function GuideContent({ section, rows }: { section: GuideSection; rows: GuideRec
       </div>}
       {row.scope && <strong>{row.scope}</strong>}
       {row.text && <p>{row.text}</p>}
+      <CatalogueOriginal locale={locale} values={[row.originalScope, row.originalText]} />
       <Source url={row.source} />
     </div>)}
   </div>;
@@ -121,6 +138,7 @@ function GuideContent({ section, rows }: { section: GuideSection; rows: GuideRec
 
 export function ProgrammeGuide({ universityId, programId,options=[] }: { options?:{id:number;name:string}[]; universityId: number; programId: number }) {
   const t = useTranslations("university");
+  const locale = useLocale();
   const [pin,pinProgram]=useState<{universityId:number;programId:number;name:string}|null>(()=>{try{
     const p=JSON.parse(sessionStorage.getItem("sb:compare-program")||"null");
     return p&&Number.isSafeInteger(p.universityId)&&Number.isSafeInteger(p.programId)&&typeof p.name==="string"?p:null;
@@ -132,7 +150,7 @@ export function ProgrammeGuide({ universityId, programId,options=[] }: { options
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     const request = new AbortController();
-    fetch("/api/universities/" + universityId + "/programs/" + programId, { signal: request.signal })
+    fetch("/api/universities/" + universityId + "/programs/" + programId + "?locale=" + locale, { signal: request.signal })
       .then(async response => {
         if (response.status === 404) return [];
         if (!response.ok) throw new Error("Unable to load programme");
@@ -142,7 +160,7 @@ export function ProgrammeGuide({ universityId, programId,options=[] }: { options
       .then(rows => { if (!request.signal.aborted) setRecords(rows); })
       .catch(() => { if (!request.signal.aborted) setFailed(true); });
     return () => request.abort();
-  }, [universityId, programId, attempt]);
+  }, [universityId, programId, attempt, locale]);
   if (failed) return <div className={style.between} role="alert">{t("loadFailed")}
     <Button type="button" variant="secondary" onClick={() => { setFailed(false); setAttempt(v => v + 1); }}>{t("exTryAgain")}</Button>
   </div>;
@@ -155,8 +173,8 @@ export function ProgrammeGuide({ universityId, programId,options=[] }: { options
     compare(0);pinProgram(next)
    }}>{pin?.programId===programId&&pin.universityId===universityId?tr("Taqqoslashdan olish","Unpin program","Открепить"):tr("Boshqa universitet bilan taqqoslash uchun belgilash","Pin to compare across universities","Закрепить для сравнения с другим вузом")}</Button>}
    {(options.length>1||pin&&pin.universityId!==universityId)&&<label>{tr("Fan va kreditlarni taqqoslash","Compare courses and credits","Сравнить курсы и кредиты")}<select className={field} value={other} onChange={e=>compare(+e.target.value)}><option value={0}>—</option>{pin&&pin.universityId!==universityId&&<option value={-1}>★ {pin.name}</option>}{options.filter(o=>o.id!==programId).map(o=><option key={o.id} value={o.id}>{o.name}</option>)}</select></label>}
-    {other===-1&&pin&&<Compare key={pin.programId} url={"/api/universities/"+pin.universityId+"/programs/"+pin.programId} names={[options.find(o=>o.id===programId)?.name,pin.name]} records={records}/>}
-    {other>0&&<Compare key={other} url={"/api/universities/"+universityId+"/programs/"+other} names={[programId,other].map(id=>options.find(o=>o.id===id)?.name)} records={records}/>}
+    {other===-1&&pin&&<Compare key={pin.programId + locale} url={"/api/universities/"+pin.universityId+"/programs/"+pin.programId+"?locale="+locale} names={[options.find(o=>o.id===programId)?.name,pin.name]} records={records}/>}
+    {other>0&&<Compare key={other + locale} url={"/api/universities/"+universityId+"/programs/"+other+"?locale="+locale} names={[programId,other].map(id=>options.find(o=>o.id===id)?.name)} records={records}/>}
     {sections.map(([section, Icon]) => {
       const rows = records.filter(item => item.section === section);
       if (!rows.length) return null;

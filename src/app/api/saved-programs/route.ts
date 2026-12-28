@@ -1,3 +1,4 @@
+import { catalogueLanguage } from "@/lib/catalogueTranslation.server";
 import { invalidateDashboardRecommendationsForProfile } from "@/lib/dashboardRecommendationCache";
 import { NextResponse } from "next/server";
 import { requireProfileAccess, requireRowAccess } from "@/lib/auth";
@@ -51,11 +52,14 @@ export async function GET(req: Request) {
       .where(eq(savedPrograms.profileId, profileId));
 
     const locale = localeFromRequest(req);
-    // Program + parent-university rows are translated for the student's locale.
+    const language = await catalogueLanguage(locale, {
+      programme: saved.filter(row => row.university.isActive).map(row => row.program),
+      school: saved.map(row => row.university),
+    });
     const localized = saved.map((row) => ({
       ...row,
-      program: localizeProgramRow(row.program as never, locale),
-      university: localizeUniversityRow(row.university as never, locale),
+      program: language.fields("programme", row.program, localizeProgramRow(row.program as never, locale)),
+      university: language.fields("school", row.university, localizeUniversityRow(row.university as never, locale)),
     }));
     return NextResponse.json({
       savedPrograms: localized,

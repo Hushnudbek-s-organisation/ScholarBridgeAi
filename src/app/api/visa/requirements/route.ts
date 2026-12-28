@@ -1,3 +1,5 @@
+import { catalogueLanguage } from "@/lib/catalogueTranslation.server";
+import { localeFromRequest } from "@/lib/engineText";
 import { isPracticeVisaContent, projectVisaEvidence, validateVisaEvidenceWrite } from "@/lib/visaEvidence";
 import { NextResponse } from "next/server";
 import { and, asc, eq, or } from "drizzle-orm";
@@ -51,9 +53,9 @@ export async function GET(req: Request) {
     const practiceRows = await db.select().from(visaRequirements)
       .where(or(eq(visaRequirements.visaType, "Student Visa Interview Q&A"), eq(visaRequirements.sourceType, "teaching_material")))
       .orderBy(asc(visaRequirements.sortOrder), asc(visaRequirements.id)).limit(100);
-    return NextResponse.json({
-      practice: practiceRows.map(projectVisaEvidence),
-      requirements: rows.filter((r) => !isPracticeVisaContent(r)).map((r) => projectVisaEvidence({
+    const locale = localeFromRequest(req);
+    const practice = practiceRows.map(projectVisaEvidence);
+    const requirements = rows.filter(r => !isPracticeVisaContent(r)).map(r => projectVisaEvidence({
         id: r.id,
         country: r.country,
         visaType: r.visaType,
@@ -65,10 +67,17 @@ export async function GET(req: Request) {
         sourceType: r.sourceType,
         lastVerifiedAt: r.lastVerifiedAt,
         verificationStatus: r.verificationStatus,
-      })),
+      }));
+    const language = await catalogueLanguage(locale, { visa: [...requirements, ...practice] });
+    return NextResponse.json({
+      practice: practice.map(row => language.fields("visa", row, row)),
+      requirements: requirements.map(row => language.fields("visa", row, row)),
       countries: countries.map((c) => c.country),
-      notice:
-        "Requirements are published by our admin team from official government sources. ScholarBridge never generates a visa requirement with AI.",
+      notice: {
+        en: "Requirements are published by our admin team from official government sources. ScholarBridge never generates a visa requirement with AI.",
+        uz: "Talablarni jamoamiz davlat idoralarining rasmiy manbalaridan oladi. Viza talablarini sun’iy intellekt belgilamaydi.",
+        ru: "Наша команда публикует требования по официальным государственным источникам. ИИ не определяет визовые требования.",
+      }[locale],
     });
   } catch (err) {
     return serverError("visa/requirements GET", err);
