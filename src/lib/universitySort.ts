@@ -114,9 +114,12 @@ export function toAdmissionComparison(result: RequirementEvaluation): AdmissionC
   return { state: result.state, margin: requirementMargin(result) };
 }
 
+// One collator per process. Rank and fit ties can require thousands of comparisons.
+const compareNames = new Intl.Collator("en", { sensitivity: "base" }).compare;
+
 /** Deterministic final key: equal primary values never change order. */
 function tieBreak<T extends SortableUniversity>(a: T, b: T): number {
-  const name = (a.name ?? "").localeCompare(b.name ?? "", "en", { sensitivity: "base" });
+  const name = compareNames(a.name ?? "", b.name ?? "");
   return name || a.id - b.id;
 }
 

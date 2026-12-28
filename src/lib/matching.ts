@@ -687,7 +687,14 @@ export function calculateUniversityMatch(profile: StudentProfileData, uni: Unive
   };
 }
 
-export function calculateScholarshipMatch(profile: StudentProfileData, scholarship: ScholarshipData) {
+/** Keep the score and its memo key on the same published fields. */
+export function scholarshipMatchFields(award: ScholarshipData) {
+  const { minGpa, minIelts, degreeLevels, eligibleMajors, financialNeedBased, coverageType, meritBased } = award;
+  return { minGpa, minIelts, degreeLevels, eligibleMajors, financialNeedBased, coverageType, meritBased };
+}
+
+export function calculateScholarshipMatch(profile: StudentProfileData, award: ScholarshipData) {
+  const scholarship = scholarshipMatchFields(award);
   // Base 65 mirrors the university matcher's neutral start.
   let score = 65;
   const components: MatchComponent[] = [component("base", 65, null)];

@@ -38,13 +38,26 @@ export function findCatalogueMatches<T>(
   exact: (row: T) => boolean,
   getNames: (row: T) => (string | null | undefined)[],
 ): T[] {
+  return findCatalogueMatchesByWords(rows, search, exact, row => catalogueWords(getNames(row)));
+}
+
+export function catalogueWords(names: (string | null | undefined)[]) {
+  return words(names.filter(Boolean).join(" "));
+}
+
+export function findCatalogueMatchesByWords<T>(
+  rows: T[],
+  search: string,
+  exact: (row: T) => boolean,
+  getWords: (row: T) => string[],
+): T[] {
   const matches = rows.filter(exact);
   if (matches.length) return matches;
   const terms = words(search);
   if (terms.some(term => term.length > 50)) return [];
   if (!terms.length || terms.length > 8 || !terms.some((term) => term.length >= 4)) return [];
   return rows.filter((row) => {
-    const candidates = words(getNames(row).filter(Boolean).join(" "));
+    const candidates = getWords(row);
     return terms.every((term) => candidates.some((word) => term.length < 4 ? word === term : word.startsWith(term) || oneEditApart(term, word)));
   });
 }

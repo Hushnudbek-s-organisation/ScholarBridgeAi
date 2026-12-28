@@ -7,13 +7,15 @@ import { evaluateResolvedAcademicCriteria, originalAcademicRequirementInput } fr
 import { catalogueTuition } from "@/lib/catalogueTuition";
 import { prioritizeInstitutionName } from "@/lib/catalogueSearch";
 import { searchText } from "@/lib/searchText";
-import { searchUniversities } from "@/lib/catalogueQuery";
+import { searchUniversities, universitySuggestions } from "@/lib/catalogueQuery";
+import { catalogueAcademics } from "@/lib/catalogueAcademics";
+import type { UniversitiesBundle } from "@/lib/catalogCache";
 import {reportReadFailure} from "@/lib/readFailure.server";
 import {resolveAcademicRequirements,academicDecisionEnvelope,defaultDetailApplicantScope} from "@/lib/universityDetailRequirements";
 import { presentedCatalogueFacts } from "@/lib/catalogueFacts.server";
 import { privateNoStoreJson } from "@/lib/apiResponse";
 import { authenticate } from "@/lib/auth";
-import { calculateUniversityMatch, type MatchBreakdown, type ReasonDetail } from "@/lib/matching";
+import { calculateUniversityMatch } from "@/lib/matching";
 import { localeFromRequest, translateReasons } from "@/lib/engineText";
 import { seedForRequest } from "@/db/requestSeed";
 import { getCachedScholarshipsBundle, getUniversityAtlas, getUniversityNameRows, getCachedUniversitiesBundleForAssessment, getCachedProfileForMatching } from "@/lib/catalogCache";
@@ -21,9 +23,9 @@ import { paginatedPayload } from "@/lib/pagination";
 import { supportsDegreeLevel } from "@/lib/degreeLevels";
 import { countriesMatch } from "@/lib/countries";
 import { localizeUniversityRow } from "@/lib/catalogLocalizer";
-import { memoizeMatch } from "@/lib/matchMemo";
+import { memoizeMatch, prepareMatchInput } from "@/lib/matchMemo";
 import { profileMatchFingerprint } from "@/lib/profileMatchFingerprint";
-import { toUniversityData } from "@/lib/profileMapping";
+import { toUniversityDataFromRequirements } from "@/lib/profileMapping";
 import { subjectAffinity } from "@/lib/subjectAffinity";
 import {computeScholarshipStatus} from "@/lib/scholarshipStatus";
 import { safeAcademicLink, selectUniversityCardSummary } from "@/lib/universityCardSummary";
@@ -39,15 +41,57 @@ import { legacyEvidence } from "@/lib/factPresentation";
  * NULL values are never treated as zero — filters only match verified data.
  */
 import {measuredPage} from "@/db/performance";
-function suggestions(schools: Awaited<ReturnType<typeof getUniversityNameRows>>, raw:string, eligible?:Set<number>) {
-  const query=searchText(raw);
-  const active=schools.filter(u=>u.isActive!==false&&(!eligible||eligible.has(u.id)));
-  const names=(u:typeof active[number])=>[u.name,u.shortName??""].map(searchText);
-  const exact=active.filter(u=>names(u).includes(query));
-  const prefix=active.filter(u=>names(u).some(v=>v.split(" ").some(w=>w.startsWith(query))||v.startsWith(query)));
-  const rows=query.length<2?[]:exact.length?exact:prefix.length?prefix:searchUniversities(active,query,{programFieldsByUni:new Map()});
-  return rows.slice(0,5).map(u=>({id:u.id,name:u.name,site:u.officialWebsiteUrl||u.websiteUrl,country:u.country,
-    correction:!prefix.length&&!exact.length&&!query.includes(" ")&&!searchText(u.country+" "+u.city).includes(query)}));
+
+type School = UniversitiesBundle["unis"][number];
+type Projection = ReturnType<typeof projectUniversity>;
+type Requirements = ReturnType<typeof resolveAcademicRequirements>;
+type FitInput = ReturnType<typeof toUniversityDataFromRequirements>;
+
+function projectUniversity(uni: School, bundle: UniversitiesBundle) {
+  const qsRanking = bundle.qsRankings.get(uni.id) ?? null;
+  const ranking = {
+    qsRanking,
+    worldRanking: qsRanking?.rank ?? null,
+    qsRankYear: qsRanking?.year ?? null,
+  };
+  if (uni.verificationStatus === "verified") return { ...withResolvedUsdCosts(uni), ...ranking };
+  return {
+    ...uni,
+    ...ranking,
+    description: "",
+    highlights: "[]",
+    annualTuitionUsd: null,
+    annualLivingEstUsd: null,
+    accommodationCostUsd: null,
+    annualTuition: null,
+    annualLivingEst: null,
+    accommodationCost: null,
+    applicationFee: null,
+    minGpa: null,
+    minIelts: null,
+    minSat: null,
+    acceptanceRate: null,
+    postStudyWorkVisaYears: null,
+  };
+}
+
+// Snapshot identity covers corrections to rankings and evidence as well as
+// university rows. These weak keys never reference a student's profile.
+const projections = new WeakMap<UniversitiesBundle, Map<number, Projection>>();
+const inputs = new WeakMap<Projection, WeakMap<Requirements, FitInput>>();
+
+function fitInput(row: Projection, academic: Requirements) {
+  let scoped = inputs.get(row);
+  if (!scoped) {
+    scoped = new WeakMap();
+    inputs.set(row, scoped);
+  }
+  let data = scoped.get(academic);
+  if (!data) {
+    data = prepareMatchInput(toUniversityDataFromRequirements(row, academic));
+    scoped.set(academic, data);
+  }
+  return data;
 }
 
 export async function GET(req: Request) {
@@ -63,7 +107,7 @@ async function readPage(req: Request) {
     if (searchParams.get("view") === "suggest") {
       const term = searchParams.get("term")?.slice(0,120) || searchParams.get("search")?.trim().slice(0,200) || "";
       if (searchText(term).length < 2) return privateNoStoreJson({suggestions: []});
-      return privateNoStoreJson({suggestions: suggestions(await getUniversityNameRows(), term)});
+      return privateNoStoreJson({suggestions: universitySuggestions(await getUniversityNameRows(), term)});
     }
     // The public, unfiltered map also bypasses the full discovery pipeline.
     if (searchParams.size === 1 && searchParams.get("view") === "atlas") {
@@ -146,32 +190,17 @@ async function readPage(req: Request) {
       eligible = eligible.filter((u) => supportsDegreeLevel(u.degreeLevel, requestedDegree));
     }
 
+    let sharedRows = projections.get(bundle);
+    if (!sharedRows) {
+      sharedRows = new Map();
+      projections.set(bundle, sharedRows);
+    }
     let allUnis = eligible.map((uni) => {
-      const qsRanking = bundle.qsRankings.get(uni.id) ?? null;
-      const ranking = {
-        qsRanking,
-        worldRanking: qsRanking?.rank ?? null,
-        qsRankYear: qsRanking?.year ?? null,
-      };
-      if (uni.verificationStatus === "verified") return { ...withResolvedUsdCosts(uni), ...ranking };
-      return {
-        ...uni,
-        ...ranking,
-        description: "",
-        highlights: "[]",
-        annualTuitionUsd: null,
-        annualLivingEstUsd: null,
-        accommodationCostUsd: null,
-        annualTuition: null,
-        annualLivingEst: null,
-        accommodationCost: null,
-        applicationFee: null,
-        minGpa: null,
-        minIelts: null,
-        minSat: null,
-        acceptanceRate: null,
-        postStudyWorkVisaYears: null,
-      };
+      const cached = sharedRows.get(uni.id);
+      if (cached) return cached;
+      const row = projectUniversity(uni, bundle);
+      sharedRows.set(uni.id, row);
+      return row;
     });
 
     // One fingerprint for the whole response: it changes the moment the student
@@ -226,7 +255,7 @@ async function readPage(req: Request) {
     const academicFor = (id: number) => {
       const cached = academicById.get(id);
       if (cached) return cached;
-      const resolved = resolveAcademicRequirements(bundle.facts?.get(id) ?? [], academicContext);
+      const resolved = catalogueAcademics(bundle.facts.get(id), academicContext, asOfDate);
       academicById.set(id, resolved);
       return resolved;
     };
@@ -298,52 +327,31 @@ async function readPage(req: Request) {
     const sourceMap = bundle.sourceMap;
 
     // ---------- Map fit, scoped admission comparisons and source signals ----------
-    const results = allUnis.map((uni) => {
-      let matchInfo: {
-        matchScore: number | null;
-        reasons?: string[];
-        potentialIssues?: string[];
-        reasonDetails?: ReasonDetail[];
-        issueDetails?: ReasonDetail[];
-        rawScore?: number;
-        breakdown?: MatchBreakdown;
-      } = { matchScore: null, reasons: [], potentialIssues: [] };
-      const academic = !mapDetails && matchProfile && bundle.facts?.get(uni.id)?.length ? academicFor(uni.id) : null;
-      if (matchProfile) {
-        const uniData = toUniversityData(uni, bundle.facts.get(uni.id), academicContext);
-        // Memoized per profile and university inputs for repeated searches.
-        matchInfo = memoizeMatch("fit", profileFingerprint, uni.id, uniData as unknown as Record<string, unknown>, () =>
-          calculateUniversityMatch(matchProfile!, uniData)
-        );
-      }
-      const src = sourceMap.get(uni.id) || null;
-      const progFields = programFieldsByUni.get(uni.id) ?? [];
-      // Only the field-level evidence shown on the card can influence the
-      // order based on published academic requirements.
+    function score(uni: Projection) {
+      if (!matchProfile) return null;
+      const data = fitInput(uni, academicFor(uni.id));
+      const profile = matchProfile;
+      return memoizeMatch("fit", profileFingerprint, uni.id, data as unknown as Record<string, unknown>, () =>
+        calculateUniversityMatch(profile, data)
+      );
+    }
+
+    // Rank, tuition and name never use the student's score as a tie-breaker.
+    // Other orders (including the fallback when no admission rules exist)
+    // need scores across the filtered set before pagination.
+    const personalOrder = mapDetails || !["rank_asc", "tuition_asc", "tuition_desc", "name_asc"].includes(parsedSort.sort);
+    const results = allUnis.map(uni => {
+      const fit = personalOrder ? score(uni) : null;
+      const academic = academicProfile && bundle.facts.get(uni.id)?.length ? academicFor(uni.id) : null;
       const admissionComparison = academicProfile && academic
         ? toAdmissionComparison(evaluateResolvedAcademicCriteria(academic, academicProfile, asOfDate))
         : null;
-      const hasFitEvidence = hasUniversityMatchEvidence(matchInfo.breakdown);
       return {
-        ...uni,
-        programFields: progFields,
-        admissionComparison,
-        estimatedChance: {
-          percentage: null,
-          reason: profileData ? "insufficient_validated_outcomes" : "profile_required",
-        },
-        fitVersion: CATALOGUE_FIT_VERSION,
-        matchScore: hasFitEvidence ? matchInfo.matchScore : null,
-        matchReasons: mapDetails ? [] : translateReasons(locale, "university", matchInfo.reasonDetails, matchInfo.reasons),
-        matchIssues: mapDetails ? [] : translateReasons(locale, "university", matchInfo.issueDetails, matchInfo.potentialIssues),
-        // The exact arithmetic behind the score (two-decimal points per
-        // dimension) so the UI can show HOW the number was reached instead of
-        // asking the student to trust it. Null when there is no profile.
-        matchRawScore: hasFitEvidence ? matchInfo.rawScore ?? null : null,
-        matchBreakdown: hasFitEvidence ? matchInfo.breakdown ?? null : null,
-        sourceUrl: src?.sourceUrl ?? null,
-        sourceTitle: src?.sourceTitle ?? null,
-        sourceLastVerifiedAt: src?.lastVerifiedAt ?? null,
+        uni, fit, admissionComparison,
+        id: uni.id, name: uni.name, shortName: uni.shortName, country: uni.country,
+        city: uni.city, programMajor: uni.programMajor, worldRanking: uni.qsRanking?.rank ?? null,
+        annualTuitionUsd: uni.annualTuitionUsd,
+        matchScore: fit && hasUniversityMatchEvidence(fit.breakdown) ? fit.matchScore : null,
       };
     });
 
@@ -367,12 +375,12 @@ async function readPage(req: Request) {
           scope:item.tuitionCoverage?.slice(0,350), deadline:item.deadlineDate });
       }
       awards.sort((a,b)=>(a.deadline||"9999").localeCompare(b.deadline||"9999"));
-      return privateNoStoreJson({awards:includeAwards&&funding?awards:undefined,schools:results.map(u=>{
+      return privateNoStoreJson({awards:includeAwards&&funding?awards:undefined,schools:results.map(({ uni: u, matchScore })=>{
         const indicative=tuitionFor(u);
         const verified=u.verificationStatus==="verified";
         return {id:u.id,name:u.name,city:u.city,country:u.country,shortName:u.shortName,
           site:safeAcademicLink(u.officialWebsiteUrl)||safeAcademicLink(u.websiteUrl),address:u.address,
-          image:safeAcademicLink(u.imageUrl),rank:u.worldRanking,year:u.qsRankYear,fit:u.matchScore,
+          image:safeAcademicLink(u.imageUrl),rank:u.worldRanking,year:u.qsRankYear,fit:matchScore,
           tuition:(verified?u.annualTuitionUsd:null)??indicative?.amount??null,
           priceExample:u.annualTuitionUsd==null&&indicative?indicative.programme:null,
           priceEstimated:u.annualTuitionUsd==null&&!!indicative?.estimated,
@@ -434,13 +442,13 @@ async function readPage(req: Request) {
     // Echo the order actually applied. The UI can show it and tests can prove
     // that a profile did not silently replace an explicit choice.
     // The signed-in explorer can use a single response for cards and the suggestion list.
-    if(search&&searchParams.get("includeSuggestions")==="1")payload.suggestions=suggestions(bundle.unis, search,new Set(ordered.map(u=>u.id)));
+    if(search&&searchParams.get("includeSuggestions")==="1")payload.suggestions=universitySuggestions(bundle.unis, search,new Set(ordered.map(u=>u.id)));
     payload.sortApplied = ordering.applied;
     payload.sortFellBackToRank = ordering.fellBackToRank;
     payload.admissionDataUnavailable = ordering.admissionDataUnavailable;
-    const rows = payload.universities as typeof results;
+    const page = payload.universities as typeof results;
     if (!profileData && searchParams.get("view") !== "expanded") {
-      payload.universities = rows.map((university) => ({
+      payload.universities = page.map(({ uni: university }) => ({
         id: university.id, name: university.name, country: university.country, city: university.city,
         degreeLevel: university.degreeLevel, worldRanking: university.worldRanking, qsRankYear: university.qsRankYear,
         verificationStatus: university.verificationStatus, officialWebsiteUrl: university.officialWebsiteUrl,
@@ -457,6 +465,35 @@ async function readPage(req: Request) {
     // numbers are KEPT but never promoted to a verified official minimum by
     // the entity-level `verified` flag. Clients/UI/Telegram consume the same
     // shape instead of re-interpreting raw columns.
+    // Text, programme fields, source labels and detailed evidence are only
+    // needed on the visible page. No presentation fields enter a shared row.
+    const rows = page.map(({ uni, fit, admissionComparison }) => {
+      const matchInfo = fit ?? score(uni);
+      const hasFitEvidence = !!matchInfo && hasUniversityMatchEvidence(matchInfo.breakdown);
+      const src = sourceMap.get(uni.id) || null;
+      const progFields = programFieldsByUni.get(uni.id) ?? [];
+      return {
+        ...uni,
+        programFields: progFields,
+        admissionComparison,
+        estimatedChance: {
+          percentage: null,
+          reason: profileData ? "insufficient_validated_outcomes" : "profile_required",
+        },
+        fitVersion: CATALOGUE_FIT_VERSION,
+        matchScore: hasFitEvidence ? matchInfo.matchScore : null,
+        matchReasons: translateReasons(locale, "university", matchInfo?.reasonDetails, matchInfo?.reasons),
+        matchIssues: translateReasons(locale, "university", matchInfo?.issueDetails, matchInfo?.potentialIssues),
+        // The exact arithmetic behind the score (two-decimal points per
+        // dimension) so the UI can show HOW the number was reached instead of
+        // asking the student to trust it. Null when there is no profile.
+        matchRawScore: hasFitEvidence ? matchInfo.rawScore ?? null : null,
+        matchBreakdown: hasFitEvidence ? matchInfo.breakdown ?? null : null,
+        sourceUrl: src?.sourceUrl ?? null,
+        sourceTitle: src?.sourceTitle ?? null,
+        sourceLastVerifiedAt: src?.lastVerifiedAt ?? null,
+      };
+    });
     payload.universities = rows.map(({ admissionComparison: _comparison, ...university }) => {
       const raw = university as unknown as Record<string, unknown>;
       const { programmeDiscovery } = universityProgrammeDiscovery(

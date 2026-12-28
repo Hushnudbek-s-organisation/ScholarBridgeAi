@@ -1,6 +1,6 @@
 import { searchTermGroups } from "./catalogLocalizer";
 import { countriesMatch } from "./countries";
-import { findCatalogueMatches } from "./catalogueSearch";
+import { catalogueWords, findCatalogueMatchesByWords } from "./catalogueSearch";
 import { hasTerm, searchText } from "./searchText";
 
 type Field = string | null | undefined;
@@ -32,7 +32,7 @@ const searchable = (fields: Field[]) => " " + searchText(fields.filter(Boolean).
 
 /** Keys are the read-only catalogue snapshot and its rows. Refreshing the
  * catalogue also releases the old search strings. Never index student data. */
-type Entry = { aliases: string[]; fields?: string };
+type Entry = { aliases: string[]; fields?: string; words?: string[] };
 const indexes = new WeakMap<Snapshot, WeakMap<School, Entry>>();
 function schoolEntry(index: WeakMap<School, Entry>, school: School) {
   let entry = index.get(school);
@@ -65,22 +65,76 @@ export function searchUniversities<T extends School>(schools: T[], raw: string, 
     school.city, school.country, school.universityType, school.programMajor,
     ...(snapshot.programFieldsByUni.get(school.id) ?? []),
     ...(snapshot.programsByUni?.get(school.id)?.map(item => item.name) ?? [])];
-  return findCatalogueMatches(pool, query, school => {
+  return findCatalogueMatchesByWords(pool, query, school => {
     const record = entry(school);
     record.fields ??= searchable(fields(school));
     return matches(record.fields, school.country);
-  }, school => [school.name, school.shortName, school.canonicalName, school.city, school.country, school.programMajor]);
+  }, school => {
+    const record = entry(school);
+    return record.words ??= catalogueWords([school.name, school.shortName, school.canonicalName, school.city, school.country, school.programMajor]);
+  });
+}
+
+type NameRow = School & { isActive?: boolean | null; websiteUrl?: Field; officialWebsiteUrl?: Field };
+const nameIndex = new WeakMap<NameRow, readonly string[]>();
+const namesOnly: Snapshot = { programFieldsByUni: new Map() };
+
+/** Cache only normalized, public names. A search or an eligible set belongs
+ * to one request and cannot steer any other student's results. */
+export function universitySuggestions<T extends NameRow>(schools: T[], raw: string, eligible?: Set<number>) {
+  const query = searchText(raw);
+  if (query.length < 2) return [];
+  const active = (row: T) => row.isActive !== false && (!eligible || eligible.has(row.id));
+  const exact: T[] = [];
+  const prefix: T[] = [];
+  const word = !query.includes(" ");
+  for (const school of schools) {
+    if (!active(school)) continue;
+    let names = nameIndex.get(school);
+    if (!names) {
+      names = [searchText(school.name), searchText(school.shortName ?? "")];
+      nameIndex.set(school, names);
+    }
+    if (names.includes(query)) {
+      exact.push(school);
+      if (exact.length === 5) break;
+    } else if (!exact.length && prefix.length < 5 &&
+        names.some(name => name.startsWith(query) || (word && name.includes(" " + query)))) {
+      prefix.push(school);
+    }
+  }
+  const fallback = !exact.length && !prefix.length;
+  const rows = exact.length ? exact : prefix.length ? prefix : searchUniversities(schools.filter(active), query, namesOnly);
+  return rows.slice(0, 5).map(row => ({
+    id: row.id,
+    name: row.name,
+    site: row.officialWebsiteUrl || row.websiteUrl,
+    country: row.country,
+    correction: fallback && word && !searchText(row.country + " " + row.city).includes(query),
+  }));
 }
 
 type Award = { title: string; provider: string; country: string; description?: Field;
   eligibleMajors?: Field; coverageType?: Field; degreeLevels?: Field };
 
+// A refresh replaces the row objects. Hold neither search strings nor results.
+const awardText = new WeakMap<Award, { text: string; words?: string[] }>();
+function awardEntry(row: Award) {
+  let entry = awardText.get(row);
+  if (!entry) {
+    entry = { text: searchable([row.title, row.provider, row.country, row.eligibleMajors, row.coverageType, row.degreeLevels, row.description]) };
+    awardText.set(row, entry);
+  }
+  return entry;
+}
+
 export function searchAwards<T extends Award>(rows: T[], query: string): T[] {
   if (!query.trim()) return rows;
-  const matches = catalogueFilter(query);
-  return findCatalogueMatches(rows, query, row =>
-    matches([row.title, row.provider, row.country, row.eligibleMajors, row.coverageType, row.degreeLevels, row.description], row.country),
-    row => [row.title, row.provider, row.country, row.eligibleMajors]);
+  const matches = compile(query);
+  return findCatalogueMatchesByWords(rows, query, row => matches(awardEntry(row).text, row.country), row => {
+    const entry = awardEntry(row);
+    return entry.words ??= catalogueWords([row.title, row.provider, row.country, row.eligibleMajors]);
+  });
 }
 
 export function catalogueFilter(query: string) {

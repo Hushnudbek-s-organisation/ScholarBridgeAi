@@ -39,7 +39,7 @@ import {
 import { formatProgrammeDuration } from "../src/lib/format";
 import { orderUniversityProgrammes } from "../src/lib/universityProgrammeOrder";
 import { invalidateLocalizeMemo, localizeMemoStats } from "../src/lib/localizeMemo";
-import { invalidateMatchMemo, matchMemoStats, memoizeMatch } from "../src/lib/matchMemo";
+import { invalidateMatchMemo, matchMemoStats, memoizeMatch, prepareMatchInput } from "../src/lib/matchMemo";
 import { profileMatchFingerprint } from "../src/lib/profileMatchFingerprint";
 import { AsyncTtlCache } from "../src/lib/asyncTtlCache";
 
@@ -314,6 +314,25 @@ check("a changed profile fingerprint or a changed university is a new entry", ()
   assert.equal(calls, 4, "each distinct key recomputes");
   // Editing one score-relevant field must produce a different fingerprint.
   assert.notEqual(profileMatchFingerprint(profileA), profileMatchFingerprint({ ...profileA, ieltsScore: 7.5 }));
+});
+
+check("prepared score inputs reuse only immutable fields and follow fresh catalogue values", () => {
+  invalidateMatchMemo();
+  const fp = profileMatchFingerprint(profileA);
+  let calls = 0;
+  const compute = () => ++calls;
+  const source = { ...uniEntity };
+  const row = prepareMatchInput(source);
+  source.minIelts++;
+  assert.equal(row.minIelts, uniEntity.minIelts);
+  assert.ok(Object.isFrozen(row));
+  assert.equal(memoizeMatch("fit", fp, 1, row, compute), 1);
+  assert.equal(memoizeMatch("fit", fp, 1, row, compute), 1);
+  assert.equal(memoizeMatch("fit", fp, 1, prepareMatchInput(source), compute), 2);
+  const nested = prepareMatchInput({ requirements: [6] });
+  assert.equal(memoizeMatch("fit", fp, 1, nested, compute), 3);
+  nested.requirements[0] = 7;
+  assert.equal(memoizeMatch("fit", fp, 1, nested, compute), 4);
 });
 
 check("kind separates fit from chance for the same row", () => {
