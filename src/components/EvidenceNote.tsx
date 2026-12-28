@@ -51,9 +51,11 @@ export interface EvidenceNoteProps {
   label?: string;
   /** Compact: inline note is folded into <details>; full: also shows it. */
   compact?: boolean;
+  /** Results lists already show the absence of a published score in the row. */
+  summarizeMissing?: boolean;
 }
 
-export function EvidenceNote({ fact, label, compact = false }: EvidenceNoteProps) {
+export function EvidenceNote({ fact, label, compact = false, summarizeMissing = false }: EvidenceNoteProps) {
   const t = useTranslations("evidence");
   const locale=useLocale();
   // A fact with NO metadata is still an honest, visible state. A caller may
@@ -69,6 +71,23 @@ export function EvidenceNote({ fact, label, compact = false }: EvidenceNoteProps
   const publishedPolicy = policyLabel && typeof fact?.value === "string" ? fact.value : null;
   const note = publishedPolicy || fact?.note?.trim()
     || (fact ? t("noMetadata") : t("noMetadataAtAll"));
+
+  // Keep the missing source visible. Only fold the repeated explanation
+  // when no figure, policy, source or date could be hidden by the summary.
+  if (summarizeMissing && !confirmed && !url && fact?.value == null &&
+    !fact?.admissionCycle && !fact?.verifiedAt && (!fact || fact.displayAs === "unknown")) {
+    return (
+      <details data-testid="evidence-note" data-evidence-trust={fact?.trust ?? "metadata_missing"}
+        data-evidence-display="unknown" data-evidence-source="none">
+        <summary className="flex min-h-11 cursor-pointer items-center gap-1.5 rounded-control font-medium text-amber-700">
+          <ShieldAlert className="h-3.5 w-3.5 shrink-0" aria-hidden />
+          <span>{name} · {t("noSource")}</span>
+          <Info className="ml-auto h-3.5 w-3.5 shrink-0" aria-hidden />
+        </summary>
+        <p className="mb-2 text-slate-600">{t("unknown")}. {note}</p>
+      </details>
+    );
+  }
 
   return (
     <span

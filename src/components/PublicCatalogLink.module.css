@@ -1,0 +1,16 @@
+a:has(> .pending) { position: relative; cursor: progress; }
+.pending {
+  position: absolute;
+  pointer-events: none;
+  inset: auto 8% 2px;
+  height: 3px;
+  border-radius: 4px;
+  background: currentColor;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .pending { animation: travel .85s ease-in-out alternate infinite; }
+}
+@keyframes travel {
+  from { transform: translateX(-30%) scaleX(.35); opacity: .65; }
+  to { transform: translateX(30%) scaleX(.35); }
+}

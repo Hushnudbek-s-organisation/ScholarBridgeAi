@@ -1,12 +1,21 @@
 "use client";
 
-import Link from "next/link";
+import Image from "next/image";
+import { PublicCatalogLink as Link } from "./PublicCatalogLink";
 import { usePathname, useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
+import { useLocaleContext } from "@/i18n/LocaleProvider";
 import { LanguageSwitcher } from "@/components/LanguageSwitcher";
 import { ThemeToggle } from "@/components/ThemeToggle";
+import styles from "./PublicCatalogHeader.module.css";
 
-/** Small, shared navigation and appearance controls for public catalogue pages. */
+const shortLabels = {
+  en: ["Universities", "Scholarships", "Features"],
+  uz: ["Universitetlar", "Grantlar", "Imkoniyatlar"],
+  ru: ["Вузы", "Стипендии", "Функции"],
+};
+
+/** Keep all three destinations in view, including on a 320px phone. */
 export function PublicCatalogHeader() {
   const pathname = usePathname();
   const router = useRouter();
@@ -14,51 +23,29 @@ export function PublicCatalogHeader() {
   const nav = useTranslations("nav");
   const catalog = useTranslations("publicCatalog");
   const features = useTranslations("publicFeatures");
+  const { locale } = useLocaleContext();
+  const [universities, scholarships, tools] = shortLabels[locale];
 
   return (
     <header className="sticky top-0 z-40 border-b border-slate-200 bg-white/95 shadow-xs backdrop-blur-sm">
-      <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 py-2 sm:px-6 lg:px-8">
-        <Link
-          href="/"
-          className="inline-flex min-h-11 items-center text-base font-extrabold tracking-tight text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
-        >
-          {meta("appName")}
+      <div className={styles.bar}>
+        <Link href="/" aria-label={meta("appName")} className={styles.brand}>
+          <Image src="/landing/flight/logo.webp" alt="" width={32} height={32} unoptimized />
+          <span>{meta("appName")}</span>
         </Link>
-
-        <div className="ml-auto flex items-center gap-2">
+        <div className={styles.controls}>
           <LanguageSwitcher compact onLocaleChange={() => router.refresh()} />
           <ThemeToggle />
         </div>
-
-        <nav
-          aria-label={catalog("catalogNavigation")}
-          className="order-3 flex w-full items-center gap-2 overflow-x-auto sm:order-none sm:w-auto"
-        >
-          <Link
-            href="/universities"
-            aria-current={pathname === "/universities" ? "page" : undefined}
-            className={`inline-flex min-h-11 shrink-0 items-center rounded-control px-3 text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${pathname === "/universities" ? "bg-indigo-50 text-indigo-800" : "text-slate-600 hover:bg-slate-50 hover:text-slate-900"}`}
-          >
-            {nav("universities")}
+        <nav aria-label={catalog("catalogNavigation")}>
+          <Link href="/universities" aria-current={pathname.startsWith("/universities") ? "page" : undefined}>
+            <span>{nav("universities")}</span><span>{universities}</span>
           </Link>
-          <Link
-            href="/scholarships"
-            aria-current={pathname === "/scholarships" ? "page" : undefined}
-            className={`inline-flex min-h-11 shrink-0 items-center rounded-control px-3 text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${pathname === "/scholarships" ? "bg-indigo-50 text-indigo-800" : "text-slate-600 hover:bg-slate-50 hover:text-slate-900"}`}
-          >
-            {nav("scholarships")}
+          <Link href="/scholarships" aria-current={pathname.startsWith("/scholarships") ? "page" : undefined}>
+            <span>{nav("scholarships")}</span><span>{scholarships}</span>
           </Link>
-          {/*
-            The site's own product was unreachable from the catalogue: a reader
-            arriving from a channel post saw scholarships and universities and
-            nothing else. This link is on every public page by construction.
-          */}
-          <Link
-            href="/features"
-            aria-current={pathname === "/features" ? "page" : undefined}
-            className={`inline-flex min-h-11 shrink-0 items-center rounded-control px-3 text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${pathname === "/features" ? "bg-indigo-50 text-indigo-800" : "text-slate-600 hover:bg-slate-50 hover:text-slate-900"}`}
-          >
-            {features("navLabel")}
+          <Link href="/features" aria-current={pathname === "/features" ? "page" : undefined}>
+            <span>{features("navLabel")}</span><span>{tools}</span>
           </Link>
         </nav>
       </div>

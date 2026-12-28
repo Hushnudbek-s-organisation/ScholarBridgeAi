@@ -14,6 +14,7 @@ import { cache } from "react";
 import {resolveAcademicRequirements} from "@/lib/universityDetailRequirements";
 import {EvidenceNote} from "@/components/EvidenceNote";
 import type { Metadata } from "next";
+import { YearlyCostSplit } from "@/components/YearlyCostSplit";
 import Link from "next/link";
 import { cookies } from "next/headers";
 import { notFound } from "next/navigation";
@@ -261,14 +262,13 @@ export default async function UniversityDetailPage({ params }: DetailPageProps) 
     .sort((a, b) => (a.worldRanking ?? Number.MAX_SAFE_INTEGER) - (b.worldRanking ?? Number.MAX_SAFE_INTEGER) || a.id - b.id)
     .slice(0, 5);
 
-  const facts: { icon: React.ReactNode; label: string; value: string | null }[] = [
+  const overviewFacts = [
     { icon: <Building2 className="h-3.5 w-3.5" aria-hidden />, label: t.typeLabel, value: type ?? degree },
     { icon: <Trophy className="h-3.5 w-3.5" aria-hidden />, label: t.rankLabel, value: qsPosition?.label ?? null },
-    { icon: <Wallet className="h-3.5 w-3.5" aria-hidden />, label: t.tuitionLabel, value: tuitionLocal ?? tuitionUsd },
-    { icon: <Banknote className="h-3.5 w-3.5" aria-hidden />, label: t.livingLabel, value: livingLocal ?? livingUsd },
+    { icon: <CalendarDays className="h-3.5 w-3.5" aria-hidden />, label: t.qsYearLabel, value: qsPosition ? String(qsPosition.year) : null },
     { icon: <CalendarDays className="h-3.5 w-3.5" aria-hidden />, label: t.foundedLabel, value: verifiedValue(u.foundedYear) },
     { icon: <Users className="h-3.5 w-3.5" aria-hidden />, label: t.internationalLabel, value: internationalLine },
-  ];
+  ].filter(fact => fact.value != null);
 
   const admissionFacts: { icon: React.ReactNode; label: string; value: string | null }[] = [
     { icon: <GraduationCap className="h-3.5 w-3.5" aria-hidden />, label: t.minGpaLabel, value: academicValue("gpa") },
@@ -284,19 +284,21 @@ export default async function UniversityDetailPage({ params }: DetailPageProps) 
       label: t.postStudyLabel,
       value: verifiedValue(u.postStudyWorkVisaYears),
     },
-    { icon: <Wallet className="h-3.5 w-3.5" aria-hidden />, label: t.applicationFeeLabel, value: applicationFee },
-    { icon: <Banknote className="h-3.5 w-3.5" aria-hidden />, label: t.accommodationLabel, value: accommodation },
-    {
-      icon: <CalendarDays className="h-3.5 w-3.5" aria-hidden />,
-      label: t.qsYearLabel,
-      value: qsPosition ? String(qsPosition.year) : null,
-    },
   ];
 
   const nav = copy.university.detailNavigation;
   const guide = copy.university.guide;
   const pennCost = u.id === 11 && Number(u.annualTuition) === 65_670 &&
     u.tuitionCurrency === "USD" && u.verificationStatus === "verified";
+  // The Penn guide below already has a separate, scoped cost of attendance.
+  const showSplit = verified && !pennCost && u.annualTuitionUsd != null && u.annualLivingEstUsd != null
+    && u.annualTuitionUsd + u.annualLivingEstUsd > 0;
+  const costs = [
+    { icon: <Wallet className="h-3.5 w-3.5" aria-hidden />, label: t.tuitionLabel, value: tuitionLocal ?? (!showSplit ? tuitionUsd : null) },
+    { icon: <Banknote className="h-3.5 w-3.5" aria-hidden />, label: t.livingLabel, value: livingLocal ?? (!showSplit ? livingUsd : null) },
+    { icon: <Wallet className="h-3.5 w-3.5" aria-hidden />, label: t.applicationFeeLabel, value: applicationFee },
+    { icon: <Banknote className="h-3.5 w-3.5" aria-hidden />, label: t.accommodationLabel, value: accommodation },
+  ].filter(fact => fact.value != null);
   const pennScope = { en: "2026–27 · traditional undergraduate, living on campus", uz: "2026–27 · bakalavriat, kampusda yashash", ru: "2026–27 · бакалавриат, проживание в кампусе" }[locale];
   const planLabel = { en: "Add to my plan", uz: "Rejamga qo‘shish", ru: "Добавить в план" }[locale];
   const awardTitle = { en: "University-linked scholarships", uz: "Universitetga bog‘langan grantlar", ru: "Стипендии, связанные с университетом" }[locale];
@@ -368,6 +370,13 @@ export default async function UniversityDetailPage({ params }: DetailPageProps) 
           {/* ------------------------------------------------------- main */} 
           <div className={style.panel}>
             <Section id="overview" title={t.overview} icon={<Globe2 className="h-4 w-4" aria-hidden />}>
+              {overviewFacts.length > 0 && (
+                <dl className="mb-4 grid grid-cols-1 gap-x-6 gap-y-3 text-xs sm:grid-cols-2">
+                  {overviewFacts.map(fact => (
+                    <Fact key={fact.label} icon={fact.icon} label={fact.label} value={fact.value ?? ""} />
+                  ))}
+                </dl>
+              )}
               {description && description.text ? (
                 <SourceLanguageProse
                   text={description.text}
@@ -418,12 +427,18 @@ export default async function UniversityDetailPage({ params }: DetailPageProps) 
             </Section>
 
             <Section id="costs" title={t.costs} icon={<Wallet className="h-4 w-4" aria-hidden />}>
-              <dl className="grid grid-cols-1 gap-x-6 gap-y-2 text-xs sm:grid-cols-2">
-                {facts.filter((fact) => fact.value != null).map((fact) => (
-                  <Fact key={fact.label} icon={fact.icon} label={fact.label} value={fact.value ?? ""} />
-                ))}
-              </dl>
-              {tuitionLocal && tuitionUsd && (
+              {showSplit && (
+                <YearlyCostSplit locale={locale} tuition={u.annualTuitionUsd} living={u.annualLivingEstUsd} />
+              )}
+              {costs.length > 0 && (
+                <dl className="grid grid-cols-1 gap-x-6 gap-y-2 text-xs sm:grid-cols-2">
+                  {costs.map(fact => (
+                    <Fact key={fact.label} icon={fact.icon} label={fact.label} value={fact.value ?? ""} />
+                  ))}
+                </dl>
+              )}
+              {!costs.length && !showSplit && <p className="text-sm text-slate-600">{catalog.notPublished}</p>}
+              {!showSplit && tuitionLocal && tuitionUsd && (
                 <p className="mt-3 border-t border-slate-100 pt-3 text-sm text-slate-500">
                   {formatMessage(t.usdComparison, { amount: tuitionUsd })}
                 </p>
@@ -554,7 +569,7 @@ function Section({
   children: React.ReactNode;
 }) {
   return (
-    <section id={id} className="scroll-mt-20 rounded-overlay border border-slate-200 bg-white p-5 shadow-xs sm:p-6">
+    <section id={id} className="scroll-mt-36 rounded-overlay border border-slate-200 bg-white p-5 shadow-xs min-[950px]:scroll-mt-24 sm:p-6">
       <h2 className="flex items-center gap-2 text-lg font-bold tracking-tight text-ink-heading sm:text-xl">
         <span className="text-slate-500">{icon}</span>
         {title}

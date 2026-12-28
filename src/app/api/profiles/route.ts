@@ -3,7 +3,7 @@ import { privateNoStoreJson } from "@/lib/apiResponse";
 import { eq, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { studentProfiles } from "@/db/schema";
-import { seedDatabase } from "@/db/seed";
+import { seedForRequest } from "@/db/requestSeed";
 import { hashPassword, passwordPolicyProblem, sanitizeProfile } from "@/lib/password";
 import { awardPoints } from "@/lib/gamification";
 import { ensureReferralCode, applyReferralCodeToProfile } from "@/lib/referrals";
@@ -49,7 +49,7 @@ export async function GET(req: Request) {
       );
     }
 
-    await seedDatabase();
+    await seedForRequest("catalogue");
 
     if (auth.session.isAdmin) {
       const profiles = await db.select().from(studentProfiles);

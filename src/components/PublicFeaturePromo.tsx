@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import { PublicCatalogLink as Link } from "./PublicCatalogLink";
 import { ArrowRight, Sparkles } from "lucide-react";
 import { useTranslations } from "next-intl";
 
@@ -26,12 +26,12 @@ export function PublicFeaturePromo({ className = "" }: { className?: string }) {
     >
       <h2
         id="public-feature-promo-heading"
-        className="flex items-center gap-2 text-sm font-bold text-indigo-950 sm:text-base"
+        className="flex items-center gap-2 text-sm font-bold text-indigo-950 dark:text-indigo-100 sm:text-base"
       >
         <Sparkles className="h-4 w-4 text-indigo-700" aria-hidden />
         {t("promoTitle")}
       </h2>
-      <p className="mt-1.5 max-w-3xl text-sm leading-relaxed text-indigo-900 sm:text-sm">{t("promoBody")}</p>
+      <p className="mt-1.5 max-w-3xl text-sm leading-relaxed text-indigo-900 dark:text-indigo-200">{t("promoBody")}</p>
       <div className="mt-3 flex flex-col gap-2 sm:flex-row">
         <Link
           href="/features"

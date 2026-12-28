@@ -1,5 +1,7 @@
 import {UniversitySuggest} from "./UniversitySuggest";
-import Link from "next/link";
+import { SlidersHorizontal, ChevronDown } from "lucide-react";
+import { PublicCatalogLink as Link } from "./PublicCatalogLink";
+import styles from "./PublicCatalog.module.css";
 import { Button } from "@/components/ui/Button";
 import type { Locale } from "@/i18n/config";
 import { localizeCountry } from "@/lib/catalogLocalizer";
@@ -31,9 +33,17 @@ export function PublicCatalogFilters({
   const [search, country, degree, major, maxTuition, ielts, funding, round, any, bachelor, master, phd, full, tuition, partial, open, upcoming, closed, apply, reset, ranking] = labels[locale];
   const path = kind === "universities" ? "/universities" : "/scholarships";
   const value = (key: string) => catalogueParam(params, key);
+  const names = kind === "universities" ? ["country", "degree", "major", "maxTuition", "ielts", "qsYear"] : ["country", "degree", "coverage", "status"];
+  const active = names.filter(name => value(name)).length;
+  const more = { en: "Filters", uz: "Filtrlar", ru: "Фильтры" }[locale];
   return (
-    <form action={path} method="get" role="search" className="mb-6 grid gap-3 rounded-overlay border border-slate-200 bg-white p-4 sm:grid-cols-2 lg:grid-cols-4 dark:border-slate-700 dark:bg-slate-900">
+    <form action={path} method="get" role="search" className={styles.filters} data-kind={kind}>
       {kind==="universities"?<div className={label}>{search}<UniversitySuggest key={value("search")} style={field} initial={value("search")} label={search}/></div>:<label className={label}>{search}<input className={field} name="search" type="search" defaultValue={value("search")} maxLength={120} /></label>}
+      <input type="checkbox" className={styles.toggle} defaultChecked={active > 0} id="catalogue-filters" aria-controls="catalogue-options" />
+      <label htmlFor="catalogue-filters" className={styles.toggleLabel}>
+        <SlidersHorizontal size={16} aria-hidden />{more}{active > 0 && ` · ${active}`}<ChevronDown size={16} aria-hidden />
+      </label>
+      <div id="catalogue-options" className={styles.options}>
       <label className={label}>{country}<select className={field} name="country" defaultValue={value("country")}>
         <option value="">{any}</option>
         {countries.map((item) => <option key={item} value={item}>{localizeCountry(item, locale)}</option>)}
@@ -57,7 +67,8 @@ export function PublicCatalogFilters({
           <option value="">{any}</option><option value="open">{open}</option><option value="upcoming">{upcoming}</option><option value="closed">{closed}</option>
         </select></label>
       </>}
-      <div className="flex flex-wrap items-end gap-2">
+      </div>
+      <div className={styles.action}>
         <Button variant="native" type="submit" className="min-h-11 rounded-control bg-blue-700 px-4 text-sm font-semibold text-white hover:bg-blue-800">{apply}</Button>
         <Link href={path} className="inline-flex min-h-11 items-center rounded-control border border-slate-300 px-3 text-sm font-semibold dark:border-slate-600">{reset}</Link>
       </div>

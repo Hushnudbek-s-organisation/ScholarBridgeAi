@@ -4,6 +4,7 @@ import { resolve } from "node:path";
 
 const read = (path) => readFileSync(resolve(process.cwd(), path), "utf8");
 const seed = read("src/db/seed.ts");
+const requestSeed = read("src/db/requestSeed.ts");
 const cycles = read("src/db/seedScholarshipCycles.ts");
 const programs = read("src/db/seedProgramCatalog.ts");
 const rich = read("src/db/seedRichPlatformData.ts");
@@ -12,6 +13,15 @@ const cache = read("src/lib/catalogCache.ts");
 const deadlines = read("src/app/api/deadlines/route.ts");
 const autopilot = read("src/app/api/autopilot/route.ts");
 const scholarshipsApi = read("src/app/api/scholarships/route.ts");
+
+// The startup hook and catalogue routes must skip the entire fixture import
+// unless request-time seeding is enabled. Explicit admin tools are separate.
+assert.match(requestSeed, /if \(!requestPathSeedingEnabled\(\)\) return;\s+const seed = await import\("\.\/seed"\)/);
+for (const path of ["src/instrumentation.ts", "src/app/api/universities/route.ts", "src/app/api/scholarships/route.ts", "src/app/api/profiles/route.ts"]) {
+  const source = read(path);
+  assert.match(source, /await seedForRequest\("catalogue"\)/);
+  assert.doesNotMatch(source, /from "[^"]*db\/seed"/);
+}
 
 // Fresh seed inserts retain candidate identities but do not assert unreviewed
 // metrics, fees, requirements, or application-cycle dates.
@@ -53,14 +63,20 @@ assert.doesNotMatch(outcomes, /db\.(insert|update)\(/);
 // dates or award terms to user-facing claims.
 assert.match(cache, /s\.verificationStatus === "verified" \? s/);
 assert.match(cache, /deadlineDate: null/);
-assert.match(deadlines, /datedScholarships\.filter\(\(\{ s \}\) => s\.isActive && s\.verificationStatus === "verified"\)/);
+assert.match(deadlines, /const verifiedDatedScholarships = scholarshipDates\.filter\(\s*\(\{ s, date, window \}\) => s\.isActive && s\.verificationStatus === "verified" && date !== null && scholarshipAcceptsApplications\(window\.computedStatus\)/);
+assert.match(deadlines, /const candidates = verifiedDatedScholarships/);
 assert.match(autopilot, /rows\.filter\(\(s\) => s\.verificationStatus === "verified"\)/);
 
-// Existing unverified scholarship rows are sanitized at the API boundary without
-// modifying stored/admin-edited records or deriving matching from their claims.
+// The shared catalogue masks unverified terms before API matching or display.
+// Check that branch specifically, not unrelated nulls elsewhere in the module.
+const masked = cache.split('const publicRow = s.verificationStatus === "verified" ? s : {')[1]?.split("};")[0];
+assert.ok(masked);
+assert.match(masked, /deadlineDate: null/);
+assert.match(masked, /awardAmount: null/);
+assert.match(masked, /description: "Current award details are unverified\."/);
+assert.match(masked, /applicationUrl: null/);
 assert.match(scholarshipsApi, /const isVerified = s\.verificationStatus === "verified"/);
-assert.match(scholarshipsApi, /if \(matchProfile && isVerified\)/);
-assert.match(scholarshipsApi, /deadlineDate: null/);
-assert.match(scholarshipsApi, /description: "Current award details are unverified\."/);
+assert.match(scholarshipsApi, /matchProfile && originalProfile && row\.verificationStatus === "verified"\s*\? scholarshipAssessment\([^;]+\)\s*: null;/);
+assert.match(scholarshipsApi, /const universityFit = isVerified \? universityMatchFor\(s\.universityId\) : null/);
 
 console.log("Stage 7 seed safety checks passed.");

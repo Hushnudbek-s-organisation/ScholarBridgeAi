@@ -20,8 +20,8 @@ export async function register() {
     // that is still starting up simply retries on the next request.
     void (async () => {
       try {
-        const { seedDatabase } = await import("./db/seed");
-        await seedDatabase();
+        const { seedForRequest } = await import("./db/requestSeed");
+        await seedForRequest("catalogue");
       } catch {
         // The catalogue seed is best-effort at boot: the request path retries.
       }

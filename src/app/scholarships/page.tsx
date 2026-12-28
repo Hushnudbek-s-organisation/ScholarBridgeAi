@@ -6,7 +6,10 @@ import { supportsDegreeLevel } from "@/lib/degreeLevels";
 import { parseScholarshipDegreeLevels } from "@/lib/scholarshipFilters";
 import { ITEMS_PER_PAGE, paginateArray, parsePage } from "@/lib/pagination";
 import type { Metadata } from "next";
-import Link from "next/link";
+import { PublicCatalogLink as Link } from "@/components/PublicCatalogLink";
+import { PublicCatalogSummary, roundGroups } from "@/components/PublicCatalogSummary";
+import styles from "@/components/PublicCatalog.module.css";
+import { daysBetweenYmd, todayYmd } from "@/lib/catalogueOrder";
 import { cookies } from "next/headers";
 import { ArrowRight, Award, CalendarDays, ExternalLink, MapPin } from "lucide-react";
 import { Pagination } from "@/components/Pagination";
@@ -81,6 +84,7 @@ export default async function ScholarshipsPage({
   let totalPages: number;
   let totalItems: number;
   let countries: string[];
+  let groups: ReturnType<typeof roundGroups>;
   try {
     const bundle = await getCachedScholarshipsBundle();
     const search = catalogueParam(params, "search");
@@ -103,6 +107,7 @@ export default async function ScholarshipsPage({
         (!degree || parseScholarshipDegreeLevels(row.degreeLevels).some((level) => supportsDegreeLevel(level, degree)));
     });
     const found = searchAwards(candidates, search);
+    groups = roundGroups(found.map(row => row.computedStatus), locale);
     const page = paginateArray(found.sort(compareScholarshipDeadlines), requestedPage, ITEMS_PER_PAGE);
     ({ page: currentPage, totalPages, total: totalItems } = page);
     rows = page.items.map((scholarship) => ({
@@ -134,6 +139,7 @@ export default async function ScholarshipsPage({
   }
 
   const scholarships = rows;
+  const today = todayYmd(now);
   const from = (currentPage - 1) * ITEMS_PER_PAGE;
   const showingFrom = totalItems === 0 ? 0 : from + 1;
   const showingTo = from + scholarships.length;
@@ -155,33 +161,35 @@ export default async function ScholarshipsPage({
     <LocaleProvider initialLocale={locale} initialMessages={publicMessagesFor(locale)}>
       <PublicCatalogHeader />
       <main className="mx-auto max-w-7xl px-4 py-8 text-slate-900 dark:text-slate-100 sm:px-6 lg:px-8">
-        <header className="mb-6">
-          <h1 className="flex items-center gap-2 text-2xl font-bold text-slate-900 dark:text-slate-100">
-            <Award className="h-6 w-6 shrink-0 text-amber-500" aria-hidden />
-            {copy.scholarshipHeading}
-          </h1>
-          <p className="mt-1 text-sm text-slate-600 dark:text-slate-300">{summary}</p>
-        </header>
+        <PublicCatalogSummary title={copy.scholarshipHeading} icon={<Award />} summary={summary}
+          groups={groups} locale={locale} kind="rounds" />
 
         <PublicCatalogFilters kind="scholarships" locale={locale} countries={countries} params={params} />
-        <PublicCatalogCompare locale={locale} fields={[locale === "ru" ? "Покрытие" : locale === "uz" ? "Qamrov" : "Coverage", locale === "ru" ? "Срок подачи" : locale === "uz" ? "Ariza muddati" : "Application deadline"]}>
+        <PublicCatalogCompare key={locale} locale={locale} fields={[
+          { en: "Coverage", uz: "Qamrov", ru: "Покрытие" }[locale],
+          { en: "Award amount", uz: "Grant miqdori", ru: "Размер стипендии" }[locale],
+          { en: "Application status", uz: "Ariza holati", ru: "Приём заявок" }[locale],
+          { en: "Application deadline", uz: "Ariza muddati", ru: "Срок подачи" }[locale],
+        ]}>
         {scholarships.length === 0 ? (
           <div className="rounded-overlay border border-slate-200 bg-white p-12 text-center dark:border-slate-700 dark:bg-slate-900">
             <p className="text-sm font-medium text-slate-600">{copy.noScholarships}</p>
           </div>
         ) : (
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 md:grid-cols-3 md:gap-6">
+          <div className={`${styles.results} grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 lg:gap-5`}>
             {scholarships.map((scholarship) => (
               <article
                 key={scholarship.id}
                 className="flex flex-col rounded-overlay border border-slate-200 bg-white p-4 shadow-xs dark:border-slate-700 dark:bg-slate-900 transition-shadow hover:shadow-md sm:p-5"
               >
+                <div className={styles.awardLabels}>
                 <span className="inline-flex min-h-7 w-fit max-w-full items-center rounded-full bg-amber-50 px-2 py-0.5 text-xs font-semibold text-amber-800 ring-1 ring-amber-200 ring-inset">
                   <span className="break-words">{localizeCoverageType(scholarship.coverage_type, locale) || copy.coverageNotSpecified}</span>
                 </span>
                 <span className={`mt-2 inline-flex w-fit items-center rounded-full px-2 py-0.5 text-xs font-semibold ${scholarship.state === "open" || scholarship.state === "rolling" ? "bg-emerald-100 text-emerald-800" : scholarship.state === "upcoming" ? "bg-amber-100 text-amber-900" : "bg-slate-100 text-slate-700"}`}>
                   {statusLabel(scholarship.state, locale)}
                 </span>
+                </div>
 
                 <h2 className="mt-2 break-words text-sm font-bold text-slate-900 dark:text-slate-100 sm:text-base">
                   <Link href={`/scholarships/${scholarship.id}`} className="inline-flex min-h-11 items-center hover:text-blue-800">{localizeScholarshipTitle(scholarship.title, locale)}</Link>
@@ -220,7 +228,7 @@ export default async function ScholarshipsPage({
                   )}
                 </div>
 
-                <div className="mt-auto flex flex-wrap items-center justify-between gap-2 pt-4">
+                <div className={styles.cardButtons}>
                   <Link
                     href={`/scholarships/${scholarship.id}`}
                     className="inline-flex min-h-11 items-center gap-1 rounded-surface bg-blue-700 px-3 text-xs font-semibold text-white hover:bg-blue-800 sm:text-sm"
@@ -229,7 +237,7 @@ export default async function ScholarshipsPage({
                     <ArrowRight className="h-3.5 w-3.5" aria-hidden />
                   </Link>
                   {scholarship.action && (
-                    <Link
+                    <a
                       href={scholarship.action.href}
                       target="_blank"
                       rel="noopener noreferrer"
@@ -237,11 +245,19 @@ export default async function ScholarshipsPage({
                     >
                       {scholarship.action.kind === "apply" ? dictionaries[locale].scholarshipHub.applyAction : copy.website}
                       <ExternalLink className="h-3.5 w-3.5" aria-hidden />
-                    </Link>
+                    </a>
                   )}
                   <PublicCompareButton item={{
-                    id: scholarship.id, title: scholarship.title, href: scholarship.action?.href ?? null,
-                    values: [localizeCoverageType(scholarship.coverage_type, locale) || "", scholarship.deadline_date ?? ""],
+                    id: scholarship.id, title: localizeScholarshipTitle(scholarship.title, locale), href: scholarship.action?.href ?? null,
+                    days: scholarship.state === "open" || scholarship.state === "upcoming"
+                      ? daysBetweenYmd(today, scholarship.deadline_date) : null,
+                    values: [
+                      localizeCoverageType(scholarship.coverage_type, locale) || "",
+                      scholarship.amount_usd_value != null && scholarship.amount_usd_value > 0
+                        ? [amount.format(scholarship.amount_usd_value), awardPeriodLabel(scholarship.award_period, copy)].filter(Boolean).join(" · ") : "",
+                      statusLabel(scholarship.state, locale),
+                      formatScholarshipDate(scholarship.deadline_date, locale) ?? "",
+                    ],
                   }} />
                 </div>
               </article>

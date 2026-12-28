@@ -40,7 +40,10 @@ import {
   formatCurrencyAmount,
 } from "@/lib/countryCostBenchmarks";
 import { Button } from "@/components/ui/Button";
-import { COST_LINES, parseRecordedFundingUsd, type FundingScenario, type PostAdmissionFunding } from "@/lib/journey/funding";
+import { countryTranslationKey } from "@/lib/countries";
+import { AnnualCostChart } from "./AnnualCostChart";
+import chart from "./AnnualCostChart.module.css";
+import { COST_LINES, knownAnnualCostTotal, parseRecordedFundingUsd, type FundingScenario, type PostAdmissionFunding } from "@/lib/journey/funding";
 
 // ===========================================================================
 // OFFERS & DECISIONS (spec §23) + POST-ADMISSION FUNDING (spec §24)
@@ -722,7 +725,6 @@ interface FundingData {
   gapActions: { gap: number | null; scholarships: { id: number; title: string; provider: string; amountUsdValue: number; tuitionCoverage: string; deadlineDate: string | null; country: string | null; coversGap: boolean; saved: boolean; annualComparable:boolean;awardAmount:number|null;awardCurrency:string|null;awardPeriod:string|null }[]; tab: string; cta: string };
   benchmarkSource?: { country: string; name: string; url: string; notes: string; defaultCurrency: string };
   countries?: string[];
-  displayCurrency?: string;
 }
 
 const FUNDING_KINDS = ["scholarship", "aid", "family", "savings", "loan", "other"];
@@ -733,6 +735,11 @@ const FUNDING_COUNTRIES = Object.keys(COUNTRY_COST_BENCHMARKS);
 
 export function FinancialPlanPanel({ profileId, applicationId, onNavigateTab }: { profileId: number; applicationId?: number | null; onNavigateTab: (t: string) => void }) {
   const t = useTranslations("journey");
+  const countryName = useTranslations("countryNames");
+  const displayCountry = (country: string) => {
+    const key = countryTranslationKey(country);
+    return key && countryName.has(key) ? countryName(key) : country;
+  };
   const amountDescriptionId = React.useId();
   const formId = React.useId();
   const [countryOverride, setCountryOverride] = useState<string>("");
@@ -744,11 +751,12 @@ export function FinancialPlanPanel({ profileId, applicationId, onNavigateTab }: 
       const params = new URLSearchParams({ profileId: String(profileId) });
       if (applicationId != null) params.set("applicationId", String(applicationId));
       if (countryOverride) params.set("country", countryOverride);
-      if (displayCurrency) params.set("currency", displayCurrency);
+      // The API returns USD amounts. Display conversion is local so changing
+      // currency keeps the current figures, chart selection and draft visible.
       params.set("scenario",scenario);
       return getJson<FundingData>(`/api/funding?${params.toString()}`, t("fpLoadError"));
-    }, [profileId, applicationId, countryOverride, displayCurrency, scenario, t]),
-    [profileId, applicationId, countryOverride, displayCurrency, scenario],
+    }, [profileId, applicationId, countryOverride, scenario, t]),
+    [profileId, applicationId, countryOverride, scenario],
     {
       initial: {
         costLines: [],
@@ -864,7 +872,7 @@ export function FinancialPlanPanel({ profileId, applicationId, onNavigateTab }: 
         title={t("fpAnnualBudget")}
         subtitle={data.application
           ? [data.application.universityName, data.application.programName].filter(Boolean).join(" · ")
-          : data.university?.name ?? t("fpCountryBasis", { country: activeCountry })}
+          : data.university?.name ?? t("fpCountryBasis", { country: displayCountry(activeCountry) })}
         action={
           <Button size="sm" variant="outline" className="min-h-11 print:hidden" onClick={() => window.print()} disabled={!scenarioReady} title={t("fpPrintSummaryHint")}>
             <Printer className="h-4 w-4" aria-hidden />
@@ -872,84 +880,92 @@ export function FinancialPlanPanel({ profileId, applicationId, onNavigateTab }: 
           </Button>
         }
       >
-        <div role="group" aria-label={t("fpScenario")} className="flex flex-wrap gap-2">
-          {FUNDING_SCENARIOS.map((value) => (
-            <Button
-              key={value}
-              size="sm"
-              variant={scenario === value ? "secondary" : "outline"}
-              className="min-h-11"
-              aria-pressed={scenario === value}
-              data-scenario-choice={value}
-              onClick={() => setScenarioChoice({ profileId, value })}
-            >
-              {t(value === "confirmed" ? "fpConfirmedView" : "fpPossibleView")}
-            </Button>
-          ))}
-        </div>
-        <p className="mt-2 text-sm text-slate-600 dark:text-slate-300">
-          {t(scenario === "confirmed" ? "fpConfirmedViewHint" : "fpPossibleViewHint")}
-        </p>
+        <div className={chart.overview}>
+          <div>
+            <div role="group" aria-label={t("fpScenario")} className="flex flex-wrap gap-2">
+              {FUNDING_SCENARIOS.map((value) => (
+                <Button
+                  key={value}
+                  size="sm"
+                  variant={scenario === value ? "secondary" : "outline"}
+                  className="min-h-11"
+                  aria-pressed={scenario === value}
+                  data-scenario-choice={value}
+                  onClick={() => setScenarioChoice({ profileId, value })}
+                >
+                  {t(value === "confirmed" ? "fpConfirmedView" : "fpPossibleView")}
+                </Button>
+              ))}
+            </div>
+            <p className="mt-2 text-sm text-slate-600 dark:text-slate-300">
+              {t(scenario === "confirmed" ? "fpConfirmedViewHint" : "fpPossibleViewHint")}
+            </p>
 
-        {error && (
-          <div className="mt-3 space-y-2">
-            <ErrorNote message={error} />
-            <Button variant="outline" onClick={() => void reload()}>{t("fpRetry")}</Button>
-          </div>
-        )}
-        {!scenarioReady && !error && <div className="mt-4"><Loading label={t("fpScenarioLoading")} /></div>}
-
-        {scenarioReady && (
-          <div className="mt-4 space-y-4" data-funding-scenario={scenario} data-funding-gap={gap ?? "unknown"}>
-            <dl className="grid gap-2 sm:grid-cols-3">
-              <FundingMetric label={t(annualCost != null && data.estimatedLines.length > 0 ? "fpEstimatedYearlyCost" : "fpYearlyCost")} value={money(annualCost)} />
-              <FundingMetric label={t("fpConfirmedCoverage")} value={money(confirmedCoverage)} tone="good" />
-              <FundingMetric
-                label={t(scenario === "confirmed" ? "fpStillNeeded" : "fpPossibleGap")}
-                value={money(gap)}
-                tone={gap == null ? "neutral" : gap > 0 ? "warn" : "good"}
-              />
-            </dl>
-
-            {coveragePct != null && annualCost != null && gap != null ? (
-              <div>
-                <div className="flex flex-wrap justify-between gap-x-2 text-sm font-semibold text-slate-800 dark:text-slate-100">
-                  <span>{t("fpAnnualCoverage")}</span>
-                  <span className="tabular-nums">{t("fpCoveragePercent", { pct: coveragePct })}</span>
-                </div>
-                <div aria-hidden="true" className="mt-2 flex h-3 overflow-hidden rounded-full bg-slate-200 dark:bg-slate-800">
-                  <div className="bg-emerald-600 dark:bg-emerald-500" style={{ width: `${((confirmedCoverage ?? 0) / annualCost) * 100}%` }} />
-                  <div className="bg-indigo-500 dark:bg-indigo-400" style={{ width: `${(conditionalCoverage / annualCost) * 100}%` }} />
-                  <div className="bg-amber-500 dark:bg-amber-400" style={{ width: `${(gap / annualCost) * 100}%` }} />
-                </div>
-                <ul className="mt-2 flex flex-wrap gap-x-5 gap-y-1 text-sm text-slate-700 dark:text-slate-200">
-                  <li><span aria-hidden className="mr-1.5 inline-block size-2.5 rounded-full bg-emerald-600 dark:bg-emerald-500" />{t("fpConfirmedCoverage")}</li>
-                  {scenario === "optimistic" && <li><span aria-hidden className="mr-1.5 inline-block size-2.5 rounded-full bg-indigo-500 dark:bg-indigo-400" />{t("fpPossibleCoverage", { amount: money(conditionalCoverage) })}</li>}
-                  <li><span aria-hidden className="mr-1.5 inline-block size-2.5 rounded-full bg-amber-500 dark:bg-amber-400" />{t("fpStillNeeded")}</li>
-                </ul>
+            {error && (
+              <div className="mt-3 space-y-2">
+                <ErrorNote message={error} />
+                <Button variant="outline" onClick={() => void reload()}>{t("fpRetry")}</Button>
               </div>
-            ) : annualCost === 0 ? (
-              <p className="text-sm text-slate-600 dark:text-slate-300">{t("fpZeroCost")}</p>
-            ) : (
-              <p className="rounded-control bg-slate-100 px-3 py-2 text-sm text-slate-700 dark:bg-slate-800 dark:text-slate-200">
-                {data.unknownLines.length > 0
-                  ? t("fpUnknownCostsMessage", { lines: data.plan.byLine.filter((line) => line.cost == null).map((line) => costLabel(line.key, line.label)).join(", ") })
-                  : t("fpGapUnavailable")}
-              </p>
             )}
-            {Boolean(data.plan.repayableTotal) && <p className="text-sm text-amber-800 dark:text-amber-300">{t("fpLoanNote", { amount: money(data.plan.repayableTotal) })}</p>}
-            {displayCurrency !== "USD" && <p className="text-sm text-slate-600 dark:text-slate-300">{t("fpCurrencyEstimate", { currency: displayCurrency })}</p>}
+            {!scenarioReady && !error && <div className="mt-4"><Loading label={t("fpScenarioLoading")} /></div>}
+
+            {scenarioReady && (
+              <div className="mt-4 space-y-4" data-funding-scenario={scenario} data-funding-gap={gap ?? "unknown"}>
+                <dl className={chart.metrics} data-wide={money(annualCost).length > 11}>
+                  <FundingMetric label={t(annualCost != null && data.estimatedLines.length > 0 ? "fpEstimatedYearlyCost" : "fpYearlyCost")} value={money(annualCost)} />
+                  <FundingMetric label={t("fpConfirmedCoverage")} value={money(confirmedCoverage)} tone="good" />
+                  <FundingMetric
+                    label={t(scenario === "confirmed" ? "fpStillNeeded" : "fpPossibleGap")}
+                    value={money(gap)}
+                    tone={gap == null ? "neutral" : gap > 0 ? "warn" : "good"}
+                  />
+                </dl>
+
+                {coveragePct != null && annualCost != null && gap != null ? (
+                  <div>
+                    <div className="flex flex-wrap justify-between gap-x-2 text-sm font-semibold text-slate-800 dark:text-slate-100">
+                      <span>{t("fpAnnualCoverage")}</span>
+                      <span className="tabular-nums">{t("fpCoveragePercent", { pct: coveragePct })}</span>
+                    </div>
+                    <div aria-hidden="true" className="mt-2 flex h-3 overflow-hidden rounded-full bg-slate-200 dark:bg-slate-800">
+                      <div className="bg-emerald-600 dark:bg-emerald-500" style={{ width: `${((confirmedCoverage ?? 0) / annualCost) * 100}%` }} />
+                      <div className="bg-indigo-500 dark:bg-indigo-400" style={{ width: `${(conditionalCoverage / annualCost) * 100}%` }} />
+                      <div className="bg-amber-500 dark:bg-amber-400" style={{ width: `${(gap / annualCost) * 100}%` }} />
+                    </div>
+                    <ul className="mt-2 flex flex-wrap gap-x-5 gap-y-1 text-sm text-slate-700 dark:text-slate-200">
+                      <li><span aria-hidden className="mr-1.5 inline-block size-2.5 rounded-full bg-emerald-600 dark:bg-emerald-500" />{t("fpConfirmedCoverage")}</li>
+                      {scenario === "optimistic" && <li><span aria-hidden className="mr-1.5 inline-block size-2.5 rounded-full bg-indigo-500 dark:bg-indigo-400" />{t("fpPossibleCoverage", { amount: money(conditionalCoverage) })}</li>}
+                      <li><span aria-hidden className="mr-1.5 inline-block size-2.5 rounded-full bg-amber-500 dark:bg-amber-400" />{t("fpStillNeeded")}</li>
+                    </ul>
+                  </div>
+                ) : annualCost === 0 ? (
+                  <p className="text-sm text-slate-600 dark:text-slate-300">{t("fpZeroCost")}</p>
+                ) : (
+                  <p className="rounded-control bg-slate-100 px-3 py-2 text-sm text-slate-700 dark:bg-slate-800 dark:text-slate-200">
+                    {data.unknownLines.length > 0
+                      ? t("fpUnknownCostsMessage", { lines: data.plan.byLine.filter((line) => line.cost == null).map((line) => costLabel(line.key, line.label)).join(", ") })
+                      : t("fpGapUnavailable")}
+                  </p>
+                )}
+                {Boolean(data.plan.repayableTotal) && <p className="text-sm text-amber-800 dark:text-amber-300">{t("fpLoanNote", { amount: money(data.plan.repayableTotal) })}</p>}
+                {displayCurrency !== "USD" && <p className="text-sm text-slate-600 dark:text-slate-300">{t("fpCurrencyEstimate", { currency: displayCurrency })}</p>}
+              </div>
+            )}
           </div>
-        )}
+          {scenarioReady && annualCost != null && annualCost > 0 && knownAnnualCostTotal(data.plan.byLine) === annualCost && (
+            <AnnualCostChart lines={data.plan.byLine} total={annualCost}
+              estimated={data.estimatedLines} money={money} />
+          )}
+        </div>
 
         <details className="mt-4 border-t border-slate-200 pt-1 dark:border-slate-700">
           <summary className="min-h-11 cursor-pointer py-3 text-sm font-semibold text-slate-800 dark:text-slate-100">{t("fpSettingsSources")}</summary>
           <div className="grid gap-3 sm:grid-cols-2">
             <Field label={t("fpBenchmarkCountry")}>
               <select className={inputClass} value={activeCountry} onChange={(event) => setCountryOverride(event.target.value)}>
-                {!FUNDING_COUNTRIES.includes(activeCountry) && <option value={activeCountry}>{activeCountry}</option>}
+                {!FUNDING_COUNTRIES.includes(activeCountry) && <option value={activeCountry}>{displayCountry(activeCountry)}</option>}
                 {(data.countries ?? FUNDING_COUNTRIES).map((country) => (
-                  <option key={country} value={country}>{country} ({COUNTRY_COST_BENCHMARKS[country]?.defaultCurrency ?? "USD"})</option>
+                  <option key={country} value={country}>{displayCountry(country)} ({COUNTRY_COST_BENCHMARKS[country]?.defaultCurrency ?? "USD"})</option>
                 ))}
               </select>
             </Field>
@@ -963,13 +979,13 @@ export function FinancialPlanPanel({ profileId, applicationId, onNavigateTab }: 
             <div className="mt-3 space-y-2 text-sm text-slate-600 dark:text-slate-300">
               {data.university && (
                 <p>
-                  {t("fpPublishedCosts", { university: data.university.name, city: data.university.city, country: data.university.country })}{" "}
+                  {t("fpPublishedCosts", { university: data.university.name, city: data.university.city, country: displayCountry(data.university.country) })}{" "}
                   <SourceTag url={data.university.sourceUrl} name={t("fpUnivSource")} lastVerified={data.university.lastVerifiedAt} />
                 </p>
               )}
               {data.benchmarkSource && (
                 <p>
-                  {t("fpOfficialBenchmark", { country: data.benchmarkSource.country })}{" "}
+                  {t("fpOfficialBenchmark", { country: displayCountry(data.benchmarkSource.country) })}{" "}
                   <SourceTag url={data.benchmarkSource.url} name={data.benchmarkSource.name} lastVerified="2026-10-01" />{" "}
                   {data.benchmarkSource.notes}
                 </p>

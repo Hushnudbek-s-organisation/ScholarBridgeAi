@@ -15,7 +15,7 @@ import { privateNoStoreJson } from "@/lib/apiResponse";
 import { authenticate } from "@/lib/auth";
 import { calculateUniversityMatch, type MatchBreakdown, type ReasonDetail } from "@/lib/matching";
 import { localeFromRequest, translateReasons } from "@/lib/engineText";
-import { seedDatabase } from "@/db/seed";
+import { seedForRequest } from "@/db/requestSeed";
 import { getCachedScholarshipsBundle, getUniversityAtlas, getUniversityNameRows, getCachedUniversitiesBundleForAssessment, getCachedProfileForMatching } from "@/lib/catalogCache";
 import { paginatedPayload } from "@/lib/pagination";
 import { supportsDegreeLevel } from "@/lib/degreeLevels";
@@ -55,7 +55,7 @@ export async function GET(req: Request) {
 }
 async function readPage(req: Request) {
   try {
-    await seedDatabase();
+    await seedForRequest("catalogue");
     // Match sentences are translated for the caller's language (cookie).
     const locale = localeFromRequest(req);
     const { searchParams } = new URL(req.url);

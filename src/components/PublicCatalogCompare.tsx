@@ -1,56 +1,81 @@
 "use client";
 
 import { createContext, useContext, useId, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import dynamic from "next/dynamic";
+import { Check, Columns2, X } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import type { Locale } from "@/i18n/config";
+import type { ComparisonRow } from "./ComparisonChart";
+import styles from "./PublicCatalogCompare.module.css";
 
-type Item = { id: number; title: string; values: string[]; href: string | null };
+const Chart = dynamic(() => import("./ComparisonChart").then(module => module.ComparisonChart));
+type Item = ComparisonRow & { values: string[]; href: string | null };
 type Selection = { items: Item[]; toggle: (item: Item) => void; compare: string };
 const CompareContext = createContext<Selection | null>(null);
 const noUpdates = () => () => {};
 const labels = {
-  en: { compare: "Compare", open: "Compare side by side", clear: "Clear", close: "Close", field: "Field", website: "Official source" },
-  uz: { compare: "Solishtirish", open: "Yonma-yon solishtirish", clear: "Tozalash", close: "Yopish", field: "Ko‘rsatkich", website: "Rasmiy manba" },
-  ru: { compare: "Сравнить", open: "Сравнить рядом", clear: "Сбросить", close: "Закрыть", field: "Параметр", website: "Официальный источник" },
+  en: { compare: "Compare", open: "Compare side by side", clear: "Clear", close: "Close", remove: "Remove", field: "Field", website: "Official source", next: "Select one more to compare", scroll: "Scroll across for more" },
+  uz: { compare: "Solishtirish", open: "Yonma-yon solishtirish", clear: "Tozalash", close: "Yopish", remove: "Olib tashlash", field: "Ko‘rsatkich", website: "Rasmiy manba", next: "Solishtirish uchun yana birini tanlang", scroll: "Qolganlarini ko‘rish uchun yon tomonga suring" },
+  ru: { compare: "Сравнить", open: "Сравнить рядом", clear: "Сбросить", close: "Закрыть", remove: "Убрать", field: "Параметр", website: "Официальный источник", next: "Выберите ещё один вариант", scroll: "Прокрутите в сторону для сравнения" },
 };
-const control = "inline-flex min-h-11 items-center rounded-control border border-slate-300 px-3 text-sm font-semibold hover:border-blue-500 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500 dark:border-slate-600";
 
 export function PublicCatalogCompare({ locale, fields, children }: { locale: Locale; fields: string[]; children: ReactNode }) {
   const copy = labels[locale];
   const [items, setItems] = useState<Item[]>([]);
+  const [open, setOpen] = useState(false);
   const dialog = useRef<HTMLDialogElement>(null);
   const heading = useId();
-  const toggle = (item: Item) => setItems((current) => current.some((entry) => entry.id === item.id)
-    ? current.filter((entry) => entry.id !== item.id)
+  const toggle = (item: Item) => setItems(current => current.some(entry => entry.id === item.id)
+    ? current.filter(entry => entry.id !== item.id)
     : current.length < 4 ? [...current, item] : current);
   return (
     <CompareContext.Provider value={{ items, toggle, compare: copy.compare }}>
       {children}
       {items.length > 0 && (
-        <div className="sticky bottom-2 z-10 mt-4 flex flex-wrap items-center gap-2 rounded-surface border border-slate-300 bg-white p-3 shadow-lg dark:border-slate-600 dark:bg-slate-900">
-          <span className="px-2 text-sm font-semibold" aria-live="polite">{items.length} / 4</span>
-          <Button variant="native" type="button" className={control} disabled={items.length < 2} onClick={() => dialog.current?.showModal()}>{copy.open}</Button>
-          <Button variant="native" type="button" className={control} onClick={() => setItems([])}>{copy.clear}</Button>
+        <div className={styles.tray}>
+          <span className={styles.count} aria-live="polite">{items.length} / 4
+            {items.length === 1 && <span className="sr-only"> {copy.next}</span>}
+          </span>
+          <div className={styles.picks}>
+            {items.map(item => (
+              <Button variant="unstyled" key={item.id} onClick={() => toggle(item)} title={item.title}
+                aria-label={`${copy.remove} · ${item.title}`}><span>{item.title}</span><X aria-hidden size={14} /></Button>
+            ))}
+          </div>
+          <Button variant="primary" data-compare-open="" disabled={items.length < 2}
+            onClick={() => { setOpen(true); dialog.current?.showModal(); }}>
+            <Columns2 size={16} aria-hidden />{items.length === 1 ? copy.next : copy.open}
+          </Button>
+          <Button variant="ghost" onClick={() => setItems([])}>{copy.clear}</Button>
         </div>
       )}
-      <dialog ref={dialog} aria-labelledby={heading} className="m-auto max-h-[85dvh] w-[min(94vw,56rem)] rounded-overlay border border-slate-300 bg-white p-4 text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100">
-        <header className="mb-3 flex flex-wrap items-center justify-between gap-2">
-          <h2 id={heading} className="text-xl font-bold">{copy.open}</h2>
-          <form method="dialog"><Button variant="native" type="submit" className={control}>{copy.close}</Button></form>
+      <dialog ref={dialog} aria-labelledby={heading} className={styles.dialog} onClose={() => setOpen(false)}>
+        <header>
+          <h2 id={heading}>{copy.open}</h2>
+          <form method="dialog"><Button variant="ghost" type="submit" aria-label={copy.close}><span>{copy.close}</span><X aria-hidden size={18} /></Button></form>
         </header>
-        <div className="overflow-auto" tabIndex={0} aria-label={copy.open}>
-          <table className="w-full border-collapse text-left text-sm [&_td]:p-2 [&_th]:p-2 [&_tr]:border-b [&_tr]:border-slate-200 dark:[&_tr]:border-slate-700">
-            <thead><tr><th scope="col">{copy.field}</th>{items.map((item) => <th scope="col" key={item.id}>{item.title}</th>)}</tr></thead>
-            <tbody>
-              {fields.map((field, index) => (
-                <tr key={field} className={new Set(items.map(item=>item.values[index])).size>1?"bg-indigo-50 dark:bg-indigo-950":""}><th scope="row">{field}</th>{items.map((item) => <td key={item.id}>{item.values[index] || "—"}</td>)}</tr>
-              ))}
-              <tr><th scope="row">{copy.website}</th>
-                {items.map((item) => <td key={item.id}>{item.href ? <a className="inline-flex min-h-11 items-center underline" href={item.href} target="_blank" rel="noopener noreferrer">{copy.website}</a> : "—"}</td>)}
-              </tr>
-            </tbody>
-          </table>
-        </div>
+        {open && (
+          <div className={styles.body}>
+            <Chart items={items} locale={locale} />
+            <p className={styles.hint}>{copy.scroll} ↔</p>
+            <div className={styles.region} tabIndex={0} role="region" aria-label={copy.open}>
+              <table>
+                <thead><tr><th scope="col">{copy.field}</th>{items.map(item => <th scope="col" key={item.id}>{item.title}</th>)}</tr></thead>
+                <tbody>
+                  {fields.map((field, index) => (
+                    <tr key={field} data-different={new Set(items.map(item => item.values[index])).size > 1}>
+                      <th scope="row">{field}</th>
+                      {items.map(item => <td key={item.id}>{item.values[index] || "—"}</td>)}
+                    </tr>
+                  ))}
+                  <tr><th scope="row">{copy.website}</th>
+                    {items.map(item => <td key={item.id}>{item.href ? <a href={item.href} target="_blank" rel="noopener noreferrer">{copy.website} ↗</a> : "—"}</td>)}
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
       </dialog>
     </CompareContext.Provider>
   );
@@ -60,11 +85,11 @@ export function PublicCompareButton({ item }: { item: Item }) {
   const context = useContext(CompareContext);
   const hydrated = useSyncExternalStore(noUpdates, () => true, () => false);
   if (!context) return null;
-  const selected = context.items.some((entry) => entry.id === item.id);
+  const selected = context.items.some(entry => entry.id === item.id);
   return (
-    <Button variant="native" type="button" className={control + " aria-pressed:border-blue-500 aria-pressed:text-blue-700 dark:aria-pressed:text-blue-300"}
+    <Button variant="unstyled" className={styles.control}
       aria-pressed={selected} disabled={!hydrated || (!selected && context.items.length >= 4)} onClick={() => context.toggle(item)}>
-      {context.compare}
+      {selected ? <Check size={15} aria-hidden /> : <Columns2 size={15} aria-hidden />}{context.compare}
     </Button>
   );
 }
