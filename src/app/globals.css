@@ -1604,15 +1604,6 @@ html { scroll-padding-top: calc(var(--sb-header-height,56px) + 12px); scroll-pad
 .sbOverviewDone, .sbOverviewTaskDot { color: var(--color-emerald-500); }
 .sbOverviewStageCircle, .sbOverviewChevron { color: var(--sb-ink-muted); }
 .sbOverviewMoreLink { display: flex; margin-inline-start: auto; }
-.sbOverviewApplications { display: grid; grid-template-columns: auto minmax(0,1.4fr) minmax(0,1fr) auto; align-items: center; gap: 16px; }
-.sbOverviewAppStats { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 4px; text-align: center; overflow-wrap: anywhere; }
-.sbOverviewAppStats :is(strong,small) { display: block; }
-.sbOverviewAppStats strong { font-size: 1.15rem; }
-.sbOverviewAppStats small { color: var(--sb-ink-muted); }
-.sbOverviewProgress { display: flex; min-width: 0; height: 16px; overflow: hidden; border-radius: 10px; background: var(--sb-well); }
-.sbOverviewPreparing { background: var(--color-indigo-600); }
-.sbOverviewSubmitted { background: var(--color-sky-600); }
-.sbOverviewDecision { background: var(--color-emerald-600); }
 .sbOverviewRecommendations { margin-top: 16px; }
 .sbOverviewRecommendationHeading { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; }
 .sbOverviewTabs { display: flex; flex-wrap: wrap; gap: 4px; margin-block: 10px; }
@@ -1631,14 +1622,11 @@ html { scroll-padding-top: calc(var(--sb-header-height,56px) + 12px); scroll-pad
 .sb-hub-tabbed .sb-hub-intro { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .sb-hub-tabbed h1 { font-size: 1.25rem; }
 .sb-hub-tabbed > :first-child { padding-block: .875rem; }
-@media (max-width: 1100px) {
-  .sbOverviewApplications { grid-template-columns: minmax(0,1fr) auto; }
-}
 @media (max-width: 900px) {
   .sbOverviewTopGrid, .sbOverviewMiddleGrid { grid-template-columns: minmax(0,1fr); }
 }
 @media (max-width: 540px) {
-  .sbOverviewApplications, .sbOverviewRecommendationGrid { grid-template-columns: minmax(0,1fr); }
+  .sbOverviewRecommendationGrid { grid-template-columns: minmax(0,1fr); }
 }
 
 /* The dock and companion share the same reserved space on every dashboard view. */

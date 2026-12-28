@@ -2,7 +2,7 @@
 
 import { Suspense } from "react";
 import type { ReactNode } from "react";
-import Link from "next/link";
+import { PublicCatalogLink as Link } from "./PublicCatalogLink";
 import { usePathname, useSearchParams } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { ChevronLeft, ChevronRight } from "lucide-react";

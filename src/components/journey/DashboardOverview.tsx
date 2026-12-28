@@ -3,11 +3,11 @@
 import { DashboardDates } from "../calendar/DashboardDates";
 import { SpeakingShortcut } from "../visa/SpeakingShortcut";
 import {DashboardTools} from "./DashboardTools";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import {
   ArrowRight, Bookmark, LayoutGrid, CalendarDays, CheckCircle2, ChevronRight,
-  Circle, FileCheck2, ListChecks, Sparkles, Target,
+  Circle, CircleDot, FileCheck2, ListChecks, Sparkles, Target,
 } from "lucide-react";
 import Image from "next/image";
 import { campusPhotoSrc } from "@/lib/wikimediaThumb";
@@ -26,6 +26,7 @@ import { announceSchollyPointsChanged } from "@/lib/scholly-points-client";
 import { SchollyPointsBreakdown, SchollyPointsSummary, useSchollyPoints } from "./SchollyPointsSummary";
 import { SchollySprint, schollySprintStartLabel, type SchollySprintTiming } from "./SchollySprint";
 import "./scholly-points.css";
+import progress from "./DashboardProgress.module.css";
 
 function CampusPreview({ images, name }: { images: { url: string; logo: boolean }[]; name: string }) {
   const [index, setIndex] = useState(0);
@@ -80,6 +81,9 @@ function isCompletionDismissed(profileId: number, missionId: number) {
 
 const missionCopy = {
   uz: {
+    steps: "Navbatdagi ishlar", checklist: "Tayyorgarlik", breakdown: "Tafsilotlar",
+    onFile: "Kiritilgan ma’lumotlar ulushi. Har bir bo‘limni ochib, ma’lumotlarni to‘ldirishingiz mumkin.",
+    unrecorded: "Ma’lumot kiritilmagan", noApplications: "Arizangizni qo‘shing va holatini kuzating.",
     title: "Bugungi missiya", dailyGrant: "Bugungi grant", readiness: "Ariza tayyorligi", chosen: "Scholly tanladi",
     theme: { plan: "Reja", writing: "Yozuv", language: "Til", search: "Qidiruv", speaking: "Speaking va viza", light: "Yengil kun", review: "Hafta yakuni" },
     finished: "Bugunga bo‘ldi!", dismiss: "Bugunni yakunlash", tomorrow: "Ertaga yangi missiya kutadi.", loading: "Missiya yuklanmoqda…", error: "Bugungi missiya hozir ochilmadi.",
@@ -90,6 +94,9 @@ const missionCopy = {
     done: "Bajarildi — ball hisoblandi", skipped: "Bugungi missiya o‘tkazib yuborildi", points: "ball", minutes: "daq", progress: "Bajarilish",
   },
   en: {
+    steps: "Today’s steps", checklist: "Checklist", breakdown: "Breakdown",
+    onFile: "Each bar shows how much you’ve recorded. Open a section to update it.",
+    unrecorded: "No record yet", noApplications: "Add an application to track its progress.",
     title: "Today’s mission", dailyGrant: "Today’s scholarship", readiness: "Application readiness", chosen: "Chosen by Scholly",
     theme: { plan: "Planning", writing: "Writing", language: "Language", search: "Discovery", speaking: "Speaking and visas", light: "Light day", review: "Weekly review" },
     finished: "You’re done for today!", dismiss: "Done for today", tomorrow: "A new mission will be ready tomorrow.", loading: "Loading mission…", error: "Today's mission is unavailable right now.",
@@ -100,6 +107,9 @@ const missionCopy = {
     done: "Completed — points awarded", skipped: "Today's mission was skipped", points: "points", minutes: "min", progress: "Progress",
   },
   ru: {
+    steps: "План на сегодня", checklist: "Готовность", breakdown: "Подробнее",
+    onFile: "Шкалы показывают, сколько данных вы внесли. Откройте раздел, чтобы их обновить.",
+    unrecorded: "Нет данных", noApplications: "Добавьте заявку, чтобы следить за её статусом.",
     title: "Задание на сегодня", dailyGrant: "Стипендия дня", readiness: "Готовность заявки", chosen: "Выбор Scholly",
     theme: { plan: "Планирование", writing: "Письмо", language: "Язык", search: "Поиск", speaking: "Разговорная практика и визы", light: "Лёгкий день", review: "Итоги недели" },
     finished: "На сегодня всё!", dismiss: "Завершить день", tomorrow: "Завтра вас ждёт новое задание.", loading: "Загрузка задания…", error: "Сегодняшнее задание сейчас недоступно.",
@@ -137,6 +147,9 @@ export function DashboardOverview({ showSpeaking, onResume,data, primaryTitle, p
   const [dismissedMission, setDismissedMission] = useState<number | null>(null);
   const missionHeading = useRef<HTMLHeadingElement>(null);
   const weeklyPanel = useRef<HTMLDivElement>(null);
+  const stepsPanel = useRef<HTMLElement>(null);
+  const panelId = useId();
+  const [showBreakdown, setShowBreakdown] = useState(false);
   const [practiceRevision, setPracticeRevision] = useState(0);
   const profileId = data.profile.id;
   const [hidden,change]=useState<number[]>([]);
@@ -291,8 +304,25 @@ export function DashboardOverview({ showSpeaking, onResume,data, primaryTitle, p
       : data.recommended.opportunities.slice(0, 3).map((item) => ({ title: item.title, detail: [item.provider, item.country].filter(Boolean).join(" · "), tab: "opportunities" }));
   const tasks = remaining.slice(0, 3);
   const appCounts = data.applications;
-  const statusTotal = Math.max(1, appCounts.preparing + appCounts.submitted + appCounts.decision);
+  const applicationMetrics = [
+    { label: t("overviewPreparing"), count: appCounts.preparing, key: "preparing" },
+    { label: t("overviewSubmitted"), count: appCounts.submitted, key: "submitted" },
+    { label: t("overviewDecisions"), count: appCounts.decision, key: "decisions" },
+  ];
   const readiness = Math.max(0, Math.min(100, Math.round(data.readiness.overall)));
+  const categories = data.readiness.categories ?? [];
+  const checklist = categories.length > 0 && (showBreakdown || !tasks.length);
+  const percent = new Intl.NumberFormat(locale, { style: "percent", maximumFractionDigits: 0 });
+  const openChecklist = () => {
+    setShowBreakdown(true);
+    const panel = stepsPanel.current;
+    if (!panel) return;
+    panel.focus({ preventScroll: true });
+    const bounds = panel.getBoundingClientRect();
+    if (bounds.top < 80 || bounds.bottom > window.innerHeight - 100) {
+      panel.scrollIntoView({ block: "start", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth" });
+    }
+  };
 
   return <>
     <header className="sb-overview-heading">
@@ -316,15 +346,20 @@ export function DashboardOverview({ showSpeaking, onResume,data, primaryTitle, p
           </div>
           <p className="sb-overview-stage">{t("overviewCurrentStage", { stage: currentStage })}</p>
         </div>
-        <div className="sbOverviewReadiness">
+        <div className={`sbOverviewReadiness ${progress.readiness}`}>
           <ProgressRing pct={readiness} size={72} strokeWidth={6} label={copy.readiness} />
+          {categories.length > 0 && (
+            <Button variant="unstyled" className={progress.inspect} aria-controls={panelId} onClick={openChecklist}>
+              {copy.breakdown}<ChevronRight aria-hidden size={14} />
+            </Button>
+          )}
         </div>
       </section>
       <section className="sb-overview-panel sbOverviewPlan">
         <h2><FileCheck2 aria-hidden />{locale==="uz"?"Ariza rejasi":t("overviewPlan")}</h2>
         <ol>
-          {data.journey.stages.slice(0, 4).map((stage) => <li key={stage.id}>
-            <span className={stage.done ? "sbOverviewDone" : "sbOverviewStageCircle"}>{stage.done ? <CheckCircle2 aria-hidden /> : <Circle aria-hidden />}</span>
+          {data.journey.stages.slice(0, 4).map((stage) => <li key={stage.id} aria-current={stage.current ? "step" : undefined} className={progress.stage}>
+            <span className={stage.done ? "sbOverviewDone" : "sbOverviewStageCircle"}>{stage.done ? <CheckCircle2 aria-hidden /> : stage.current ? <CircleDot aria-hidden /> : <Circle aria-hidden />}</span>
             <Button variant="unstyled" type="button" onClick={() => onNavigate(stage.tab)}>{stageLabel(stage.id,stage.label)}</Button>
             <ChevronRight aria-hidden className="sbOverviewChevron" />
           </li>)}
@@ -334,39 +369,79 @@ export function DashboardOverview({ showSpeaking, onResume,data, primaryTitle, p
     </div>
 
     <div className="sbOverviewMiddleGrid">
-      <section className="sb-overview-panel sbOverviewTasks">
-        <h2><ListChecks aria-hidden />{locale==="uz"?"Navbatdagi ishlar":locale==="ru"?"План на сегодня":"Today’s steps"} · {tasks.length}</h2>
-        {!tasks.length && <div className="flex flex-1 flex-col items-start justify-center gap-3 py-5">
-          <p className="text-sm text-slate-600 dark:text-slate-300">{locale==="uz"?"Hozircha boshqa vazifa yo‘q.":locale==="ru"?"Других задач пока нет.":"No other tasks yet."}</p>
-          <Button variant="outline" onClick={() => onNavigate("tasks/tasks")}>
-            {locale==="uz"?"Vazifalar va reja":locale==="ru"?"Задачи и план":"Tasks & plan"}<ArrowRight size={16} aria-hidden/>
-          </Button>
-        </div>}
-        <ul>{tasks.map((task,i) => <li key={task.id}>
-          <span className="sbOverviewTaskDot">{i+1}</span>
-          <Button variant="unstyled" type="button" onClick={() => onNavigate(task.tab)}><strong>{getStepTitle(task)}</strong><small>{getStepDetail(task)}</small></Button>
-          <ArrowRight aria-hidden className="sbOverviewChevron" />
-        </li>)}</ul>
-        {tasks.length > 0 && <Button variant="unstyled" type="button" className="sbOverviewMoreLink" onClick={() => onNavigate("tasks")}>{t("overviewAllTasks")} <ArrowRight aria-hidden /></Button>}
+      <section className={`sb-overview-panel sbOverviewTasks ${progress.steps}`} id={panelId}
+        aria-labelledby={panelId + "-title"} ref={stepsPanel} tabIndex={-1}>
+        <div className={progress.heading}>
+          <h2 id={panelId + "-title"}><ListChecks aria-hidden />{checklist ? copy.readiness : `${copy.steps} · ${tasks.length}`}</h2>
+          {categories.length > 0 && tasks.length > 0 && (
+            <Button variant="unstyled" className={progress.switcher} aria-controls={panelId + "-content"}
+              onClick={() => setShowBreakdown(!checklist)}>
+              {checklist ? `${copy.steps} · ${tasks.length}` : copy.checklist}<ArrowRight aria-hidden size={15} />
+            </Button>
+          )}
+          {checklist && !tasks.length && (
+            <Button variant="unstyled" className={progress.switcher} onClick={() => onNavigate("tasks/tasks")}>
+              {t("overviewAllTasks")}<ArrowRight aria-hidden size={15} />
+            </Button>
+          )}
+        </div>
+        <div id={panelId + "-content"} className={progress.body}>
+          {checklist ? <>
+            <p className={progress.intro}>{copy.onFile}</p>
+            <div className={progress.checklist}>
+              {categories.map(category => {
+                const value = Math.max(0, Math.min(100, category.pct));
+                const missing = category.unknown || category.state === "unknown" || !Number.isFinite(value);
+                const name = t(`ccReadinessCategory.${category.key}` as never);
+                return (
+                  <Button variant="unstyled" key={category.key} onClick={() => onNavigate(category.tab)}
+                    className={progress.record} data-state={missing ? "unknown" : category.state}>
+                    <span>{name}</span>
+                    <strong>{missing ? <><span className="sr-only">{copy.unrecorded}</span><span aria-hidden>—</span></> : percent.format(value / 100)}</strong>
+                    <span aria-hidden className={progress.track}>{!missing && <span style={{ width: `${value}%` }} />}</span>
+                    <ChevronRight aria-hidden size={14} />
+                  </Button>
+                );
+              })}
+            </div>
+          </> : <>
+            {!tasks.length && <div className="flex flex-1 flex-col items-start justify-center gap-3 py-5">
+              <p className="text-sm text-slate-600 dark:text-slate-300">{locale==="uz"?"Hozircha boshqa vazifa yo‘q.":locale==="ru"?"Других задач пока нет.":"No other tasks yet."}</p>
+              <Button variant="outline" onClick={() => onNavigate("tasks/tasks")}>
+                {locale==="uz"?"Vazifalar va reja":locale==="ru"?"Задачи и план":"Tasks & plan"}<ArrowRight size={16} aria-hidden/>
+              </Button>
+            </div>}
+            <ul>{tasks.map((task,i) => <li key={task.id}>
+              <span className="sbOverviewTaskDot">{i+1}</span>
+              <Button variant="unstyled" type="button" onClick={() => onNavigate(task.tab)}><strong>{getStepTitle(task)}</strong><small>{getStepDetail(task)}</small></Button>
+              <ArrowRight aria-hidden className="sbOverviewChevron" />
+            </li>)}</ul>
+            {tasks.length > 0 && <Button variant="unstyled" type="button" className="sbOverviewMoreLink" onClick={() => onNavigate("tasks")}>{t("overviewAllTasks")} <ArrowRight aria-hidden /></Button>}
+          </>}
+        </div>
       </section>
       <DashboardDates key={profileId} profileId={profileId} fallback={data.deadlines} onNavigate={onNavigate} />
     </div>
 
     <div className="sb-optional-dashboard contents">
     {order.map(index=>hidden.includes(index)?null:[
-    <section key={0} className="sb-overview-panel sbOverviewApplications">
+    <section key={0} className={`sb-overview-panel sbOverviewApplications ${progress.applications}`}>
       <h2><FileCheck2 aria-hidden />{t("ccApplications")}</h2>
-      <div className="sbOverviewAppStats">
-        <span><strong>{appCounts.total}</strong><small>{t("overviewTotal")}</small></span>
-        <span><strong>{appCounts.preparing}</strong><small>{t("overviewPreparing")}</small></span>
-        <span><strong>{appCounts.submitted}</strong><small>{t("overviewSubmitted")}</small></span>
-        <span><strong>{appCounts.decision}</strong><small>{t("overviewDecisions")}</small></span>
-      </div>
-      <div className="sbOverviewProgress" aria-label={t("overviewApplicationProgress")}>
-        <span className="sbOverviewPreparing" style={{ width: `${(appCounts.preparing / statusTotal) * 100}%` }} />
-        <span className="sbOverviewSubmitted" style={{ width: `${(appCounts.submitted / statusTotal) * 100}%` }} />
-        <span className="sbOverviewDecision" style={{ width: `${(appCounts.decision / statusTotal) * 100}%` }} />
-      </div>
+      {appCounts.total > 0 ? (
+        <dl className={progress.counts} aria-label={t("overviewApplicationProgress")}>
+          <div><dt>{t("overviewTotal")}</dt><dd>{appCounts.total}</dd></div>
+          {/* Decisions may also be submitted applications. Each bar uses the
+              total count as its denominator, so a decision never inflates it. */}
+          {applicationMetrics.map(({ label, count, key }) => (
+            <div key={key} data-metric={key}>
+              <dt>{label}</dt><dd>{count}</dd>
+              <dd aria-hidden className={progress.track}>
+                <span style={{ width: `${Math.min(100, count / appCounts.total * 100)}%` }} />
+              </dd>
+            </div>
+          ))}
+        </dl>
+      ) : <p className={progress.noApps}>{copy.noApplications}</p>}
       <Button variant="outline" onClick={() => onNavigate("applications")}>{t("overviewApplicationsWorkspace")}<ArrowRight aria-hidden className="h-4 w-4" /></Button>
     </section>,
     <section key={1} className="sb-overview-panel sbOverviewRecommendations">

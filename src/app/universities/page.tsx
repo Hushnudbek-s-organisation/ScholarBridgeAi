@@ -9,10 +9,13 @@ import { safeAcademicLink, selectUniversityCardSummary } from "@/lib/universityC
 import {resolveAcademicRequirements} from "@/lib/universityDetailRequirements";
 import {EvidenceNote} from "@/components/EvidenceNote";
 import type { Metadata } from "next";
-import Link from "next/link";
+import { PublicCatalogLink as Link } from "@/components/PublicCatalogLink";
+import { PublicCatalogSummary, countryGroups } from "@/components/PublicCatalogSummary";
+import styles from "@/components/PublicCatalog.module.css";
 import { cookies } from "next/headers";
 import type { ReactElement } from "react";
-import { Building2, ExternalLink, GraduationCap, MapPin, Trophy } from "lucide-react";
+import { CountryFlag } from "@/components/CountryFlag";
+import { Building2, ExternalLink, GraduationCap, Trophy } from "lucide-react";
 import { Pagination } from "@/components/Pagination";
 import { PublicCatalogHeader } from "@/components/PublicCatalogHeader";
 import { PublicFeaturePromo } from "@/components/PublicFeaturePromo";
@@ -55,6 +58,7 @@ interface UniversityRow {
   post_study_work_visa_years: number | null;
   official_website_url: string | null;
   tuition_source_url: string | null;
+  tuition_programme: string | null;
   tuition_estimated: boolean;
   deadline: string | null;
   ieltsEvidence: ReturnType<typeof resolveAcademicRequirements>["evidence"]["ielts"];
@@ -80,6 +84,7 @@ export default async function UniversitiesPage({
   let totalItems: number;
   let countries: string[];
   let years: number[];
+  let groups: ReturnType<typeof countryGroups>;
   try {
     const bundle = await getCachedUniversitiesBundleForAssessment();
     const active = bundle.unis.filter((university) => university.isActive !== false);
@@ -116,6 +121,7 @@ export default async function UniversitiesPage({
       (b.rank?.year ?? 0) - (a.rank?.year ?? 0) ||
       (a.rank?.rank ?? Infinity) - (b.rank?.rank ?? Infinity) || a.university.id - b.university.id,
     );
+    groups = countryGroups(projected.map(({ university }) => university.country), locale);
     const page = paginateArray(projected, requestedPage, ITEMS_PER_PAGE);
     ({ page: currentPage, totalPages, total: totalItems } = page);
     rows = page.items.map(({ university, rank, tuition: filterTuition, academic: filterAcademic }) => {
@@ -145,6 +151,7 @@ export default async function UniversitiesPage({
         post_study_work_visa_years: verified ? university.postStudyWorkVisaYears : null,
         official_website_url: card.admissionsUrl,
         tuition_source_url: tuition?.source ?? safeAcademicLink(university.sourceUrl),
+        tuition_programme: tuition?.programme ?? null,
         deadline: card.deadline && (!degree || supportsDegreeLevel(card.deadline.degreeLevel, degree)) ? card.deadline.date : null,
         ieltsEvidence: academic.evidence.ielts,
         recorded_min_ielts: verified ? university.minIelts : null,
@@ -166,6 +173,7 @@ export default async function UniversitiesPage({
   }
 
   const universities = rows;
+  const tuitionSource = { en: "Tuition source", uz: "Kontrakt manbasi", ru: "Источник цены" }[locale];
   const from = (currentPage - 1) * ITEMS_PER_PAGE;
   const number = new Intl.NumberFormat(locale);
   const usd = new Intl.NumberFormat(locale, { style: "currency", currency: "USD", maximumFractionDigits: 0 });
@@ -178,25 +186,20 @@ export default async function UniversitiesPage({
   });
 
   return (
-    <LocaleProvider initialLocale={locale} initialMessages={publicMessagesFor(locale)}>
+    <LocaleProvider initialLocale={locale} initialMessages={publicMessagesFor(locale, "evidence")}>
       <PublicCatalogHeader />
       <main className="mx-auto max-w-7xl px-4 py-8 text-slate-900 dark:text-slate-100 sm:px-6 lg:px-8">
-        <header className="mb-6">
-          <h1 className="flex items-center gap-2 text-2xl font-bold text-slate-900 dark:text-slate-100">
-            <GraduationCap className="h-6 w-6 shrink-0 text-blue-600" aria-hidden />
-            {copy.universityHeading}
-          </h1>
-          <p className="mt-1 text-sm text-slate-600 dark:text-slate-300">{summary}</p>
-        </header>
+        <PublicCatalogSummary title={copy.universityHeading} icon={<GraduationCap />} summary={summary}
+          groups={groups} locale={locale} kind="countries" />
 
         <PublicCatalogFilters kind="universities" locale={locale} countries={countries} params={params} years={years} />
-        <PublicCatalogCompare locale={locale} fields={[copy.annualTuition, "IELTS", "QS", dictionaries[locale].universityDetail.postStudyLabel, (locale === "ru" ? "Срок подачи" : locale === "uz" ? "Ariza muddati" : "Application deadline")]}>
+        <PublicCatalogCompare key={locale} locale={locale} fields={[copy.annualTuition, copy.annualLiving, "IELTS", "QS", dictionaries[locale].universityDetail.postStudyLabel, (locale === "ru" ? "Срок подачи" : locale === "uz" ? "Ariza muddati" : "Application deadline")]}>
         {universities.length === 0 ? (
           <p className="rounded-overlay border border-slate-200 bg-white p-12 text-center dark:border-slate-700 dark:bg-slate-900 text-sm text-slate-600 dark:text-slate-300">
             {copy.noUniversities}
           </p>
         ) : (
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 md:grid-cols-3 md:gap-6">
+          <div className={`${styles.results} grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 lg:gap-5`}>
             {universities.map((university) => {
               const majors = (university.program_major ?? "")
                 .split(",")
@@ -228,12 +231,16 @@ export default async function UniversitiesPage({
                   key={university.id}
                   className="flex h-full flex-col rounded-overlay border border-slate-200 bg-white p-4 shadow-xs dark:border-slate-700 dark:bg-slate-900 transition-shadow hover:shadow-md sm:p-5"
                 >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-2xl" aria-hidden>{university.flag_emoji}</span>
-                    <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2 py-0.5 text-xs font-semibold text-slate-700">
-                      <MapPin className="h-3 w-3 shrink-0 text-slate-500" aria-hidden />
-                      <span className="break-words">{localizeCountry(university.country, locale)}</span>
+                  <div className={styles.location}>
+                    <span>
+                      <CountryFlag country={university.country} flagEmoji={university.flag_emoji} />
+                      <span>{[localizeCity(university.city, locale), localizeCountry(university.country, locale)].filter(Boolean).join(", ")}</span>
                     </span>
+                    {university.tuition_source_url && university.annual_tuition_usd != null && (
+                      <a href={university.tuition_source_url} target="_blank" rel="noopener noreferrer">
+                        {tuitionSource} <ExternalLink size={13} aria-hidden />
+                      </a>
+                    )}
                   </div>
 
                   {/* Equal-height cards start with a fixed-length title: the
@@ -244,9 +251,6 @@ export default async function UniversitiesPage({
                       {university.name}
                     </Link>
                   </h2>
-                  <p className="mt-1 break-words text-sm text-slate-600 dark:text-slate-300">
-                    {localizeCity(university.city, locale) || localizeCountry(university.country, locale)}
-                  </p>
 
                   {visibleBadges.length > 0 && (
                     <ul className="mt-2 flex flex-wrap items-center gap-1.5">
@@ -271,18 +275,21 @@ export default async function UniversitiesPage({
                     </ul>
                   )}
 
-                  <dl className="mt-3 space-y-1.5 border-t border-slate-100 pt-3 text-xs">
-                    {university.tuition_source_url && university.annual_tuition_usd != null && (
-                      <a className="inline-flex min-h-11 items-center text-blue-700 underline dark:text-blue-300" href={university.tuition_source_url} target="_blank" rel="noopener noreferrer">{copy.website}</a>
+                  <dl className={styles.facts}>
+                    <CatalogFact label={copy.annualTuition} value={university.annual_tuition_usd == null ? copy.notPublished : `${university.tuition_estimated ? "≈ " : ""}${usd.format(university.annual_tuition_usd)} · ${copy.perYear}`} />
+                    {university.tuition_programme && (
+                      <div className={styles.programme}>
+                        <dt>{{ en: "Programme", uz: "Dastur", ru: "Программа" }[locale]}</dt>
+                        <dd>{university.tuition_programme}</dd>
+                      </div>
                     )}
-                    <CatalogFact label={copy.annualTuition} value={university.annual_tuition_usd == null ? copy.notPublished : `${university.tuition_estimated ? "≈ " : ""}${usd.format(university.annual_tuition_usd)} · ${copy.perYear}`} numeric />
-                    <CatalogFact label={copy.annualLiving} value={university.annual_living_est_usd == null ? copy.notPublished : `${usd.format(university.annual_living_est_usd)} · ${copy.perYear}`} numeric />
-                    <CatalogFact label={copy.minIelts} value={university.min_ielts == null ? dictionaries[locale].university.notSpecified : number.format(university.min_ielts)} numeric />
-                    <EvidenceNote compact label="IELTS" fact={university.ieltsEvidence}/>
-                    {university.recorded_min_ielts!=null&&<p className="text-sm text-slate-500">{dictionaries[locale].university.recordedCatalogueValue}: IELTS {university.recorded_min_ielts}</p>}
+                    <CatalogFact label={copy.annualLiving} value={university.annual_living_est_usd == null ? copy.notPublished : `≈ ${usd.format(university.annual_living_est_usd)} · ${copy.perYear}`} />
+                    <CatalogFact label={copy.minIelts} value={university.min_ielts == null ? dictionaries[locale].university.notSpecified : number.format(university.min_ielts)} />
                   </dl>
+                  <EvidenceNote compact summarizeMissing label="IELTS" fact={university.ieltsEvidence} />
+                  {university.recorded_min_ielts != null && <p className="text-sm text-slate-500">{dictionaries[locale].university.recordedCatalogueValue}: IELTS {university.recorded_min_ielts}</p>}
 
-                  <div className="mt-auto flex items-center gap-1.5 pt-4">
+                  <div className={styles.cardButtons}>
                     <Link
                       href={`/universities/${university.id}`}
                       className="inline-flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-surface bg-blue-700 px-3 text-xs font-bold text-white hover:bg-blue-800"
@@ -303,11 +310,17 @@ export default async function UniversitiesPage({
                     )}
                     <PublicCompareButton item={{
                       id: university.id, title: university.name, href: university.official_website_url,
+                      costs: { tuition: university.annual_tuition_usd, living: university.annual_living_est_usd, estimated: university.tuition_estimated },
                       values: [
-                        university.annual_tuition_usd == null ? "" : (university.tuition_estimated ? "≈ " : "") + usd.format(university.annual_tuition_usd),
+                        university.annual_tuition_usd == null ? "" : [
+                          (university.tuition_estimated ? "≈ " : "") + usd.format(university.annual_tuition_usd),
+                          university.tuition_programme,
+                        ].filter(Boolean).join(" · "),
+                        university.annual_living_est_usd == null ? "" : "≈ " + usd.format(university.annual_living_est_usd),
                         university.min_ielts == null ? "" : number.format(university.min_ielts),
                         university.qs_ranking ? `${university.qs_ranking.year} ${university.qs_ranking.label}` : "",
-                        "", university.deadline ?? "",
+                        university.post_study_work_visa_years == null ? "" : number.format(university.post_study_work_visa_years),
+                        university.deadline ?? "",
                       ],
                     }} />
                   </div>
@@ -333,11 +346,6 @@ export default async function UniversitiesPage({
 /** One badge on a catalogue card — at most three render, the rest fold into "+N". */
 type CatalogBadge = { key: string; icon: ReactElement; label: string; strong: boolean };
 
-function CatalogFact({ label, value, numeric = false }: { label: string; value: string; numeric?: boolean }) {
-  return (
-    <div className="flex items-start justify-between gap-3">
-      <dt className="text-slate-500 dark:text-slate-400">{label}</dt>
-      <dd className={`text-right font-semibold text-slate-800 dark:text-slate-200 ${numeric ? "tabular-nums" : ""}`}>{value}</dd>
-    </div>
-  );
+function CatalogFact({ label, value }: { label: string; value: string }) {
+  return <div><dt>{label}</dt><dd>{value}</dd></div>;
 }

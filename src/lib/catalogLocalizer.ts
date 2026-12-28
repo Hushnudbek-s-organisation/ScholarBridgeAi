@@ -828,11 +828,13 @@ const COVERAGE_TYPE_NAMES: Record<string, Record<TargetLocale, string>> = {
   Unspecified: { uz: "Ko'rsatilmagan", ru: "Не указано" },
 };
 
+const normalizedCoverage = new Map(Object.entries(COVERAGE_TYPE_NAMES).map(([name, value]) => [keyOf(name), value]));
+
 export function localizeCoverageType(coverage: string | null | undefined, locale: Locale): string {
   if (locale === "en" || coverage == null || coverage === "") return coverage ?? "";
   const tl = targetLocale(locale);
   if (!tl) return coverage;
-  const hit = COVERAGE_TYPE_NAMES[coverage] ?? COVERAGE_TYPE_NAMES[keyOf(coverage)];
+  const hit = normalizedCoverage.get(keyOf(coverage));
   return hit ? hit[tl] : coverage;
 }
 

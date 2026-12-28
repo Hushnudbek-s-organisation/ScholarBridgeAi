@@ -1,8 +1,4 @@
 "use client";
-function compareTone(values:(number|null|undefined)[],cost?:number|null){
- const known=values.filter((x):x is number=>x!=null);
- return cost==null||new Set(known).size<2?"text-slate-900 dark:text-slate-100":cost===Math.min(...known)?"bg-emerald-50 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-200":"bg-amber-50 text-amber-800 dark:bg-amber-950 dark:text-amber-200";
-}
 import {EvidenceNote} from "./EvidenceNote";
 import type {ResolvedAcademicDecisionInput} from "@/lib/academicDecision";
 
@@ -12,7 +8,7 @@ import dynamic from "next/dynamic";
 import { useTranslations } from "next-intl";
 import Image from "next/image";
 import { StudentProfile } from "./Navbar";
-import {countryTranslationKey, qsCountryOption, withQsTop200Countries, resolveCountryCode} from "@/lib/countries";
+import {countryTranslationKey, qsCountryOption, withQsTop200Countries} from "@/lib/countries";
 import { getCatalogSwr, setCatalogSwr, invalidateCatalogSwr } from "@/lib/clientCatalogSwr";
 import { campusPhotoSrc, onWikimediaThumbError } from "@/lib/wikimediaThumb";
 import { localizeCity, localizeCountry, localizeMajorOrField } from "@/lib/catalogLocalizer";
@@ -43,9 +39,9 @@ import { normalizeDegreeLevel } from "@/lib/degreeLevels";
 import { Pagination } from "./Pagination";
 import { useResponsivePerPage } from "@/hooks/useResponsivePerPage";
 import { useLocaleContext } from "@/i18n/LocaleProvider";
-import { formatMoney, formatNumber, formatPercent } from "@/lib/format";
+import { formatMoney, formatNumber } from "@/lib/format";
 import { fitBadgeClass } from "@/lib/fitBadge";
-import { ScrollRegion } from "@/components/ui/hubs";
+import { PanelDialog } from "@/components/ui/PanelDialog";
 import { AppNote } from "./AppNote";
 import {
   Search,
@@ -75,6 +71,13 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { BottomSheet } from "@/components/ui/BottomSheet";
+
+const loadComparison = () => import("./UniversityComparison").then(module => module.UniversityComparison);
+function ComparisonPending() {
+  const t = useTranslations("university");
+  return <p role="status" className="py-8 text-center text-sm font-medium text-slate-500">{t("exCompareLoading")}</p>;
+}
+const UniversityComparison = dynamic(loadComparison, { loading: ComparisonPending });
 
 export interface University {
   id: number;
@@ -180,6 +183,7 @@ export function UniversityExplorer({
   onOpenProfileModal,
 }: UniversityExplorerProps) {
   const t = useTranslations("university");
+  const catalog = useTranslations("publicCatalog");
   const tCommon = useTranslations("common");
   const tDegrees = useTranslations("degrees");
   const tCountry = useTranslations("countryNames");
@@ -241,6 +245,12 @@ export function UniversityExplorer({
   // Compare List
   const [compareIds, setCompareIds] = useState<number[]>([]);
   const [showCompareModal, setShowCompareModal] = useState(false);
+  const compareRequest = useRef<AbortController | null>(null);
+  const compareTrigger = useRef<HTMLButtonElement>(null);
+  const profileFingerprint = profileMatchFingerprint(activeProfile);
+  const comparisonKey = `${activeProfile?.id ?? "guest"}:${locale}:${profileFingerprint}`;
+  const [comparisonOwner, setComparisonOwner] = useState(comparisonKey);
+  useEffect(() => () => compareRequest.current?.abort(), [comparisonKey]);
 
   // Detail view + sorting
   const [selectedUniId, setSelectedUniId] = useState<number | null>(null);
@@ -285,10 +295,16 @@ export function UniversityExplorer({
   const [totalPages, setTotalPages] = useState(1);
   const resultsTopRef = useRef<HTMLDivElement>(null);
 
-  // Compare selections may span multiple pages - the modal loads the full
-  // filtered list on open so every selected university appears in the table.
+  // Expanded results already contain the comparison data for this page.
   const [comparePool, setComparePool] = useState<University[] | null>(null);
   const [compareLoading, setCompareLoading] = useState(false);
+  if (comparisonOwner !== comparisonKey) {
+    setComparisonOwner(comparisonKey);
+    setShowCompareModal(false);
+    setComparePool(null);
+    setCompareLoading(false);
+    if (!comparisonOwner.startsWith(`${activeProfile?.id ?? "guest"}:`)) setCompareIds([]);
+  }
 
   // Only slider changes need debouncing. The palette commits a complete query.
   const tuitionDebounceRef = useRef<number | null>(null);
@@ -340,7 +356,7 @@ export function UniversityExplorer({
     locale,
     // Any score-relevant profile edit (GPA, IELTS, major, budget, …) forms a
     // new result set identity, so every card re-scores immediately.
-    profileMatchFingerprint(activeProfile),
+    profileFingerprint,
   ].join("|");
   const [prevResultKey, setPrevResultKey] = useState(resultKey);
   if (resultKey !== prevResultKey) {
@@ -348,8 +364,7 @@ export function UniversityExplorer({
     setPage(1);
   }
 
-  // Shared filter params (no pagination) - reused by the compare modal so it
-  // loads the same filtered list the grid is paginating through.
+  // Pagination and the student's filters are applied to the expanded list.
   const buildFilterParams = () => {
     const params = new URLSearchParams({ view: "expanded" });
     if (activeProfile?.id) params.set("profileId", activeProfile.id.toString());
@@ -384,7 +399,6 @@ export function UniversityExplorer({
   // Profile edits must re-score what is on screen. Cached slices were computed
   // from the OLD profile data, so drop them before the fingerprint refetch —
   // placed before the fetch effect on purpose (effects run in order).
-  const profileFingerprint = profileMatchFingerprint(activeProfile);
   const prevFingerprintRef = useRef(profileFingerprint);
   useEffect(() => {
     if (prevFingerprintRef.current !== profileFingerprint) {
@@ -638,26 +652,39 @@ export function UniversityExplorer({
     resultsTopRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
   };
 
-  const openCompareModal = async () => {
-    setShowCompareModal(true);
-    // Compare the selected records directly, including selections from prior pages.
-    setCompareLoading(true);
-    try {
-      const params = new URLSearchParams({ ids: compareIds.join(","), perPage: "4", view: "expanded" });
-      if (activeProfile?.id) params.set("profileId", String(activeProfile.id));
-      const res = await fetch(`/api/universities?${params}`);
-      const data = await res.json();
-      setComparePool(res.ok && Array.isArray(data.universities) ? data.universities : universities);
-    } catch {
-      setComparePool(universities);
-    } finally {
-      setCompareLoading(false);
-    }
+  const closeCompareModal = () => {
+    compareRequest.current?.abort();
+    setShowCompareModal(false);
+    setComparePool(null);
+    compareTrigger.current?.focus({ preventScroll: true });
   };
 
-  const comparedUniversities = (comparePool ?? universities).filter((u) =>
-    compareIds.includes(u.id),
-  );
+  const openCompareModal = async () => {
+    compareRequest.current?.abort();
+    setShowCompareModal(true);
+    if (!loading && !refreshing && !fetchError && compareIds.every(id => universities.some(u => u.id === id))) {
+      setComparePool(universities);
+      setCompareLoading(false);
+      return;
+    }
+    const request = new AbortController();
+    compareRequest.current = request;
+    setCompareLoading(true);
+    // Load the table in parallel with the selected records, including picks
+    // from previous pages. Closing the dialog cancels this request.
+    void loadComparison().catch(() => {});
+    try {
+      const params = new URLSearchParams({ ids: compareIds.join(","), perPage: "4", view: "expanded", locale });
+      if (activeProfile?.id) params.set("profileId", String(activeProfile.id));
+      const res = await fetch(`/api/universities?${params}`, { signal: request.signal });
+      const data = await res.json();
+      if (!request.signal.aborted) setComparePool(res.ok && Array.isArray(data.universities) ? data.universities : universities);
+    } catch {
+      if (!request.signal.aborted) setComparePool(universities);
+    } finally {
+      if (!request.signal.aborted) setCompareLoading(false);
+    }
+  };
 
   // Canonicalise aliases only for the control's selected value; requests and
   // API records keep their original labels. Unknown is never changed to All.
@@ -735,7 +762,7 @@ export function UniversityExplorer({
           <div data-scholly-help="tuition" className="bg-slate-50 px-3 py-1.5 rounded-surface border border-slate-200 flex flex-col justify-center">
             <div className="flex justify-between items-center text-xs font-semibold text-slate-700">
               <label htmlFor={`${idPrefix}-max-tuition`}>{t("exMaxTuition")}</label>
-              <span className="text-indigo-600 font-bold">${formatNumber(maxTuition, { placeholder: "0", suffix: "/yr" })}</span>
+              <span className="text-indigo-600 font-bold">${formatNumber(maxTuition, { placeholder: "0", suffix: " " + catalog("perYear") })}</span>
             </div>
             <input
               id={`${idPrefix}-max-tuition`}
@@ -792,15 +819,6 @@ export function UniversityExplorer({
               <RefreshCw className="h-3.5 w-3.5 animate-spin" />
               {t("exRefreshing")}
             </span>
-          )}
-          {compareIds.length > 0 && (
-            <Button variant="unstyled"
-              onClick={openCompareModal}
-              className="ml-auto flex min-h-11 items-center gap-2 rounded-surface bg-gradient-to-r from-indigo-600 to-blue-600 px-4 py-2 text-xs font-semibold text-white shadow-md transition-all hover:shadow-indigo-200"
-            >
-              <Columns className="h-4 w-4" />
-              {t("exCompareSelected", { count: compareIds.length })}
-            </Button>
           )}
         </div>
 
@@ -985,7 +1003,7 @@ export function UniversityExplorer({
         </details>
         {onNavigate && <>
           <Button variant="outline" className="ml-auto" onClick={() => onNavigate("universities/outlook")}>
-            <Columns size={15} aria-hidden />{locale==="uz"?"Taqqoslash":locale==="ru"?"Сравнение":"Compare"}
+            <Columns size={15} aria-hidden />{locale==="uz"?"Davlatlarni taqqoslash":locale==="ru"?"Сравнить страны":"Compare countries"}
           </Button>
           <Button variant="outline" onClick={() => onNavigate("scholarships/browse")}>
             {locale==="uz"?"Mos grantlar":locale==="ru"?"Подходящие стипендии":"Matching grants"}
@@ -1072,8 +1090,13 @@ export function UniversityExplorer({
               >
                 {/* Top Image Banner — a taller banner on a phone, where the
                     card is the only thing on the row. */}
-                <div className="relative h-44 w-full overflow-hidden bg-slate-100 md:h-40">
-                  {uni.imageUrl&&lite&&!images.includes(uni.id)?<Button variant="unstyled" type="button" className="grid h-full w-full place-content-center bg-well font-semibold" onClick={()=>allow(old=>[...old,uni.id])}>{locale==="uz"?"Rasmni ko‘rish":locale==="ru"?"Показать фото":"Load photo"}</Button>:uni.imageUrl ? (
+                <div className="relative h-44 w-full overflow-hidden bg-gradient-to-br from-indigo-900 via-slate-800 to-blue-950 md:h-40">
+                  {uni.imageUrl && lite && !images.includes(uni.id) ? (
+                    <Button variant="unstyled" type="button" className="absolute bottom-[4.375rem] left-1/2 z-10 min-h-11 -translate-x-1/2 whitespace-nowrap rounded-control border border-white/30 bg-slate-900/80 px-4 text-sm font-semibold text-white hover:bg-slate-800"
+                      onClick={() => allow(old => [...old, uni.id])}>
+                      {locale === "uz" ? "Rasmni ko‘rish" : locale === "ru" ? "Показать фото" : "Load photo"}
+                    </Button>
+                  ) : uni.imageUrl ? (
                     <Image
                       src={campusPhotoSrc(uni.imageUrl, 640)}
                       onError={onWikimediaThumbError(uni.imageUrl)}
@@ -1084,18 +1107,12 @@ export function UniversityExplorer({
                       unoptimized
                       loading="lazy"
                       decoding="async"
-                      className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                      className="w-full h-full object-cover motion-safe:group-hover:scale-105 motion-safe:transition-transform duration-300"
                     />
                   ) : (
-                    <div className="w-full h-full flex items-center justify-center text-5xl select-none">
-                      {resolveCountryCode(uni.country, uni.flagEmoji) ? (
-                        <CountryFlag country={uni.country} flagEmoji={uni.flagEmoji} size="xl" />
-                      ) : (
-                        "🎓"
-                      )}
-                    </div>
+                    <GraduationCap aria-hidden strokeWidth={1} className="absolute -right-3 top-5 size-40 -rotate-12 text-indigo-200/20" />
                   )}
-                  <div className="absolute inset-0 bg-gradient-to-t from-slate-900/80 via-slate-900/20 to-transparent" />
+                  <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-slate-950/95 via-slate-950/60 to-transparent" />
 
                   {/* Match Score Badge */}
                   <div className="absolute left-3 right-[8rem] top-3 flex flex-wrap items-center gap-1.5">
@@ -1117,7 +1134,7 @@ export function UniversityExplorer({
 
                   {/* Title & Country Overlay */}
                   <div className="absolute bottom-3 left-3 right-3 text-white">
-                    <div className="text-xs font-medium text-slate-200 flex items-center gap-1">
+                    <div className="text-xs font-medium text-white flex items-center gap-1">
                       <CountryFlag country={uni.country} flagEmoji={uni.flagEmoji} size="xs" />
                       <span>{localizeCity(uni.city, locale)}, {localizeCountry(uni.country, locale)}</span>
                     </div>
@@ -1413,7 +1430,7 @@ export function UniversityExplorer({
                             <Briefcase className="h-3.5 w-3.5 text-indigo-600" />
                             {t("exPsWorkVisa")}
                           </span>
-                          <strong className="text-slate-900 font-bold dark:text-slate-100">{formatNumber(uni.postStudyWorkVisaYears, { suffix: " Years" })}</strong>
+                          <strong className="text-slate-900 font-bold dark:text-slate-100">{formatNumber(uni.postStudyWorkVisaYears, { suffix: " " + catalog("years") })}</strong>
                         </div>
 
                         {/* Source credibility footnote */}
@@ -1509,6 +1526,7 @@ export function UniversityExplorer({
                       <input
                         type="checkbox"
                         checked={isCompared}
+                        aria-label={`${t("exCompare")} · ${uni.name}`}
                         onChange={() => toggleCompare(uni.id)}
                         className="rounded-control border-slate-300 text-indigo-600 focus:ring-indigo-500"
                       />
@@ -1550,126 +1568,28 @@ export function UniversityExplorer({
         <AppNote kind="catalogue" className="border-t border-slate-200 pt-3" />
       )}
 
-      {/* Side-by-Side Comparison Modal
-          Phone: a bottom sheet the student swipes sideways through — the
-          metric names stay pinned on the left, so the numbers never lose
-          their label. Tablet and up: the centred dialog of before. */}
-      {showCompareModal && (
-        <div className="fixed inset-0 z-50 overflow-y-auto sb-overlay-shade backdrop-blur-xs flex items-end justify-center sm:items-center sm:p-4">
-          <div className="flex max-h-[90vh] w-full max-w-4xl flex-col rounded-t-3xl bg-white shadow-2xl overflow-hidden border border-slate-200 sm:rounded-overlay">
-            <div className="bg-gradient-to-r from-indigo-700 to-blue-700 text-white px-6 py-4 flex items-center justify-between">
-              <h3 className="text-lg font-bold flex items-center gap-2">
-                <Columns className="h-5 w-5" />
-                {t("exCompareTitle")}
-              </h3>
-              <Button variant="unstyled"
-                onClick={() => setShowCompareModal(false)}
-                className="flex min-h-11 min-w-11 items-center justify-center rounded-control text-white hover:bg-white/10"
-              >
-                <X className="h-5 w-5" />
-              </Button>
-            </div>
-
-            <ScrollRegion label={t("exCompare")} className="p-4 sm:p-6 overflow-x-auto">
-              {compareLoading ? (
-                <p className="py-8 text-center text-sm font-medium text-slate-500">
-                  {t("exCompareLoading")}
-                </p>
-              ) : (
-              <>
-              <details className="mb-4 rounded-control bg-well p-3">
-                <summary className="cursor-pointer font-semibold">{t("exAnnualTuition")} + {t("exMLivingExpenses")} · USD</summary>
-                {comparedUniversities.map(u=>{
-                  const sum=u.annualTuitionUsd==null||u.annualLivingEstUsd==null?null:u.annualTuitionUsd+u.annualLivingEstUsd;
-                  const max=Math.max(1,...comparedUniversities.map(c=>c.annualLivingEstUsd!=null&&c.annualTuitionUsd!=null?c.annualLivingEstUsd+c.annualTuitionUsd:0));
-                  return <div className="mt-3" key={u.id}><div className="flex justify-between gap-2 text-sm"><span>{u.name}</span><b>{sum==null?"—":"$"+sum.toLocaleString()}</b></div>
-                  {sum!=null&&<progress className="w-full accent-indigo-600" aria-label={u.name} max={max} value={sum}/>}</div>
-                })}
-              </details>
-              <table className="w-full text-xs text-left border-collapse">
-                <thead>
-                  <tr className="border-b border-slate-200">
-                    <th className="sticky left-0 z-10 bg-white py-3 px-4 font-bold text-slate-500 w-1/4 shadow-[2px_0_5px_-2px_rgba(0,0,0,0.08)]">{t("exMetric")}</th>
-                    {comparedUniversities.map((u) => (
-                      <th key={u.id} className="py-3 px-4 font-bold text-slate-900 text-sm w-1/4">
-                        <div className="flex items-center gap-1">
-                          <CountryFlag country={u.country} flagEmoji={u.flagEmoji} size="xs" />
-                          <span>{u.name}</span>
-                        </div>
-                      </th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100">
-                  <tr>
-                    <td className="sticky left-0 z-10 bg-white py-2.5 px-4 font-semibold text-slate-500 shadow-[2px_0_5px_-2px_rgba(0,0,0,0.08)]">{t("exMWorldRanking")}</td>
-                    {comparedUniversities.map((u) => (
-                      <td key={u.id} className="py-2.5 px-4 font-bold text-indigo-600">{u.qsRanking ? t("exQsRank", { year: u.qsRanking.year, rank: u.qsRanking.label }) : t("notSpecified")}</td>
-                    ))}
-                  </tr>
-                  <tr><td className="sticky left-0 z-10 bg-white px-4 py-3 font-semibold text-slate-500">{t("academicReqs")}</td>{comparedUniversities.map(u=><td key={u.id} className="px-4 py-3"><DecisionPillStrip university={u} profile={activeProfile} compact/></td>)}</tr>
-                  <tr>
-                    <td className="sticky left-0 z-10 bg-white py-2.5 px-4 font-semibold text-slate-500 shadow-[2px_0_5px_-2px_rgba(0,0,0,0.08)]">{t("exMMatchScore")}</td>
-                    {comparedUniversities.map((u) => (
-                      <td key={u.id} className="py-2.5 px-4 font-bold text-blue-700">
-                        {u.matchScore != null ? t("exMatchPct", { score: u.matchScore }) : t("exMatchUnavailable")}
-                        {u.matchBreakdown && (
-                          <MatchEvidenceBadge
-                            comparedDimensions={u.matchBreakdown.comparedDimensions}
-                            totalDimensions={u.matchBreakdown.totalDimensions}
-                            evidenceCoveragePct={u.matchBreakdown.evidenceCoveragePct}
-                            evidenceLevel={u.matchBreakdown.evidenceLevel}
-                            className="mt-1 block w-fit"
-                          />
-                        )}
-                      </td>
-                    ))}
-                  </tr>
-                  <tr>
-                    <td className="sticky left-0 z-10 bg-white py-2.5 px-4 font-semibold text-slate-500 shadow-[2px_0_5px_-2px_rgba(0,0,0,0.08)]">{t("exMAnnualTuition")}</td>
-                    {comparedUniversities.map((u) => (
-                      <td key={u.id} className={"py-2.5 px-4 font-bold "+compareTone(comparedUniversities.map(c=>c.annualTuitionUsd),u.annualTuitionUsd)}>{formatMoney(u.annualTuitionUsd, "USD")}</td>
-                    ))}
-                  </tr>
-                  <tr>
-                    <td className="sticky left-0 z-10 bg-white py-2.5 px-4 font-semibold text-slate-500 shadow-[2px_0_5px_-2px_rgba(0,0,0,0.08)]">{t("exMLivingExpenses")}</td>
-                    {comparedUniversities.map((u) => (
-                      <td key={u.id} className={"py-2.5 px-4 font-bold "+compareTone(comparedUniversities.map(c=>c.annualLivingEstUsd),u.annualLivingEstUsd)}>{formatMoney(u.annualLivingEstUsd, "USD", { suffix: "/yr" })}</td>
-                    ))}
-                  </tr>
-                  <tr>
-                    <td className="sticky left-0 z-10 bg-white py-2.5 px-4 font-semibold text-slate-500 shadow-[2px_0_5px_-2px_rgba(0,0,0,0.08)]">{t("exMPsWorkVisa")}</td>
-                    {comparedUniversities.map((u) => (
-                      <td key={u.id} className="py-2.5 px-4 font-bold text-amber-700">{formatNumber(u.postStudyWorkVisaYears, { placeholder: "—", suffix: " Years" })}</td>
-                    ))}
-                  </tr>
-                  <tr>
-                    <td className="sticky left-0 z-10 bg-white py-2.5 px-4 font-semibold text-slate-500 shadow-[2px_0_5px_-2px_rgba(0,0,0,0.08)]">{t("exMMinGpa")}</td>
-                    {comparedUniversities.map((u) => (
-                      <td key={u.id} className="py-2.5 px-4 text-slate-900">{u.academicRequirements?.summary.gpa?`${u.academicRequirements.summary.gpa.single} / ${u.academicRequirements.summary.gpa.unit}`:t("notSpecified")}<EvidenceNote compact label="GPA" fact={u.academicRequirements?.evidence.gpa??null}/>{u.minGpa!=null&&<p className="mt-1 text-sm text-slate-500">{t("recordedCatalogueValue")}: {u.minGpa} ({t("scoreScaleNotRecorded")})</p>}</td>
-                    ))}
-                  </tr>
-                  <tr>
-                    <td className="sticky left-0 z-10 bg-white py-2.5 px-4 font-semibold text-slate-500 shadow-[2px_0_5px_-2px_rgba(0,0,0,0.08)]">{t("exMMinIelts")}</td>
-                    {comparedUniversities.map((u) => (
-                      <td key={u.id} className="py-2.5 px-4 text-slate-900">{u.academicRequirements?.summary.ielts?.single??t("notSpecified")}<EvidenceNote compact label="IELTS" fact={u.academicRequirements?.evidence.ielts??null}/>{u.minIelts!=null&&<p className="mt-1 text-sm text-slate-500">{t("recordedCatalogueValue")}: {u.minIelts}</p>}</td>
-                    ))}
-                  </tr>
-                  <tr>
-                    <td className="sticky left-0 z-10 bg-white py-2.5 px-4 font-semibold text-slate-500 shadow-[2px_0_5px_-2px_rgba(0,0,0,0.08)]">{t("exMAcceptanceRate")}</td>
-                    {comparedUniversities.map((u) => (
-                      <td key={u.id} className="py-2.5 px-4 text-slate-900">{formatPercent(u.acceptanceRate, { placeholder: "—" })}</td>
-                    ))}
-                  </tr>
-                </tbody>
-              </table></>
-              )}
-            </ScrollRegion>
-            <div className="border-t border-slate-100 px-6 py-3">
-              <AppNote kind="catalogue" />
-            </div>
-          </div>
+      {compareIds.length > 0 && (
+        <div className="sticky bottom-[var(--sb-dock-clearance)] z-20 mx-auto flex w-fit max-w-full items-center gap-1 rounded-overlay border border-slate-200 bg-surface p-1.5 shadow-lg">
+          <Button ref={compareTrigger} variant="primary" onClick={openCompareModal} aria-haspopup="dialog" data-compare-selected=""
+            className="min-h-11 min-w-0 text-xs sm:text-sm">
+            <Columns size={16} aria-hidden />
+            <span aria-live="polite">{t("exCompareSelected", { count: compareIds.length })}</span>
+          </Button>
+          <Button variant="ghost" className="min-h-11 min-w-11 shrink-0 text-xs" onClick={() => setCompareIds([])}>
+            {locale === "uz" ? "Tozalash" : locale === "ru" ? "Сбросить" : "Clear"}
+          </Button>
         </div>
+      )}
+      {showCompareModal && (
+        <PanelDialog title={t("exCompareTitle")} onClose={closeCompareModal} className="max-w-5xl">
+          {compareLoading ? (
+            <ComparisonPending />
+          ) : (
+            <UniversityComparison locale={locale} activeProfile={activeProfile} expected={compareIds.length}
+              items={compareIds.flatMap(id => (comparePool ?? universities).filter(u => u.id === id))} />
+          )}
+          <AppNote kind="catalogue" className="mt-4 border-t border-slate-200 pt-3" />
+        </PanelDialog>
       )}
     </div>
   );
