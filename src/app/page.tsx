@@ -21,7 +21,7 @@ export default async function Page({
   searchParams,
 }: {
   /** `?start=1` — the "start now" link every public page uses. */
-  searchParams: Promise<{ start?: string | string[]; save?: string | string[] }>;
+  searchParams: Promise<{ start?: string | string[]; save?: string | string[]; preview?: string }>;
 }) {
   const params = await searchParams;
   const startParam = Array.isArray(params.start) ? params.start[0] : params.start;
@@ -33,6 +33,9 @@ export default async function Page({
 
   const jar = await cookies();
   const hasSessionCookie = Boolean(jar.get(SESSION_COOKIE)?.value);
+  // A shareable public preview does not log students out or read their profile.
+  // Explicit onboarding and save actions retain the normal session recovery flow.
+  const preview = hasSessionCookie && params.preview === "landing" && !startNow && !saveIntent;
   const stored = jar.get(LOCALE_COOKIE)?.value;
   const initialLocale = stored && isLocale(stored) ? stored : defaultLocale;
   // A session cookie always takes precedence over ?start. The restore view
@@ -43,12 +46,12 @@ export default async function Page({
   return (
     <Home
       googleEnabled={Boolean(googleClientId())}
-      hasSessionCookie={hasSessionCookie}
+      hasSessionCookie={hasSessionCookie && !preview}
       startNow={startNow}
       saveIntent={saveIntent}
       initialLocale={initialLocale}
       initialMessages={initialMessages}
-      flightMarkup={localizedFlightMarkup(initialLocale)}
+      flightMarkup={localizedFlightMarkup(initialLocale, preview)}
     />
   );
 }

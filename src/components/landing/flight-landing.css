@@ -426,6 +426,19 @@ html:not(.dark) .sb-flight-landing {
   overscroll-behavior: contain;
   box-shadow: 0 16px 50px #04122b47;
 }
+.sb-flight-landing #campus-choices[data-examples]::before {
+  content: attr(data-heading);
+  display: block;
+  padding: 10px 14px 6px;
+  font-size: 12px;
+  font-weight: 550;
+  letter-spacing: .02em;
+  color: var(--muted);
+}
+.sb-flight-landing #campus-choices a[data-category="example"]::before {
+  content: "↗"; font-size: 18px; color: var(--accent);
+}
+.sb-flight-landing #campus-choices a[data-category="example"]::after { display: none; }
 .sb-flight-landing #campus-choices a {
   display: flex;
   align-items: center;
@@ -448,7 +461,7 @@ html:not(.dark) .sb-flight-landing {
   border: solid var(--muted);
   border-width: 1.5px 1.5px 0 0;
 }
-.sb-flight-landing #campus-choices [data-category]:not([data-category="school"]) { color: var(--accent); font-size: 14px; }
+.sb-flight-landing #campus-choices [data-category]:is([data-category="all"],[data-category="award"]) { color: var(--accent); font-size: 14px; }
 .sb-flight-landing #campus-choices [data-category="school"] + [data-category="all"] { border-top: 1px solid var(--line); }
 .sb-flight-landing #campus-choices :is(a:hover,[aria-selected="true"]) { background: var(--selected); }
 .sb-flight-landing #campus-choices[aria-busy="true"] [data-category="all"]::after {
@@ -824,26 +837,95 @@ html:not(.dark) .sb-flight-landing {
   font-size: 14px;
 }
 
-/* A quieter line of examples separates the demo from the photo guide. */
-.sb-flight-landing .giant-ticker-mask {
-  overflow: hidden;
-  margin-top: 42px;
-  mask-image: linear-gradient(90deg, transparent, #000 9%, #000 91%, transparent);
+/* Campus passes connect directly to the same public search as the hero. */
+.sb-flight-landing .route-directory { margin: clamp(32px, 4vw, 54px) auto 0; }
+.sb-flight-landing .route-directory .flight-kicker { gap: 9px; margin: 0 0 19px; color: #d6ebff; }
+.sb-flight-landing .route-directory .flight-kicker::after {
+  content: ""; height: 1px; flex: 1; background: #bdcff348; margin-inline-start: 12px;
 }
-.sb-flight-landing .giant-ticker-track,
+.sb-flight-landing .route-list { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 18px; }
+.sb-flight-landing .route-pass {
+  --paper: #d7eeff;
+  --print: #123f69;
+  border: 1px solid #ffffff34;
+  border-radius: 20px;
+  color: var(--ink);
+  background: var(--surface);
+  box-shadow: 0 7px 22px #03132612;
+  overflow: clip;
+  transition: translate .32s cubic-bezier(.2,.65,.3,1), box-shadow .3s;
+}
+.sb-flight-landing .pass-hu { --paper: #ffe5be; --print: #703d19; }
+.sb-flight-landing .pass-kr { --paper: #c6f2e9; --print: #135148; }
+.sb-flight-landing .route-view {
+  position: relative;
+  isolation: isolate;
+  background: var(--paper);
+  color: var(--print);
+  padding: 22px;
+  border-bottom: 1px dashed #11294973;
+}
+.sb-flight-landing .route-city { display: flex; align-items: center; gap: 9px; font-size: 14px; font-weight: 550; }
+.sb-flight-landing .route-city b { padding: 2px 6px; font-size: 11px; font-weight: 740; border: 1px solid currentColor; border-radius: 5px; }
+.sb-flight-landing .route-view h3 { margin: 10px 0 0; font-size: clamp(24px,2.15vw,32px); line-height: 1.15; letter-spacing: -.045em; font-weight: 650; }
+.sb-flight-landing .city-etching {
+  position: absolute; z-index: -1; right: 4%; bottom: 10px; width: 39%; height: auto;
+  transition: transform .5s cubic-bezier(.2,.65,.3,1);
+}
+.sb-flight-landing .route-pass a {
+  display: flex; align-items: center; gap: 10px;
+  padding: 10px 20px; min-height: 52px; font-size: 14px; line-height: 1.38;
+  transition: background-color .22s;
+}
+.sb-flight-landing .route-pass a+a { border-top: 1px solid var(--line); }
+.sb-flight-landing .route-pass a span { margin-right: auto; color: var(--muted); font-size: 13px; }
+.sb-flight-landing .route-pass a strong { font-weight: 580; text-align: right; }
+.sb-flight-landing .route-pass a .flight-icon { width: 16px; color: var(--accent); transition: transform .3s; }
+.sb-flight-landing .route-pass a:focus-visible { outline-offset: -4px; background: var(--selected); }
 .sb-flight-landing .ui-marquee-row { display: flex; width: max-content; }
-.sb-flight-landing .giant-ticker-track { animation: flight-loop 74s linear infinite; }
-.sb-flight-landing .giant-ticker-item {
-  display: inline-flex;
-  align-items: center;
-  gap: 15px;
-  font-size: 20px;
-  font-weight: 600;
-  letter-spacing: -.035em;
-  color: #c4d3e8;
-  padding-right: 44px;
+@media (hover:hover) {
+  .sb-flight-landing .route-pass:hover { translate: 0 -5px; box-shadow: 0 16px 28px #00102538; }
+  .sb-flight-landing .route-pass:hover .city-etching { transform: translate(-4px,-4px) scale(1.06); }
+  .sb-flight-landing .route-pass a:hover { background: var(--selected); }
+  .sb-flight-landing .route-pass a:hover .flight-icon { transform: translate(2px,-2px); }
 }
-.sb-flight-landing .giant-ticker-item strong { font-size: 10px; font-weight: 560; letter-spacing: .09em; color: #9ab4d6; }
+@media (max-width: 1199px) {
+  .sb-flight-landing .route-list { gap: 12px; }
+  .sb-flight-landing .route-view { padding: 19px 15px; }
+  .sb-flight-landing .route-pass a { padding-inline: 15px; }
+  .sb-flight-landing .city-etching { width: 34%; bottom: 17px; right: 3%; }
+}
+@media (max-width: 950px) {
+  .sb-flight-landing .route-list { grid-template-columns: 1fr; gap: 14px; }
+  .sb-flight-landing .route-pass { display: grid; grid-template-columns: 42% 1fr; grid-template-rows: 1fr 1fr; }
+  .sb-flight-landing .route-view { grid-row: 1 / 3; border: 0; border-right: 1px dashed #11294966; display: grid; align-content: center; }
+  .sb-flight-landing .route-view h3 { font-size: 21px; }
+  .sb-flight-landing .city-etching { width: 33%; bottom: 21px; }
+}
+@media (max-width: 700px) {
+  .sb-flight-landing .route-list { grid-auto-rows: 1fr; }
+  .sb-flight-landing .route-view { display: flex; flex-direction: column; align-items: flex-start; justify-content: space-between; gap: 10px; padding: 15px 14px 0; }
+  .sb-flight-landing .route-view h3 { font-size: clamp(18px,4.8vw,22px); margin-top: 6px; }
+  .sb-flight-landing .route-city { gap: 5px; font-size: 12px; }
+  .sb-flight-landing .route-city b { font-size: 9px; padding: 1px 4px; }
+  .sb-flight-landing .city-etching { position: static; width: min(115px,100%); align-self: center; }
+  .sb-flight-landing .route-pass a { display: grid; grid-template-columns: minmax(0,1fr) 16px; gap: 3px 8px; align-content: center; padding: 10px 14px; }
+  .sb-flight-landing .route-pass a span { font-size: 12px; }
+  .sb-flight-landing .route-pass a strong { text-align: start; }
+  .sb-flight-landing .route-pass a .flight-icon { grid-area: 1 / 2 / 3; }
+}
+@media (max-width: 375px) {
+  .sb-flight-landing .route-pass a { padding-inline: 11px; font-size: 13px; }
+  .sb-flight-landing .route-view { padding-inline: 10px; }
+  .sb-flight-landing .route-view h3 { font-size: 16px; }
+  .sb-flight-landing .route-city { font-size: 11px; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .sb-flight-landing .route-pass.flight-arrive { animation-fill-mode: backwards; }
+  .sb-flight-landing .route-pass.flight-arrive:nth-child(2) { animation-delay: .07s; }
+  .sb-flight-landing .route-pass.flight-arrive:nth-child(3) { animation-delay: .14s; }
+  .sb-flight-landing #campus-choices:not([hidden]) { animation: flight-menu-in .19s cubic-bezier(.24,.7,.2,1); }
+}
 .sb-flight-landing .bento-section, .sb-flight-landing .workspace-section {
   padding: calc(var(--nav-h) + 16px) 0 12px;
 }
@@ -1129,7 +1211,7 @@ html:not(.dark) .sb-flight-landing {
 }
 .sb-flight-landing .ui-marquee-row--right { animation-direction: reverse; animation-duration: 59s; }
 @keyframes flight-loop { to { transform: translateX(-50%); } }
-.sb-flight-landing [data-offscreen] :is(.giant-ticker-track,.ui-marquee-row),
+.sb-flight-landing [data-offscreen] .ui-marquee-row,
 .sb-flight-landing .marquee-rows-stack:hover .ui-marquee-row { animation-play-state: paused; }
 .sb-flight-landing .ui-window-card {
   position: relative;
@@ -1419,8 +1501,6 @@ html:not(.dark) .sb-flight-landing {
   .sb-flight-landing .glass-slider::-webkit-slider-thumb { width: 22px; height: 22px; }
   .sb-flight-landing .match-row { gap: 10px; }
   .sb-flight-landing .match-foot .flight-button { width: 100%; }
-  .sb-flight-landing .giant-ticker-mask { margin-top: 30px; }
-  .sb-flight-landing .giant-ticker-item { font-size: 17px; }
   .sb-flight-landing .bento-section, .sb-flight-landing .workspace-section { padding-top: calc(var(--nav-h) + 17px); }
   .sb-flight-landing .section-title { margin-bottom: 25px; }
   .sb-flight-landing .section-h2 { font-size: clamp(32px, 6.7vw, 42px); }

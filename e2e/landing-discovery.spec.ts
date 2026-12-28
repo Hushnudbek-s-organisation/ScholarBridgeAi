@@ -72,6 +72,13 @@ test("search is idle until typing and a keyboard suggestion opens a real univers
   });
   const field = await searchPage(page, baseURL!);
   await field.focus();
+  const example = page.getByRole("option", { name: copy.en.quick_global });
+  await expect(example).toHaveAttribute("href", "/scholarships?coverage=full");
+  await field.press("ArrowDown");
+  await field.press("ArrowDown");
+  await expect(example).toHaveAttribute("aria-selected", "true");
+  await field.press("Escape");
+  await expect(example).toBeHidden();
   expect(calls).toEqual([]);
   await field.fill(fixtures.verifiedUniversityName);
   const result = page.getByRole("option", { name: fixtures.verifiedUniversityName, exact: true });
@@ -165,4 +172,36 @@ test("calculator bars track the labels and guide controls work with motion off",
   await expect(group.getByRole("radio").first()).toBeChecked();
   await page.getByRole("button", { name: copy.en.step_prev }).click();
   await expect(page.locator("#chapter-4")).toBeVisible();
+});
+
+test("preview leaves a returning student's session intact and guest entry still works", async ({ page, baseURL }) => {
+  // A session-shaped cookie is enough for this SSR-only choice. The dashboard
+  // will still need to verify a real cookie when the student goes back.
+  const session = "preview-test-only";
+  await page.context().addCookies([
+    { name: "sb_session", value: session, url: baseURL!, httpOnly: true },
+    { name: LOCALE_COOKIE, value: "uz", url: baseURL! },
+  ]);
+  await page.goto("/?preview=landing");
+  await expect(page.locator("#navStartBtn")).toHaveText(copy.uz.return_short);
+  await expect(page.locator("[data-flight-sign-in],[data-flight-start]")).toHaveCount(0);
+  await expect(page.locator("#flight-onboarding")).toHaveAttribute("action", "/");
+  await expect(page.locator("#flight-onboarding [name=start]")).toHaveCount(0);
+  await expect(page.locator(".route-pass a")).toHaveCount(6);
+  await expect(page.locator("#liveMatchList")).toContainText(copy.uz.match_danube);
+  await page.locator('.nav-bar [data-lang="ru"]').click();
+  await expect(page.locator("#navStartBtn")).toHaveText(copy.ru.return_short);
+  await expect(page.locator("#liveMatchList")).toContainText(copy.ru.match_danube);
+  await expect(page.locator(".pass-kr")).toContainText(copy.ru.destination_kr);
+  expect((await page.context().cookies()).find(c => c.name === "sb_session")?.value).toBe(session);
+
+  const fresh = await page.context().browser()!.newPage({ baseURL });
+  try {
+    await fresh.goto("/?preview=landing");
+    await expect(fresh.locator("#navStartBtn")).toHaveText(copy.en.cta_start);
+    await expect(fresh.locator("#flight-onboarding [name=start]")).toHaveCount(1);
+    await expect(fresh.locator(".pass-de a").last()).toHaveAttribute("href", "/scholarships?search=DAAD");
+  } finally {
+    await fresh.close();
+  }
 });
