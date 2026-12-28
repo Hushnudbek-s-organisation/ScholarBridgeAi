@@ -52,24 +52,13 @@ export function calculateFit(
     return { ...p, fit: Math.min(97, Math.max(72, score)) };
   }).sort((a, b) => b.fit - a.fit).slice(0, 3);
 
-  const rows = scored.map((item) => {
-    const icon = item.isFullGrant ? "scholarship" : "university";
-    const grant = item.isFullGrant ? `<span class="grant-note">${dict.match_grant_badge}</span>` : "";
-    const subText = budget < item.cost
+  const matches = scored.map(item => ({
+    name: item.name,
+    score: item.fit,
+    icon: item.isFullGrant ? "scholarship" : "university",
+    subtitle: budget < item.cost
       ? `${dict[item.subKey]} · ${dict.match_over_budget}`
-      : dict[item.subKey];
-    return `
-      <div class="match-row match-${icon}">
-        <svg class="match-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
-          <use href="#match-${icon}"></use>
-        </svg>
-        <div>
-          <span class="match-row__title">${item.name}</span>
-          <span class="match-row__sub">${subText}${grant}</span>
-        </div>
-        <span class="match-badge"><strong>${item.fit}%</strong> ${dict.match_fit_suffix}</span>
-      </div>
-    `;
-  }).join("");
-  return { overallFit, budgetLabel: String(budgetLabel), rows };
+      : String(dict[item.subKey]),
+  }));
+  return { overallFit, budgetLabel: String(budgetLabel), matches };
 }

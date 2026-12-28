@@ -1,4 +1,5 @@
 import { calculateFit, PRESETS } from "./flightFit";
+import { mountFlightSearch } from "./flightSearch";
 import I18N from "./flight-copy.json";
 
 // Interactions from the public landing design. Inputs and card content are local examples.
@@ -15,10 +16,17 @@ export function mountFlightLanding(root, initialLocale, authLabels, onMotionChan
   const ieltsSlider = byId("ieltsSlider");
   const budgetSlider = byId("budgetSlider");
 
-  const matchList = byId("liveMatchList");
-  // A student may have switched languages since the server built this markup.
-  const markupLanguage = root.querySelector(".lang-btn.is-active")?.dataset.lang;
-  let previousRows;
+  const matchRows = Array.from(byId("liveMatchList").children, row => ({
+    row,
+    icon: row.querySelector("use"),
+    name: row.querySelector(".match-row__title"),
+    subtitle: row.querySelector(".match-row__sub > span"),
+    score: row.querySelector("strong"),
+    fill: row.querySelector(".match-track > span"),
+  }));
+  const setLabel = (node, label) => {
+    if (node.textContent !== label) node.textContent = label;
+  };
   const sliders = [gpaSlider, ieltsSlider, budgetSlider];
 
   function computeFitAndMatches() {
@@ -33,25 +41,29 @@ export function mountFlightLanding(root, initialLocale, authLabels, onMotionChan
       const pct = (slider.valueAsNumber - Number(slider.min)) / (Number(slider.max) - Number(slider.min)) * 100;
       slider.style.setProperty("--fill", pct.toFixed(2) + "%");
     }
-    const { overallFit, budgetLabel, rows } = calculateFit({ gpa, ielts, budget }, dict);
+    const { overallFit, budgetLabel, matches } = calculateFit({ gpa, ielts, budget }, dict);
     byId("budgetValLabel").textContent = budgetLabel;
     budgetSlider.setAttribute("aria-valuetext", budgetLabel);
-    byId("liveFitScore").textContent = `${overallFit}%`;
+    setLabel(byId("liveFitScore"), `${overallFit}%`);
     const inlineFit = byId("inlineFitText");
-    if (inlineFit) inlineFit.textContent = `${overallFit}%`;
+    if (inlineFit) setLabel(inlineFit, `${overallFit}%`);
 
     const circumference = 226.2;
     const offset = circumference - (overallFit / 100) * circumference;
     byId("fitGaugeCircle").style.strokeDashoffset = offset.toFixed(1);
 
-    // The server already rendered the default example. Respect a range value
-    // the browser restored, or one the student changed before hydration.
-    if (rows !== previousRows) {
-      if (previousRows !== undefined || currentLang !== markupLanguage || sliders.some(s => s.value !== s.defaultValue)) {
-        matchList.innerHTML = rows;
+    // Keep each row mounted so the numerical label and its bar stay in sync.
+    matches.forEach((match, index) => {
+      const slot = matchRows[index];
+      if (!slot.row.classList.contains("match-" + match.icon)) {
+        slot.row.className = "match-row match-" + match.icon;
+        slot.icon.setAttribute("href", "#match-" + match.icon);
       }
-      previousRows = rows;
-    }
+      setLabel(slot.name, match.name);
+      setLabel(slot.subtitle, match.subtitle);
+      setLabel(slot.score, match.score + "%");
+      slot.fill.style.transform = "scaleX(" + match.score / 100 + ")";
+    });
   }
 
   const presets = root.querySelectorAll(".preset-pill");
@@ -88,6 +100,34 @@ export function mountFlightLanding(root, initialLocale, authLabels, onMotionChan
       }
     }, { signal });
   });
+
+  // Native radios keep the photo guide usable with a keyboard or without scripts.
+  const guide = root.querySelector(".photo-guide");
+  const chapters = Array.from(guide.querySelectorAll("input"));
+  function moveChapter(step) {
+    const active = chapters.findIndex(input => input.checked);
+    chapters[(active + step + chapters.length) % chapters.length].click();
+  }
+  for (const button of guide.querySelectorAll("[data-move]")) {
+    button.addEventListener("click", () => moveChapter(Number(button.dataset.move)), { signal });
+  }
+  guide.querySelector(".chapter-arrows").hidden = false;
+
+  // Let the browser handle vertical scroll and pinch zoom, even mid-swipe.
+  const photos = guide.querySelector(".bento-grid-12");
+  let touch;
+  photos.addEventListener("touchstart", event => {
+    touch = event.touches.length === 1 ? event.touches[0] : null;
+  }, { signal, passive: true });
+  photos.addEventListener("touchend", event => {
+    const end = event.changedTouches[0];
+    const start = touch;
+    touch = null;
+    if (!start || !end || end.identifier !== start.identifier || event.touches.length) return;
+    const dx = end.clientX - start.clientX;
+    const dy = end.clientY - start.clientY;
+    if (Math.abs(dx) > 45 && Math.abs(dx) > Math.abs(dy) * 1.6) moveChapter(dx < 0 ? 1 : -1);
+  }, { signal, passive: true });
 
   // Altimeter ticks
   const tickCount = 13;
@@ -127,6 +167,8 @@ export function mountFlightLanding(root, initialLocale, authLabels, onMotionChan
     }
   }, { signal });
 
+  const syncSearch = mountFlightSearch(root, signal, () => I18N[currentLang]);
+
   // Complete Language Switcher
   function applyLanguage(lang) {
     clearTimeout(headlineSwap);
@@ -158,6 +200,7 @@ export function mountFlightLanding(root, initialLocale, authLabels, onMotionChan
     if (slot && dict.rot_words) {
       slot.textContent = dict.rot_words[rotIndex % dict.rot_words.length];
     }
+    syncSearch();
     computeFitAndMatches();
     syncMarqueeCopies();
     if (currentSection) requestScroll();
@@ -197,8 +240,9 @@ export function mountFlightLanding(root, initialLocale, authLabels, onMotionChan
     motionLabel.textContent = I18N[currentLang][motionLabel.dataset.i18n];
     syncMarqueeCopies();
     syncHeadline();
+    requestScroll();
   }, { signal });
-  reduced.addEventListener("change", syncHeadline, { signal });
+  reduced.addEventListener("change", () => { syncHeadline(); requestScroll(); }, { signal });
   document.addEventListener("visibilitychange", syncHeadline, { signal });
   syncHeadline();
 
@@ -211,7 +255,7 @@ export function mountFlightLanding(root, initialLocale, authLabels, onMotionChan
     }
   });
   if (reveal) {
-    root.querySelectorAll(".section-title, .bento-card, .finale-main-card, .finale-lang-card")
+    root.querySelectorAll(".section-title, .bento-card, .finale-main-card, .finale-lang-card, .marquee-rows-stack")
       .forEach(card => reveal.observe(card));
   }
 
@@ -223,7 +267,7 @@ export function mountFlightLanding(root, initialLocale, authLabels, onMotionChan
   root.querySelectorAll(".giant-ticker-mask, .marquee-rows-stack").forEach(el => loops?.observe(el));
 
   // Load each background when the visitor reaches it.
-  const scenes = root.querySelectorAll(".scene-stage .scene-layer");
+  const scenes = [0, 1, 2, 3].map(index => byId("sceneLayer" + index));
   let activeSceneIdx = 0;
   function setActiveScene(idx) {
     if (idx === activeSceneIdx) return;
@@ -251,6 +295,7 @@ export function mountFlightLanding(root, initialLocale, authLabels, onMotionChan
   const header = root.querySelector(".nav-shell");
   const ticks = root.querySelectorAll(".altimeter-tick");
   const altitude = byId("altimeterPct");
+  let lastShift = 0;
   let lastPercent = -1;
   let lastTick = -1;
   let scrollFrame = 0;
@@ -266,6 +311,13 @@ export function mountFlightLanding(root, initialLocale, authLabels, onMotionChan
       : sections.find(item => item.getBoundingClientRect().top <= line) || sections[sections.length - 1];
 
     const wide = window.innerWidth > 1024;
+    // Move the horizon on its own plane while the top of the page is in view.
+    // The result is clamped so later scrolling never repaints the globe.
+    const shift = paused || reduced.matches ? 0 : Math.max(0, Math.min(84, Math.round(scrollY * .12)));
+    if (lastShift !== shift) {
+      scenes[0].style.setProperty("--horizon-shift", shift + "px");
+      lastShift = shift;
+    }
     header.classList.toggle("is-scrolled", scrollY > 12);
     markSection(section);
     const pctInt = Math.round(progress * 100);

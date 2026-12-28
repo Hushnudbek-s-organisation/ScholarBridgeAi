@@ -137,11 +137,13 @@ export function FlightLanding({ markup, onStart, onSignIn }: {
       return;
     }
     if (actions.hasAttribute("data-flight-start")) {
+      event.preventDefault();
       // The wizard replaces the landing in the same document, even from the footer.
       window.scrollTo({ top: 0, behavior: "instant" });
       onStart();
     }
     if (actions.hasAttribute("data-flight-sign-in")) {
+      event.preventDefault();
       const trigger = root.current?.querySelector<HTMLButtonElement>("[data-flight-menu]");
       if (menuOpen) trigger?.focus({ preventScroll: true });
       trigger?.setAttribute("aria-expanded", "false");
