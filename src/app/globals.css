@@ -1517,6 +1517,10 @@ html { scroll-padding-top: calc(var(--sb-header-height,56px) + 12px); scroll-pad
 .sb-overview-heading h1 { font-size: clamp(1.5rem, 2.5vw, 1.875rem); font-weight: 700; color: var(--sb-ink-heading); overflow-wrap: anywhere; }
 .sb-overview-heading p { margin-top: 4px; color: var(--sb-ink-body); font-size: 1rem; }
 .sb-overview-grid { display: grid; gap: 16px; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); align-items: stretch; }
+/* The foreground over photography stays white even when the slate palette inverts. */
+.sb-campus-banner { background: linear-gradient(135deg, #322e81, #1e293b 52%, #0c2755); }
+.sb-campus-shade { background: linear-gradient(to top, rgb(2 6 23 / .95), rgb(2 6 23 / .65) 47%, transparent); }
+
 .sb-overview-panel { min-width: 0; padding: 24px; border: 1px solid var(--sb-border); border-radius: var(--radius-overlay); background: var(--sb-surface); color: var(--sb-ink-body); }
 .sb-overview-panel h2 { font-size: 1.125rem; font-weight: 650; line-height: 1.4; color: var(--sb-ink-heading); }
 .sbOverviewMission { margin-top: 16px; }

@@ -1090,9 +1090,9 @@ export function UniversityExplorer({
               >
                 {/* Top Image Banner — a taller banner on a phone, where the
                     card is the only thing on the row. */}
-                <div className="relative h-44 w-full overflow-hidden bg-gradient-to-br from-indigo-900 via-slate-800 to-blue-950 md:h-40">
+                <div className="sb-campus-banner relative h-44 w-full overflow-hidden md:h-40">
                   {uni.imageUrl && lite && !images.includes(uni.id) ? (
-                    <Button variant="unstyled" type="button" className="absolute bottom-[4.375rem] left-1/2 z-10 min-h-11 -translate-x-1/2 whitespace-nowrap rounded-control border border-white/30 bg-slate-900/80 px-4 text-sm font-semibold text-white hover:bg-slate-800"
+                    <Button variant="unstyled" type="button" className="absolute bottom-[4.375rem] left-1/2 z-10 min-h-11 -translate-x-1/2 whitespace-nowrap rounded-control border border-white/30 bg-black/60 px-4 text-sm font-semibold text-white hover:bg-black/80"
                       onClick={() => allow(old => [...old, uni.id])}>
                       {locale === "uz" ? "Rasmni ko‘rish" : locale === "ru" ? "Показать фото" : "Load photo"}
                     </Button>
@@ -1112,7 +1112,7 @@ export function UniversityExplorer({
                   ) : (
                     <GraduationCap aria-hidden strokeWidth={1} className="absolute -right-3 top-5 size-40 -rotate-12 text-indigo-200/20" />
                   )}
-                  <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-slate-950/95 via-slate-950/60 to-transparent" />
+                  <div className="sb-campus-shade pointer-events-none absolute inset-0" />
 
                   {/* Match Score Badge */}
                   <div className="absolute left-3 right-[8rem] top-3 flex flex-wrap items-center gap-1.5">

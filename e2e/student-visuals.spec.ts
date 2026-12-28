@@ -110,6 +110,31 @@ test("mobile filters and comparisons preserve missing prices and return keyboard
   await expect(page.locator("[data-annual-cost]")).toHaveCount(0);
 });
 
+test("data-saving mode keeps campus photos optional and their titles legible in dark mode", async ({ page }) => {
+  await student(page, "en", 320);
+  await page.addInitScript(() => localStorage.setItem("scholarbridge_theme", "dark"));
+  await page.route("**/api/universities?**", async route => {
+    const response = await route.fetch();
+    const data = await response.json();
+    for (const row of data.universities ?? []) row.imageUrl = "/landing/flight/step2.webp";
+    await route.fulfill({ response, json: data });
+  });
+  await page.goto("/#universities/search");
+  const banner = page.locator(".sb-campus-banner").first();
+  await expect(banner).toBeVisible();
+  await expect(page.locator("html")).toHaveClass(/\bdark\b/);
+  await page.evaluate(() => document.documentElement.setAttribute("data-sb-lite", ""));
+  const load = banner.getByRole("button", { name: "Load photo" });
+  await expect(load).toBeVisible();
+  await expect(banner.locator("img[alt*=University]")).toHaveCount(0);
+  await load.click();
+  const photo = banner.locator("img[src*='step2']");
+  await expect.poll(() => photo.evaluate(el => (el as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
+  await expect(banner.locator("h3")).toHaveCSS("color", "rgb(255, 255, 255)");
+  await expect(banner.locator(".sb-campus-shade")).toHaveCSS("background-image", /rgba\(2, 6, 23, 0\.95\)/);
+  await fits(page);
+});
+
 test("student comparisons use verified prices and the calculator caps coverage at the full cost", async ({ page }) => {
   await student(page);
   await page.goto("/#universities/search");
