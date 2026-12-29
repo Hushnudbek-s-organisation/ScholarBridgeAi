@@ -1,7 +1,6 @@
 import { convertCurrencyToUsd } from "./currency";
 import { annualUsdAmount, normalizeCurrency, resolvedUsdUniversityCosts, type UniversityCostFields } from "./usdCosts";
-import { supportsDegreeLevel } from "./degreeLevels";
-import { subjectAffinity } from "./subjectAffinity";
+import { cataloguePreferences } from "./cataloguePreferences";
 import type { VerifiedCardProgramme } from "./universityCardSummary";
 
 export function catalogueTuition(
@@ -9,6 +8,7 @@ export function catalogueTuition(
   programmes: VerifiedCardProgramme[],
   degree?: string | null,
   major?: string | null,
+  lookups = cataloguePreferences(),
 ): { amount: number; estimated: boolean; source: string | null; programme: string | null } | null {
   const hasDegree = Boolean(degree && degree !== "All");
   const hasMajor = Boolean(major && major !== "All");
@@ -24,8 +24,8 @@ export function catalogueTuition(
   for (const program of programmes) {
     const tuition = program.tuition;
     if (!tuition) continue;
-    if (hasDegree && (!program.degreeLevel || !supportsDegreeLevel(program.degreeLevel, degree))) continue;
-    if (hasMajor && !(subjectAffinity([major!], program.field ?? program.name).score > 0)) continue;
+    if (hasDegree && (!program.degreeLevel || !lookups.accepts(program.degreeLevel, degree))) continue;
+    if (hasMajor && !(lookups.fit(major!, program.field ?? program.name).score > 0)) continue;
     const annual = annualAmount(tuition.amount, tuition.currency, tuition.period);
     if (annual) return { ...annual, source: tuition.sourceUrl, programme: program.name };
   }

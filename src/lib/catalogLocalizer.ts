@@ -40,6 +40,7 @@ import type { Locale } from "@/i18n/config";
 import { localizeUniversityNarrative, reconcileEmbeddedRank } from "@/lib/universityProse";
 import countryNames from "@/i18n/staged/country-names.json";
 import { countryTranslationKey } from "@/lib/countries";
+import { admissionRoundLabel } from "@/lib/universityEvidenceLabels";
 import { reviewedProgrammeLabelUz } from "@/lib/catalogueProgrammeLabels.uz";
 import { memoizedLocalize, memoizedText, type LocalizedFields } from "@/lib/localizeMemo";
 
@@ -99,6 +100,20 @@ const EXTRA_COUNTRY_NAMES: Record<string, Record<TargetLocale, string>> = {
   Turkey: { uz: "Turkiya", ru: "Турция" },
   "Türkiye": { uz: "Turkiya", ru: "Турция" },
   Israel: { uz: "Isroil", ru: "Израиль" },
+  Azerbaijan: { uz: "Ozarbayjon", ru: "Азербайджан" },
+  Brunei: { uz: "Bruney", ru: "Бруней" },
+  Czechia: { uz: "Chexiya", ru: "Чехия" },
+  International: { uz: "Xalqaro", ru: "Международные" },
+  Lebanon: { uz: "Livan", ru: "Ливан" },
+  "Macau SAR": { uz: "Makao (maxsus ma’muriy hudud)", ru: "Макао (САР)" },
+  Multiple: { uz: "Bir nechta davlat", ru: "Несколько стран" },
+  "Multiple countries": { uz: "Bir nechta davlat", ru: "Несколько стран" },
+  Oman: { uz: "Ummon", ru: "Оман" },
+  Portugal: { uz: "Portugaliya", ru: "Португалия" },
+  Romania: { uz: "Ruminiya", ru: "Румыния" },
+  Serbia: { uz: "Serbiya", ru: "Сербия" },
+  Slovakia: { uz: "Slovakiya", ru: "Словакия" },
+  Slovenia: { uz: "Sloveniya", ru: "Словения" },
   "Czech Republic": { uz: "Chexiya", ru: "Чехия" },
   "International Destination": { uz: "Xorijda ta’lim", ru: "Обучение за рубежом" },
   Estonia: { uz: "Estoniya", ru: "Эстония" },
@@ -147,6 +162,10 @@ export function localizeCountry(country: string | null | undefined, locale: Loca
   }
   const extra = EXTRA_COUNTRY_NAMES[country.trim()];
   if (extra) return extra[tl];
+  // Multi-country awards keep a single database value and filter identity.
+  if (country.includes(",")) {
+    return country.split(",").map(part => localizeCountry(part.trim(), locale)).join(", ");
+  }
   return country;
 }
 
@@ -1364,8 +1383,11 @@ const HIGHLIGHT_PHRASES: Array<[RegExp, Record<TargetLocale, string>]> = [
 ];
 
 function localizeDynamicHighlight(text: string, locale: Locale, tl: TargetLocale): string | null {
-  const ranking = text.match(/^QS World University Ranking #(\d+) globally$/i);
+  const ranking = text.match(/^QS World University Ranking #(\d+(?:[-–]\d+)?) globally$/i);
   if (ranking) {
+    if (/[-–]/.test(ranking[1])) return tl === "uz"
+      ? `QS jahon reytingida ${ranking[1]}-o‘rinlar oralig‘ida`
+      : `Группа ${ranking[1]} в мировом рейтинге QS`;
     return tl === "uz"
       ? `QS jahon reytingida #${ranking[1]}-o'rin`
       : `№${ranking[1]} в мировом рейтинге QS`;
@@ -2899,7 +2921,7 @@ export function localizeApplicationCycleRow<T extends CycleRowLike>(cycle: T, lo
     intake: typeof cycle.intake === "string" ? (INTAKE_NAMES[cycle.intake]?.[tl] ?? cycle.intake) : cycle.intake,
     applicationType:
       typeof cycle.applicationType === "string"
-        ? (APPLICATION_TYPE_NAMES[cycle.applicationType]?.[tl] ?? cycle.applicationType)
+        ? (APPLICATION_TYPE_NAMES[cycle.applicationType]?.[tl] ?? admissionRoundLabel(cycle.applicationType, locale))
         : cycle.applicationType,
   };
 }

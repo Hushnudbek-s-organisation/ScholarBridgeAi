@@ -1,5 +1,21 @@
 /** Display names for the existing planning assumptions. Leave amounts, currency codes and source URLs intact. */
 const translations = new Map<string, readonly [uz: string, ru: string]>([
+  ["English", ["Ingliz tili", "Английский"]],
+  ["German", ["Nemis tili", "Немецкий"]],
+  ["German or English", ["Nemis yoki ingliz tili", "Немецкий или английский"]],
+  ["Italian", ["Italyan tili", "Итальянский"]],
+  ["GOV.UK — Student visa", ["GOV.UK — talaba vizasi", "GOV.UK — студенческая виза"]],
+  ["U.S. Department of State — student visa", ["AQSH Davlat departamenti — talaba vizasi", "Госдепартамент США — студенческая виза"]],
+  ["German Embassy Tashkent — visa & entry", [
+    "Germaniyaning Toshkentdagi elchixonasi — viza va mamlakatga kirish",
+    "Посольство Германии в Ташкенте — визы и въезд",
+  ]],
+  ["IRCC — Study permit", ["IRCC — o‘qish uchun ruxsatnoma", "IRCC — разрешение на учёбу"]],
+  ["Universitaly — Italian Ministry of University and Research", [
+    "Universitaly — Italiya Oliy ta’lim va tadqiqotlar vazirligi",
+    "Universitaly — Министерство университетов и научных исследований Италии",
+  ]],
+  ["Embassy of Hungary in Tashkent", ["Vengriyaning Toshkentdagi elchixonasi", "Посольство Венгрии в Ташкенте"]],
   ["US Dollar (USD)", ["AQSH dollari (USD)", "Доллар США (USD)"]],
   ["Euro (EUR)", ["Yevro (EUR)", "Евро (EUR)"]],
   ["British Pound (GBP)", ["Britaniya funt sterlingi (GBP)", "Британский фунт (GBP)"]],

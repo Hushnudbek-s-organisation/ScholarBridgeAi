@@ -85,8 +85,12 @@ for (const sample of samples) {
     paragraphs.length === sample.roles.length && sample.roles.every((role) => (SAMPLE_ROLES as readonly string[]).includes(role))
   );
 }
-for (const doc of OFFICIAL_DOCUMENT_TEMPLATES.filter((d) => d.textUz)) {
-  check(`${doc.id}: Uzbek version keeps the English paragraph structure`, splitParagraphs(doc.textUz!).length === doc.roles.length);
+for (const doc of OFFICIAL_DOCUMENT_TEMPLATES) {
+  for (const [language, text] of [["uz", doc.textUz], ["ru", doc.textRu]] as const) {
+    check(`${doc.id} (${language}) keeps the English paragraph structure`, !!text && splitParagraphs(text).length === doc.roles.length);
+    check(`${doc.id} (${language}) keeps all fill-in fields`, !!text && placeholderCount(text) === placeholderCount(doc.text));
+    check(`${doc.id} (${language}) leaves only recognized placeholders`, !!text && placeholderCount(text) === (text.match(/\[/g) ?? []).length);
+  }
 }
 check("no sample text carries stray whitespace or CRLF", samples.every((s) => !/\r|[ \t]+\n|\n{3,}/.test(s.text) && s.text === s.text.trim()));
 const origins = samples.reduce<Record<string, number>>((acc, s) => ({ ...acc, [s.origin]: (acc[s.origin] ?? 0) + 1 }), {});
@@ -125,7 +129,7 @@ check("authored samples use reserved example.com addresses only", authoredEmails
 for (const doc of OFFICIAL_DOCUMENT_TEMPLATES) {
   check(`${doc.id}: personal details are [placeholders] (${placeholderCount(doc.text)} in the template)`, placeholderCount(doc.text) >= 5);
 }
-check("templates contain no passport-like numbers", OFFICIAL_DOCUMENT_TEMPLATES.every((d) => !/\b[A-Z]{2}\d{7}\b/.test(`${d.text}${d.textUz ?? ""}`)));
+check("templates contain no passport-like numbers", OFFICIAL_DOCUMENT_TEMPLATES.every((d) => !/\b[A-Z]{2}\d{7}\b/.test(`${d.text}${d.textUz ?? ""}${d.textRu ?? ""}`)));
 check("the affidavit ships an Uzbek (Homiylik xati) version", Boolean(OFFICIAL_DOCUMENT_TEMPLATES.find((d) => d.kind === "affidavit")?.textUz?.startsWith("HOMIYLIK XATI")));
 check(
   "highlighting splits evidence and placeholders without losing text",

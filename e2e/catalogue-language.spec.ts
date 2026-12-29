@@ -45,6 +45,10 @@ test("public translations respect locale, keep originals available and leave unv
       const level = { en: "Degree level", uz: "Ta’lim bosqichi", ru: "Уровень обучения" };
       await expect(main.getByText(level[locale], { exact: true }).first()).toBeVisible();
       await expect(main).toContainText(sample[3][i]);
+      const campus = { en: "Berlin, Germany", uz: "Berlin, Germaniya", ru: "Берлин, Германия" };
+      const location = { en: "Location", uz: "Joylashuv", ru: "Расположение" };
+      const card = main.locator("section").filter({ has: page.getByRole("heading", { name: location[locale], exact: true }) }).last();
+      await expect(card.getByText(campus[locale], { exact: true })).toBeVisible();
       if (fixture.fixtureProgramId) await expect(main).toContainText(sample[4][i]);
       expect(await page.evaluate(() => document.body.scrollWidth - window.innerWidth)).toBeLessThan(2);
       if (locale !== "en") {

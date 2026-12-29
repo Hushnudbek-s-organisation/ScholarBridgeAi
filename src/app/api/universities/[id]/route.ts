@@ -32,6 +32,7 @@ import type { AssessmentProfileRow, AssessmentProgrammeRow } from "@/lib/assessm
 import { parseUniversitySort } from "@/lib/universitySort";
 import { loadVerifiedQsRankings } from "@/lib/universityRankings.server";
 import { withResolvedUsdCosts } from "@/lib/usdCosts";
+import { withPublishedQsBand } from "@/lib/universityProse";
 import { institutionScholarshipMatch } from "@/lib/institutionScholarship";
 import { loadUniversityCardEvidence } from "@/lib/universityCardSummary.server";
 import { resolvedUsdUniversityCosts, resolvedUsdScholarshipAmount } from "@/lib/usdCosts";
@@ -205,6 +206,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
     const rankings = await loadVerifiedQsRankings([uniId]).catch(() => null);
     const qsRanking = rankings?.get(uniId) ?? null;
     const exactRank = qsRanking?.rank === qsRanking?.upperRank ? qsRanking?.rank ?? null : null;
+    uni = withPublishedQsBand(uni, qsRanking);
     uni = {
       ...withResolvedUsdCosts(uni),
       worldRanking: qsRanking?.rank ?? null,

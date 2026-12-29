@@ -24,10 +24,14 @@
  */
 import assert from "node:assert/strict";
 import { catalogueIdentifierLabel, preserveProgrammeDegree } from "../src/lib/catalogueTranslationText.server";
+import { admissionRoundLabel, universitySourceLabel } from "../src/lib/universityEvidenceLabels";
+import { APOSTILLE_MATRIX } from "../src/lib/apostilleChecker";
+import { fundingText } from "../src/i18n/fundingText";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import {
   isEnglishProse,
+  localizeCountry,
   isUntranslatedLabel,
   localizeEnglishRequirement,
   localizeFundingType,
@@ -309,6 +313,37 @@ check("Degree suffixes survive cached titles that expanded the abbreviation inco
   assert.equal(preserveProgrammeDegree("History (Minor)", "История (незначительный)", "ru"), "История (дополнительная специализация)");
   assert.equal(preserveProgrammeDegree("Minor skin injuries", "Kichik jarohatlar", "uz"), "Kichik jarohatlar");
   assert.equal(preserveProgrammeDegree("MPhil/PhD in Chemistry", "Химия", "ru"), "Химия (MPhil/PhD)");
+});
+
+check("countries and regional awards translate without changing English filter values", () => {
+  const names = ["Azerbaijan", "Brunei", "Czech Republic", "Czechia", "International", "Lebanon", "Macau SAR",
+    "Multiple", "Multiple countries", "Oman", "Portugal", "Romania", "Serbia", "Slovakia", "Slovenia"];
+  for (const name of names) {
+    assert.equal(localizeCountry(name, "en"), name);
+    for (const lang of ["uz", "ru"] as const) assert.notEqual(localizeCountry(name, lang), name);
+  }
+  assert.equal(localizeCountry("Netherlands, Switzerland, Germany", "ru"), "Нидерланды, Швейцария, Германия");
+});
+
+check("all checklist translation languages and embassy labels are localized", () => {
+  for (const profile of APOSTILLE_MATRIX) {
+    const strings = [profile.sourceName, ...profile.documents.map(d => d.translationLanguage)];
+    for (const label of strings) {
+      if (!label) continue;
+      assert.equal(fundingText(label, "en"), label);
+      for (const lang of ["uz", "ru"]) assert.notEqual(fundingText(label, lang), label);
+    }
+  }
+});
+
+check("admission rounds refer to admissions, and official names and domains stay intact", () => {
+  const source = "Official programme source – facts.mit.edu";
+  assert.equal(universitySourceLabel(source, "en"), source);
+  assert.equal(universitySourceLabel(source, "uz"), "Dastur bo‘yicha rasmiy manba – facts.mit.edu");
+  assert.equal(universitySourceLabel("University of Oxford — Official Website", "ru"), "University of Oxford — Официальный сайт");
+  assert.equal(admissionRoundLabel("First-year Regular Action", "uz"), "Birinchi kursga asosiy qabul");
+  assert.equal(admissionRoundLabel("First-year Regular Decision", "ru"), "Основной приём на первый курс");
+  assert.equal(admissionRoundLabel("Unknown programme", "uz"), "Unknown programme");
 });
 
 /* ------------------------------------------------------------------ summary */

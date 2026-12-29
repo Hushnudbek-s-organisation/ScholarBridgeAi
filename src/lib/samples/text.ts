@@ -39,7 +39,7 @@ export const EVIDENCE_TOKEN_RE =
   /(?:[$€£]\s?)?(?<![A-Za-z]-)\b\d(?:[\d,]*\d)?(?:\.\d+)?(?:\/\d+(?:\.\d+)?)?(?:\s?(?:%|percent\b|hours?\b|weeks?\b|months?\b|years?\b|students?\b|hectares?\b|volunteers?\b|vendors?\b|teams?\b|schools?\b|papers?\b|records?\b|households?\b|feeders?\b|doses?\b|nurses?\b|USD\b|EUR\b|euros?\b|pounds?\b|dollars?\b|won\b|million\b|km\b|kg\b))?/gi;
 
 /** Placeholders a template asks the student to fill in, e.g. "[Sponsor's full name]". */
-export const PLACEHOLDER_RE = /\[[^\]\n]{2,80}\]/g;
+export const PLACEHOLDER_RE = /\[[^\]\n]{2,160}\]/g;
 
 /** Digits that are not evidence: phone numbers and "1." list markers at a line start. */
 const PHONE_RE = /\+\d{1,3}(?:[\s-]\d{2,4}){2,5}/;

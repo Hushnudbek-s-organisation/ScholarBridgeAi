@@ -23,6 +23,9 @@ import { evaluateApplicantRequirementGroup, evaluateRequirementGroup } from "../
 import { paginateArray } from "../src/lib/pagination";
 import { practiceKind, practicePercent } from "../src/lib/practiceExams";
 import { textFilter } from "../src/lib/searchText";
+import { cataloguePreferences } from "../src/lib/cataloguePreferences";
+import { catalogueTuition } from "../src/lib/catalogueTuition";
+import { selectUniversityCardSummary, type VerifiedCardProgramme } from "../src/lib/universityCardSummary";
 import { catalogueAcademics } from "../src/lib/catalogueAcademics";
 import { searchUniversities, catalogueFilter, universitySuggestions, searchAwards } from "../src/lib/catalogueQuery";
 import { prioritizeInstitutionName } from "../src/lib/catalogueSearch";
@@ -310,6 +313,39 @@ check("the dashboard cache is invalidated by profile writes", () => {
   assert.match(read("src/app/api/profiles/[id]/route.ts"), /invalidateDashboardRecommendationsForProfile\(profileId\)/);
   assert.match(read("src/app/api/profiles/[id]/route.ts"), /invalidateProfileMatchCache\(profileId\)/);
   assert.match(read("src/app/HomeClient.tsx"), /invalidateClientCache\(\)/, "client GET cache is dropped after a profile edit");
+});
+
+check("a school keeps its exact programme and deadline when reusing field and degree comparisons", () => {
+  const prefs = cataloguePreferences();
+  const school = { websiteUrl: "https://university.example/", verificationStatus: "verified" };
+  const example = (id: number, field: string, degreeLevel: string): VerifiedCardProgramme => ({
+    id, field, name: field + " " + id, degreeLevel, universityId: 1, sourceUrl: school.websiteUrl,
+    tuition: { amount: 1000 + id, period: "year", currency: "USD", sourceUrl: school.websiteUrl, sourceTitle: null },
+  });
+  const programmes = [
+    example(7, "Computer Science", "Master"), example(1, "Economics", "Bachelor"),
+    example(6, "Computer Science", "Bachelor"), example(4, "Computer Science", "Bachelor"),
+  ];
+  const dates = [7, 4, 6, 1].map(programmeId => ({
+    programmeId, date: "2030-04-01", universityId: 1, sourceUrl: school.websiteUrl,
+    degreeLevel: null, programmeName: null, category: "application",
+  }));
+  function choose(degreeLevel?: string, targetMajor?: string) {
+    const row = selectUniversityCardSummary(school, programmes, dates, { degreeLevel, targetMajor }, "2028-01-01", prefs);
+    assert.equal(row.deadline?.programmeId, row.programme?.id);
+    return row.programme?.id;
+  }
+  assert.equal(choose(), 1);
+  assert.equal(choose("Bachelor", "Computer Science"), 4);
+  assert.equal(choose("Master", "Computer Science"), 7);
+  assert.equal(choose("PhD", "Economics"), 1);
+  assert.equal(choose("Bachelor", "Economics"), 1);
+  assert.equal(choose("All", "Computer Science"), 4);
+  assert.equal(catalogueTuition(school, programmes, "Bachelor", "Computer Science", prefs)?.amount, 1006);
+  assert.equal(catalogueTuition(school, programmes, "Master", "Computer Science", prefs)?.amount, 1007);
+  assert.equal(catalogueTuition(school, programmes, "PhD", null, prefs), null);
+  assert.deepEqual(programmes.map(item => item.id), [7, 1, 6, 4]);
+  assert.equal(selectUniversityCardSummary(school, [], [], null).programme, null);
 });
 
 check("the API uses the pure sort module and echoes the applied order", () => {

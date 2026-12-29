@@ -20,6 +20,7 @@ const published = {
   programme: ["name", "field", "degree", "degreeLevel", "studyMode", "language", "description"],
   programmeCard: ["name", "field", "degree", "degreeLevel", "sourceTitle"],
   requirements: ["valueText", "ibRequirement", "aLevelRequirement", "apRequirement", "otherRequirements", "subjectRequirements", "other", "subject"],
+  intake: ["applicationType", "programmeName"],
   guide: ["scope", "text"],
   course: ["title", "groups"],
   opportunity: ["title", "description", "level", "type", "fields", "provider"],
@@ -368,6 +369,7 @@ export async function translatedDetail<T extends PublicDetail>(payload: T, local
   const raw: PublicDetail = payload;
   const programmes = raw.programs ?? [];
   const university = raw.university;
+  const cycles = raw.applicationCycles ?? raw.cycles ?? [];
   const requirements = raw.universityRequirements;
   const legacy = requirements?.recordedCatalogue;
   const reqs = programmes.flatMap(p => [...rowsOf(p.recordedRequirements), ...rowsOf(p.requirements)]);
@@ -376,6 +378,7 @@ export async function translatedDetail<T extends PublicDetail>(payload: T, local
   const language = await catalogueLanguage(locale, {
     school: university ? [university] : [],
     programme: programmes,
+    intake: cycles.filter(cycle => cycle.isVerified === true).map(cycle => ({ applicationType: cycle.applicationType })),
     requirements: reqs,
     award: raw.scholarships ?? [],
   }, { detail: true });
@@ -403,6 +406,15 @@ export async function translatedDetail<T extends PublicDetail>(payload: T, local
       }
     }
     return localized;
+  });
+  if (known.applicationCycles) result.applicationCycles = known.applicationCycles.map((cycle, i) => {
+    const original = cycles[i];
+    if (!original || original.isVerified !== true || cycle.applicationType !== original.applicationType
+      || typeof original.applicationType !== "string") return cycle;
+    const name = language.text(original.applicationType);
+    return name === original.applicationType ? cycle : {
+      ...cycle, applicationType: name, originalApplicationType: original.applicationType,
+    };
   });
   if (known.scholarships) result.scholarships = known.scholarships.map((s, i) =>
     language.fields("award", raw.scholarships?.[i] ?? s, s));

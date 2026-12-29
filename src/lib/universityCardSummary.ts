@@ -1,5 +1,4 @@
-import { supportsDegreeLevel } from "./degreeLevels";
-import { subjectAffinity } from "./subjectAffinity";
+import { cataloguePreferences } from "./cataloguePreferences";
 
 export type VerifiedCardProgramme = {
   id: number;
@@ -43,17 +42,30 @@ export function selectUniversityCardSummary(
   deadlines: PublishedCardDeadline[],
   preferences: { degreeLevel?: string | null; targetMajor?: string | null } | null,
   today = new Date().toISOString().slice(0, 10),
+  lookups = cataloguePreferences(),
 ): UniversityCardSummary {
-  const matchesDegree = programmes.filter(item => supportsDegreeLevel(item.degreeLevel, preferences?.degreeLevel));
-  const eligible = matchesDegree.length ? matchesDegree : programmes;
-  const majors = preferences?.targetMajor ? [preferences.targetMajor] : [];
-  const programme = eligible.map(item => ({
-    item, affinity: subjectAffinity(majors, item.field ?? item.name).score,
-  })).sort((a, b) => b.affinity - a.affinity || a.item.id - b.item.id)[0]?.item ?? null;
+  // Prefer a matching degree. Preserve the fallback to all programmes when
+  // none matches, and break equal scores by the lowest programme ID.
+  const degree = preferences?.degreeLevel;
+  const major = preferences?.targetMajor;
+  const matched = degree && degree !== "All"
+    ? programmes.filter(item => lookups.accepts(item.degreeLevel, degree))
+    : programmes;
+  const eligible = matched.length ? matched : programmes;
+  let programme: VerifiedCardProgramme | null = null;
+  let bestScore = -1;
+  for (const candidate of eligible) {
+    // With no subject, every programme has the same score.
+    const score = major && eligible.length > 1 ? lookups.fit(major, candidate.field ?? candidate.name).score : 0;
+    if (!programme || score > bestScore || (score === bestScore && candidate.id < programme.id)) {
+      programme = candidate;
+      bestScore = score;
+    }
+  }
   const upcoming = deadlines.filter(item => item.date >= today);
   const deadline = upcoming.find(item => programme && item.programmeId === programme.id)
     ?? upcoming.find(item => item.programmeId == null)
-    ?? upcoming.find(item => !preferences?.degreeLevel || supportsDegreeLevel(item.degreeLevel, preferences.degreeLevel))
+    ?? upcoming.find(item => lookups.accepts(item.degreeLevel, degree))
     ?? null;
   return {
     programme,
