@@ -96,16 +96,16 @@ const emptyLesson = (): LessonDraft => ({
   quiz: null,
 });
 
-const emptyQuestion = (): QuestionDraft => ({
+const emptyQuestion = (copy: ReturnType<typeof useAdminText>): QuestionDraft => ({
   question: "",
-  options: '["Option A","Option B"]',
+  options: JSON.stringify([copy("Option A"), copy("Option B")]),
   correctOptionIndex: "0",
 });
 
-const emptyQuiz = (): QuizDraft => ({
-  title: "Lesson Quiz",
+const emptyQuiz = (copy: ReturnType<typeof useAdminText>): QuizDraft => ({
+  title: copy("Lesson quiz"),
   passThreshold: "70",
-  questions: [emptyQuestion()],
+  questions: [emptyQuestion(copy)],
 });
 
 const emptyCourse = (): CourseDraft => ({
@@ -368,7 +368,7 @@ export function CoursesManager({ adminProfileId }: CoursesManagerProps) {
   };
 
   const addQuiz = (mi: number, li: number) => {
-    updateLesson(mi, li, { quiz: emptyQuiz() });
+    updateLesson(mi, li, { quiz: emptyQuiz(copy) });
   };
 
   const removeQuiz = (mi: number, li: number) => {
@@ -386,7 +386,7 @@ export function CoursesManager({ adminProfileId }: CoursesManagerProps) {
                     ...m,
                     lessons: m.lessons.map((l, j) =>
                       j === li && l.quiz
-                        ? { ...l, quiz: { ...l.quiz, questions: [...l.quiz.questions, emptyQuestion()] } }
+                        ? { ...l, quiz: { ...l.quiz, questions: [...l.quiz.questions, emptyQuestion(copy)] } }
                         : l
                     ),
                   }
@@ -1063,7 +1063,7 @@ export function CoursesManager({ adminProfileId }: CoursesManagerProps) {
                                     onChange={(e) => updateQuestion(mi, li, qi, { options: e.target.value })}
                                     rows={1}
                                     className={inputCls}
-                                    placeholder='["Option A","Option B","Option C"]'
+                                    placeholder={JSON.stringify([copy("Option A"), copy("Option B"), copy("Option C")])}
                                   />
                                 </div>
                                 <div>

@@ -471,7 +471,7 @@ export function SuccessStories({ activeProfile, similar }: {
                 <input maxLength={60} value={form.displayName} onChange={set("displayName")} className={inputCls} placeholder={t("anonymous")} />
               </Field>
               <Field label={t("fHome")}>
-                <input maxLength={60} value={form.homeCountry} onChange={set("homeCountry")} className={inputCls} placeholder="Uzbekistan" />
+                <input maxLength={60} value={form.homeCountry} onChange={set("homeCountry")} className={inputCls} placeholder={tCountry("uzbekistan")} />
               </Field>
               <label className="flex min-h-11 items-center gap-2 text-sm leading-relaxed text-slate-600 dark:text-slate-300 sm:col-span-2">
                 <input

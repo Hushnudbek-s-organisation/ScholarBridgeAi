@@ -1,6 +1,8 @@
 "use client";
 
 import React from "react";
+import { useAdminText } from "@/i18n/useAdminText";
+import { useLocale } from "next-intl";
 import { UI_COLORS } from "@/components/ui/tokens";
 import { ProgressFill } from "@/components/ui/ProgressBar";
 
@@ -52,7 +54,7 @@ const yAt = (v: number, max: number) => PAD.top + PLOT_H - (max > 0 ? (v / max) 
 function Grid({ max }: { max: number }) {
   return (
     <g>
-      {[0, 0.5, 1].map((f) => {
+      {(max < 2 ? [0, 1] : [0, Math.round(max / 2) / max, 1]).map((f) => {
         const y = PAD.top + PLOT_H - f * PLOT_H;
         return (
           <g key={f}>
@@ -109,7 +111,7 @@ export function BarLineChart({
   lineName?: string;
   emptyLabel?: string;
 }) {
-  if (!points.length) return <ChartEmpty label={emptyLabel} />;
+  if (!points.some(p => p.value > 0 || (p.secondary ?? 0) > 0)) return <ChartEmpty label={emptyLabel} />;
 
   const max = Math.max(1, ...points.map((p) => Math.max(p.value, p.secondary ?? 0)));
   const barW = Math.max(2, Math.min(28, (PLOT_W / points.length) * 0.6));
@@ -117,7 +119,7 @@ export function BarLineChart({
   const linePath = points.map((p, i) => `${i === 0 ? "M" : "L"}${xAt(i, points.length)},${yAt(p.secondary ?? 0, max)}`).join(" ");
 
   return (
-    <svg viewBox={`0 0 ${W} ${H}`} className="h-auto w-full" role="img" aria-label={`${barName} / ${lineName} chart`}>
+    <svg viewBox={`0 0 ${W} ${H}`} className="h-auto w-full" role="img" aria-label={hasLine ? `${barName} / ${lineName}` : barName}>
       <Grid max={max} />
       {points.map((p, i) => (
         <rect
@@ -160,7 +162,7 @@ export function AreaChart({
   name?: string;
   emptyLabel?: string;
 }) {
-  if (!points.length) return <ChartEmpty label={emptyLabel} />;
+  if (!points.some(p => p.value > 0)) return <ChartEmpty label={emptyLabel} />;
 
   const max = Math.max(1, ...points.map((p) => p.value));
   const line = points.map((p, i) => `${i === 0 ? "M" : "L"}${xAt(i, points.length)},${yAt(p.value, max)}`).join(" ");
@@ -169,7 +171,7 @@ export function AreaChart({
   const gradientId = `area-${color.replace("#", "")}`;
 
   return (
-    <svg viewBox={`0 0 ${W} ${H}`} className="h-auto w-full" role="img" aria-label={`${name} chart`}>
+    <svg viewBox={`0 0 ${W} ${H}`} className="h-auto w-full" role="img" aria-label={name}>
       <defs>
         <linearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">
           <stop offset="0%" stopColor={color} stopOpacity={0.35} />
@@ -291,6 +293,8 @@ export function Panel({
 
 /** Green/red pill showing the change vs. the previous period. */
 export function DeltaBadge({ value, suffix = "%" }: { value: number | null | undefined; suffix?: string }) {
+  const copy = useAdminText();
+  const locale = useLocale();
   if (value === null || value === undefined || !Number.isFinite(value)) {
     return <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-bold text-slate-500">—</span>;
   }
@@ -300,10 +304,9 @@ export function DeltaBadge({ value, suffix = "%" }: { value: number | null | und
       className={`inline-flex items-center gap-0.5 rounded-full px-2 py-0.5 text-xs font-extrabold ${
         up ? "bg-emerald-50 text-emerald-600" : "bg-rose-50 text-rose-600"
       }`}
-      title="Oldingi davrga nisbatan o'zgarish"
+      title={copy("Change from the previous period")}
     >
-      {up ? "▲" : "▼"} {Math.abs(value).toLocaleString("en-US")
-      }
+      {up ? "▲" : "▼"} {Math.abs(value).toLocaleString(locale)}
       {suffix}
     </span>
   );

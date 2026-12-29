@@ -1,5 +1,6 @@
 "use client";
 
+import { displayDate } from "@/i18n/displayDate";
 import { useEffect, useState } from "react";
 import { BarChart3 } from "lucide-react";
 import { useLocale } from "next-intl";
@@ -112,7 +113,7 @@ export function SchollyWeeklyReport({ profileId, onNavigate }: { profileId: numb
   const visibleState = state?.profileId === profileId ? state : null;
   const report = visibleState?.status === "ready" ? visibleState.payload.report : null;
   const number = new Intl.NumberFormat(locale);
-  const date = report && new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeZone: "UTC" })
+  const date = report && displayDate(locale, { dateStyle: "medium", timeZone: "UTC" })
     .format(new Date(`${report.endedOn}T00:00:00.000Z`));
   const reviewed = confirmed?.profileId === profileId && confirmed.endedOn === report?.endedOn;
 

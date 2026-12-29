@@ -1,5 +1,6 @@
 "use client";
 
+import { displayDate } from "@/i18n/displayDate";
 import { useCallback, useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { Plus, Trash2 } from "lucide-react";
@@ -71,7 +72,7 @@ export function GoalPlanner({ activeProfile }: { activeProfile: StudentProfile |
   const adopted = new Set(active.map((goal) => goal.templateId));
   const visible = (view === "done" ? done : active).filter((goal) => pillar === "all" || goal.pillar === pillar);
   const templates = data.templates.filter((template) => pillar === "all" || template.pillar === pillar);
-  const dateFormatter = new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeZone: "UTC" });
+  const dateFormatter = displayDate(locale, { dateStyle: "medium", timeZone: "UTC" });
 
   function openEditor(target: "new" | Goal) {
     setEditor(target);

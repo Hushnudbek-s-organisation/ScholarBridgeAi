@@ -23,6 +23,7 @@
  * Run: npm run test:catalogue-language
  */
 import assert from "node:assert/strict";
+import { catalogueIdentifierLabel } from "../src/lib/catalogueTranslationText.server";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import {
@@ -276,6 +277,16 @@ check("short funding types are localized; unknown prose is never guessed", () =>
     "Hungarian government scholarship coordinated by Tempus Public Foundation, with tuition and accommodation support and a monthly stipend for holders";
   assert.equal(localizeFundingType(prose, "uz"), prose, "unknown values are returned verbatim");
   assert.ok(isEnglishProse(prose), "the caller must be able to recognise it as prose");
+});
+
+check("Course identifiers and degree abbreviations remain searchable in the official catalogue", () => {
+  assert.equal(catalogueIdentifierLabel("Degree designation: J.S.D..", "ru"), "Обозначение степени: J.S.D.");
+  assert.equal(catalogueIdentifierLabel("Degree designation: M.Arch/M.S..", "uz"), "Daraja belgisi: M.Arch/M.S.");
+  assert.equal(catalogueIdentifierLabel("Course code: MC-FINANCE.", "uz"), "Kurs kodi: MC-FINANCE.");
+  assert.equal(catalogueIdentifierLabel("Course code: graduate-diploma-in-languages.", "ru"), "Код курса: graduate-diploma-in-languages.");
+  assert.equal(catalogueIdentifierLabel("Programme code: ENG-470.", "en"), null);
+  assert.equal(catalogueIdentifierLabel("Other code: ABC.", "uz"), null);
+  assert.equal(catalogueIdentifierLabel("constructor: ABC.", "ru"), null);
 });
 
 /* ------------------------------------------------------------------ summary */

@@ -19,8 +19,9 @@
  *
  * Nothing here can show or accept the bot token: it lives in Admin → Telegram.
  */
+import { displayDate } from "@/i18n/displayDate";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import {
   Activity,
   AlertTriangle,
@@ -789,8 +790,8 @@ function ApprovalInbox({
           return (
             <li key={row.postId} className="rounded-surface border border-slate-200 p-3 dark:border-slate-700">
               <div className="flex flex-wrap items-center gap-2 text-xs font-semibold text-slate-500 dark:text-slate-400">
-                <span className={`${chip} bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300`}>{row.kind}</span>
-                {row.slot != null && <span>slot {row.slot}</span>}
+                <span className={`${chip} bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300`}>{t.has(`display.${row.kind}`) ? t(`display.${row.kind}`) : row.kind}</span>
+                {row.slot != null && <span>{t("display.slot", { slot: row.slot })}</span>}
                 {row.status === "editing" && (
                   <span className={`${chip} bg-sky-100 text-sky-700 dark:bg-sky-500/15 dark:text-sky-300`}>
                     {t("approval.editing")}
@@ -1414,7 +1415,7 @@ function ConnectTab({
                 className={inputCls}
                 value={conn.channelId}
                 onChange={(e) => setConn({ ...conn, channelId: e.target.value })}
-                placeholder="@scholarbridge_uz yoki -1001234567890"
+                placeholder={t("display.addressExample")}
               />
             </Field>
             <div className="sm:col-span-2">
@@ -1706,7 +1707,7 @@ function PlanTab({ settings, showToast, reload }: { settings: Settings; showToas
           <div className="mb-3 flex flex-wrap gap-1.5">
             {Object.entries(preview.counts).map(([kind, count]) => (
               <span key={kind} className={`${chip} bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300`}>
-                {kind}: {count}
+                {t.has(`display.${kind}`) ? t(`display.${kind}`) : kind} · {count}
               </span>
             ))}
           </div>
@@ -1719,7 +1720,7 @@ function PlanTab({ settings, showToast, reload }: { settings: Settings; showToas
                 {day.items.map((item) => (
                   <div key={`${day.planDate}-${item.slot}`} className="mt-2 rounded-control bg-slate-50 p-2 dark:bg-slate-800/60">
                     <div className="mb-1 text-xs font-bold uppercase tracking-wide text-slate-500">
-                      {item.sendAt} · {item.kind} · {item.lane}
+                      {item.sendAt} · {t.has(`display.${item.kind}`) ? t(`display.${item.kind}`) : item.kind} · {t.has(`display.${item.lane}`) ? t(`display.${item.lane}`) : item.lane}
                       {item.skipped ? ` · ${t("plan.skipped")}: ${item.skipped}` : ""}
                     </div>
                     <pre className="max-h-52 overflow-auto whitespace-pre-wrap break-words font-sans text-xs leading-relaxed text-slate-700 dark:text-slate-200">
@@ -1832,7 +1833,7 @@ function LinksTab({ settings, showToast, reload }: { settings: Settings; showToa
           />
         </Field>
         {kindKeys.map((kind) => (
-          <Field key={kind} label={kind}>
+          <Field key={kind} label={t.has(`display.${kind}`) ? t(`display.${kind}`) : kind}>
             <input
               className={inputCls}
               value={(tags.kinds[kind] ?? []).join(" ")}
@@ -1860,7 +1861,7 @@ function LinksTab({ settings, showToast, reload }: { settings: Settings; showToa
                 checked={previews[kind] === true}
                 onChange={(e) => setPreviews({ ...previews, [kind]: e.target.checked })}
               />
-              {kind}
+              {t.has(`display.${kind}`) ? t(`display.${kind}`) : kind}
             </label>
           ))}
         </div>
@@ -2287,9 +2288,9 @@ function ShortLinksTab({ showToast }: { showToast: ShowToast }) {
           <input className={inputCls} placeholder={t("short.code")} value={draft.code} onChange={(e) => setDraft({ ...draft, code: e.target.value })} />
           <input className={`${inputCls} sm:col-span-2`} placeholder="https://…" value={draft.url} onChange={(e) => setDraft({ ...draft, url: e.target.value })} />
           <select className={inputCls} value={draft.kind} onChange={(e) => setDraft({ ...draft, kind: e.target.value })}>
-            <option value="custom">custom</option>
-            <option value="site">site</option>
-            <option value="official">official</option>
+            <option value="custom">{t("display.custom")}</option>
+            <option value="site">{t("display.site")}</option>
+            <option value="official">{t("display.official")}</option>
           </select>
           <input className={inputCls} placeholder={t("short.note")} value={draft.note} onChange={(e) => setDraft({ ...draft, note: e.target.value })} />
           <Button variant="unstyled" className={btnPrimary} onClick={() => void create()} disabled={busy || !draft.code || !draft.url}>
@@ -2389,8 +2390,8 @@ function QueueTab({ rows, showToast, reload }: { rows: QueueRow[]; showToast: Sh
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex flex-wrap items-center gap-2 text-xs">
               <span className="font-mono font-bold text-slate-900 dark:text-white">{row.sendAt}</span>
-              <span className={`${chip} bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300`}>{row.kind}</span>
-              <span className={`${chip} bg-indigo-50 text-indigo-600 dark:bg-indigo-500/10 dark:text-indigo-300`}>{row.lane}</span>
+              <span className={`${chip} bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300`}>{t.has(`display.${row.kind}`) ? t(`display.${row.kind}`) : row.kind}</span>
+              <span className={`${chip} bg-indigo-50 text-indigo-600 dark:bg-indigo-500/10 dark:text-indigo-300`}>{t.has(`display.${row.lane}`) ? t(`display.${row.lane}`) : row.lane}</span>
               <span
                 className={`${chip} ${
                   row.status === "sent"
@@ -2400,7 +2401,7 @@ function QueueTab({ rows, showToast, reload }: { rows: QueueRow[]; showToast: Sh
                       : "bg-amber-100 text-amber-700 dark:bg-amber-500/15 dark:text-amber-300"
                 }`}
               >
-                {row.status}
+                {t.has(`display.${row.status}`) ? t(`display.${row.status}`) : row.status}
               </span>
               {row.scholarshipId ? <span className="text-slate-500">#{row.scholarshipId}</span> : null}
             </div>
@@ -2464,6 +2465,7 @@ function QueueTab({ rows, showToast, reload }: { rows: QueueRow[]; showToast: Sh
 /* ------------------------------------------------------------------ */
 
 function AuditTab() {
+  const locale = useLocale();
   const t = useTranslations("adminChannel");
   const [rows, setRows] = useState<AuditRow[] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -2492,7 +2494,7 @@ function AuditTab() {
         <tbody>
           {rows.map((row) => (
             <tr key={row.id} className="border-t border-slate-100 dark:border-slate-800">
-              <td className="px-2 py-1 text-slate-500">{new Date(row.createdAt).toLocaleString()}</td>
+              <td className="px-2 py-1 text-slate-500">{displayDate(locale, { dateStyle: "medium", timeStyle: "short" }).format(new Date(row.createdAt))}</td>
               <td className="px-2 py-1">{row.actorProfileId ?? "—"}</td>
               <td className="px-2 py-1 font-semibold">{row.action}</td>
               <td className="px-2 py-1 text-slate-500">
@@ -2534,6 +2536,7 @@ interface PollRow {
 }
 
 function PollsTab({ showToast }: { showToast: ShowToast }) {
+  const locale = useLocale();
   const t = useTranslations("adminChannel");
   const [rows, setRows] = useState<PollRow[] | null>(null);
   const [closing, setClosing] = useState<number | null>(null);
@@ -2590,7 +2593,7 @@ function PollsTab({ showToast }: { showToast: ShowToast }) {
                 <span className={`${chip} bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300`}>{row.pollType}</span>
                 <span>{row.topic ?? "—"}</span>
                 <span>·</span>
-                <span>{new Date(row.openedAt).toLocaleDateString()}</span>
+                <span>{displayDate(locale).format(new Date(row.openedAt))}</span>
                 {!row.deckKnown && (
                   <span className={`${chip} bg-amber-100 text-amber-700`}>
                     <AlertTriangle className="h-3 w-3" /> {t("polls.deckUnknown")}
@@ -2604,7 +2607,7 @@ function PollsTab({ showToast }: { showToast: ShowToast }) {
                   row.status === "open" ? "bg-emerald-100 text-emerald-700" : "bg-slate-100 text-slate-600 dark:bg-slate-800"
                 }`}
               >
-                {row.status}
+                {t.has(`display.${row.status}`) ? t(`display.${row.status}`) : row.status}
               </span>
               <span className="text-xs font-bold text-slate-600 dark:text-slate-300">
                 {row.totalVoters} {t("polls.votes")}
@@ -2780,6 +2783,7 @@ interface StoryRow {
 const emptyStory = { id: 0, title: "", body: "", authorLabel: "", sourceUrl: "", approved: false };
 
 function StoriesTab({ showToast }: { showToast: ShowToast }) {
+  const locale = useLocale();
   const t = useTranslations("adminChannel");
   const [rows, setRows] = useState<StoryRow[] | null>(null);
   const [draft, setDraft] = useState({ ...emptyStory });
@@ -2908,7 +2912,7 @@ function StoriesTab({ showToast }: { showToast: ShowToast }) {
                 <p className="truncate text-sm font-bold text-slate-900 dark:text-white">{row.title}</p>
                 <p className="line-clamp-2 text-sm text-slate-500">{row.body}</p>
                 <p className="mt-0.5 text-sm text-slate-500">
-                  {row.authorLabel ?? "—"} · {new Date(row.createdAt).toLocaleDateString()}
+                  {row.authorLabel ?? "—"} · {displayDate(locale).format(new Date(row.createdAt))}
                 </p>
               </div>
               <div className="flex items-center gap-1">

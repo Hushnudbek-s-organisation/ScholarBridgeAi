@@ -3,7 +3,7 @@ import { useEffect, useState, useRef } from "react";
 import { Button } from "@/components/ui/Button";
 import { interview, items, stages, writingTasks, type Item } from "@/lib/simulation";
 import { Writing } from "./Study";
-import { Status, field, card, grid, useText, useSaved, type Props } from "./common";
+import { examSection, Status, field, card, grid, useText, useSaved, type Props } from "./common";
 type Run = {
   kind: keyof typeof stages;
   step: number;
@@ -16,6 +16,7 @@ type Run = {
   notes: Record<string, { mark: string; text: string }>;
 };
 function Calculator() {
+  const t = useText();
   const [a, A] = useState(""),
     [b, B] = useState(""),
     [op, O] = useState("+");
@@ -23,12 +24,12 @@ function Calculator() {
     op === "+" ? +a + +b : op === "−" ? +a - +b : op === "×" ? +a * +b : op === "÷" ? +a / +b : Math.pow(+a, +b);
   return (
     <details>
-      <summary className="cursor-pointer">± Calculator</summary>
+      <summary className="cursor-pointer">± {t("Kalkulyator", "Calculator", "Калькулятор")}</summary>
       <div className="flex items-center gap-1">
         <input className={field} aria-label="A" type="number" value={a} onChange={(e) => A(e.target.value)} />
         <select
           value={op}
-          aria-label="Operation"
+          aria-label={t("Amal", "Operation", "Действие")}
           onChange={(e) => O(e.target.value)}
           className="sb-field rounded-control border p-2"
         >
@@ -150,7 +151,7 @@ export default function Simulation({ profileId }: Props) {
               <h3 className="text-xl font-bold">{kind === "SAT" ? "Digital SAT" : "IELTS Academic"}</h3>
               {stages[kind].map(([name, min]) => (
                 <p key={name}>
-                  {name} · {min} min
+                  {examSection(name, t)} · {min} {t("daq.", "min", "мин")}
                 </p>
               ))}
               <p>
@@ -160,7 +161,7 @@ export default function Simulation({ profileId }: Props) {
                       "27+27, 22+22. Practice rule: harder second module at 65%.",
                       "27+27, 22+22. Тренировочный порог усложнения 65%.",
                     )
-                  : "40 + 40 · 2 Writing · 3 Speaking"}
+                  : t("40 + 40 · 2 ta yozma topshiriq · 3 ta og‘zaki qism", "40 + 40 · 2 Writing · 3 Speaking", "40 + 40 · 2 письменных задания · 3 части устной речи")}
               </p>
               <a
                 className="block underline"
@@ -210,7 +211,7 @@ export default function Simulation({ profileId }: Props) {
           const max = items(r.kind, i, false).length;
           return max ? (
             <div key={i}>
-              {stages[r.kind][i][0]} · {n}/{max}
+              {examSection(stages[r.kind][i][0], t)} · {n}/{max}
               <progress className="sb-practice-meter w-full" max={max} value={n} />
             </div>
           ) : null;
@@ -219,7 +220,7 @@ export default function Simulation({ profileId }: Props) {
           writingTasks.map((task, i) => (
             <div className={card} key={i}>
               <Button variant="outline" onClick={() => R(i)}>
-                Writing {i + 1} · {t("Tahlil", "Review", "Анализ")}
+                {examSection("Writing", t)} {i + 1} · {t("Tahlil", "Review", "Анализ")}
               </Button>
               {review === i && <Writing prompt={task} essay={r.writing[i]} />}
             </div>
@@ -252,7 +253,7 @@ export default function Simulation({ profileId }: Props) {
     <>
       <div className="flex items-center justify-between gap-3">
         <strong>
-          {name} · {r.step + 1}/{stages[r.kind].length}
+          {examSection(name, t)} · {r.step + 1}/{stages[r.kind].length}
         </strong>
         <b role="timer" className="text-lg tabular-nums">
           {Math.floor(left / 60)}:{String(left % 60).padStart(2, "0")}
@@ -277,7 +278,7 @@ export default function Simulation({ profileId }: Props) {
                         speechSynthesis.speak(a);
                       }}
                     >
-                      ▶ Listening · {1 + Math.floor(r.i / 4)}
+                      ▶ {examSection("Listening", t)} · {1 + Math.floor(r.i / 4)}
                     </Button>
                   ) : (
                     <p>{q.passage}</p>
@@ -372,7 +373,7 @@ export default function Simulation({ profileId }: Props) {
           </Button>
           <select
             className="sb-field rounded-control border p-2"
-            aria-label="Question"
+            aria-label={t("Savol", "Question", "Вопрос")}
             value={r.i}
             onChange={(e) => patch({ i: +e.target.value })}
           >

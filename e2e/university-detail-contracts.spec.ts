@@ -182,19 +182,21 @@ test("first-year scores show verified cohorts and conditional tests in the admis
     await page.goto("/#universities/search");
     await page.locator(`[data-university-id="${f.verifiedUniversityId}"]`).getByRole("button",{name:uz.university.exViewUniversity,exact:true}).click();
     await page.getByRole("tab",{name:uz.university.detailNavigation.admissions,exact:true}).click();
+    const minimum = (score: number) => uz.university.scoreMinimum.replace("{score}", String(score));
+    expect(minimum(7)).toBe("Kamida 7");
     const ielts = page.getByRole("region",{name:"IELTS",exact:true});
-    await expect(ielts.getByText("Minimum 7",{exact:true})).toBeVisible();
+    await expect(ielts.getByText(minimum(7),{exact:true})).toBeVisible();
     await expect(ielts.getByText(/Tavsiya 7[.,]5/)).toBeVisible();
     const toefl = page.getByRole("region",{name:"TOEFL",exact:true});
-    await expect(toefl.getByText("Minimum 5",{exact:true})).toBeVisible();
-    await expect(toefl.getByText("Minimum 90",{exact:true})).toBeVisible();
+    await expect(toefl.getByText(minimum(5),{exact:true})).toBeVisible();
+    await expect(toefl.getByText(minimum(90),{exact:true})).toBeVisible();
     await expect(page.getByRole("region",{name:"ACT",exact:true}).getByText("35 / 36")).toBeVisible();
     await expect(page.getByText(uz.university.firstYearPreparationSubjects)).toBeVisible();
     await page.getByText(uz.university.cohortScoreHistory,{exact:true}).click();
     await expect(page.getByRole("row",{name:/2021/})).toContainText(uz.university.cohortMedianUnavailable);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
     await page.locator("#university-requirement-cycle").selectOption(year);
-    await expect(page.getByRole("region",{name:"IELTS",exact:true}).getByText("Minimum 7",{exact:true})).toHaveCount(0);
+    await expect(page.getByRole("region",{name:"IELTS",exact:true}).getByText(minimum(7),{exact:true})).toHaveCount(0);
     await expect(page.getByRole("region",{name:"ACT",exact:true}).getByText(uz.university.cohortScoreUnavailable)).toBeVisible();
   } finally {
     await db.query("DELETE FROM catalogue_facts WHERE id=ANY($1::uuid[])",[ids]);

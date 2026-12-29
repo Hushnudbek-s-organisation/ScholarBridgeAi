@@ -2,6 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { readFileSync } from "node:fs";
 import { NAV_SECTIONS } from "../src/lib/navSections";
 import en from "../src/i18n/messages/en.json";
+import { ruLegal } from "../src/i18n/legal.ru";
 import { uzLegal } from "../src/i18n/legal.uz";
 
 const fixtures = JSON.parse(readFileSync(process.env.E2E_FIXTURE_FILE!, "utf8")) as {
@@ -38,9 +39,12 @@ for (const locale of ["en", "uz", "ru"] as const) {
       const expectedStatus = route === "/audit-not-a-real-page" ? 404 : 200;
       expect(response?.status(), `${route} should return its intended page/recovery status`).toBe(expectedStatus);
       await expect(page.locator("body")).not.toBeEmpty();
-      if (locale === "uz" && (route === "/privacy" || route === "/terms")) {
+      if (locale !== "en" && (route === "/privacy" || route === "/terms")) {
         const main = page.getByRole("main");
-        const heading = route === "/terms" ? uzLegal.terms.serviceTitle : uzLegal.privacy.dataUseTitle;
+        const legal = locale === "uz" ? uzLegal : ruLegal;
+        const heading = route === "/terms" ? legal.terms.serviceTitle : legal.privacy.dataUseTitle;
+        await expect(main.locator("..")).toHaveAttribute("lang", locale);
+        await expect(main).toContainText(route === "/terms" ? legal.terms.acceptance : legal.privacy.changes);
         await expect(main.getByRole("heading", { name: heading, exact: true })).toBeVisible();
         await expect(main.locator('[lang="en"]')).toHaveCount(0);
       }

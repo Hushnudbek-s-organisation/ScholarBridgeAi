@@ -1,5 +1,6 @@
 "use client";
 
+import { displayDate } from "@/i18n/displayDate";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { Check, Flame, RotateCcw, Snowflake, X } from "lucide-react";
@@ -68,9 +69,9 @@ export function SchollyStreakChip({ profileId }: { profileId: number }) {
   }, [refresh]);
 
   const number = new Intl.NumberFormat(locale);
-  const weekday = new Intl.DateTimeFormat(locale, { weekday: "narrow", timeZone: "UTC" });
-  const dateNumber = new Intl.DateTimeFormat(locale, { day: "numeric", timeZone: "UTC" });
-  const dateLabel = new Intl.DateTimeFormat(locale, { dateStyle: "long", timeZone: "UTC" });
+  const weekday = displayDate(locale, { weekday: "narrow", timeZone: "UTC" });
+  const dateNumber = displayDate(locale, { day: "numeric", timeZone: "UTC" });
+  const dateLabel = displayDate(locale, { dateStyle: "long", timeZone: "UTC" });
 
   return (
     <>

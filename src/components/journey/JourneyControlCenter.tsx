@@ -1,4 +1,5 @@
 "use client";
+import { displayDate } from "@/i18n/displayDate";
 import {AwardCoverageNote} from "@/components/AwardCoverageNote";
 
 /**
@@ -17,7 +18,7 @@ import React, { useCallback, useEffect, useState } from "react";
 import { DashboardOverview } from "./DashboardOverview";
 import { selectDashboardActions } from "@/lib/dashboardActions";
 import { CountryFlag } from "@/components/CountryFlag";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import { getJson, useResource } from "./useResource";
 import { dashboardUrl } from "@/lib/dashboardUrl";
 import { AnimatePresence, m as Motion, useReducedMotion } from "framer-motion";
@@ -267,6 +268,7 @@ export function RecommendedPanel({
   onRefresh?: () => Promise<void>;
 }) {
   const t = useTranslations("journey");
+  const locale = useLocale();
   const awardLabel = useScholarshipAwardLabel();
   const [showAllRecUnis, setShowAllRecUnis] = useState(false);
   const [showAllRecSchols, setShowAllRecSchols] = useState(false);
@@ -443,7 +445,7 @@ export function RecommendedPanel({
                   </div>
                   {s.deadlineDate && (
                     <p className="text-sm text-slate-600 dark:text-slate-300">
-                      {t("ccScholarshipDeadline", { date: new Date(`${s.deadlineDate}T00:00:00`).toLocaleDateString() })}
+                      {t("ccScholarshipDeadline", { date: displayDate(locale).format(new Date(`${s.deadlineDate}T00:00:00`)) })}
                     </p>
                   )}
                   {s.matchReasons.length > 0 && (
@@ -507,7 +509,7 @@ export function RecommendedPanel({
                     {o.title}
                     {o.provider && <span className="text-slate-500"> · {o.provider}</span>}
                     <span className="text-slate-500">
-                      {o.deadlineDate ? ` · ${t("ccScholarshipDeadline", { date: new Date(`${o.deadlineDate}T00:00:00`).toLocaleDateString() })}` : ` · ${t("ccRecNoDeadline")}`}
+                      {o.deadlineDate ? ` · ${t("ccScholarshipDeadline", { date: displayDate(locale).format(new Date(`${o.deadlineDate}T00:00:00`)) })}` : ` · ${t("ccRecNoDeadline")}`}
                     </span>
                   </span>
                   {o.url && (

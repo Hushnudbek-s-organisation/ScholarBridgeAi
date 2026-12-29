@@ -1,7 +1,8 @@
 "use client";
 
+import { displayDate } from "@/i18n/displayDate";
 import React from "react";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import { clickableCardProps } from "@/lib/a11y";
 import {
   Pin,
@@ -55,6 +56,7 @@ export function ForumThreadList({
   onStartThread,
 }: ForumThreadListProps) {
   const t = useTranslations("forum");
+  const locale = useLocale();
 
   const sortOptions: { id: ForumSort; label: string }[] = [
     { id: "latest", label: t("latest") },
@@ -137,7 +139,7 @@ export function ForumThreadList({
                   <ThumbsUp className="h-3.5 w-3.5" /> {thread.likeCount ?? 0}
                 </span>
                 <span className="ml-auto">
-                  {new Date(thread.createdAt).toLocaleDateString()}
+                  {displayDate(locale).format(new Date(thread.createdAt))}
                 </span>
               </div>
             </div>

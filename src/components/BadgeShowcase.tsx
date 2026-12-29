@@ -1,7 +1,8 @@
 "use client";
 
+import { displayDate } from "@/i18n/displayDate";
 import React from "react";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import { Award } from "lucide-react";
 
 export interface UserBadge {
@@ -18,6 +19,7 @@ interface BadgeShowcaseProps {
 
 export function BadgeShowcase({ badges }: BadgeShowcaseProps) {
   const t = useTranslations("rewards");
+  const locale = useLocale();
 
   return (
     <div className="bg-white rounded-overlay border border-slate-200 shadow-xs p-5">
@@ -38,7 +40,7 @@ export function BadgeShowcase({ badges }: BadgeShowcaseProps) {
               <span className="text-3xl mb-1.5">{badge.iconUrl}</span>
               <p className="text-sm font-bold text-slate-800">{badge.name}</p>
               <p className="text-sm text-slate-500 mt-0.5 leading-snug">{badge.description}</p>
-              <p className="text-sm text-slate-500 mt-1 dark:text-slate-400">{new Date(badge.awardedAt).toLocaleDateString()}</p>
+              <p className="text-sm text-slate-500 mt-1 dark:text-slate-400">{displayDate(locale).format(new Date(badge.awardedAt))}</p>
             </div>
           ))}
         </div>

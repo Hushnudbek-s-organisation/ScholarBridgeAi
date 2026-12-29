@@ -1,5 +1,6 @@
 "use client";
 
+import { displayDate } from "@/i18n/displayDate";
 import { useEffect, useMemo, useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { Check, Flame, Info } from "lucide-react";
@@ -69,11 +70,11 @@ export function DailyStreakCard({
 
   // Weekday letter + real date per day, in the reader's own language.
   const dayFormat = useMemo(
-    () => new Intl.DateTimeFormat(locale, { weekday: "narrow", timeZone: "UTC" }),
+    () => displayDate(locale, { weekday: "narrow", timeZone: "UTC" }),
     [locale]
   );
   const dateFormat = useMemo(
-    () => new Intl.DateTimeFormat(locale, { day: "numeric", month: "short", timeZone: "UTC" }),
+    () => displayDate(locale, { day: "numeric", month: "short", timeZone: "UTC" }),
     [locale]
   );
   if (!streak) return null;

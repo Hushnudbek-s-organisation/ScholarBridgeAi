@@ -4,6 +4,7 @@ import { cookies } from "next/headers";
 import { defaultLocale, isLocale, LOCALE_COOKIE } from "@/i18n/config";
 import { messagesFor, publicMessagesFor } from "@/i18n/messages.server";
 import { LocaleProvider } from "@/i18n/LocaleProvider";
+import { ruLegal } from "@/i18n/legal.ru";
 import { uzLegal } from "@/i18n/legal.uz";
 import { PublicCatalogHeader } from "@/components/PublicCatalogHeader";
 
@@ -38,7 +39,7 @@ export async function generateMetadata(): Promise<Metadata> {
 export default async function TermsPage() {
   const locale = await getLocale();
   const copy = localized[locale];
-  const text = locale === "uz" ? uzLegal.terms : undefined;
+  const text = locale === "uz" ? uzLegal.terms : locale === "ru" ? ruLegal.terms : undefined;
   const footer = messagesFor(locale).common.appFooter;
   return (
     <LocaleProvider initialLocale={locale} initialMessages={publicMessagesFor(locale)}>
@@ -49,12 +50,12 @@ export default async function TermsPage() {
           <p>{copy.summary}</p>
         </div>
       </section>}
-      <div lang={locale === "uz" ? "uz" : "en"} className="min-h-screen bg-slate-50 font-sans dark:bg-slate-950">
-      <main className="max-w-4xl mx-auto px-4 sm:px-6 py-10">
+      <div lang={locale} className="min-h-screen bg-slate-50 font-sans dark:bg-slate-950">
+      <main className="max-w-4xl mx-auto [overflow-wrap:anywhere] px-4 sm:px-6 py-10">
         <div className="bg-white rounded-overlay border border-slate-200 shadow-sm p-6 sm:p-10">
           {locale === "en"
             ? <h1 className="text-2xl font-extrabold text-slate-900 sm:text-3xl">Terms of Service</h1>
-            : <h2 className="text-xl font-extrabold text-slate-900">{locale === "uz" ? "Foydalanish shartlarining to‘liq matni" : "Terms of Service · English"}</h2>}
+            : <h2 className="text-xl font-extrabold text-slate-900">{locale === "uz" ? "Foydalanish shartlarining to‘liq matni" : "Полный текст условий использования"}</h2>}
           <p className="mt-2 text-sm text-slate-500">{text?.lastUpdated ?? "Last updated:"} <time dateTime="2026-11-04">{text?.updatedDate ?? "November 4, 2026"}</time> {text?.effective ?? "• Effective for all users of ScholarBridgeAI"}</p>
 
           <div className="mt-8 space-y-8 text-sm text-slate-700 leading-relaxed">
@@ -134,7 +135,7 @@ export default async function TermsPage() {
                 {text?.disclaimerScope ?? "Profile-to-catalogue fit scores, eligibility indicators, and AI-drafted SOP content are"} <strong>{text?.disclaimerEmphasis ?? "guidance only"}</strong>{text?.disclaimerDecision ?? ". They are not admission probabilities, guarantees, or official decisions. Admissions decisions are made solely by universities and scholarship committees based on their own criteria, which can change at any time."}
               </p>
               <p className="mt-2">
-                {text?.sourcesIntro ?? "We source university and scholarship information from official pages where possible and link each result to its origin via our"} <em>sources</em> {text?.sourcesVerification ?? "tables, showing a \"Source\" link and \"Last verified\" date on each card. If no verified source is linked yet, we display \"Source: pending verification\". Always confirm critical details (deadlines, tuition, requirements) on the official university or scholarship website before applying."}
+                {text?.sourcesIntro ?? "We source university and scholarship information from official pages where possible and link each result to its origin via our"} <em>{locale === "ru" ? "источников" : locale === "uz" ? "manbalar" : "sources"}</em>{locale === "ru" ? "" : " "}{text?.sourcesVerification ?? "tables, showing a \"Source\" link and \"Last verified\" date on each card. If no verified source is linked yet, we display \"Source: pending verification\". Always confirm critical details (deadlines, tuition, requirements) on the official university or scholarship website before applying."}
               </p>
             </section>
 

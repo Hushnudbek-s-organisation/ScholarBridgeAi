@@ -1,5 +1,6 @@
 "use client";
 
+import { displayDate } from "@/i18n/displayDate";
 import {PanelDialog} from "./ui/PanelDialog";
 import { useEffect, useState } from "react";
 import { useLocale } from "next-intl";
@@ -28,6 +29,7 @@ async function api(query = "", body?: unknown, signal?: AbortSignal) {
 }
 
 function Results({ rows, owner, scoped = false }: {owner:number; rows: MockResult[]; scoped?: boolean }) {
+  const locale = useLocale();
   const t = useCopy();
   const [exam, setExam] = useState("");
   const selected = rows.some(row => row.exam === exam) ? exam : rows[0]?.exam;
@@ -51,7 +53,7 @@ function Results({ rows, owner, scoped = false }: {owner:number; rows: MockResul
           <rect width="32" height="100" rx="7" fill="currentColor" opacity=".12" />
           <rect width="32" y={100-score(row)} height={score(row)} rx="6" fill="currentColor" />
         </svg>
-        <time dateTime={row.date}>{new Date(row.date).toLocaleDateString(undefined,{ month:"numeric",day:"numeric" })}</time>
+        <time dateTime={row.date}>{displayDate(locale, { month: "short", day: "numeric" }).format(new Date(row.date))}</time>
       </li>)}
     </ol>}
     <p className="mt-2">{latest.missed.length ? t("Takrorlang","Review","Повторите") + " · " + latest.missed.join(", ") : t("Hammasi to‘g‘ri","All correct","Всё верно")}</p>
@@ -71,8 +73,8 @@ function QuestionBank({exam,add}:{exam:string;add:(q:MockQuestion[])=>void}){
  }catch{M(t("Yuklanmadi","Unavailable","Недоступно"))}}
  return <details><summary className="cursor-pointer font-semibold">{t("Savollar bankidan tuzish","Build from question bank","Собрать из банка вопросов")} · {exam}</summary><div className="my-3 grid gap-2 sm:grid-cols-3">
  <input className={field} placeholder={t("Bo‘lim","Section","Раздел")} value={section} onChange={e=>S(e.target.value)}/>
- <select aria-label="Level" className={field} value={level} onChange={e=>L(+e.target.value)}><option value="0">{t("Barcha darajalar","Any level","Все уровни")}</option>{[1,2,3].map(l=><option key={l}>{l}</option>)}</select>
- <input className={field} type="number" aria-label="Count" min={1} max={150} value={n} onChange={e=>N(+e.target.value)}/></div><Button variant="outline" type="button" disabled={!Number.isInteger(n)||n<1||n>150} onClick={build}>{t("Qo‘shish","Append","Добавить")}</Button> {message}</details>
+ <select aria-label={t("Daraja","Level","Уровень")} className={field} value={level} onChange={e=>L(+e.target.value)}><option value="0">{t("Barcha darajalar","Any level","Все уровни")}</option>{[1,2,3].map(l=><option key={l}>{l}</option>)}</select>
+ <input className={field} type="number" aria-label={t("Savollar soni","Question count","Количество вопросов")} min={1} max={150} value={n} onChange={e=>N(+e.target.value)}/></div><Button variant="outline" type="button" disabled={!Number.isInteger(n)||n<1||n>150} onClick={build}>{t("Qo‘shish","Append","Добавить")}</Button> {message}</details>
 }
 function Composer({ save, busy }: { save: (body: unknown) => Promise<boolean>; busy: boolean }) {
   const t = useCopy();

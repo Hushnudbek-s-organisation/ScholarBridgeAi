@@ -1,3 +1,4 @@
+import { uzMonths as UZ_MONTHS, uzWeekdays as UZ_WEEKDAYS } from "@/i18n/displayDate";
 import { useEffect, useMemo, useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { isLocale, type Locale } from "@/i18n/config";
@@ -102,9 +103,6 @@ export function useLocalDates(items: DeadlineItem[], today: string) {
       : item);
   }, [items, today]);
 }
-
-const UZ_MONTHS = ["Yanvar","Fevral","Mart","Aprel","May","Iyun","Iyul","Avgust","Sentabr","Oktabr","Noyabr","Dekabr"];
-const UZ_WEEKDAYS = ["Du","Se","Cho","Pa","Ju","Sha","Yak"];
 
 function createDateLabels(locale: string) {
   // Uzbek already has local month and weekday names. Building Intl formatters

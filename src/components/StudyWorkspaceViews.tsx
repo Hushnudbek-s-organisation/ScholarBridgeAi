@@ -1,5 +1,6 @@
 "use client";
 
+import { displayDate } from "@/i18n/displayDate";
 import { useEffect, useState } from "react";
 import { ChevronLeft, ChevronRight, Folder, Pause, Play, RotateCcw, Timer } from "lucide-react";
 import { Button } from "@/components/ui/Button";
@@ -55,9 +56,9 @@ export function StudyCalendar({ rows, labels, selected, open, daily, onDaily, lo
   const offset = (first.getDay() + 6) % 7;
   const today = dateKey(new Date());
   const active = dateKey(date);
-  const monthTitle = new Intl.DateTimeFormat(locale, { month: "long", year: "numeric" }).format(first);
-  const dayTitle = new Intl.DateTimeFormat(locale, { dateStyle: "full" });
-  const weekdays = new Intl.DateTimeFormat(locale, { weekday: "short" });
+  const monthTitle = displayDate(locale, { month: "long", year: "numeric" }).format(first);
+  const dayTitle = displayDate(locale, { dateStyle: "full" });
+  const weekdays = displayDate(locale, { weekday: "short" });
   const events = new Map<string, WorkspaceRow[]>();
   for (const row of rows) {
     if (isStudyDate(row.date)) events.set(row.date, [...(events.get(row.date) ?? []), row]);

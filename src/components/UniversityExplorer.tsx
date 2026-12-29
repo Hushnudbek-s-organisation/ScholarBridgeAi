@@ -1,4 +1,5 @@
 "use client";
+import { displayDate } from "@/i18n/displayDate";
 import {EvidenceNote} from "./EvidenceNote";
 import type {ResolvedAcademicDecisionInput} from "@/lib/academicDecision";
 
@@ -1240,7 +1241,7 @@ export function UniversityExplorer({
                       <div>
                         <dt>{t("exPublishedDeadline")}</dt>
                         <dd>{deadline ? <a href={deadline.sourceUrl} target="_blank" rel="noopener noreferrer">
-                          {new Intl.DateTimeFormat(locale, {dateStyle:"medium",timeZone:"UTC"}).format(new Date(deadline.date+"T12:00:00Z"))}
+                          {displayDate(locale, {dateStyle:"medium",timeZone:"UTC"}).format(new Date(deadline.date+"T12:00:00Z"))}
                         </a> : t("notSpecified")}</dd>
                       </div>
                     </dl>
@@ -1319,7 +1320,7 @@ export function UniversityExplorer({
                           <div className="min-w-0">
                             <small className="block text-xs font-medium">{t("exPublishedDeadline")}</small>
                             <a href={uni.cardSummary.deadline.sourceUrl} target="_blank" rel="noopener noreferrer" className="block break-words font-bold text-ink-heading hover:underline">
-                              {new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeZone: "UTC" }).format(new Date(uni.cardSummary.deadline.date + "T12:00:00Z"))}
+                              {displayDate(locale, { dateStyle: "medium", timeZone: "UTC" }).format(new Date(uni.cardSummary.deadline.date + "T12:00:00Z"))}
                             </a>
                             <small className="line-clamp-2 break-words text-xs">{uni.cardSummary.deadline.category}{uni.cardSummary.deadline.programmeName
                               ? " · " + uni.cardSummary.deadline.programmeName : ""}</small>

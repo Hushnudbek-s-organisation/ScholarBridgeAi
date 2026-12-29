@@ -222,7 +222,7 @@
     "tabScholarships": "Стипендии",
     "tabApps": "Заявки",
     "tabAutopilot": "Автопилот",
-    "tabChat": "AI-чат",
+    "tabChat": "Чат с ИИ",
     "addShort": "Добавить",
     "notifications": "Настройки",
     "recommend": "Подбор программ",
@@ -720,7 +720,7 @@
     "runAudit": "Запустить ИИ-аудит",
     "sopToolCta": "Открыть SOP-студию",
     "sopToolText": "Создайте SOP под конкретный университет с учётом вашего GPA, исследований и карьерных целей за несколько секунд.",
-    "sopToolTitle": "Генератор Statement of Purpose",
+    "sopToolTitle": "Подготовить мотивационное письмо",
     "statMilestones": "Ожидающие этапы",
     "statMilestonesSub": "Задачи по заявкам в ожидании",
     "statScholarships": "Отслеживаемые стипендии",
@@ -759,7 +759,7 @@
     "actionProfile": "Редактировать профиль",
     "actionTracker": "Заявки",
     "actionGrants": "Гранты",
-    "stageNotCompleted": "Текущий этап не означает «завершено»; «Принят» показывается только после подтверждения."
+    "stageNotCompleted": "Текущий этап может быть ещё в работе. Статус «Зачислен» появляется только после подтверждения."
   },
   "strength": {
     "title": "Заполненность профиля данными",
@@ -3082,9 +3082,9 @@
       "apCourses": "Предметы AP",
       "apPlaceholder": "Calculus AB, Physics C",
       "ibCourses": "Предметы IB",
-      "ibPlaceholder": "Math HL, English HL",
+      "ibPlaceholder": "Математика HL, английский язык HL",
       "aLevelSubjects": "Предметы A-Level",
-      "aLevelPlaceholder": "Maths, Physics",
+      "aLevelPlaceholder": "Математика, физика",
       "budgetFinancialAid": "Бюджет и финансовая помощь",
       "annualBudget": "Годовой лимит бюджета (обучение + проживание)",
       "needScholarship": "Нужна полная или частичная стипендия",

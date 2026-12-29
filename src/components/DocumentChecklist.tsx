@@ -1,5 +1,6 @@
 "use client";
 
+import { displayDate } from "@/i18n/displayDate";
 import React, { useCallback, useEffect, useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import {
@@ -379,7 +380,7 @@ export function DocumentChecklist({ profileId }: DocumentChecklistProps) {
                         </p>
                         <p className="text-sm text-slate-500 dark:text-slate-400">
                           {t(d.isRequired ? "required" : "optional")}
-                          {d.deadlineDate ? ` · ${t("due", { date: new Date(d.deadlineDate).toLocaleDateString() })}` : ""}
+                          {d.deadlineDate ? ` · ${t("due", { date: displayDate(locale, { dateStyle: "medium", timeZone: "UTC" }).format(new Date(d.deadlineDate)) })}` : ""}
                           {d.status === "expired" || d.status === "rejected" || d.status === "needs_review" ? (
                             <span className="ml-1 font-bold text-rose-700 dark:text-rose-300">
                               · {t(d.status === "needs_review" ? "statusNeedsReview" : d.status === "expired" ? "statusExpired" : "statusRejected")}

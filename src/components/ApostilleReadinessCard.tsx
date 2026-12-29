@@ -23,6 +23,7 @@
  * URL attached. Nothing here is estimated by a model, and where a country
  * publishes no figure the card says so instead of guessing (spec §14).
  */
+import { displayDate } from "@/i18n/displayDate";
 import React from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { localizeCountry } from "@/lib/catalogLocalizer";
@@ -146,7 +147,7 @@ export function ApostilleReadinessCard({
     const date = new Date(`${value}T00:00:00Z`);
     return Number.isNaN(date.getTime())
       ? value
-      : date.toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric", timeZone: "UTC" });
+      : displayDate(locale, { dateStyle: "medium", timeZone: "UTC" }).format(date);
   };
 
   const isUk = countriesMatch((country ?? "").trim(), "United Kingdom");

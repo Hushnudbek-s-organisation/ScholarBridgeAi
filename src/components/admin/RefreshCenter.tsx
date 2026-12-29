@@ -1,8 +1,9 @@
 "use client";
 
+import { displayDate } from "@/i18n/displayDate";
 import {Quality} from "./Quality";
 import React, { useCallback, useEffect, useState } from "react";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import { RefreshCw, Loader2, History, ShieldCheck, CalendarClock, CheckCircle2, XCircle } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 
@@ -65,6 +66,7 @@ const jobStarted = (j: JobRow) => j.started_at ?? j.startedAt ?? j.created_at ??
 
 export function RefreshCenter({ adminProfileId }: RefreshCenterProps) {
   const t = useTranslations("adminRefresh");
+  const locale = useLocale();
   const [jobs, setJobs] = useState<JobRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [running, setRunning] = useState(false);
@@ -311,7 +313,7 @@ export function RefreshCenter({ adminProfileId }: RefreshCenterProps) {
                 {jobs.map((j) => (
                   <tr key={j.id} className="border-b border-slate-100 last:border-0">
                     <td className="px-3 py-2.5 text-slate-500 whitespace-nowrap">
-                      {jobStarted(j) ? new Date(jobStarted(j)).toLocaleString() : "—"}
+                      {jobStarted(j) ? displayDate(locale, { dateStyle: "medium", timeStyle: "short" }).format(new Date(jobStarted(j))) : "—"}
                     </td>
                     <td className="px-3 py-2.5 font-bold text-slate-700">{jobType(j)}</td>
                     <td className="px-3 py-2.5">

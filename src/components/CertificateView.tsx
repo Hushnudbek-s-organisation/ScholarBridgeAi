@@ -1,7 +1,8 @@
 "use client";
 
+import { displayDate } from "@/i18n/displayDate";
 import React from "react";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import { Printer, Award } from "lucide-react";
 import { AppNote } from "@/components/AppNote";
 import { Button } from "@/components/ui/Button";
@@ -21,8 +22,9 @@ interface CertificateViewProps {
 
 export function CertificateView({ certificate, profileName }: CertificateViewProps) {
   const t = useTranslations("courses");
+  const locale = useLocale();
   const holder = certificate.profileName || profileName;
-  const issuedDate = new Date(certificate.issuedAt).toLocaleDateString();
+  const issuedDate = displayDate(locale).format(new Date(certificate.issuedAt));
 
   return (
     <div className="space-y-4">

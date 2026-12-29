@@ -1,5 +1,7 @@
 "use client";
 
+import { useLocale } from "next-intl";
+import { displayDate } from "@/i18n/displayDate";
 import { useAdminText } from "@/i18n/useAdminText";
 
 import React, { useEffect, useState } from "react";
@@ -28,6 +30,7 @@ interface ReportRow {
  * delete the reported content directly.
  */
 export function ReportsManager({ adminProfileId }: ReportsManagerProps) {
+  const locale = useLocale();
   const copy = useAdminText();
   const [reports, setReports] = useState<ReportRow[]>([]);
   const [loading, setLoading] = useState(true);
@@ -181,7 +184,7 @@ export function ReportsManager({ adminProfileId }: ReportsManagerProps) {
                     {r.targetType === "thread" ? copy("Thread") : copy("Reply")} #{r.targetId}
                   </span>
                   <span>{copy("· by")} {r.reporterName || `#${r.reporterId}`}</span>
-                  <span>· {new Date(r.createdAt).toLocaleString()}</span>
+                  <span>· {displayDate(locale, { dateStyle: "medium", timeStyle: "short" }).format(new Date(r.createdAt))}</span>
                 </div>
               </div>
               <p className="text-sm text-slate-700 mt-2 bg-rose-50/60 border border-rose-100 rounded-control px-3 py-2">

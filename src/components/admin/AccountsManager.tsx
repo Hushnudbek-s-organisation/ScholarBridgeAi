@@ -23,9 +23,10 @@
  * "incorrect password": a missing password, an unverifiable old hash, a rate
  * limit and a genuine typo need four different next steps.
  */
+import { displayDate } from "@/i18n/displayDate";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { Button } from "@/components/ui/Button";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import {
   AlertTriangle,
   Copy,
@@ -90,6 +91,7 @@ interface AccountsManagerProps {
 
 export function AccountsManager({ onOpenProfileEditor }: AccountsManagerProps = {}) {
   const t = useTranslations("adminAccounts");
+  const locale = useLocale();
   const [q, setQ] = useState("");
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [viewer, setViewer] = useState<Viewer | null>(null);
@@ -156,8 +158,8 @@ export function AccountsManager({ onOpenProfileEditor }: AccountsManagerProps = 
   }, [q, load]);
 
   const when = useMemo(
-    () => (iso: string | null) => (iso ? new Date(iso).toLocaleString() : t("unknown")),
-    [t]
+    () => (iso: string | null) => (iso ? displayDate(locale, { dateStyle: "medium", timeStyle: "short" }).format(new Date(iso)) : t("unknown")),
+    [t, locale]
   );
 
   const post = async (path: string, body: Record<string, unknown>) => {

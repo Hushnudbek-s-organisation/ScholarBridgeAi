@@ -1,5 +1,6 @@
 "use client";
 
+import { displayDate } from "@/i18n/displayDate";
 import React, { useEffect, useState, useRef, useCallback, useId } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { Bell, ChevronRight, Loader2, Settings2 } from "lucide-react";
@@ -202,7 +203,7 @@ function Inbox({ profileId, placement = "down" }: NotificationBellProps) {
   }
   const priority=(n:NotificationItem)=>Number(!n.isRead)*2+Number(/urgent|deadline|security|payment|due/i.test(n.type));
   const grouped=[...groups.values()].sort((a,b)=>priority(b)-priority(a)||b.createdAt.localeCompare(a.createdAt));
-  const dateFormat = open ? new Intl.DateTimeFormat(locale === "uz" ? "uz-Latn-UZ" : locale,
+  const dateFormat = open ? displayDate(locale,
     { year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" }) : null;
 
   return (

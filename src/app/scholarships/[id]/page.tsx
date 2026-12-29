@@ -1,3 +1,4 @@
+import { displayDate } from "@/i18n/displayDate";
 import { catalogueLanguage } from "@/lib/catalogueTranslation.server";
 import { postgresId } from "@/lib/pagination";
 import { PublicStructuredData } from "@/components/PublicStructuredData";
@@ -81,7 +82,7 @@ function formatDate(value: string | Date | null | undefined, locale: Locale): st
   if (!value) return null;
   const parsed = value instanceof Date ? value : new Date(`${value}T12:00:00Z`);
   if (!Number.isFinite(parsed.getTime())) return typeof value === "string" ? value : null;
-  return new Intl.DateTimeFormat(locale, { dateStyle: "long", timeZone: "UTC" }).format(parsed);
+  return displayDate(locale, { dateStyle: "long", timeZone: "UTC" }).format(parsed);
 }
 
 const scholarshipBundleForRequest = cache(() => getCachedScholarshipsBundle().catch(() => null));

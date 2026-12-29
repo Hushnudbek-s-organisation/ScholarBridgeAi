@@ -1,7 +1,8 @@
 "use client";
 
+import { displayDate } from "@/i18n/displayDate";
 import React, { useMemo, useState } from "react";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import {
   ArrowLeft,
   Pin,
@@ -84,6 +85,7 @@ export function ForumThreadView({
   onDeleteThread,
 }: ForumThreadViewProps) {
   const t = useTranslations("forum");
+  const locale = useLocale();
   const tree = useMemo(() => buildTree(replies), [replies]);
 
   const [replyText, setReplyText] = useState("");
@@ -112,7 +114,7 @@ export function ForumThreadView({
         <div className="flex items-center gap-2 text-xs text-slate-500">
           <span className="font-bold text-slate-700">👤 {reply.authorName || "Student"}</span>
           <span>•</span>
-          <span>{new Date(reply.createdAt).toLocaleString()}</span>
+          <span>{displayDate(locale, { dateStyle: "medium", timeStyle: "short" }).format(new Date(reply.createdAt))}</span>
         </div>
         <div className="flex items-center gap-1">
           <Button variant="unstyled"
@@ -186,7 +188,7 @@ export function ForumThreadView({
           <span className="font-semibold text-slate-600">👤 {thread.authorName || "Student"}</span>
           <span className="inline-flex items-center gap-1"><Eye className="h-3.5 w-3.5" /> {thread.viewCount}</span>
           <span className="inline-flex items-center gap-1"><ThumbsUp className="h-3.5 w-3.5" /> {thread.likeCount ?? 0}</span>
-          <span>{new Date(thread.createdAt).toLocaleString()}</span>
+          <span>{displayDate(locale, { dateStyle: "medium", timeStyle: "short" }).format(new Date(thread.createdAt))}</span>
         </div>
 
         <p className="text-sm text-slate-700 mt-4 whitespace-pre-wrap leading-relaxed">{thread.body}</p>

@@ -90,7 +90,7 @@ export function AppErrorFallback({
           </summary>
           <p className="mt-2 break-words text-sm text-slate-500 dark:text-slate-400">{error.message}</p>
           {error.digest ? (
-            <p className="mt-1 break-all text-sm text-slate-500 dark:text-slate-500">ref: {error.digest}</p>
+            <p className="mt-1 break-all text-sm text-slate-500 dark:text-slate-500">{locale === "uz" ? "Xato kodi" : locale === "ru" ? "Код ошибки" : "Error ID"} · {error.digest}</p>
           ) : null}
         </details>
       ) : null}
