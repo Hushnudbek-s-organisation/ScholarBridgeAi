@@ -37,7 +37,13 @@ test("direct onboarding keeps the localized first step without the entire dictio
     const html = await response!.text();
     expect(html).toContain(messages.careerDiscovery.pathSubtitle);
     expect(Buffer.byteLength(html)).toBeLessThan(250_000);
-    await expect(page.locator("#onboarding-path-subtitle")).toHaveText(messages.careerDiscovery.pathSubtitle);
+    // Streaming can briefly expose both the hidden server fragment and its
+    // replacement. Check the server copy, then the single interactive form.
+    expect(html.match(/id="onboarding-path-subtitle"/g)).toHaveLength(1);
+    const destination = page.locator('form[aria-busy="false"] #onboarding-path-subtitle');
+    await expect(destination).toBeVisible();
+    await expect(page.locator("#onboarding-path-subtitle")).toHaveCount(1);
+    await expect(destination).toHaveText(messages.careerDiscovery.pathSubtitle);
     await expect(page.getByRole("radio")).toHaveCount(3);
   }
 });
