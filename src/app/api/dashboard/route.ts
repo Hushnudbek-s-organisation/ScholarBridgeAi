@@ -1,3 +1,4 @@
+import { catalogueLanguage } from "@/lib/catalogueTranslation.server";
 import { scholarshipAcceptsApplications, scholarshipBrowsingWindow } from "@/lib/scholarshipBrowsing";
 import { scholarshipAssessment } from "@/lib/scholarshipAssessment";
 import { hasUniversityMatchEvidence } from "@/lib/matching";
@@ -897,6 +898,7 @@ async function recommendedFor(
   // Opportunities: level + field are profile facts, so use them. A row whose
   // field list is ["All"] or whose level is "any" is open to this student.
   const oppRows = await db.select().from(opportunities).limit(200);
+  const publishedIds = new Set(oppRows.filter(o => o.isVerified).map(o => o.id));
   const opportunitiesOut = oppRows
     .filter((o) => opportunityLevelMatches(o.level, degreeLevel))
     .filter((o) => opportunityFieldMatches(o.fields, major))
@@ -923,15 +925,19 @@ async function recommendedFor(
       inPreferredCountry: countries.some((c) => countriesMatch(o.country, c)),
     }));
 
+  const language = await catalogueLanguage(locale, {
+    schoolCard: universitiesOut,
+    awardCard: relevantScholarships,
+    opportunity: opportunitiesOut.filter(o => publishedIds.has(o.id)),
+  });
   return {
     /** False = nothing here is personalised yet (empty profile). */
     personalised: hasBasis,
     basis,
     missing,
-    // Rows leave the API in the student's language (en = source values).
-    universities: universitiesOut.map((u) => localizeUniversityRow(u, locale)),
-    scholarships: relevantScholarships.map((s) => localizeScholarshipRow(s, locale)),
-    opportunities: opportunitiesOut.map((o) => localizeOpportunityRow(o, locale)),
+    universities: universitiesOut.map(u => language.fields("schoolCard", u, localizeUniversityRow(u, locale))),
+    scholarships: relevantScholarships.map(s => language.fields("awardCard", s, localizeScholarshipRow(s, locale))),
+    opportunities: opportunitiesOut.map(o => language.fields("opportunity", o, localizeOpportunityRow(o, locale))),
   };
 }
 

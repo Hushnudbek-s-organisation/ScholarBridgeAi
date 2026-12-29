@@ -18,6 +18,7 @@ import { ArrowLeft, ArrowRight, GraduationCap, Mic, Search, Timer } from "lucide
 import { CAREER_PATHS } from "@/lib/journey/careers";
 import { CareerDiscoveryFlow } from "@/components/journey/CareerDiscoveryFlow";
 import { Empty, Field, JourneyCard, Loading, Pill, ProgressBar, inputClass } from "@/components/ui/journey";
+import { CatalogueOriginal } from "@/components/SourceLanguageProse";
 import { useLocaleContext } from "@/i18n/LocaleProvider";
 import { AppNote } from "@/components/AppNote";
 import { ApostilleReadinessCard } from "@/components/ApostilleReadinessCard";
@@ -337,7 +338,7 @@ export function VisaCenterPanel({
         // bare `finally`) is what keeps a dropped network from surfacing as an
         // unhandled rejection in this panel.
         const [reqs, hist] = await Promise.all([
-          cachedFetchJson<any>("/api/visa/requirements?country=" + encodeURIComponent(country), "Could not load visa requirements"),
+          cachedFetchJson<any>("/api/visa/requirements?country=" + encodeURIComponent(country) + "&locale=" + locale, "Could not load visa requirements"),
           cachedFetchJson<any>(`/api/visa/history?profileId=${profileId}`, "Could not load your practice history"),
         ]);
         if (!live) return;
@@ -354,7 +355,7 @@ export function VisaCenterPanel({
     return () => {
       live = false;
     };
-  }, [country, profileId]);
+  }, [country, profileId, locale]);
 
   return (
     <div className="space-y-4">
@@ -386,10 +387,11 @@ export function VisaCenterPanel({
           <details>
             <summary className="cursor-pointer text-sm font-semibold">{t("vcPracticeCount", { count: data.practice.length })}</summary>
             <ul className="mt-3 space-y-3">
-              {data.practice.map((row: { id: number; title: string; instructions: string | null }) => (
+              {data.practice.map((row: { id: number; title: string; instructions: string | null; originalTitle?: string; originalInstructions?: string }) => (
                 <li key={row.id} className="rounded-control border border-amber-200 p-3 dark:border-amber-800">
                   <h4 className="text-sm font-semibold">{row.title}</h4>
                   <p className="mt-1 whitespace-pre-line text-sm text-slate-600 dark:text-slate-300">{row.instructions}</p>
+                <CatalogueOriginal locale={locale} values={[row.originalTitle, row.originalInstructions]} />
                 </li>
               ))}
             </ul>
@@ -427,6 +429,7 @@ export function VisaCenterPanel({
                   {r.isRequired ? <Pill tone="warn">{t("vcRequired")}</Pill> : <Pill tone="slate">{t("vcCheckApplicability")}</Pill>}
                 </div>
                 {r.instructions && <p className="mt-1 text-sm text-slate-600 dark:text-slate-300">{r.instructions}</p>}
+                    <CatalogueOriginal locale={locale} values={[r.originalTitle, r.originalInstructions]} />
                 {r.sourceUrl ? (
                   <a
                     href={r.sourceUrl}

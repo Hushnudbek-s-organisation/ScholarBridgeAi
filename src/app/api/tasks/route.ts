@@ -1,12 +1,12 @@
 import { NextResponse } from "next/server";
 import { requireProfileAccess, requireRowAccess } from "@/lib/auth";
 import { db } from "@/db";
-import { applicationTasks, universities } from "@/db/schema";
+import { applicationTasks, universities, savedScholarships, scholarships } from "@/db/schema";
 import { eq } from "drizzle-orm";
 import { clampString, positiveInt, readJsonBody } from "@/lib/request";
 import { localeFromRequest } from "@/lib/engineText";
 import { calendarDate } from "@/lib/examRecords";
-import { localizeTaskRow } from "@/lib/catalogLocalizer";
+import { roadmapLanguage } from "@/lib/roadmapLanguage.server";
 
 /**
  * Application tasks — basic roadmap is FREE (the "start from zero" promise).
@@ -57,7 +57,15 @@ export async function GET(req: Request) {
     // Localize seeded demo-task titles/categories for the caller's language;
     // user-created tasks are personal notes and pass through verbatim.
     const locale = localeFromRequest(req);
-    return NextResponse.json({ tasks: tasks.map((task) => ({ ...localizeTaskRow(task, locale), categoryKey: task.category })) });
+    const needsAwards = locale !== "en" && tasks.some(task =>
+      (task.category === "Scholarship Application" || task.category === "Document Prep") && task.title.startsWith("Prepare "));
+    const awards = needsAwards ? await db.select({
+      title: scholarships.title, provider: scholarships.provider, requiredDocuments: scholarships.requiredDocuments, isActive: scholarships.isActive,
+    }).from(savedScholarships)
+      .innerJoin(scholarships, eq(savedScholarships.scholarshipId, scholarships.id))
+      .where(eq(savedScholarships.profileId, profileId)) : [];
+    const language = await roadmapLanguage(locale, awards);
+    return NextResponse.json({ tasks: tasks.map((task) => ({ ...language.task(task), categoryKey: task.category })) });
   } catch (error) {
     console.error("GET /api/tasks error:", error);
     return NextResponse.json({ error: "Failed to fetch application tasks" }, { status: 500 });

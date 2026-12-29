@@ -1,20 +1,8 @@
 import { Languages } from "lucide-react";
 
-/**
- * Renders database prose on a uzbek/russian page.
- *
- * The catalogue stores 547 awards' descriptions, requirements and coverage
- * text in English — ~3000 strings, 446 of them distinct. A deterministic
- * dictionary cannot translate that and machine translation is not used here,
- * so the product rule is: the text stays where it is, with an explicit
- * "source language: English" label above it. A student never mistakes English
- * for a broken translation, and no information is silently dropped.
- *
- * A string that WAS translated deterministically (test scores, the common
- * coverage phrasings) passes `showLabel={false}` and renders as ordinary
- * localized copy. The `lang` attribute marks the source-language case for
- * screen readers.
- */
+import type { Locale } from "@/i18n/config";
+
+/** The original stays readable if a complete translation is unavailable. */
 interface SourceLanguageProseProps {
   text: string;
   showLabel: boolean;
@@ -47,4 +35,26 @@ export function SourceLanguageProse({
       </p>
     </div>
   );
+}
+
+const translationCopy = {
+  en: { summary: "Automatic translation · Show original", note: "Check the original text before applying." },
+  uz: { summary: "Avtomatik tarjima · Asl matnni ko‘rish", note: "Ariza topshirishdan oldin asl matnni tekshiring." },
+  ru: { summary: "Автоматический перевод · Показать оригинал", note: "Перед подачей заявки сверьтесь с оригиналом." },
+} as const;
+
+export function CatalogueOriginal({ locale, values }: {
+  locale: Locale;
+  values: (string | null | undefined)[];
+}) {
+  const texts = [...new Set(values.filter((v): v is string => !!v?.trim()))];
+  if (!texts.length) return null;
+  return <details className="mt-3 rounded-surface border border-slate-200 px-3 py-1 text-sm text-slate-600 dark:border-slate-700 dark:text-slate-300">
+    <summary className="cursor-pointer py-2 font-medium text-blue-700 dark:text-blue-300">
+      <Languages className="me-1.5 inline size-4" aria-hidden />
+      {translationCopy[locale].summary}
+    </summary>
+    <p className="mb-2 text-sm">{translationCopy[locale].note}</p>
+    {texts.map((text, i) => <p className="mb-2 whitespace-pre-line break-words leading-relaxed" key={i} dir="auto">{text}</p>)}
+  </details>;
 }

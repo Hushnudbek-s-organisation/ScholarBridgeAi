@@ -22,7 +22,8 @@ import { hasUndergraduateAdmission, undergraduateTestApplies } from "@/lib/degre
 import { authenticate } from "@/lib/auth";
 import { calculateUniversityMatch, type MatchBreakdown } from "@/lib/matching";
 import { localeFromRequest, translateReasons } from "@/lib/engineText";
-import { localizeDetailPayload, localizeHighlights, localizeUniversityDescription } from "@/lib/catalogLocalizer";
+import { translatedDetail } from "@/lib/catalogueTranslation.server";
+import { localizeHighlights, localizeUniversityDescription } from "@/lib/catalogLocalizer";
 import { toMatchProfileWithActivities, chancingProfileWithActivities, toUniversityData } from "@/lib/profileMapping";
 import { universityProgrammeDiscovery } from "@/lib/universityProgrammeDiscovery";
 import { assessCatalogueProgramme } from "@/lib/assessment/adapters";
@@ -357,7 +358,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
     if (cachedBase) {
       // Localize the OUTGOING copy — the cache keeps canonical English rows.
       return privateNoStoreJson(
-        localizeDetailPayload(
+        await translatedDetail(
           {
             ...await scopedPayload(cachedBase),
             programmeDiscovery:programmeDiscovery??cachedBase.programmeDiscovery,
@@ -941,7 +942,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
 
     // Localize the OUTGOING copy — the cache keeps canonical English rows.
     return privateNoStoreJson(
-      localizeDetailPayload(
+      await translatedDetail(
         {
           ...await scopedPayload(basePayload),
           programmeDiscovery:programmeDiscovery??basePayload.programmeDiscovery,

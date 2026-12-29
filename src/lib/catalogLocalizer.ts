@@ -818,12 +818,16 @@ export function localizeDegreeLevel(level: string | null | undefined, locale: Lo
 
 /** Scholarship coverageType display names (canonical filter values unchanged). */
 const COVERAGE_TYPE_NAMES: Record<string, Record<TargetLocale, string>> = {
-  "Full Tuition + Stipend": { uz: "To'liq kontrakt + stipendiya", ru: "Полное обучение + стипендия" },
-  "Full Tuition": { uz: "To'liq kontrakt", ru: "Полное обучение" },
-  "Partial Tuition": { uz: "Qisman kontrakt", ru: "Частичное обучение" },
+  Tuition: { uz: "Kontrakt to‘lovi", ru: "Оплата обучения" },
+  Stipend: { uz: "Stipendiya", ru: "Стипендия" },
+  Accommodation: { uz: "Turar joy", ru: "Проживание" },
+  "Living costs": { uz: "Yashash xarajatlari", ru: "Расходы на проживание" },
+  "Full Tuition + Stipend": { uz: "To'liq kontrakt + stipendiya", ru: "Полная оплата обучения и стипендия" },
+  "Full Tuition": { uz: "To'liq kontrakt", ru: "Полная оплата обучения" },
+  "Partial Tuition": { uz: "Qisman kontrakt", ru: "Частичная оплата обучения" },
   "Full Funding": { uz: "To'liq moliyalashtirish", ru: "Полное финансирование" },
   "Partial Funding": { uz: "Qisman moliyalashtirish", ru: "Частичное финансирование" },
-  "Tuition Waiver": { uz: "Kontrakt ozodligi", ru: "Льгота по оплате обучения" },
+  "Tuition Waiver": { uz: "Kontrakt to‘lovidan ozod qilish", ru: "Льгота по оплате обучения" },
   "Living Stipend": { uz: "Yashash stipendiyasi", ru: "Стипендия на проживание" },
   Unspecified: { uz: "Ko'rsatilmagan", ru: "Не указано" },
 };
@@ -989,6 +993,10 @@ const REQUIREMENT_PHRASES: Record<string, Record<TargetLocale, string>> = {
 
 /** Whole-row requirement string dictionary (seeded rows, exact match). */
 const REQUIREMENT_FULL: Record<string, Record<TargetLocale, string>> = {
+  "Confirm current eligibility, award coverage, required documents, and dates with the official provider.": {
+    uz: "Talablar, qoplanadigan xarajatlar, kerakli hujjatlar va muddatlarni grant beruvchi tashkilotdan aniqlang.",
+    ru: "Уточните у организатора условия участия, покрываемые расходы, список документов и сроки.",
+  },
   // Unverified-award requirement placeholders.
   "Check the official programme page for current eligibility, coverage, required documents, and application dates.": {
     uz: "Joriy talablar, qamrov, kerakli hujjatlar va ariza muddatlari uchun rasmiy dastur sahifasini tekshiring.",
@@ -1919,7 +1927,7 @@ export function localizeProgramName(name: string | null | undefined, locale: Loc
 
 /** Spec template pattern 2 — "…is a N-year full-time LEVEL program in FIELD…" */
 const PROGRAM_TEMPLATE_2 =
-  /^(.+?) at (.+?) \((.+?), (.+?)\) is a ([\d.]+)-year full-time (.+?) program in (.+?) taught in (.+?), combining rigorous core theory, (?:hands-on )?research laboratories, and global (?:industry|career) preparation\.$/i;
+  /^((?:[^()]|\([^()]*\))+?) at (.+?) \(([^()]+), ([^,()]+)\) is a ([\d.]+)-year full-time (.+?) program in (.+?) taught in (.+?), combining rigorous core theory, (?:hands-on )?research laboratories, and global (?:industry|career) preparation\.$/i;
 
 /** Full-string dictionary for seeded program descriptions. */
 const PROGRAM_DESCRIPTIONS: Record<string, Record<TargetLocale, string>> = {
@@ -1971,7 +1979,7 @@ function translateProgramDescription(text: string, locale: Locale): string {
     const program = localizeProgramName(m[1], locale);
     const city = localizeCity(m[3], locale);
     const country = localizeCountry(m[4], locale);
-    const level = localizeDegreeLevel(m[6], locale);
+    const level = localizeDegreeLevel(m[6] === "undergraduate" ? "Bachelor" : m[6] === "master's" ? "Master" : m[6], locale);
     const field = localizeMajorOrField(m[7], locale);
     if (tl === "uz") {
       return `${program} — ${city}, ${country}dagi (${m[2]}) ${m[5]} yillik kunduzgi ${level} dasturi. Qat'iy asosiy nazariya, amaliy tadqiqot laboratoriyalari va global sanoatga tayyorlovni birlashtiradi.`;
@@ -1994,6 +2002,10 @@ export function localizeScholarshipTitle(title: string | null | undefined, _loca
 
 /** Exact seeded scholarship descriptions. */
 const SCHOLARSHIP_DESCRIPTIONS: Record<string, Record<TargetLocale, string>> = {
+  "Current award details are unverified.": {
+    uz: "Grantning amaldagi shartlari hali tasdiqlanmagan.",
+    ru: "Действующие условия стипендии пока не подтверждены.",
+  },
   // Unverified-award disclaimers (used by the public catalogue boundary).
   "Current award details have not been reviewed against an official source.": {
     uz: "Joriy grant ma'lumotlari rasmiy manba bilan ko'rib chiqilmagan.",

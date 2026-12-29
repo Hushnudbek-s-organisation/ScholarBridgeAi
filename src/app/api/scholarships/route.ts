@@ -1,3 +1,4 @@
+import { catalogueLanguage } from "@/lib/catalogueTranslation.server";
 import {observeSearch} from "@/lib/searchMetrics";
 import { reportReadFailure } from "@/lib/readFailure.server";
 import { catalogueAcademics } from "@/lib/catalogueAcademics";
@@ -6,6 +7,7 @@ import { scholarshipAssessment } from "@/lib/scholarshipAssessment";
 import { todayYmd } from "@/lib/catalogueOrder";
 import { compareScholarshipDeadlines, compareScholarshipStatus, publishedYearlyScholarshipUsd, scholarshipWindow } from "@/lib/scholarshipBrowsing";
 import { safeAcademicLink } from "@/lib/universityCardSummary";
+import { awardLabels } from "@/lib/catalogueAwardSearch.server";
 import { searchAwards } from "@/lib/catalogueQuery";
 import {prepareAwardCoverage} from "@/lib/awardCoverageContext.server";
 import { presentedCatalogueFacts } from "@/lib/catalogueFacts.server";
@@ -36,7 +38,7 @@ import {
   evaluateScholarshipForSavedUnis,
   type SavedUniRef,
 } from "@/lib/savedUniCoverage";
-import { localizeScholarshipRow } from "@/lib/catalogLocalizer";
+import { localizeScholarshipRow, localizeCoverageType, localizeScholarshipProvider } from "@/lib/catalogLocalizer";
 import { rankSemanticTexts } from "@/lib/ai/semanticSearch";
 import {
   EMPTY_SCHOLARSHIP_FILTERS,
@@ -221,7 +223,7 @@ async function readPage(req: Request) {
       }));
     }
 
-    if (search) allScholarships = searchAwards(allScholarships, search);
+    if (search) allScholarships = searchAwards(allScholarships, search, await awardLabels(bundle.entries, locale));
 
     // Country facet — snapshotted BEFORE the country selection is applied, so
     // the dropdown keeps listing every destination the SEARCH matches with the
@@ -462,16 +464,20 @@ async function readPage(req: Request) {
     // §4: funding facts carry the same field-level evidence envelope. An
     // amount without a verified official source stays `legacy_unknown`; it is
     // never presented as a guaranteed stipend or an official minimum.
-    paginated.scholarships = !profileData && searchParams.get("view") !== "expanded" ? pageRows.map((row) => ({
-      id: row.id, title: row.title, country: row.country, provider: row.provider, degreeLevels: row.degreeLevels,
-      coverageType: row.coverageType, amountUsdValue: row.amountUsdValue, verificationStatus: row.verificationStatus,
+    const compact = !profileData && searchParams.get("view") !== "expanded";
+    const language = await catalogueLanguage(locale, compact ? { awardCard: pageRows } : { award: pageRows });
+    paginated.scholarships = compact ? pageRows.map((row) => ({
+      id: row.id, title: language.text(row.title), country: row.country,
+      provider: language.text(row.provider, localizeScholarshipProvider(row.provider, locale)), degreeLevels: row.degreeLevels,
+      coverageType: language.text(row.coverageType, localizeCoverageType(row.coverageType, locale)),
+      amountUsdValue: row.amountUsdValue, verificationStatus: row.verificationStatus,
       computedStatus: row.computedStatus, deadlineDate: row.deadlineDate, deadline: row.deadline,
       opensOn: row.opensOn, closesOn: row.closesOn,
       sourceUrl: row.sourceUrl, applicationUrl: row.applicationUrl,
     })) : pageRows.map((row) => {
       const r = row as unknown as Record<string, unknown>;
       return {
-        ...localizeScholarshipRow(row, locale),
+        ...language.fields("award", row, localizeScholarshipRow(row, locale)),
         resolvedFacts: presentedCatalogueFacts(bundle.facts?.get(row.id) ?? []),
         evidence: legacyEvidence({
           entityVerified: r.verificationStatus === "verified",

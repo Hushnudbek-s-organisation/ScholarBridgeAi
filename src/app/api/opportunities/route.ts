@@ -1,3 +1,4 @@
+import { catalogueLanguage } from "@/lib/catalogueTranslation.server";
 import { catalogueFilter } from "@/lib/catalogueQuery";
 import { NextResponse } from "next/server";
 import { authenticate } from "@/lib/auth";
@@ -162,11 +163,12 @@ export async function GET(req: Request) {
     // Localize seeded display content AFTER scoring/sorting — matching and
     // ranking above ran on canonical English rows.
     const locale = localeFromRequest(req);
+    const language = await catalogueLanguage(locale, { opportunity: items.filter(item => item.isVerified) });
     return NextResponse.json({
       count: items.length,
       counts: countByType(rows),
-      items: items.map((item) => localizeOpportunityRow(item, locale)),
-      scoredFor: profile ? profile.major ?? "your profile" : null,
+      items: items.map(item => language.fields("opportunity", item, localizeOpportunityRow(item, locale))),
+      scoredFor: profile ? profile.major ?? { en: "your profile", uz: "profilingiz", ru: "ваш профиль" }[locale] : null,
       ...(mercuryEligibilityReview ? { mercuryEligibilityReview } : {}),
     });
   } catch {

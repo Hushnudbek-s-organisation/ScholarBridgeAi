@@ -1,3 +1,4 @@
+import { catalogueLanguage } from "@/lib/catalogueTranslation.server";
 import { NextResponse } from "next/server";
 import { requireProfileAccess, requireRowAccess } from "@/lib/auth";
 import { db } from "@/db";
@@ -58,17 +59,25 @@ export async function GET(req: Request) {
       .where(eq(savedScholarships.profileId, profileId));
 
     const locale = localeFromRequest(req);
+    // Bookmarks may retain a withdrawn award or an unreviewed draft.
+    // Translate only text that is available in the public catalogue.
+    const active = saved.map(row => row.scholarship).filter(award => award.isActive);
+    const language = await catalogueLanguage(locale, {
+      award: active.filter(award => award.verificationStatus === "verified"),
+      awardCard: active.filter(award => award.verificationStatus !== "verified")
+        .map(({ title, provider }) => ({ title, provider })),
+    });
     return NextResponse.json({
       savedScholarships: saved.map((row) => ({
         ...row,
-        scholarship: localizeScholarshipRow(
+        scholarship: language.fields("award", row.scholarship, localizeScholarshipRow(
           {
             ...row.scholarship,
             // Existing tracker UI consumes this USD compatibility field.
             amountUsdValue: resolvedUsdScholarshipAmount(row.scholarship),
           } as never,
           locale
-        ),
+        )),
       })),
     });
   } catch (error) {

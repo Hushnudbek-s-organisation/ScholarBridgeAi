@@ -1,4 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
+import { catalogueSamples as sample } from "../scripts/e2e/catalogueSamples";
 import { readFileSync, mkdirSync } from "node:fs";
 
 const fixtures = JSON.parse(
@@ -484,19 +485,25 @@ test("compact header, dock switch, speaking and shared catalogue search", async 
   await page.getByRole("dialog").locator(".sb-return-dock").click();
   await expect(dock).toBeVisible();
   await openSearch.click();
+  // Search both the displayed label and the original call. Both should
+  // select the same active scholarship and keep its translated filter visible.
+  const titleUz = sample[0][1];
+  const scholarship = page.getByRole("option").filter({hasText:titleUz}).filter({hasText:"E2E Test Provider"});
+  await input.fill(titleUz);
+  await expect(scholarship).toHaveCount(1);
   await input.fill(fixtures.scholarshipTitle);
-  await page.getByRole("option").filter({hasText:fixtures.scholarshipTitle}).filter({hasText:"E2E Test Provider"}).first().click();
+  await scholarship.click();
   await expect(page.locator('[data-scholarship-id="' + fixtures.scholarshipId + '"]')).toBeVisible();
-  await expect(page.locator(".sb-query-chip")).toHaveText(fixtures.scholarshipTitle);
+  await expect(page.locator(".sb-query-chip")).toHaveText(titleUz);
   if (fixtures.fixtureProgramId) {
     await openSearch.click();
     await input.fill("Computer Science");
-    const program = page.getByRole("option").filter({hasText:"browser Computer Science programme"});
+    const program = page.getByRole("option").filter({hasText:sample[4][1]});
     await expect(program).toBeVisible();
     await screenshot("new-search");
     await program.click();
     await expect(input).toBeHidden();
-    await expect(page.getByRole("dialog", {name:/browser Computer Science programme/})).toBeVisible();
+    await expect(page.getByRole("dialog", {name:sample[4][1]})).toBeVisible();
   }
 });
 

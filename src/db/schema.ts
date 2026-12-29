@@ -1654,6 +1654,25 @@ export const translationLexicon = pgTable(
   (table) => [index("idx_translation_lexicon_en").on(table.en)]
 );
 
+/** Public catalogue sentences only. Source hashes change when requirements change. */
+export const catalogueTranslations = pgTable(
+  "catalogue_translations",
+  {
+    sourceHash: text("source_hash").primaryKey(),
+    uz: text("uz"),
+    ru: text("ru"),
+    en: text("en"),
+    updatedAt: timestamp("updated_at").defaultNow().notNull(),
+  },
+  (t) => [
+    check("catalogue_translations_source_hash_check", sql`${t.sourceHash} ~ '^[0-9a-f]{64}$'`),
+    check("catalogue_translations_check", sql`${t.uz} is not null or ${t.ru} is not null or ${t.en} is not null`),
+    check("catalogue_translations_uz_check", sql`${t.uz} is null or length(${t.uz}) between 1 and 20000`),
+    check("catalogue_translations_ru_check", sql`${t.ru} is null or length(${t.ru}) between 1 and 20000`),
+    check("catalogue_translations_en_check", sql`${t.en} is null or length(${t.en}) between 1 and 20000`),
+  ]
+);
+
 /** Which version of the bundled dictionary is installed (one row). */
 export const translationLexiconMeta = pgTable("translation_lexicon_meta", {
   key: text("key").primaryKey(),

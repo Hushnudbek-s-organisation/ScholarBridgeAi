@@ -59,21 +59,33 @@ function section(title: string) {
   console.log(`\n${title}`);
 }
 
-const PORT = 55441;
 const DB = "sbtest";
-const URL_ = `postgresql://test:test@127.0.0.1:${PORT}/${DB}`;
 const SECRET = "integration-test-secret-value-0123456789";
 
 let pg: EmbeddedPostgres | null = null;
 
 async function main() {
   // Each run owns its disposable database, including on Windows.
+  const { createServer } = await import("node:net");
+  const port = await new Promise<number>((resolve, reject) => {
+    const server = createServer();
+    server.once("error", reject);
+    server.listen(0, "127.0.0.1", () => {
+      const address = server.address();
+      server.close(() => {
+        if (!address || typeof address === "string") reject(new Error("Missing disposable database port"));
+        else resolve(address.port);
+      });
+    });
+  });
+  const URL_ = `postgresql://test:test@127.0.0.1:${port}/${DB}`;
   pg = new EmbeddedPostgres({
     databaseDir: mkdtempSync(join(tmpdir(), "sb-it-pg-")),
     initdbFlags: ["--encoding=UTF8"],
     user: "test",
     password: "test",
-    port: PORT,
+    port,
+    postgresFlags: ["-h", "127.0.0.1", "-c", "unix_socket_directories="],
     persistent: false,
     onLog: () => {},
     onError: () => {},
@@ -82,7 +94,7 @@ async function main() {
   await pg.initialise();
   await pg.start();
   await pg.createDatabase(DB);
-  console.log(`Postgres running on :${PORT}, database "${DB}"`);
+  console.log(`Postgres running on :${port}, database "${DB}"`);
 
   // Build the real schema from src/db/schema.ts.
   execSync("npx drizzle-kit push --force", {

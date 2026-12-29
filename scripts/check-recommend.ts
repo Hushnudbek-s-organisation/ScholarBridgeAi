@@ -7,7 +7,7 @@
  *      subject matching (synonyms, multiple interests), met/unmet/unknown
  *      separation, missing-data neutrality, no-probability rule, provenance
  *      + stale flags, funding matches, ranking order.
- *   2. API TESTS on an ISOLATED throwaway embedded Postgres (port 55450,
+ *   2. API TESTS on an ISOLATED throwaway embedded Postgres (loopback only,
  *      wiped each run — never touches DATABASE_URL):
  *      auth (401), validation (400), ownership (403 for another profile),
  *      input-source transparency, save + plan actions with ownership.
@@ -16,7 +16,9 @@
  * Deterministic dates; no randomness. Run: npm run test:recommend
  */
 
-import { execSync } from "node:child_process";
+import { execFileSync } from "node:child_process";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { readFileSync } from "node:fs";
 import { and, eq } from "drizzle-orm";
 import {
@@ -461,31 +463,54 @@ section("8. i18n: recommend namespace ×3 locales (long-text parity)");
   );
 }
 
-section("9. API: auth, ownership, validation, save + plan actions (isolated DB :55450)");
+section("9. API: auth, ownership, validation, save + plan actions (isolated DB)");
 
-const PORT = 55450;
 const DB = "sbtest";
-const URL_ = `postgresql://test:test@127.0.0.1:${PORT}/${DB}`;
 const SECRET = "recommend-test-secret-value-0123456789";
 
 async function apiPart() {
   const { default: EmbeddedPostgres } = await import("embedded-postgres");
+  const fs = await import("node:fs");
+  const { createServer } = await import("node:net");
+  const port = await new Promise<number>((resolve, reject) => {
+    const server = createServer();
+    server.once("error", reject);
+    server.listen(0, "127.0.0.1", () => {
+      const addr = server.address();
+      server.close(() => {
+        if (!addr || typeof addr === "string") reject(new Error("Missing disposable database port"));
+        else resolve(addr.port);
+      });
+    });
+  });
+  let diagnostic = "";
+  const databaseDir = fs.mkdtempSync(join(tmpdir(), "sb-recommend-pg-"));
   const pg = new EmbeddedPostgres({
-    databaseDir: "/tmp/sb-recommend-pg",
+    databaseDir,
+    initdbFlags: ["--encoding=UTF8"],
+    postgresFlags: ["-h", "127.0.0.1", "-c", "unix_socket_directories="],
     user: "test",
     password: "test",
-    port: PORT,
+    port,
     persistent: false,
-    onLog: () => {},
+    onLog: (message) => { if (/FATAL|PANIC|ERROR/.test(message)) diagnostic = message.slice(0, 340); },
     onError: () => {},
   });
-  const fs = await import("node:fs");
-  fs.rmSync("/tmp/sb-recommend-pg", { recursive: true, force: true });
-  await pg.initialise();
-  await pg.start();
-  await pg.createDatabase(DB);
+  try {
+    await pg.initialise();
+    await pg.start().catch((err: unknown) => {
+      throw err instanceof Error ? err : new Error(diagnostic || "Disposable PostgreSQL could not start");
+    });
+    await pg.createDatabase(DB);
+    await runApiChecks(`postgresql://test:test@127.0.0.1:${port}/${DB}`);
+  } finally {
+    await pg.stop().catch(() => {});
+    fs.rmSync(databaseDir, { recursive: true, force: true });
+  }
+}
 
-  execSync("npx drizzle-kit push --force", {
+async function runApiChecks(URL_: string) {
+  execFileSync(process.execPath, [join(process.cwd(), "node_modules/drizzle-kit/bin.cjs"), "push", "--force"], {
     env: { ...process.env, DATABASE_URL: URL_ },
     encoding: "utf8",
     stdio: ["ignore", "ignore", "pipe"],
@@ -702,9 +727,6 @@ async function apiPart() {
     })(), JSON.stringify(lawRes?.eligibility));
   } finally {
     await pool0.end().catch(() => {});
-    await pg.stop().catch(() => {});
-    const fs = await import("node:fs");
-    fs.rmSync("/tmp/sb-recommend-pg", { recursive: true, force: true });
   }
 }
 

@@ -151,7 +151,7 @@ export function CommandPalette({
         setRemote({ key: requestKey, items: [], failed: true });
       }, 10000);
       try {
-        const res = await fetch(`/api/search?profileId=${profileId}&q=${encodeURIComponent(q)}`, {
+        const res = await fetch(`/api/search?profileId=${profileId}&q=${encodeURIComponent(q)}&locale=${locale}`, {
           cache: "no-store", signal: controller.signal,
         });
         if (!res.ok) throw new Error("Search unavailable");
@@ -181,7 +181,7 @@ export function CommandPalette({
       window.clearTimeout(timeout);
       controller.abort();
     };
-  }, [requestKey, q, profileId, t]);
+  }, [requestKey, q, profileId, t, locale]);
 
   // Focus the input when opened. The parent remounts this component on every
   // open (key), so the query/cursor state always starts fresh.

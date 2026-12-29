@@ -112,6 +112,7 @@ interface RecommendResult {
     id: number;
     universityId: number;
     name: string;
+    officialName?: string;
     field: string | null;
     degreeLevel: string | null;
     language: string | null;
@@ -493,7 +494,7 @@ export function RecommendationStudio({
       const requestBody = buildPayload(form, baseline.current, interests);
       // IDs, not localized labels, identify structured choices on the server.
       requestBody.studyInterests = studyInterests;
-      const res = await fetch("/api/programs/recommend", {
+      const res = await fetch("/api/programs/recommend?locale=" + locale, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(requestBody),
@@ -516,7 +517,7 @@ export function RecommendationStudio({
       setError({ code: "network", message: t("errorGeneric") });
       setStatus("idle");
     }
-  }, [activeProfile, form, interests, onProfileSaved, studyInterests, t, tStudy]);
+  }, [activeProfile, form, interests, locale, onProfileSaved, studyInterests, t, tStudy]);
 
   // ---- Actions ---------------------------------------------------------------
   const saveProgram = useCallback(
@@ -547,7 +548,7 @@ export function RecommendationStudio({
           body: JSON.stringify({
             profileId: activeProfile.id,
             universityId: r.university.id,
-            programName: r.program.name,
+            programName: r.program.officialName ?? r.program.name,
             intakeTerm: r.nextCycle?.intake ?? undefined,
             deadline: r.nextCycle?.deadline ?? undefined,
             portalUrl: r.nextCycle?.applicationUrl ?? r.program.applicationUrl ?? undefined,
@@ -977,7 +978,9 @@ export function RecommendationStudio({
                           <div className="min-w-0">
                             <h4 className="flex flex-wrap items-center gap-2 text-sm font-bold text-slate-900 dark:text-white">
                               <GraduationCap className="h-4 w-4 shrink-0 text-indigo-500" />
-                              <span className="min-w-0 break-words">{r.program.name}</span>
+                              <span className="min-w-0 break-words">{r.program.name}{r.program.officialName && (
+                            <small className="block text-sm font-normal text-ink-body" dir="auto">{r.program.officialName}</small>
+                          )}</span>
                               {r.program.degreeLevel ? <Badge tone="slate">{normalizeDegreeLevel(r.program.degreeLevel) ? <DegreeLevelLabel value={r.program.degreeLevel} /> : r.program.degreeLevel}</Badge> : null}
                               {r.program.language ? (
                                 <Badge tone="slate">
