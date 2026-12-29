@@ -67,6 +67,15 @@ test("the public list and student search find the same school by translated prog
       const brief = await response.json();
       expect(brief.outline).toContainEqual(expect.objectContaining({ draft: expect.stringContaining(example) }));
       headings.add(brief.outline[0].section);
+      if (key === "en") {
+        const legacy = await page.request.get("/api/recommendation-letter", { params: {
+          locale: key, universityId: String(id), supportingExample: "Legacy test value",
+        } });
+        expect(legacy.ok()).toBe(true);
+        expect((await legacy.json()).outline).toContainEqual(
+          expect.objectContaining({ draft: expect.stringContaining("Legacy test value") }),
+        );
+      }
     } finally {
       await context.close();
     }
@@ -125,6 +134,12 @@ test("switching programmes ignores a late report and keeps the latest selection 
       await expect(select.locator("option[value='" + ids[0] + "']")).toContainText(catalogueSamples[4][i]);
       await expect(select.locator("option[value='" + ids[1] + "']")).toContainText(catalogueSamples[5][i]);
       await expect(card).toContainText(funding);
+      if (key !== "en") {
+        await expect(card).not.toContainText("No documented requirement is recorded");
+        await expect(card).not.toContainText("This is not an admission probability");
+        await expect(card).toContainText(key === "uz" ? "Bu tekshiruv qabul ehtimolini" : "Эта проверка не оценивает вероятность");
+        await expect(card.locator("details a")).not.toContainText(["Tuition"]);
+      }
       if (key === "uz") {
         // Resolve the first request after the newer selection has taken over.
         let unblock!: () => void;

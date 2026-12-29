@@ -25,7 +25,7 @@ async function buildBrief(req: Request, profileId: number) {
   try {
     const url = new URL(req.url);
     const locale = localeFromRequest(req);
-    const params = req.method === "POST" ? new URLSearchParams() : url.searchParams;
+    const searchParams = req.method === "POST" ? new URLSearchParams() : url.searchParams;
     if (req.method === "POST") {
       const input = await readJsonBody(req, 12 * 1024);
       if (!input.ok) {
@@ -33,14 +33,14 @@ async function buildBrief(req: Request, profileId: number) {
       }
       for (const [key, value] of Object.entries(input.body)) {
         if (typeof value === "string" || (key === "universityId" && typeof value === "number")) {
-          params.set(key, String(value));
+          searchParams.set(key, String(value));
         }
       }
     }
 
     // University: free-text title (what the UI sends) or a resolved id.
-    const universityId = Number(params.get("universityId") ?? NaN);
-    let universityTitle: string | null = params.get("universityTitle")?.trim() || null;
+    const universityId = Number(searchParams.get("universityId") ?? NaN);
+    let universityTitle: string | null = searchParams.get("universityTitle")?.trim() || null;
     if (universityTitle == null && Number.isInteger(universityId) && universityId > 0) {
       const u = await db
         .select({ name: universities.name })
@@ -90,10 +90,10 @@ async function buildBrief(req: Request, profileId: number) {
       },
       {
         universityTitle,
-        deadline: params.get("deadline") || null,
-        relationshipContext: params.get("relationshipContext") || null,
-        requestedFocus: params.get("requestedFocus") || null,
-        supportingExample: params.get("supportingExample") || null,
+        deadline: searchParams.get("deadline") || null,
+        relationshipContext: searchParams.get("relationshipContext") || null,
+        requestedFocus: searchParams.get("requestedFocus") || null,
+        supportingExample: searchParams.get("supportingExample") || null,
       },
       locale,
     );

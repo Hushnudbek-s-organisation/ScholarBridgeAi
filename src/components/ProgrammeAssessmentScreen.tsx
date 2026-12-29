@@ -441,8 +441,8 @@ export function ProgrammeAssessmentScreen({
                         </div>
                       )}
                       {assessment.eligibility.limitations.map((line) => (
-                        <p key={assessmentText(line, locale)} className="mt-1 text-sm text-slate-500 dark:text-slate-400">
-                          {line}
+                        <p key={line} className="mt-1 text-sm text-slate-500 dark:text-slate-400">
+                          {assessmentText(line, locale)}
                         </p>
                       ))}
                     </section>
@@ -495,8 +495,8 @@ export function ProgrammeAssessmentScreen({
                           <summary className="cursor-pointer font-semibold">{t("financeExcludedTitle")}</summary>
                           <ul className="mt-1 list-disc pl-4">
                             {assessment.finance.excludedFunding.map((line) => (
-                              <li key={assessmentText(line.key, locale)}>
-                                {line.key}: {fundingReasonLabel(line.reason, t)}
+                              <li key={line.key}>
+                                {assessmentText(line.key, locale)}: {fundingReasonLabel(line.reason, t)}
                               </li>
                             ))}
                           </ul>
@@ -549,7 +549,7 @@ export function ProgrammeAssessmentScreen({
                           <summary className="cursor-pointer font-semibold">{t("sourcesTitle")}</summary>
                           <ul className="mt-1 space-y-1">
                             {assessment.evidence.map((item) => (
-                              <li key={`${item.kind}-${assessmentText(item.label, locale)}`}>
+                              <li key={`${item.kind}-${item.label}`}>
                                 {item.sourceUrl ? (
                                   <a
                                     className="font-semibold text-indigo-600 underline dark:text-indigo-300"
@@ -557,7 +557,7 @@ export function ProgrammeAssessmentScreen({
                                     target="_blank"
                                     rel="noopener noreferrer"
                                   >
-                                    {item.label}
+                                    {assessmentText(item.label, locale)}
                                   </a>
                                 ) : (
                                   assessmentText(item.label, locale)

@@ -51,7 +51,7 @@ import { normalizeDegreeLevel } from "@/lib/degreeLevels";
 import { profileMatchFingerprint } from "@/lib/profileMatchFingerprint";
 import { ScrollRegion } from "@/components/ui/hubs";
 import { useLocaleContext } from "@/i18n/LocaleProvider";
-import { localizeCountry } from "@/lib/catalogLocalizer";
+import { localizeCountry, localizeDegreeLevel } from "@/lib/catalogLocalizer";
 import CountryFlag from "@/components/CountryFlag";
 import { StudyInterestPicker } from "@/components/StudyInterestPicker";
 import {
@@ -756,7 +756,7 @@ export function RecommendationStudio({
                 <option value="">{t("dontKnow")}</option>
                 {DEGREE_LEVELS.map((d) => (
                   <option key={d} value={d}>
-                    {normalizeDegreeLevel(d) ? <DegreeLevelLabel value={d} /> : d}
+                    {normalizeDegreeLevel(d) ? <DegreeLevelLabel value={d} /> : localizeDegreeLevel(d, locale)}
                   </option>
                 ))}
                 {form.degreeLevel && !DEGREE_LEVELS.includes(normalizeDegreeLevel(form.degreeLevel) ?? form.degreeLevel) && (
