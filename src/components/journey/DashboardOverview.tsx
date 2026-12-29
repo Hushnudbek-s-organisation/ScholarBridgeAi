@@ -447,7 +447,7 @@ export function DashboardOverview({ showSpeaking, onResume,data, primaryTitle, p
     <section key={1} className="sb-overview-panel sbOverviewRecommendations">
       <div className="sbOverviewRecommendationHeading"><h2><Sparkles aria-hidden />{t("overviewRecommended")}</h2><Button variant="unstyled" type="button" onClick={() => onNavigate(recommendationTab)}>{t("overviewViewAll")} <ArrowRight aria-hidden /></Button></div>
       <div className="sbOverviewTabs" role="tablist" aria-label={t("overviewRecommended")}>
-        {(["universities", "scholarships", "opportunities"] as const).map((tab) => <Button variant="unstyled" key={tab} type="button" role="tab" aria-selected={recommendationTab === tab} onClick={() => setRecommendationTab(tab)}>{t(`overviewTab.${tab}` as never)}</Button>)}
+        {(["universities", "scholarships", "opportunities"] as const).map((tab) => <Button variant="unstyled" key={tab} type="button" role="tab" aria-selected={recommendationTab === tab} onClick={() => setRecommendationTab(tab)}>{t(tab === "universities" ? "ccUnisHeading" : tab === "scholarships" ? "ccScholarshipsHeading" : "ccOpportunitiesHeading")}</Button>)}
       </div>
       {recommendations.length ? <div className="sbOverviewRecommendationGrid">{recommendations.map((item, i) => <Button variant="unstyled" type="button" key={`${item.title}-${i}`} onClick={() => {
         if (item.university) window.dispatchEvent(new CustomEvent("scholarbridge:focus-record", { detail: { kind: "university", id: item.university.id } }));

@@ -2,29 +2,29 @@
 
 import React, { useCallback, useEffect, useState } from "react";
 import { AlertTriangle, Check, Copy, FileText, Loader2 } from "lucide-react";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import { AppNote } from "@/components/AppNote";
 import { SampleExemplarBar } from "@/components/samples/SampleExemplarBar";
 import type { RecLetterBrief } from "@/lib/recLetter";
 import type { LorSample } from "@/lib/samples/exemplars";
 import { Button } from "@/components/ui/Button";
 
-function briefToText(b: RecLetterBrief, preparationTitle: string, preparationAdvice: string[]): string {
+function briefToText(b: RecLetterBrief, t: ReturnType<typeof useTranslations<"recLetter">>, preparationAdvice: string[]): string {
   const lines: string[] = [];
-  lines.push(`RECOMMENDATION LETTER BRIEF${b.forUniversity ? ` — ${b.forUniversity}` : ""}${b.deadline ? ` (deadline ${b.deadline})` : ""}`);
-  lines.push("", "TALKING POINTS");
+  lines.push(`${t("title")}${b.forUniversity ? ` — ${b.forUniversity}` : ""}${b.deadline ? ` (${t("deadlineLabel")} — ${b.deadline})` : ""}`);
+  lines.push("", t("talkingPoints"));
   for (const p of b.talkingPoints) lines.push(`- ${p}`);
-  lines.push("", "SUGGESTED OUTLINE");
+  lines.push("", t("outline"));
   for (const o of b.outline) {
     lines.push(o.section.toUpperCase(), o.draft, "");
   }
   if (b.dataMissing.length) {
-    lines.push("ADD TO YOUR PROFILE FIRST");
+    lines.push(t("dataMissing"));
     for (const d of b.dataMissing) lines.push(`- ${d}`);
   }
-  lines.push("", preparationTitle);
+  lines.push("", t("writingAdviceTitle"));
   for (const advice of preparationAdvice) lines.push(`- ${advice}`);
-  lines.push("", "BEFORE YOU SEND");
+  lines.push("", t("checklist"));
   for (const c of b.checklist) lines.push(`- [ ] ${c}`);
   return lines.join("\n");
 }
@@ -37,9 +37,11 @@ function briefToText(b: RecLetterBrief, preparationTitle: string, preparationAdv
 export function RecLetterPanel() {
   const t = useTranslations("recLetter");
   const ts = useTranslations("samples");
+  const common = useTranslations("common");
+  const locale = useLocale();
   const [brief, setBrief] = useState<RecLetterBrief | null>(null);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState(false);
   const [university, setUniversity] = useState("");
   const [deadline, setDeadline] = useState("");
   const [relationshipContext, setRelationshipContext] = useState("");
@@ -68,18 +70,25 @@ export function RecLetterPanel() {
     focus: string,
     example: string
   ): Promise<RecLetterBrief> => {
-    const params = new URLSearchParams();
-    if (uni.trim()) params.set("universityTitle", uni.trim());
-    if (dl.trim()) params.set("deadline", dl.trim());
-    if (relationship.trim()) params.set("relationshipContext", relationship.trim());
-    if (focus.trim()) params.set("requestedFocus", focus.trim());
-    if (example.trim()) params.set("supportingExample", example.trim());
-    const qs = params.toString() ? `?${params.toString()}` : "";
-    const r = await fetch(`/api/recommendation-letter${qs}`, { cache: "no-store" });
-    const b = await r.json();
-    if (!r.ok) throw new Error(b?.error ?? `HTTP ${r.status}`);
-    return b as RecLetterBrief;
-  }, []);
+    // Private details belong in the body, never in request URLs or access logs.
+    const note = {
+      universityTitle: uni.trim(),
+      deadline: dl.trim(),
+      relationshipContext: relationship.trim(),
+      requestedFocus: focus.trim(),
+      supportingExample: example.trim(),
+    };
+    const response = await fetch(`/api/recommendation-letter?locale=${encodeURIComponent(locale)}`, {
+      cache: "no-store",
+      ...(Object.values(note).some(Boolean) ? {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(note),
+      } : {}),
+    });
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    return (await response.json()) as RecLetterBrief;
+  }, [locale]);
 
   const load = useCallback(async (
     uni: string,
@@ -89,11 +98,11 @@ export function RecLetterPanel() {
     example: string
   ) => {
     setLoading(true);
-    setError(null);
+    setError(false);
     try {
       setBrief(await fetchBrief(uni, dl, relationship, focus, example));
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Failed to load");
+    } catch {
+      setError(true);
     } finally {
       setLoading(false);
     }
@@ -105,8 +114,8 @@ export function RecLetterPanel() {
       .then((result) => {
         if (!cancelled) setBrief(result);
       })
-      .catch((e: unknown) => {
-        if (!cancelled) setError(e instanceof Error ? e.message : "Failed to load");
+      .catch(() => {
+        if (!cancelled) setError(true);
       })
       .finally(() => {
         if (!cancelled) setLoading(false);
@@ -122,7 +131,7 @@ export function RecLetterPanel() {
       const preparationAdvice = brief.personalizationAdvice.map((item) =>
         t(`advice.${item.key}` as never, item.values as never)
       );
-      await navigator.clipboard.writeText(briefToText(brief, t("writingAdviceTitle"), preparationAdvice));
+      await navigator.clipboard.writeText(briefToText(brief, t, preparationAdvice));
       setCopied(true);
       setTimeout(() => setCopied(false), 1500);
     } catch {
@@ -249,7 +258,7 @@ export function RecLetterPanel() {
 
       {error && (
         <p className="mt-3 flex items-center gap-2 rounded-control bg-rose-50 px-3 py-2 text-sm font-semibold text-rose-700">
-          <AlertTriangle className="h-3.5 w-3.5" /> {error}
+          <AlertTriangle className="h-3.5 w-3.5" /> {common("sectionError.title")}
         </p>
       )}
 

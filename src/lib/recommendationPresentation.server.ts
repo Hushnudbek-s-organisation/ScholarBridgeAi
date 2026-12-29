@@ -13,7 +13,7 @@ export function presentRecommendation(row: RecommendationResult, input: Recommen
   locale: Locale, language: CatalogueLanguage) {
   const { program: p, university: school, eligibility, affordability: cost, nextCycle } = row;
   const program = {
-    ...p, name: language.text(p.name, localizeProgramName(p.name, locale)),
+    ...p, name: language.programme(p.name, localizeProgramName(p.name, locale)),
     field: p.field ? language.text(p.field, localizeMajorOrField(p.field, locale)) : p.field,
     language: p.language ? language.text(p.language, localizeProgramLanguage(p.language, locale)) : p.language,
     studyMode: p.studyMode ? language.text(p.studyMode, localizeStudyMode(p.studyMode, locale)) : p.studyMode,

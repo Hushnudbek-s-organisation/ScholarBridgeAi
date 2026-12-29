@@ -147,6 +147,25 @@ check(
   JSON.stringify(buildRecLetterBrief(full, opts)) === JSON.stringify(buildRecLetterBrief(full, opts))
 );
 
+section("5. Briefs localize the guidance and preserve written evidence");
+for (const locale of ["uz", "ru"] as const) {
+  const note = "Confidential {name} & $& — Проба / №93";
+  const local = buildRecLetterBrief(full, { ...opts, supportingExample: note }, locale);
+  const missing = buildRecLetterBrief(empty, {}, locale);
+  const drafts = local.outline.map(({ draft }) => draft).join(" ");
+  check(locale + " preserves personal facts, test scores and notes",
+    [note, opts.requestedFocus, opts.relationshipContext, "Aziza Karimova", "3.90/4.0", "IELTS 7.5", "Technical University of Munich", "Robotics Club President"].every(value => drafts.includes(value)));
+  check(locale + " translates the complete outline", local.outline.length === fullBrief.outline.length &&
+    local.outline.every(({ section, draft }, i) => section !== fullBrief.outline[i].section && draft !== fullBrief.outline[i].draft));
+  check(locale + " translates all five checks without changing the deadline",
+    local.checklist.length === 5 && local.checklist[0].includes(opts.deadline) &&
+    local.checklist.every((item, i) => item !== fullBrief.checklist[i]));
+  check(locale + " never invents achievements for an empty profile",
+    missing.talkingPoints.length === 0 && missing.outline.length === 2 &&
+    missing.dataMissing.length === emptyBrief.dataMissing.length &&
+    missing.dataMissing.every((item) => !emptyBrief.dataMissing.includes(item)));
+}
+
 // ---------------------------------------------------------------------------
 console.log(`\n${failed === 0 ? "✅" : "❌"} ${passed} passed, ${failed} failed`);
 process.exitCode = failed === 0 ? 0 : 1;

@@ -14,6 +14,7 @@
  * next to every number.
  */
 import { useLocale,useTranslations } from "next-intl";
+import { evidenceText } from "@/i18n/evidenceText";
 import { ExternalLink, ShieldCheck, ShieldAlert, Info } from "lucide-react";
 import type { PresentedFact } from "@/lib/factPresentation";
 
@@ -62,14 +63,14 @@ export function EvidenceNote({ fact, label, compact = false, summarizeMissing = 
   // know a raw number but have no envelope; we never hide that gap.
   const url = safeHttpUrl(fact?.sourceUrl ?? null);
   const official = fact?.displayAs === "official_minimum";
-  const name = label ?? fact?.label ?? t("unnamedValue");
+  const name = label ?? evidenceText(fact?.label ?? t("unnamedValue"), locale);
   const policyLabel=fact?.trust==="official_verified"&&fact.verificationStatus==="verified"
     ?fact.valueType==="not_published"?t("notPublishedConfirmed"):fact.valueType==="not_applicable"?t("notApplicableConfirmed"):fact.valueType==="official_requirement"&&typeof fact.value==="string"?t("officialCriteria"):null
     :null;
   const sourcedObservation = fact?.trust === "observed" && fact.verificationStatus === "verified" && Boolean(url);
   const confirmed = official || Boolean(policyLabel) || sourcedObservation;
   const publishedPolicy = policyLabel && typeof fact?.value === "string" ? fact.value : null;
-  const note = publishedPolicy || fact?.note?.trim()
+  const note = publishedPolicy || evidenceText(fact?.note?.trim() ?? "", locale)
     || (fact ? t("noMetadata") : t("noMetadataAtAll"));
 
   // Keep the missing source visible. Only fold the repeated explanation

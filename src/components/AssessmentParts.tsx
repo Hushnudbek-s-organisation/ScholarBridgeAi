@@ -25,7 +25,8 @@
 
 import React from "react";
 import { AlertTriangle, CheckCircle2, ExternalLink, HelpCircle } from "lucide-react";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
+import { assessmentText } from "@/i18n/assessmentText";
 import { EvidenceNote } from "@/components/EvidenceNote";
 import { presentRaw } from "@/lib/factPresentation";
 
@@ -448,6 +449,7 @@ export function FitInline({ fit }: { fit: FitPoint }) {
  * never counted as one.
  */
 export function PreferenceFilterList({ filters }: { filters: PreferenceFilter[] }) {
+  const locale = useLocale();
   const t = useTranslations("chancing");
   if (filters.length === 0) return null;
   return (
@@ -466,7 +468,7 @@ export function PreferenceFilterList({ filters }: { filters: PreferenceFilter[] 
           >
             {filter.state === "pass" ? t("mustState_pass") : filter.state === "fail" ? t("mustState_fail") : t("mustState_unknown")}
           </span>
-          <span className="text-slate-500 dark:text-slate-400">{filter.reason}</span>
+          <span className="text-slate-500 dark:text-slate-400">{assessmentText(filter.reason, locale)}</span>
         </li>
       ))}
     </ul>
@@ -492,6 +494,7 @@ export function EligibilityBadge({ status }: { status: Assessment["eligibility"]
 
 /** The ONE line that summarises documented requirements, plus the main reason. */
 export function EligibilitySummaryLine({ assessment }: { assessment: Assessment }) {
+  const locale = useLocale();
   const t = useTranslations("chancing");
   if (!assessment.eligibility.requirementsDocumented) {
     return (
@@ -507,12 +510,13 @@ export function EligibilitySummaryLine({ assessment }: { assessment: Assessment 
   return (
     <div className="space-y-0.5">
       <p className="text-sm text-slate-600 dark:text-slate-300">{counts}</p>
-      {firstGap ? <p className="text-sm font-semibold text-rose-700 dark:text-rose-300">{firstGap.text}</p> : null}
+      {firstGap ? <p className="text-sm font-semibold text-rose-700 dark:text-rose-300">{assessmentText(firstGap.text, locale)}</p> : null}
     </div>
   );
 }
 
 export function CheckRow({ check }: { check: EligibilityCheck }) {
+  const locale = useLocale();
   const t = useTranslations("chancing");
   const tone =
     check.status === "met"
@@ -525,11 +529,11 @@ export function CheckRow({ check }: { check: EligibilityCheck }) {
   return (
     <li className="rounded-control border border-slate-200 p-2 text-sm dark:border-slate-700">
       <p className="flex flex-wrap items-center gap-2">
-        <span className="font-semibold text-slate-800 dark:text-slate-100">{check.label}</span>
+        <span className="font-semibold text-slate-800 dark:text-slate-100">{assessmentText(check.label, locale)}</span>
         <span className={`font-semibold ${tone}`}>{eligibilityStatusLabel(check.status, t)}</span>
         {check.userValue != null || check.requiredValue != null ? (
           <span className="text-slate-500 dark:text-slate-400">
-            {check.userValue ?? "—"} / {check.requiredValue ?? "—"}
+            {check.userValue ?? "—"} / {check.requiredValue ? assessmentText(check.requiredValue, locale) : "—"}
           </span>
         ) : null}
         {check.sourceUrl && (
@@ -544,7 +548,7 @@ export function CheckRow({ check }: { check: EligibilityCheck }) {
           </a>
         )}
       </p>
-      <p className="mt-0.5 text-slate-600 dark:text-slate-300">{check.note}</p>
+      <p className="mt-0.5 text-slate-600 dark:text-slate-300">{assessmentText(check.note, locale)}</p>
       {check.children.length > 0 && (
         <ul className="mt-1 space-y-1 border-l border-slate-200 pl-3 dark:border-slate-700">
           {check.children.map((child) => (
@@ -564,6 +568,7 @@ export function CheckRow({ check }: { check: EligibilityCheck }) {
  * failure.
  */
 export function AcademicComparisonList({ comparisons }: { comparisons: AcademicComparison[] }) {
+  const locale = useLocale();
   const t = useTranslations("chancing");
   if (comparisons.length === 0) {
     return <p className="text-sm text-slate-500 dark:text-slate-400">{t("academicNoStatistics")}</p>;
@@ -575,7 +580,7 @@ export function AcademicComparisonList({ comparisons }: { comparisons: AcademicC
           <p className="font-semibold text-slate-800 dark:text-slate-100">
             {academicMetricLabel(comparison.metric, t)} · {academicPositionLabel(comparison.position, t)}
           </p>
-          <p className="text-slate-600 dark:text-slate-300">{comparison.statement}</p>
+          <p className="text-slate-600 dark:text-slate-300">{assessmentText(comparison.statement, locale)}</p>
           {/*
             A published statistic is an OBSERVED cohort value, never an official
             minimum: it is routed through the shared evidence renderer so the
@@ -594,14 +599,14 @@ export function AcademicComparisonList({ comparisons }: { comparisons: AcademicC
               unit: comparison.unit,
               admissionCycle: comparison.statisticYear,
               sourceUrl: comparison.sourceUrl,
-              note: `${comparison.statisticScope.label} · ${comparison.population}`,
+              note: `${assessmentText(comparison.statisticScope.label, locale)} · ${assessmentText(comparison.population, locale)}`,
             })}
           />
           <p className="mt-1 text-slate-500 dark:text-slate-400">
             {t("academicScopeLine", {
               year: comparison.statisticYear ?? t("notStated"),
-              scope: comparison.statisticScope.label,
-              population: comparison.population,
+              scope: assessmentText(comparison.statisticScope.label, locale),
+              population: assessmentText(comparison.population, locale),
             })}
           </p>
           {comparison.sourceUrl && (

@@ -205,7 +205,7 @@ check("the English card carries no flags", () => {
 
 check("the card list localizes the whole row, rank included", () => {
   const route = readFileSync(join(ROOT, "src/app/api/universities/route.ts"), "utf8");
-  assert.match(route, /payload\.universities = rows\.map\(\(\{ admissionComparison: _comparison, \.\.\.university \}\)[\s\S]*?\.\.\.localizeUniversityRow\(university, locale\)/);
+  assert.match(route, /payload\.universities = rows\.map\(\(\{ admissionComparison: _comparison, \.\.\.university \}\)[\s\S]*?\.\.\.language\.fields\("school", university, localizeUniversityRow\(university, locale\)\)/);
   const localizer = readFileSync(join(ROOT, "src/lib/catalogLocalizer.ts"), "utf8");
   assert.match(localizer, /localizeUniversityDescription\(uni\.description, locale, rank\)/);
   assert.match(localizer, /localizeHighlights\(uni\.highlights, locale, rank\)/);

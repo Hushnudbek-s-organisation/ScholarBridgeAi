@@ -10,6 +10,7 @@
  * point a student reaches from the PREPARE group before they have a
  * workspace open.
  */
+import { requirementText } from "@/i18n/requirementText";
 import React, { useCallback, useEffect, useState } from "react";
 import { useTranslations } from "next-intl";
 import { ArrowRight, CircleCheck, ClipboardList, ExternalLink, ScanSearch } from "lucide-react";
@@ -291,7 +292,7 @@ export function RequirementsBrowser({ profileId, applications, applicationId, on
                       <li key={item.itemKey} className="text-sm text-slate-600 dark:text-slate-300">
                         <span className="flex items-start gap-1.5">
                           <span aria-hidden className="text-slate-500">•</span>
-                          <span className="font-semibold">{item.title}</span>
+                          <span className="min-w-0 break-words font-semibold">{requirementText(item.title, locale)}</span>
                           {/* Same uppercase micro-label the generated
                               checklist rows use, so the preview reads as a
                               preview of those rows. */}
@@ -305,7 +306,7 @@ export function RequirementsBrowser({ profileId, applications, applicationId, on
                         </span>
                         {item.instructions && (
                           <span className="mt-0.5 block pl-3.5 text-xs text-slate-500 dark:text-slate-400">
-                            {item.instructions}
+                            {requirementText(item.instructions, locale)}
                           </span>
                         )}
                       </li>
@@ -313,7 +314,7 @@ export function RequirementsBrowser({ profileId, applications, applicationId, on
                     {extras.map((item, i) => (
                       <li key={`x${i}`} className="flex gap-1.5 text-sm text-slate-600 dark:text-slate-300">
                         <span aria-hidden className="text-slate-500">•</span>
-                        <span>{item}</span>
+                        <span>{requirementText(item, locale)}</span>
                       </li>
                     ))}
                   </ul>
@@ -375,9 +376,9 @@ export function RequirementsBrowser({ profileId, applications, applicationId, on
           <section className="min-w-0 rounded-surface border border-indigo-200 bg-indigo-50 p-3 dark:border-indigo-400/30 dark:bg-indigo-400/10">
             <h3 className="text-xs font-bold uppercase tracking-wide text-indigo-700 dark:text-indigo-300">{tm("nextStep")}</h3>
             <p className="mt-1 break-words font-semibold text-slate-900 dark:text-indigo-50">
-              {next?.title ?? (mandatory.length ? tm("completedMandatory") : tm("openWorkspaceHint"))}
+              {next?.title ? requirementText(next.title, locale) : (mandatory.length ? tm("completedMandatory") : tm("openWorkspaceHint"))}
             </p>
-            {next?.instructions && <p className="mt-1 break-words text-sm text-slate-600 dark:text-slate-300">{next.instructions}</p>}
+            {next?.instructions && <p className="mt-1 break-words text-sm text-slate-600 dark:text-slate-300">{requirementText(next.instructions, locale)}</p>}
             <Button size="sm" variant="outline" className="mt-3" onClick={() => {
               if (!next) return onOpenWorkspace(data.application.id);
               setFilter("all");
@@ -419,7 +420,7 @@ export function RequirementsBrowser({ profileId, applications, applicationId, on
                             <summary className="min-h-11 cursor-pointer rounded-surface p-3 text-sm text-indigo-700 hover:bg-indigo-50/70 focus-visible:outline-2 focus-visible:outline-indigo-600 dark:text-indigo-300 dark:hover:bg-indigo-400/10">
                               <span className="ml-1 inline-flex max-w-[calc(100%-1.5rem)] flex-wrap items-center gap-2 align-middle">
                                 <StatusIcon state={item.status} />
-                                <span className="min-w-0 break-words font-semibold text-slate-800 dark:text-slate-100">{item.title}</span>
+                                <span className="min-w-0 break-words font-semibold text-slate-800 dark:text-slate-100">{requirementText(item.title, locale)}</span>
                                 <Pill tone={item.isRequired && item.status !== "not_required" ? "brand" : "slate"}>
                                   {t(item.isRequired && item.status !== "not_required" ? "rbRequired" : "rbOptional")}
                                 </Pill>
@@ -428,7 +429,7 @@ export function RequirementsBrowser({ profileId, applications, applicationId, on
                               </span>
                             </summary>
                             <div className="space-y-2 border-t border-slate-200 px-3 py-3 dark:border-slate-700">
-                              {item.instructions && <p className="whitespace-pre-line break-words text-sm text-slate-600 dark:text-slate-300">{item.instructions}</p>}
+                              {item.instructions && <p className="whitespace-pre-line break-words text-sm text-slate-600 dark:text-slate-300">{requirementText(item.instructions, locale)}</p>}
                               <div className="flex flex-wrap items-center gap-2">
                                 <SourceTag url={item.sourceUrl} name={item.sourceName} lastVerified={item.lastVerifiedAt} verificationStatus={item.verificationStatus} />
                                 {item.dueDate && <Pill tone={toneForDays(daysTo(item.dueDate))}>{daysLabel(daysTo(item.dueDate), locale)}</Pill>}

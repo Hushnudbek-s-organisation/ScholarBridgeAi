@@ -208,7 +208,7 @@ export default async function UniversityDetailPage({ params }: DetailPageProps) 
     : [];
   const highlightsInSource = locale !== "en" && highlights.some((item, i) => item === storedHighlights[i]);
   const publishedProgrammes = programmes.map(programme => {
-    const displayName = language.text(programme.name, localizeProgramName(programme.name, locale));
+    const displayName = language.programme(programme.name, localizeProgramName(programme.name, locale));
     const sourceTitle = programme.tuition?.sourceTitle;
     return {
       ...programme,

@@ -21,7 +21,8 @@
  * network, and the same draft always gets the same score.
  */
 import React from "react";
-import { useTranslations } from "next-intl";
+import { localizeDegreeLevel } from "@/lib/catalogLocalizer";
+import { useLocale, useTranslations } from "next-intl";
 import {
   AlertTriangle,
   Check,
@@ -65,6 +66,14 @@ const FACT_FIELDS = [
 
 type FactField = (typeof FACT_FIELDS)[number];
 
+const attachmentNames = {
+  CV: ["CV", "Резюме"],
+  Transcript: ["Baholar ko‘chirmasi", "Выписка оценок"],
+  Portfolio: ["Portfolio", "Портфолио"],
+  "Code repository": ["Kod ombori", "Репозиторий кода"],
+  "Research statement": ["Tadqiqot haqida bayonot", "Описание исследования"],
+} as const;
+
 const ATTACHMENT_OPTIONS = ["CV", "Transcript", "Portfolio", "Code repository", "Research statement"] as const;
 
 export interface ProfessorOutreachStudioProps {
@@ -76,6 +85,7 @@ export interface ProfessorOutreachStudioProps {
 
 export function ProfessorOutreachStudio({ profile, defaultUniversityName, className = "" }: ProfessorOutreachStudioProps) {
   const t = useTranslations("outreach");
+  const locale = useLocale() as "en" | "uz" | "ru";
 
   const [facts, setFacts] = React.useState<Record<FactField, string>>({
     professorName: "",
@@ -210,7 +220,7 @@ export function ProfessorOutreachStudio({ profile, defaultUniversityName, classN
               <input
                 value={targetLevel}
                 onChange={(event) => setTargetLevel(event.target.value)}
-                placeholder={profile?.degreeLevel ?? t("fields.targetLevelPlaceholder")}
+                placeholder={localizeDegreeLevel(profile?.degreeLevel, locale) || t("fields.targetLevelPlaceholder")}
                 className="sb-field mt-1 min-h-11 w-full rounded-surface border px-3 py-2 text-sm text-slate-800"
               />
             </label>
@@ -243,7 +253,7 @@ export function ProfessorOutreachStudio({ profile, defaultUniversityName, classN
                     }`}
                   >
                     {on ? <Check className="h-3 w-3" aria-hidden /> : null}
-                    {option}
+                    {locale === "en" ? option : attachmentNames[option][locale === "uz" ? 0 : 1]}
                   </Button>
                 );
               })}

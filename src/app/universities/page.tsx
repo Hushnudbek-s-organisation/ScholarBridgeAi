@@ -1,6 +1,7 @@
 import { catalogueLanguage } from "@/lib/catalogueTranslation.server";
 import { PublicCatalogCompare, PublicCompareButton } from "@/components/PublicCatalogCompare";
 import { catalogueParam, PublicCatalogFilters, type CatalogueQuery } from "@/components/PublicCatalogFilters";
+import { translatedSchoolProgrammes } from "@/lib/catalogueProgrammeSearch.server";
 import { searchUniversities } from "@/lib/catalogueQuery";
 import { countriesMatch } from "@/lib/countries";
 import { supportsDegreeLevel } from "@/lib/degreeLevels";
@@ -88,14 +89,16 @@ export default async function UniversitiesPage({
   let years: number[];
   let groups: ReturnType<typeof countryGroups>;
   try {
-    const bundle = await getCachedUniversitiesBundleForAssessment();
+    const search = catalogueParam(params, "search");
+    const [bundle, translatedProgrammes] = await Promise.all([
+      getCachedUniversitiesBundleForAssessment(), translatedSchoolProgrammes(locale, search),
+    ]);
     const active = bundle.unis.filter((university) => university.isActive !== false);
     countries = [...new Set(active.map((university) => university.country))].sort();
     years = [...new Set([...bundle.qsRankings.values()].map((ranking) => ranking.year))].sort((a, b) => b - a);
     const country = catalogueParam(params, "country");
     const degree = catalogueParam(params, "degree", 30);
     const major = catalogueParam(params, "major");
-    const search = catalogueParam(params, "search");
     const qsYear = Number(catalogueParam(params, "qsYear", 4)) || null;
     const maxTuitionValue = catalogueParam(params, "maxTuition", 12);
     const ieltsValue = catalogueParam(params, "ielts", 12);
@@ -111,7 +114,7 @@ export default async function UniversitiesPage({
       }
       return score > 0;
     }
-    const found = searchUniversities(active, search, bundle).filter((row) => (
+    const found = searchUniversities(active, search, bundle, translatedProgrammes).filter((row) => (
       (!country || countriesMatch(row.country, country)) &&
       (!degree || supportsDegreeLevel(row.degreeLevel, degree)) &&
       (!major || [row.programMajor, ...fields(row.id)].some((field) => field && matchesMajor(field))) &&
@@ -168,7 +171,7 @@ export default async function UniversitiesPage({
         post_study_work_visa_years: verified ? university.postStudyWorkVisaYears : null,
         official_website_url: card.admissionsUrl,
         tuition_source_url: tuition?.source ?? safeAcademicLink(university.sourceUrl),
-        tuition_programme: tuition?.programme ? language.text(tuition.programme) : null,
+        tuition_programme: tuition?.programme ? language.programme(tuition.programme) : null,
         deadline: card.deadline && (!degree || supportsDegreeLevel(card.deadline.degreeLevel, degree)) ? card.deadline.date : null,
         ieltsEvidence: academic.evidence.ielts,
         recorded_min_ielts: verified ? university.minIelts : null,

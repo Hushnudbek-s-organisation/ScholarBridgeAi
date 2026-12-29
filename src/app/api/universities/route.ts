@@ -8,6 +8,7 @@ import { evaluateResolvedAcademicCriteria, originalAcademicRequirementInput } fr
 import { catalogueTuition } from "@/lib/catalogueTuition";
 import { prioritizeInstitutionName } from "@/lib/catalogueSearch";
 import { searchText } from "@/lib/searchText";
+import { translatedSchoolProgrammes } from "@/lib/catalogueProgrammeSearch.server";
 import { searchUniversities, universitySuggestions } from "@/lib/catalogueQuery";
 import { catalogueAcademics } from "@/lib/catalogueAcademics";
 import type { UniversitiesBundle } from "@/lib/catalogCache";
@@ -139,7 +140,7 @@ async function readPage(req: Request) {
     // cached snapshot as read-only; map into response-local rows below.
     // Overlap independent reads. Personalised data never enters the shared catalogue.
     const mapDetails = searchParams.get("view") === "map-details";
-    const [bundle, funding, owner] = await Promise.all([
+    const [bundle, funding, owner, translatedProgrammes] = await Promise.all([
       getCachedUniversitiesBundleForAssessment(),
       mapDetails ? getCachedScholarshipsBundle().catch(() => null) : null,
       (async () => {
@@ -149,6 +150,7 @@ async function readPage(req: Request) {
         if (!auth.ok || (auth.session.profile.id !== pId && !auth.session.isAdmin)) return null;
         return getCachedProfileForMatching(pId);
       })(),
+      translatedSchoolProgrammes(locale, search),
     ]);
     const profileData = owner?.profileData ?? null;
     const matchProfile = owner?.matchProfile ?? null;
@@ -168,7 +170,7 @@ async function readPage(req: Request) {
       savedIds = new Set(saved.map(row => row.id));
     }
     // Resolve names against the full snapshot before pricing, scoring or pagination.
-    const candidates = search ? searchUniversities(bundle.unis, search, bundle) : bundle.unis;
+    const candidates = search ? searchUniversities(bundle.unis, search, bundle, translatedProgrammes) : bundle.unis;
     let eligible = candidates.filter((uni) => uni.isActive !== false && (!savedIds || savedIds.has(uni.id)) && (idsParam == null || ids.has(uni.id)));
     // These filters only use fields unchanged by cost and ranking enrichment.
     if (country && country !== "All") {
@@ -457,7 +459,7 @@ async function readPage(req: Request) {
     const tuitionLabel = (university: (typeof page)[number]["uni"]) => {
       const fee = tuitionFor(university);
       return !fee?.programme ? fee : {
-        ...fee, programme: language.text(fee.programme, localizeProgramName(fee.programme, locale)),
+        ...fee, programme: language.programme(fee.programme, localizeProgramName(fee.programme, locale)),
       };
     };
     if (compact) {

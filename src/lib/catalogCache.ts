@@ -54,6 +54,7 @@ import {
   type ResolvedUsdUniversityCosts,
 } from "@/lib/usdCosts";
 import type { StudentProfileData, UniversityData } from "@/lib/matching";
+import { clearProgrammeAliases } from "./catalogueProgrammeSearch.server";
 import { invalidateLocalizeMemo, localizeMemoStats } from "@/lib/localizeMemo";
 import { invalidateMatchMemo, matchMemoStats } from "@/lib/matchMemo";
 
@@ -171,7 +172,11 @@ const universityDetailCache = new Map<number, CacheEntry<Record<string, unknown>
 // A read that began before an admin invalidation must not repopulate old data.
 let universityDetailGeneration = 0;
 export function universityDetailCacheGeneration(): number { return universityDetailGeneration; }
-function clearUniversityDetails(): void { universityDetailGeneration++; universityDetailCache.clear(); }
+function clearUniversityDetails(): void {
+  universityDetailGeneration++;
+  universityDetailCache.clear();
+  clearProgrammeAliases();
+}
 
 export function getCachedUniversityDetailBase(uniId: number): Record<string, unknown> | null {
   return fresh(universityDetailCache.get(uniId) ?? null);

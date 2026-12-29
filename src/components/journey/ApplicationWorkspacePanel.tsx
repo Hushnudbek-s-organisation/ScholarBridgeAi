@@ -7,6 +7,7 @@
  * requirement feeds automatically, and a final submission checklist that
  * refuses to mark an application t("recStatusSubmitted") while required items are open.
  */
+import { requirementText } from "@/i18n/requirementText";
 import React, { useCallback, useEffect, useId, useRef, useState } from "react";
 import { useFormatter, useLocale, useTranslations } from "next-intl";
 import { ArrowLeft, ArrowRight, Check, ExternalLink, Lock, RefreshCw } from "lucide-react";
@@ -421,7 +422,7 @@ export function ApplicationWorkspacePanel({
                       </>
                     ) : firstRequired ? (
                       <>
-                        <h3 className="break-words font-semibold">{firstRequired.title}</h3>
+                        <h3 className="break-words font-semibold">{requirementText(firstRequired.title, locale)}</h3>
                         <p className="text-sm text-slate-600 dark:text-slate-300">{tabLabel(tabForSection(firstRequired.section))}</p>
                         <Button size="sm" variant="secondary" onClick={() => openRequirement(firstRequired.section, firstRequired.key)}>{t("awOpenItem")}<ArrowRight className="size-4" aria-hidden /></Button>
                       </>
@@ -518,7 +519,7 @@ export function ApplicationWorkspacePanel({
                         type="button"
                         disabled={busy||r.itemKey==="published.requirement_group"}
                         onClick={() => patchRequirement(r.id, r.status === "done" ? "todo" : "done")}
-                        aria-label={r.itemKey==="published.requirement_group"?t("awDerivedPolicy"):t(r.status === "done" ? "awMarkNotDoneAria" : "awMarkDoneAria", { title: r.title })}
+                        aria-label={r.itemKey==="published.requirement_group"?t("awDerivedPolicy"):t(r.status === "done" ? "awMarkNotDoneAria" : "awMarkDoneAria", { title: requirementText(r.title, locale) })}
                         title={r.itemKey==="published.requirement_group"?t("awDerivedPolicy"):undefined}
                         className={`mt-0.5 flex size-11 shrink-0 items-center justify-center rounded-control border ${
                           r.status === "done"
@@ -537,10 +538,10 @@ export function ApplicationWorkspacePanel({
                             r.status === "done" ? "text-slate-500 line-through" : "text-slate-800 dark:text-slate-100"
                           }`}
                         >
-                          {r.title}
+                          {requirementText(r.title, locale)}
                           {!r.isRequired && <span className="ml-1 text-xs font-normal uppercase text-slate-500">{t("awOptional")}</span>}
                         </p>
-                        {r.instructions && <p className="whitespace-pre-line text-sm text-slate-500 dark:text-slate-400">{r.instructions}</p>}
+                        {r.instructions && <p className="whitespace-pre-line text-sm text-slate-500 dark:text-slate-400">{requirementText(r.instructions, locale)}</p>}
                         <div className="mt-1 flex flex-wrap items-center gap-2">
                           <SourceTag
                             url={r.sourceUrl}

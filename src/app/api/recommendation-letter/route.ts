@@ -3,6 +3,8 @@ import { eq } from "drizzle-orm";
 import { db } from "@/db";
 import { studentProfiles, universities } from "@/db/schema";
 import { requireProfileAccess } from "@/lib/auth";
+import { localeFromRequest } from "@/lib/engineText";
+import { readJsonBody } from "@/lib/request";
 import { buildRecLetterBrief } from "@/lib/recLetter";
 
 export const dynamic = "force-dynamic";
@@ -10,7 +12,8 @@ export const dynamic = "force-dynamic";
 /**
  * #20 Recommendation letter helper.
  *
- * GET /api/recommendation-letter?universityId=&deadline=
+ * POST /api/recommendation-letter?locale=… with optional notes in the body.
+ * GET remains available for clients using the original parameters.
  *
  * Returns a data-driven brief the student hands to their recommender:
  * talking points from REAL profile data only, a suggested outline with those
@@ -18,18 +21,26 @@ export const dynamic = "force-dynamic";
  * practical checklist. Nothing is invented — missing data is listed under
  * `dataMissing` instead of being filled in.
  */
-export async function GET(req: Request) {
+async function buildBrief(req: Request, profileId: number) {
   try {
-    const access = await requireProfileAccess(req, undefined);
-    if (!access.ok) {
-      return NextResponse.json({ error: access.error, code: access.code }, { status: access.status });
-    }
-    const profileId = access.targetId!;
     const url = new URL(req.url);
+    const locale = localeFromRequest(req);
+    const params = req.method === "POST" ? new URLSearchParams() : url.searchParams;
+    if (req.method === "POST") {
+      const input = await readJsonBody(req, 12 * 1024);
+      if (!input.ok) {
+        return NextResponse.json({ code: input.code, error: input.error }, { status: input.status });
+      }
+      for (const [key, value] of Object.entries(input.body)) {
+        if (typeof value === "string" || (key === "universityId" && typeof value === "number")) {
+          params.set(key, String(value));
+        }
+      }
+    }
 
     // University: free-text title (what the UI sends) or a resolved id.
-    const universityId = Number(url.searchParams.get("universityId") ?? NaN);
-    let universityTitle: string | null = url.searchParams.get("universityTitle")?.trim() || null;
+    const universityId = Number(params.get("universityId") ?? NaN);
+    let universityTitle: string | null = params.get("universityTitle")?.trim() || null;
     if (universityTitle == null && Number.isInteger(universityId) && universityId > 0) {
       const u = await db
         .select({ name: universities.name })
@@ -79,15 +90,32 @@ export async function GET(req: Request) {
       },
       {
         universityTitle,
-        deadline: url.searchParams.get("deadline") || null,
-        relationshipContext: url.searchParams.get("relationshipContext") || null,
-        requestedFocus: url.searchParams.get("requestedFocus") || null,
-        supportingExample: url.searchParams.get("supportingExample") || null,
-      }
+        deadline: params.get("deadline") || null,
+        relationshipContext: params.get("relationshipContext") || null,
+        requestedFocus: params.get("requestedFocus") || null,
+        supportingExample: params.get("supportingExample") || null,
+      },
+      locale,
     );
 
-    return NextResponse.json(brief);
+    return NextResponse.json(brief, { headers: { "Cache-Control": "private, no-store" } });
   } catch {
     return NextResponse.json({ error: "Failed to build the recommendation brief" }, { status: 500 });
   }
+}
+
+export async function GET(req: Request) {
+  const access = await requireProfileAccess(req, undefined);
+  if (!access.ok) {
+    return NextResponse.json({ error: access.error, code: access.code }, { status: access.status });
+  }
+  return buildBrief(req, access.targetId!);
+}
+
+export async function POST(req: Request) {
+  const access = await requireProfileAccess(req, undefined);
+  if (!access.ok) {
+    return NextResponse.json({ error: access.error, code: access.code }, { status: access.status });
+  }
+  return buildBrief(req, access.targetId!);
 }

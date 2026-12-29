@@ -98,8 +98,22 @@ async function main() {
   }).returning();
 
   let fixtureProgramId:number|null=null;
+  let fixtureOtherProgramId: number | null = null;
   if(process.env.E2E_CONTINUATION_SCHEMA==="1"){
     const [program]=await db.insert(universityPrograms).values({universityId:verifiedUniversity.id,name:"FICTIONAL browser Computer Science programme",degree:"Bachelor",field:"Computer Science",sourceUrl:"https://verified-e2e.example.test/programme",programUrl:"https://verified-e2e.example.test/programme",lastVerifiedAt:new Date("2026-11-07"),isVerified:true,verificationStatus:"verified",isActive:true}).returning();fixtureProgramId=program.id;
+    const [otherProgram] = await db.insert(universityPrograms).values({
+      universityId: verifiedUniversity.id,
+      name: "FICTIONAL Coastal Engineering",
+      degree: "Master",
+      field: "Engineering",
+      sourceUrl: "https://verified-e2e.example.test/coastal",
+      programUrl: "https://verified-e2e.example.test/coastal",
+      lastVerifiedAt: new Date("2026-11-07"),
+      isVerified: true,
+      verificationStatus: "verified",
+      isActive: true,
+    }).returning();
+    fixtureOtherProgramId = otherProgram.id;
     await db.insert(sources).values({url:"https://verified-e2e.example.test/programme",title:"FICTIONAL isolated publisher ownership",domain:"verified-e2e.example.test",isOfficial:true,isVerified:true,sourceType:"official_university"});
   }
 
@@ -143,6 +157,7 @@ async function main() {
   if (!fixturePath) throw new Error("E2E_FIXTURE_FILE must point to the disposable fixture manifest");
   writeFileSync(fixturePath, JSON.stringify({
     fixtureProgramId,
+    fixtureOtherProgramId,
     fixturePublisherUrl:"https://verified-e2e.example.test/programme",
     courseId: course.id,
     lessonId: lesson.id,

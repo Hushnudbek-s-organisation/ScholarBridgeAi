@@ -7,4 +7,5 @@ export const catalogueSamples = [
   ['E2E fixture only.','Faqat E2E sinovi uchun.','Только для теста E2E.'],
   ['Disposable browser-test university record.','Universitetning sinov tavsifi.','Тестовая запись университета.'],
   ['FICTIONAL browser Computer Science programme','Informatika bo‘yicha sinov dasturi','Тестовая программа по информатике'],
+  ['FICTIONAL Coastal Engineering','Sohil muhandisligi','Береговая инженерия'],
 ] as const;

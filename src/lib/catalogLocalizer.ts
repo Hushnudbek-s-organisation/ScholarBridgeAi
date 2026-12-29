@@ -98,6 +98,8 @@ const EXTRA_COUNTRY_NAMES: Record<string, Record<TargetLocale, string>> = {
   Poland: { uz: "Polsha", ru: "Польша" },
   Turkey: { uz: "Turkiya", ru: "Турция" },
   "Türkiye": { uz: "Turkiya", ru: "Турция" },
+  "Czech Republic": { uz: "Chexiya", ru: "Чехия" },
+  "International Destination": { uz: "Xorijda ta’lim", ru: "Обучение за рубежом" },
   Estonia: { uz: "Estoniya", ru: "Эстония" },
   Latvia: { uz: "Latviya", ru: "Латвия" },
   Lithuania: { uz: "Litva", ru: "Литва" },
@@ -805,6 +807,8 @@ const DEGREE_LEVEL_NAMES: Record<string, Record<TargetLocale, string>> = {
   Diploma: { uz: "Diplom dasturi", ru: "Программа диплома" },
   Certificate: { uz: "Sertifikat dasturi", ru: "Программа сертификата" },
   Foundation: { uz: "Tayyorlov dasturi", ru: "Подготовительная программа" },
+  Associate: { uz: "Ikki yillik oliy ta’lim (Associate)", ru: "Степень младшего специалиста (Associate)" },
+  Other: { uz: "Boshqa", ru: "Другое" },
   "Language course": { uz: "Til kursi", ru: "Языковые курсы" },
 };
 

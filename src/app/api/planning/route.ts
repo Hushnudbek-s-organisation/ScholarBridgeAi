@@ -347,7 +347,7 @@ export async function GET(req: Request) {
       return {
         id: u.id,
         name: u.name,
-        country: locale === "uz" ? localizeCountry(u.country, locale) : u.country,
+        country: localizeCountry(u.country, locale),
         city: u.city,
         // Phase AD: no recorded edition, no position.
         worldRanking: verifiedQsRankNumber(u),

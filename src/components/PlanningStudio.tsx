@@ -3,7 +3,8 @@
 import React, { useEffect, useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { localizeCountry } from "@/lib/catalogLocalizer";
-import { countryTranslationKey, resolveCountryFlagEmoji } from "@/lib/countries";
+import { fundingText } from "@/i18n/fundingText";
+import { resolveCountryFlagEmoji } from "@/lib/countries";
 import {
   AlertTriangle,
   Calculator,
@@ -202,15 +203,12 @@ export function PlanningStudio({ activeProfile, cvOnly = false }: PlanningStudio
   const tCv = useTranslations("cvBuilder");
   const tPortfolio = useTranslations("costPlanner");
   const t = useTranslations("costPlanner.studio");
-  const tCountry = useTranslations("countryNames");
   const locale = useLocale() as "en" | "uz" | "ru";
   /** Option labels: flag + the student-language name (en = stored name). */
   const countryOptionLabel = (c: string) => {
-    const key = countryTranslationKey(c);
     const name = localizeCountry(c, locale);
-    return `${resolveCountryFlagEmoji(c)} ${key && locale !== "en" ? tCountry(key as never) : name}`;
+    return `${resolveCountryFlagEmoji(c)} ${name}`;
   };
-  const currencyNames = React.useMemo(() => new Intl.DisplayNames(locale, { type: "currency" }), [locale]);
   const ts = useTranslations("samples");
   const [compareCv, setCompareCv] = useState<CvBuilderSample | null>(null);
   const profileId = activeProfile?.id ?? null;
@@ -484,7 +482,7 @@ export function PlanningStudio({ activeProfile, cvOnly = false }: PlanningStudio
                 >
                   {CURRENCY_CODES.map((code) => (
                     <option key={code} value={code}>
-                      {locale === "en" ? CURRENCY_RATES_TO_USD[code].label : `${currencyNames.of(code) ?? code} (${code})`}
+                      {fundingText(CURRENCY_RATES_TO_USD[code].label, locale)}
                     </option>
                   ))}
                 </select>
@@ -521,7 +519,7 @@ export function PlanningStudio({ activeProfile, cvOnly = false }: PlanningStudio
                   >
                     {[1, 2, 3, 4, 5, 6].map((yr) => (
                       <option key={yr} value={String(yr)}>
-                        {yr} {yr === 1 ? "yr" : "yrs"}
+                        {yr} {locale === "uz" ? "yil" : locale === "ru" ? yr === 1 ? "год" : yr < 5 ? "года" : "лет" : yr === 1 ? "yr" : "yrs"}
                       </option>
                     ))}
                   </select>
@@ -822,7 +820,7 @@ export function PlanningStudio({ activeProfile, cvOnly = false }: PlanningStudio
                       rel="noopener noreferrer"
                       className="inline-flex items-center gap-1 text-xs font-bold text-indigo-700 hover:underline"
                     >
-                      {data.benchmarkSource.name}
+                      {fundingText(data.benchmarkSource.name, locale)}
                       <ExternalLink className="h-3 w-3" />
                     </a>
                   </div>

@@ -26,6 +26,8 @@
 import { displayDate } from "@/i18n/displayDate";
 import React from "react";
 import { useLocale, useTranslations } from "next-intl";
+import { fundingText } from "@/i18n/fundingText";
+import { benchmarkNote, getCountryCostBenchmark } from "@/lib/countryCostBenchmarks";
 import { localizeCountry } from "@/lib/catalogLocalizer";
 import { countriesMatch, resolveCountryFlagEmoji } from "@/lib/countries";
 import {
@@ -248,7 +250,7 @@ export function ApostilleReadinessCard({
             {/* How the published figure is built, in the source's own numbers. */}
             {requirement.basis && (
               <p className="mt-1 break-words text-sm font-semibold text-slate-700">
-                {t("basisLabel")}: {requirement.basis}
+                {t("basisLabel")}: {fundingText(requirement.basis, locale)}
               </p>
             )}
             {requirement.consecutiveDays != null && (
@@ -280,7 +282,9 @@ export function ApostilleReadinessCard({
               )}
             </ul>
             {requirement.note && (
-              <p className="mt-1 break-words text-sm leading-relaxed text-slate-500">{requirement.note}</p>
+              <p className="mt-1 break-words text-sm leading-relaxed text-slate-500">{requirement.estimated
+                ? benchmarkNote(getCountryCostBenchmark(requirement.country), locale)
+                : fundingText(requirement.note, locale)}</p>
             )}
             {requirement.sourceUrl && (
               <a
@@ -290,7 +294,7 @@ export function ApostilleReadinessCard({
                 className="mt-1.5 inline-flex min-h-11 items-center gap-1 text-xs font-semibold text-indigo-700 hover:underline"
               >
                 <FileCheck2 className="h-3 w-3" aria-hidden />
-                {requirement.sourceName}
+                {fundingText(requirement.sourceName, locale)}
                 <ExternalLink className="h-3 w-3" aria-hidden />
               </a>
             )}
