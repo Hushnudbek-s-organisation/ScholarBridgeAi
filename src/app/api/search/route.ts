@@ -1,3 +1,4 @@
+import { translatedProgrammeIds } from "@/lib/catalogueProgrammeSearch.server";
 import { translatedAwardIds } from "@/lib/catalogueAwardSearch.server";
 import { catalogueLanguage } from "@/lib/catalogueTranslation.server";
 import {observeSearch} from "@/lib/searchMetrics";
@@ -124,7 +125,9 @@ async function readPage(req: Request) {
     );
     found.push(...featureHits);
 
-    const awardIds = await translatedAwardIds(locale, normalized);
+    const [awardIds, programmeIds] = await Promise.all([
+      translatedAwardIds(locale, normalized), translatedProgrammeIds(locale, normalized),
+    ]);
     const { unis: matchedUnis, programs, schs, apps, docs, stories, courseRows, tasks, activities, essays } = await searchGroups({
       unis: hits({ site:universities.websiteUrl, id: universities.id, name: universities.name, shortName: universities.shortName, country: universities.country, city: universities.city })
         .from(universities)
@@ -137,7 +140,8 @@ async function readPage(req: Request) {
       }).from(universityPrograms)
         .innerJoin(universities, eq(universities.id, universityPrograms.universityId))
         .where(and(eq(universities.isActive, true), eq(universityPrograms.isActive, true),
-          or(matches(universityPrograms.name), matches(universityPrograms.field))))
+          or(matches(universityPrograms.name), matches(universityPrograms.field),
+            programmeIds.length ? inArray(universityPrograms.id, programmeIds) : undefined)))
         .orderBy(sql`case when ${ilike(universityPrograms.name, literal)} then 0 else 1 end`, universities.worldRanking, universityPrograms.id)
         .limit(5),
       schs: hits({ id: scholarships.id, title: scholarships.title, provider: scholarships.provider, country: scholarships.country })
@@ -207,7 +211,7 @@ async function readPage(req: Request) {
       // tab stays a real section id the sidebar already understands.
       found.push({ kind: "university", site:u.site, id: u.id, title: u.name, subtitle: `${language.text(u.city, localizeCity(u.city, locale))}, ${localizeCountry(u.country, locale)}`, group: "explore", tab: "universities/search" });
     for (const p of programs)
-      found.push({ kind: "program", id: p.id, universityId: p.universityId, title: language.text(p.name, localizeProgramName(p.name, locale)),
+      found.push({ kind: "program", id: p.id, universityId: p.universityId, title: language.programme(p.name, localizeProgramName(p.name, locale)),
         subtitle: [p.school, localizeDegreeLevel(p.degree, locale)].filter(Boolean).join(" · "), group: "explore", tab: "universities/search" });
     for (const s of schs)
       found.push({ kind: "scholarship", id: s.id, title: language.text(s.title), subtitle: `${language.text(s.provider, localizeScholarshipProvider(s.provider, locale))} · ${localizeCountry(s.country, locale)}`, group: "explore", tab: "scholarships/browse" });

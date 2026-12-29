@@ -27,6 +27,7 @@
  * when a number loses its source.
  */
 
+import { countryFactText } from "@/i18n/countryFactText";
 import { UK_STUDENT_VISA_FACTS } from "./ukStudentVisaFacts";
 
 /** A line of text in each language the product ships. */
@@ -812,7 +813,7 @@ export function localizeCountryFacts(facts: CountryFacts, locale: string): Local
     iso2: facts.iso2,
     proofOfFunds: {
       usd: facts.proofOfFunds.usd,
-      localText: facts.proofOfFunds.localText,
+      localText: countryFactText(facts.proofOfFunds.localText, locale),
       period: facts.proofOfFunds.period,
       note: localizedFactText(facts.proofOfFunds.note, locale),
     },
@@ -823,8 +824,10 @@ export function localizeCountryFacts(facts: CountryFacts, locale: string): Local
     elevenYearDiploma: facts.elevenYearDiploma,
     elevenYearNote: localizedFactText(facts.elevenYearNote, locale),
     recognitionUrl: facts.recognitionUrl,
-    embassy: facts.embassy,
-    sourceName: facts.sourceName,
+    embassy: facts.embassy.name
+      ? { ...facts.embassy, name: countryFactText(facts.embassy.name, locale) }
+      : facts.embassy,
+    sourceName: countryFactText(facts.sourceName, locale),
     sourceUrl: facts.sourceUrl,
     lastVerifiedAt: facts.lastVerifiedAt,
     fieldReviews: facts.fieldReviews,

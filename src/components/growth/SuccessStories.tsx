@@ -4,7 +4,7 @@ import React, { useEffect, useState } from "react";
 import { useTranslations } from "next-intl";
 import { countryTranslationKey, withQsTop200Countries } from "@/lib/countries";
 import { useLocaleContext } from "@/i18n/LocaleProvider";
-import { localizeCountry, localizeMajorOrField } from "@/lib/catalogLocalizer";
+import { localizeCountry, localizeDegreeLevel, localizeMajorOrField } from "@/lib/catalogLocalizer";
 import CountryFlag from "@/components/CountryFlag";
 import { m as Motion } from "framer-motion";
 import {
@@ -257,7 +257,7 @@ export function SuccessStories({ activeProfile, similar }: {
                 {localizeCountry(s.admittedCountry, locale)}
               </span>
             )}
-            {[s.degreeLevel, s.major ? localizeMajorOrField(s.major, locale) : null, s.intakeYear].filter(Boolean).map((part, i) => (
+            {[localizeDegreeLevel(s.degreeLevel, locale), s.major ? localizeMajorOrField(s.major, locale) : null, s.intakeYear].filter(Boolean).map((part, i) => (
               <span key={`${String(part)}-${i}`}>· {String(part)}</span>
             ))}
           </p>
@@ -336,7 +336,7 @@ export function SuccessStories({ activeProfile, similar }: {
                   const countryKey = countryTranslationKey(c);
                   return (
                     <option key={c} value={c}>
-                      {countryKey ? tCountry(countryKey) : c}
+                      {countryKey ? tCountry(countryKey) : localizeCountry(c, locale)}
                     </option>
                   );
                 })}
@@ -345,7 +345,7 @@ export function SuccessStories({ activeProfile, similar }: {
                 <option value="">{t("allDegrees")}</option>
                 {DEGREES.map((d) => (
                   <option key={d} value={d}>
-                    {d}
+                    {localizeDegreeLevel(d, locale)}
                   </option>
                 ))}
               </select>
@@ -398,7 +398,7 @@ export function SuccessStories({ activeProfile, similar }: {
               <Field label={t("degree")}>
                 <select value={form.degreeLevel} onChange={set("degreeLevel")} className={inputCls}>
                   {DEGREES.map((d) => (
-                    <option key={d}>{d}</option>
+                    <option key={d} value={d}>{localizeDegreeLevel(d, locale)}</option>
                   ))}
                 </select>
               </Field>

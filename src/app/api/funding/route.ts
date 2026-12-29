@@ -1,3 +1,4 @@
+import { localeFromRequest } from "@/lib/engineText";
 import { scholarshipBrowsingWindow } from "@/lib/scholarshipBrowsing";
 import {normalizeScholarshipAwardPeriod} from "@/lib/usdCosts";
 import { NextResponse } from "next/server";
@@ -69,6 +70,7 @@ export async function GET(req: Request) {
     }
 
     const resolved = resolveCompleteCostInputs({
+      locale: localeFromRequest(req),
       university: countryParam ? null : uni,
       countryOverride: countryParam ?? uni?.country ?? "United States",
       degreeLevel: uni?.degreeLevel ?? g.value.session.profile.degreeLevel ?? null,

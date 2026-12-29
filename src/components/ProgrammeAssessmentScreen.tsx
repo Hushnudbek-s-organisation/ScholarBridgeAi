@@ -26,8 +26,9 @@
  * ordered conservatively. Nothing here is an admission prediction.
  */
 
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
+import { assessmentText } from "@/i18n/assessmentText";
 import {
   AlertTriangle,
   CheckCircle2,
@@ -43,7 +44,7 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { useLocaleContext } from "@/i18n/LocaleProvider";
-import { localizeCountry, localizeMajorOrField } from "@/lib/catalogLocalizer";
+import { localizeCountry, localizeDegreeLevel, localizeProgramName } from "@/lib/catalogLocalizer";
 import { profileMatchFingerprint } from "@/lib/profileMatchFingerprint";
 import { TwinStrategyCard } from "./TwinStrategyCard";
 import CountryFlag from "@/components/CountryFlag";
@@ -106,41 +107,18 @@ import {
   unknownReasonLabel,
   eligibilityStatusLabel,
   type Assessment,
-  type FitPoint,
 } from "@/components/AssessmentParts";
+type Choice = { universityId: number; programId: number };
 type UniversityRow = {
   universityId: number;
   universityName: string;
   country: string;
-  city?: string | null;
-  flagEmoji?: string;
-  worldRanking?: number | null;
-  officialWebsiteUrl?: string;
-  fitScore: number | null;
-  fitReasons: string[];
-  fitIssues: string[];
-  matchBreakdown?: { comparedDimensions: number; totalDimensions: number; evidenceCoveragePct: number };
-  probability: { available: false; reason: string };
   assessment: Assessment;
-  programmes?: {
-    id: number;
-    name: string;
-    degreeLevel: string | null;
-    field: string | null;
-    group: number;
-    fit: FitPoint;
-    eligibilityStatus: string;
-  }[];
+  programmeLabel?: string | null;
+  programmes: { id: number; name: string; degreeLevel: string | null }[];
 };
 
-type ChancingResponse = {
-  results: UniversityRow[];
-  probability: { available: false; reason: string };
-  scenario?: boolean;
-  isCatalogSample?: boolean;
-  catalogUniversities?: { id: number; name: string; country: string; flagEmoji: string; worldRanking: number | null }[];
-  scoringVersion?: string;
-};
+type ChancingResponse = { results: UniversityRow[] };
 
 export function ProgrammeAssessmentScreen({
   profileId: propProfileId,
@@ -166,37 +144,72 @@ export function ProgrammeAssessmentScreen({
 
   const [results, setResults] = useState<UniversityRow[]>([]);
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [failed, setFailed] = useState(false);
   const [expanded, setExpanded] = useState<number | null>(null);
-  const [selectedProgramByUni, setSelectedProgramByUni] = useState<Record<number, number>>({});
-
+  const [pending, setPending] = useState<Choice | null>(null);
+  const request = useRef<AbortController | null>(null);
+  const selected = useRef({ profileId, values: new Map<number, number>() });
   const fingerprint = profileMatchFingerprint(activeProfile);
+  const error = failed ? t("loadFailed") : null;
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (choice?: Choice) => {
     if (!profileId) return;
-    setLoading(true);
-    setError(null);
-    try {
-      const res = await fetch(`/api/chancing?profileId=${profileId}&all=1`);
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const json = (await res.json()) as ChancingResponse;
-      const rows = json.results ?? [];
-      setResults(rows);
-      if (rows.length && expanded === null) setExpanded(rows[0].universityId);
-    } catch (e) {
-      console.error(e);
-      setError(t("loadFailed"));
-    } finally {
-      setLoading(false);
+    request.current?.abort();
+    const current = new AbortController();
+    request.current = current;
+    const params = new URLSearchParams({ profileId: String(profileId), locale, view: "outlook" });
+    if (selected.current.profileId !== profileId) {
+      selected.current = { profileId, values: new Map() };
+      setResults([]);
+      setExpanded(null);
     }
-  }, [profileId, expanded, t]);
+    if (choice) {
+      params.set("universityId", String(choice.universityId));
+      params.set("programId", String(choice.programId));
+    } else {
+      params.set("all", "1");
+      const chosen = [...selected.current.values.values()];
+      if (chosen.length) params.set("choices", chosen.join(","));
+    }
+    setLoading(true);
+    setPending(choice ?? null);
+    setFailed(false);
+    try {
+      const res = await fetch(`/api/chancing?${params}`, { signal: current.signal, cache: "no-store" });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const rows = ((await res.json()) as ChancingResponse).results;
+      if (current.signal.aborted) return;
+      if (choice) {
+        const updated = rows.find(r => r.universityId === choice.universityId &&
+          r.assessment.programme.id === choice.programId);
+        if (!updated) throw new Error("Unexpected programme");
+        selected.current.values.set(choice.universityId, choice.programId);
+        setResults(previous => previous.map(row => row.universityId === choice.universityId
+          ? { ...updated, programmes: row.programmes }
+          : row));
+      } else {
+        setResults(rows);
+        setExpanded(previous => rows.some(row => row.universityId === previous)
+          ? previous : rows[0]?.universityId ?? null);
+      }
+    } catch {
+      if (!current.signal.aborted) setFailed(true);
+    } finally {
+      if (!current.signal.aborted) {
+        setPending(null);
+        setLoading(false);
+      }
+    }
+  }, [profileId, locale]);
 
   useEffect(() => {
-    // Re-runs on any score-relevant profile edit: a changed GPA/preference must
-    // re-assess immediately, not after a reload.
-    void Promise.resolve().then(() => load());
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [profileId, fingerprint]);
+    let active = true;
+    void Promise.resolve().then(() => { if (active) return load(); });
+    return () => {
+      active = false;
+      request.current?.abort();
+    };
+  }, [load, fingerprint]);
 
   /** Group + order exactly as the canonical service documents. */
   const grouped = useMemo(() => {
@@ -265,7 +278,7 @@ export function ProgrammeAssessmentScreen({
         <p className="mt-2 text-sm text-slate-500 dark:text-slate-400">{t("assessmentPrivacyNote")}</p>
       </section>
 
-      {loading && <p className="text-sm text-slate-500">{t("assessing")}</p>}
+      {loading && !pending && <p role="status" className="text-sm text-slate-500">{t("assessing")}</p>}
       {error && (
         <p className="rounded-overlay border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800" role="alert">
           {error}
@@ -291,10 +304,15 @@ export function ProgrammeAssessmentScreen({
             const isOpen = expanded === row.universityId;
             const assessment = row.assessment;
             const programmeOptions = row.programmes ?? [];
-            const activeProgrammeId = selectedProgramByUni[row.universityId] ?? programmeOptions[0]?.id ?? null;
+            const updating = pending?.universityId === row.universityId;
+            const activeProgrammeId = updating ? pending.programId : assessment.programme.id;
+            const title = row.programmeLabel ?? localizeProgramName(assessment.programme.name, locale);
             return (
               <article
                 key={row.universityId}
+                data-outlook-school={row.universityId}
+                data-outlook-programme={assessment.programme.id}
+                aria-busy={updating}
                 className="overflow-hidden rounded-overlay border border-slate-200 bg-white shadow-xs dark:border-slate-700 dark:bg-slate-900"
               >
                 <Button
@@ -310,8 +328,8 @@ export function ProgrammeAssessmentScreen({
                       <span className="block truncate font-bold text-slate-900 dark:text-slate-100">{row.universityName}</span>
                       <span className="block truncate text-sm text-slate-500 dark:text-slate-400">
                         {localizeCountry(row.country, locale)}
-                        {assessment.programme.name ? ` · ${localizeMajorOrField(assessment.programme.name, locale)}` : ""}
-                        {assessment.context.degreeLevel ? ` · ${assessment.context.degreeLevel}` : ""}
+                        {title && title !== row.universityName ? ` · ${title}` : ""}
+                        {assessment.context.degreeLevel ? ` · ${localizeDegreeLevel(assessment.context.degreeLevel, locale)}` : ""}
                       </span>
                     </span>
                   </span>
@@ -327,30 +345,30 @@ export function ProgrammeAssessmentScreen({
                         <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden />
                         {t("chooseProgramme")}
                         <select
-                          value={activeProgrammeId ?? ""}
-                          onChange={(event) =>
-                            setSelectedProgramByUni((prev) => ({
-                              ...prev,
-                              [row.universityId]: Number(event.target.value),
-                            }))
-                          }
-                          className="rounded-control border border-slate-300 bg-white px-2 py-1 text-sm dark:border-slate-600 dark:bg-slate-800"
+                          value={activeProgrammeId}
+                          disabled={loading && !pending}
+                          onChange={(event) => void load({ universityId: row.universityId, programId: Number(event.target.value) })}
+                          className="min-h-11 min-w-0 max-w-full rounded-control border border-slate-300 bg-white px-2 py-1 text-sm dark:border-slate-600 dark:bg-slate-800"
                         >
                           {programmeOptions.map((programme) => (
                             <option key={programme.id} value={programme.id}>
                               {programme.name}
-                              {programme.degreeLevel ? ` · ${programme.degreeLevel}` : ""}
+                              {programme.degreeLevel ? ` · ${localizeDegreeLevel(programme.degreeLevel, locale)}` : ""}
                             </option>
                           ))}
                         </select>
                       </label>
                     )}
 
+                    {updating && <p role="status" className="flex items-center gap-2 text-sm text-indigo-700 dark:text-indigo-300">
+                      <RefreshCw className="size-4 motion-safe:animate-spin" aria-hidden /> {t("assessing")}
+                    </p>}
+                    <div hidden={updating} className="space-y-4">
                     <p className="text-sm text-slate-500 dark:text-slate-400">
                       {t("assessedScope", {
                         cycle: assessment.context.cycle ?? t("notStated"),
-                        category: assessment.context.applicantCategory ?? t("notStated"),
-                        level: assessment.context.degreeLevel ?? t("notStated"),
+                        category: assessmentText(assessment.context.applicantCategory ?? "", locale) || t("notStated"),
+                        level: localizeDegreeLevel(assessment.context.degreeLevel, locale) || t("notStated"),
                       })}
                     </p>
 
@@ -417,14 +435,14 @@ export function ProgrammeAssessmentScreen({
                           <p className="font-semibold">{t("gapsTitle")}</p>
                           <ul className="mt-1 list-disc pl-4">
                             {assessment.eligibility.gaps.map((gap) => (
-                              <li key={gap.requirementId}>{gap.text}</li>
+                              <li key={gap.requirementId}>{assessmentText(gap.text, locale)}</li>
                             ))}
                           </ul>
                         </div>
                       )}
                       {assessment.eligibility.limitations.map((line) => (
                         <p key={line} className="mt-1 text-sm text-slate-500 dark:text-slate-400">
-                          {line}
+                          {assessmentText(line, locale)}
                         </p>
                       ))}
                     </section>
@@ -478,7 +496,7 @@ export function ProgrammeAssessmentScreen({
                           <ul className="mt-1 list-disc pl-4">
                             {assessment.finance.excludedFunding.map((line) => (
                               <li key={line.key}>
-                                {line.key}: {fundingReasonLabel(line.reason, t)}
+                                {assessmentText(line.key, locale)}: {fundingReasonLabel(line.reason, t)}
                               </li>
                             ))}
                           </ul>
@@ -490,8 +508,8 @@ export function ProgrammeAssessmentScreen({
                           <ul className="mt-1 space-y-1">
                             {assessment.finance.scenarios.map((scenario) => (
                               <li key={scenario.key}>
-                                <span className="font-semibold">{scenario.label}</span>
-                                {scenario.conditional ? ` · ${t("financeConditional")}` : ""} — {scenario.note}
+                                <span className="font-semibold">{assessmentText(scenario.label, locale)}</span>
+                                {scenario.conditional ? ` · ${t("financeConditional")}` : ""} — {assessmentText(scenario.note, locale)}
                               </li>
                             ))}
                           </ul>
@@ -539,10 +557,10 @@ export function ProgrammeAssessmentScreen({
                                     target="_blank"
                                     rel="noopener noreferrer"
                                   >
-                                    {item.label}
+                                    {assessmentText(item.label, locale)}
                                   </a>
                                 ) : (
-                                  item.label
+                                  assessmentText(item.label, locale)
                                 )}
                               </li>
                             ))}
@@ -565,6 +583,7 @@ export function ProgrammeAssessmentScreen({
                       )}
                       <span>{t("versionLine", { version: assessment.scoringVersion })}</span>
                     </div>
+                    </div>
                     <TwinStrategyCard profileId={profileId} />
                   </div>
                 )}
@@ -581,5 +600,3 @@ export function ProgrammeAssessmentScreen({
     </div>
   );
 }
-
-

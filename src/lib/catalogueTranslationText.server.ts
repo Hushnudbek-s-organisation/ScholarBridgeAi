@@ -34,6 +34,107 @@ export function catalogueIdentifierLabel(source: string, locale: CatalogueLocale
   return label + ": " + id;
 }
 
+// A catalogue name can include a qualification in the same field as the
+// subject. Older translations sometimes interpreted MA as Massachusetts or
+// PhD as a dissertation. Use only for programme titles, never free-form notes.
+const degreeAtEnd = /\((PhD|DPhil|MPhil|MSc|BSc|BA|BS|MS|MA|MFA|MBA|BFA|BEng|MEng|MEd|MRes|LLM|LLB|MD|JD|DDS|EdD|MArch|BArch|MPH|MMus|BMus|BBA|BASc)\)\s*$/;
+const degreeInBrackets = /\((?:(?:докторск|кандидатск|магистерск|доктор |магистр|бакалавр|кандидат |аспирант|докторант|для аспирант|bakalavr)[^()]{0,42}|МС|БС|БА|ИС|МРес|МРе|МИД|Массачусетс|JSS|EducationD)\)\.?\s*$/iu;
+const reviewedProgrammeTitlesRu = new Map([
+  ["Langue et littérature françaises (avec mémoire) (M.A.)", "Французский язык и литература (с защитой диссертации) (MA)"],
+  ["French PhD", "Французский язык (PhD)"],
+  ["German PhD", "Немецкий язык (PhD)"],
+  ["PhD track in Economics", "Экономика (программа PhD)"],
+  ["Film Studies MPhil/PhD", "Киноведение (MPhil/PhD)"],
+  ["Security Science MRes + MPhil/PhD", "Наука о безопасности (MRes + MPhil/PhD)"],
+  ["Iberian & Latin American Cultures (PhD Minor)", "Культуры Пиренейского полуострова и Латинской Америки (дополнительная специализация PhD)"],
+  ["Management (PhD) (PhD)", "Менеджмент (PhD)"],
+]);
+// Both display and translated search use these corrections. Keep academic
+// abbreviations even when the translator expanded them, including MPhil/PhD,
+// or a degree followed by study mode or campus. Do not infer a degree.
+const programmeAward = /\b(?:PhD|DPhil|MPhil|MSc|BSc|BA|BS|MS|MA|MFA|MBA|BFA|BEng|MEng|MEd|MRes|LLM|LLB|MD|JD|DDS|EdD|MArch|BArch|MPH|MMus|BMus|BBA|BASc)\b/g;
+
+export function preserveProgrammeDegree(source: string, translated: string, locale: CatalogueLocale) {
+  if (locale === "en" || !translated || source === translated || source.length > 400) return translated;
+  let label = normalizedProgrammeTitle(source, translated, locale);
+  if (locale === "uz" && !/^[-–—]/.test(source)) label = label.replace(/^[-–—]\s+/, "");
+  if (/\bMajor\b/.test(source) && locale === "uz") {
+    label = label.replace(/\bMajor(?=\s*(?:[),.·—–]|$))/g, "asosiy yo‘nalish");
+  }
+  if (/\bMinor\b/.test(source)) {
+    // "Minor" denotes a secondary field of study here. A literal rendition
+    // can otherwise refer to size, importance, or an underage student.
+    if (locale === "uz") {
+      label = label
+        .replace(/\b(?:kichik|minor)\s+(mutaxassislik|yo[‘'ʻʼ]nalish|dastur|ta[’'ʻʼ]lim)/gi, "qo‘shimcha $1")
+        .replace(/\b(?:kichik|minor)\s+(?:konsentratsiya(?:si)?|concentration)\b/gi, "qo‘shimcha yo‘nalish")
+        .replace(/(^|,\s*|\(|PhD\s+)(?:kichik|minor|voyaga yetmagan(?:lar)?)(?=\s*(?:[),.·—–]|$))/gi, "$1qo‘shimcha yo‘nalish");
+    } else {
+      label = label
+        .replace(/\bMinor Concentration\b/g, "дополнительная специализация")
+        .replace(/(^|,\s*|\()(?:минор|незначительн(?:ый|ая|ое)|второстепенн(?:ая|ый|ое)|несовершеннолетн(?:ий|яя|ее|ие)|minor)(?=\s*(?:[),.·—–]|$))/giu, "$1дополнительная специализация");
+    }
+  }
+  if (/\b(?:thesis|dissertation)\b/i.test(source)) return label;
+  const canonical = source.replace(/\b(?:PHD|Ph\.D\.?)(?![a-z])/g, "PhD");
+  // A title may genuinely specify a thesis. Only repair the educational level
+  // when the source explicitly names a degree and does not refer to a thesis.
+  if (/\b(?:PhD|DPhil|Doctor(?:al|ate)?|MPhil|MSc|MRes)\b/i.test(canonical)) {
+    if (locale === "uz") {
+      label = label.replace(/\bdoktorlik dissertatsiyasi/gi, "doktorantura dasturi");
+    } else {
+      label = label
+        .replace(/магистерская и докторская диссертации/giu, "магистратура и докторантура")
+        .replace(/(докторская|кандидатская|магистерская) диссертация/giu, (_, level: string) => {
+          const master = /^магистерская$/iu.test(level);
+          const name = master ? "магистерская программа" : "докторская программа";
+          return level[0] === level[0].toUpperCase() ? name[0].toUpperCase() + name.slice(1) : name;
+        });
+    }
+  }
+  const awards = canonical.match(programmeAward);
+  if (!awards) return label;
+  const present = new Set(label.replace(/\b(?:PHD|Ph\.D\.?)(?![a-z])/g, "PhD").match(programmeAward));
+  const missing = [...new Set(awards)].filter(code => !present.has(code));
+  if (!missing.length) return label;
+  return label.replace(/\.$/, "") + " (" + missing.join("/") + ")";
+}
+
+function normalizedProgrammeTitle(source: string, translated: string, locale: CatalogueLocale) {
+  if (locale === "ru") {
+    const reviewed = reviewedProgrammeTitlesRu.get(source);
+    if (reviewed) return reviewed;
+  }
+  const suffix = source.match(degreeAtEnd)?.[1];
+  if (suffix) {
+    if (translated.endsWith("(" + suffix + ")")) return translated;
+    if (source.endsWith("(MSc / PhD) (" + suffix + ")") && translated.endsWith("(магистр/докторская степень)")) {
+      return translated.replace("(магистр/докторская степень)", "(MSc / PhD) (" + suffix + ")");
+    }
+    if (source === "Mechanical Engineering Sandwich (BEng)" && locale === "ru") {
+      return "Машиностроение с производственной практикой (BEng)";
+    }
+    if (source === "Global Development (BS)" && locale === "uz") return "Global rivojlanish (BS)";
+    if (degreeInBrackets.test(translated)) return translated.replace(degreeInBrackets, "(" + suffix + ")");
+    if (!translated.split(/[^A-Za-z]+/).includes(suffix)) {
+      return translated.replace(/\.$/, "") + " (" + suffix + ")";
+    }
+  }
+  if (/\b(?:thesis|dissertation)\b/i.test(source)) return translated;
+  const degree = source.match(/\b(PhD|DPhil)\b/)?.[1];
+  if (!degree || translated.includes(degree)) return translated;
+  if (locale === "uz") {
+    return translated
+      .replace(/\bdoktorlik dissertatsiyasi(?=[\s.,;:()–—-]|$)/gi, degree + " dasturi")
+      .replace(/\bfalsafa doktori(?=[\s.,;:()–—-]|$)/gi, degree)
+      .replace(/\bdoktorlik darajasi(?=[\s.,;:()–—-]|$)/gi, degree + " darajasi");
+  }
+  return translated
+    .replace(/(?:докторская|кандидатская) диссертация(?=[\s.,;:()–—-]|$)|докторская степень|кандидат наук|доктор философии/giu,
+      (match, at: number) => (at === 0 || match.startsWith("Д") ? "Программа " : "программа ") + degree)
+    .replace(/(?:докторской|кандидатской) диссертации(?=[\s.,;:()–—-]|$)/giu, "программы " + degree);
+}
+
 // This module handles public text only. No browser-supplied fields are passed
 // to the provider. Never interpret either the catalogue or the reply as HTML.
 const localNotices = new Set([
@@ -100,7 +201,7 @@ export function packedLength(text: string) {
 // university's numeric code turn into a date. Reject missing/duplicate tags.
 export function protectedPhrase(text: string) {
   const originals: string[] = [];
-  const body = text.replace(/SBV\d+Z|\b(?:PhD|MBA|MSc|BSc|LLM|TOEFL|IELTS|GPA)\b|[\u3400-\u9fff]+|(?:USD|EUR|GBP|CAD|AUD|SGD|CNY|[$€£¥₩])?[\d]+(?:[,\u00a0\u202f ]\d{3}(?!\d))*(?:[.:,/–-]\d+)*(?:%|‰)?/gi, value => {
+  const body = text.replace(/SBV\d+Z|\b(?:PhD|DPhil|MPhil|MBA|MSc|BSc|LLM|LLB|MEng|BEng|MRes|BMus|MMus|MArch|BArch|TOEFL|IELTS|GPA|GMAT|GRE)\b|[\u3400-\u9fff]+|(?:USD|EUR|GBP|CAD|AUD|SGD|CNY|[$€£¥₩])?[\d]+(?:[,\u00a0\u202f ]\d{3}(?!\d))*(?:[.:,/–-]\d+)*(?:%|‰)?/gi, value => {
     originals.push(value);
     return "SBV" + String(originals.length).padStart(3, "0") + "Z";
   });

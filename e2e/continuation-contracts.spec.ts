@@ -78,7 +78,22 @@ test("C14 persona matrix keeps originals, unknowns and no personal probability",
  for(const persona of cases){
   const response=await page.request.post("/api/programs/recommend",{data:{profileId:f.studentId,interests:["Computer Science"],...persona.input}});expect(response.status(),persona.id).toBe(200);
   const body=await response.json();expect(body.probability.available,persona.id).toBe(false);
-  for(const row of body.results){expect(row.program.id).toBe(f.fixtureProgramId);expect(row.probability.available).toBe(false);expect(row.eligibility.unmet).toBe(0);expect(row.affordability.scholarshipMatches).toEqual([]);}
+  // Both real fixture programmes must survive. A degree mismatch lowers a
+  // result's position, it does not remove it or create a probability.
+  const byId = body.results.map((row: { program: { id: number } }) => row.program.id);
+  expect([...byId].sort((a, b) => a - b), persona.id).toEqual(
+    [f.fixtureProgramId, f.fixtureOtherProgramId].sort((a, b) => a - b),
+  );
+  if (persona.id === "bachelor" || persona.id === "master") {
+    expect(byId[0]).toBe(persona.id === "master" ? f.fixtureOtherProgramId : f.fixtureProgramId);
+    expect(body.results[0].degreeLevelMatch).toBe("match");
+    expect(body.results[1].degreeLevelMatch).toBe("mismatch");
+  }
+  for (const row of body.results) {
+    expect(row.probability.available).toBe(false);
+    expect(row.eligibility.unmet).toBe(0);
+    expect(row.affordability.scholarshipMatches).toEqual([]);
+  }
   if(persona.id==="zero-budget-full-aid")expect(body.inputs.budgetUsd.value).toBe(0);
   if(persona.id==="new-toefl"){expect(body.inputs.toefl.value).toBe(5.5);expect(body.inputs.toefl.scale).toBe("6");expect(body.inputs.toefl.sections.reading).toBe(5);}
   if(persona.id==="old-toefl"){expect(body.inputs.toefl.value).toBe(100);expect(body.inputs.toefl.scale).toBe("120");}

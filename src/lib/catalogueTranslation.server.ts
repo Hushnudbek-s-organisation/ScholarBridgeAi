@@ -3,7 +3,7 @@ import { reconcileEmbeddedRank } from "@/lib/universityProse";
 import { pool } from "@/db";
 import type { Locale } from "@/i18n/config";
 import {
-  canTranslate, catalogueIdentifierLabel, catalogueKey, catalogueSource, groupCatalogueText,
+  canTranslate, catalogueIdentifierLabel, catalogueKey, catalogueSource, groupCatalogueText, preserveProgrammeDegree,
   requestTranslations, scriptConfig, splitCatalogueText, validTranslation,
 } from "./catalogueTranslationText.server";
 import { isEnglishProse, localizeDetailPayload } from "./catalogLocalizer";
@@ -55,6 +55,24 @@ function completeLabel(original: string, label: string, locale: Locale) {
   if (locale === "ru" && /[а-яё]/i.test(label) && /[A-Z][a-z]{3,}/.test(label) && /[a-z]{3,}\s+[A-Za-z]/.test(label)) return false;
   return true;
 }
+// The field dictionary can translate "Engineering" yet leave "Coastal"
+// unchanged. Use the complete cached programme when it covers more words.
+// Retain reviewed titles and acronyms such as PPE or MIT, and never send a
+// title or any student information from this formatter to a service.
+function fullerProgrammeTitle(source: string, label: string, saved: string, locale: Locale) {
+  if (locale === "en" || source.length > 400 || saved === source || saved === label) return label;
+  if (locale === "uz" && reviewedProgrammeLabelUz(source) === label) return label;
+  const subject = source.replace(/\b(?:BSc|MSc|BEng|MEng|MPhil|DPhil|PhD|MRes|MEd|Hons)\b/g, "");
+  const words = subject.match(/\b[A-Za-z][a-z]{3,}\b/g);
+  if (!words) return label;
+  // Whole tokens avoid counting a short word inside a longer one.
+  const kept = new Set(label.match(/\b[A-Za-z][a-z]{3,}\b/g));
+  const other = new Set(saved.match(/\b[A-Za-z][a-z]{3,}\b/g));
+  let improvement = 0;
+  for (const token of words) improvement += Number(kept.has(token)) - Number(other.has(token));
+  return improvement > 0 ? saved : label;
+}
+
 const maxEntries = 12000;
 const maxFields = 5000;
 
@@ -254,6 +272,14 @@ export class CatalogueLanguage {
     return changed ? result : current;
   }
 
+  programme(raw: string | null | undefined, fallback?: string | null) {
+    const source = raw ?? "";
+    const label = this.text(raw, fallback);
+    const saved = this.entries.get(source);
+    const title = saved && label !== saved ? fullerProgrammeTitle(source, label, saved, this.locale) : label;
+    return preserveProgrammeDegree(source, title, this.locale);
+  }
+
   prose(original: string | null | undefined, known: {text:string; sourceLanguage:boolean}) {
     const text = this.text(original,known.text);
     return text===known.text ? known : { text, sourceLanguage:false };
@@ -291,7 +317,9 @@ export class CatalogueLanguage {
         continue;
       }
       if (typeof value!=="string" || typeof existing!=="string") continue;
-      const label=value.trimStart().startsWith("[") ? this.list(value,existing) : this.text(value,existing);
+      const label = field === "name" && kind.startsWith("programme")
+        ? this.programme(value, existing)
+        : value.trimStart().startsWith("[") ? this.list(value,existing) : this.text(value,existing);
       if (label!==existing) delta[field]=label;
     }
     if (!Object.keys(delta).length) return fallback;

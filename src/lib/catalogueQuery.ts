@@ -1,7 +1,7 @@
 import { searchTermGroups } from "./catalogLocalizer";
 import { countriesMatch } from "./countries";
 import { catalogueWords, findCatalogueMatchesByWords } from "./catalogueSearch";
-import { hasTerm, searchText } from "./searchText";
+import { searchNeedle, searchText } from "./searchText";
 
 type Field = string | null | undefined;
 type School = { id: number; name: string; country: string; shortName?: Field;
@@ -12,8 +12,9 @@ type Snapshot = { programFieldsByUni: Map<number, string[]>;
 function compile(query: string) {
   const groups = searchTermGroups(query).map(options =>
     [...new Set(options.map(searchText).filter(Boolean))]).filter(options => options.length);
+  const needles = groups.map(options => options.map(searchNeedle));
   const countryHits = new Map<string, Set<number>>();
-  return (haystack: string, country?: Field) => {
+  return (haystack: string, country?: Field, programmes?: string) => {
     if (!groups.length) return false;
     let places = country ? countryHits.get(country) : undefined;
     if (country && !places) {
@@ -23,8 +24,8 @@ function compile(query: string) {
       });
       countryHits.set(country, places);
     }
-    return groups.every((options, index) => places?.has(index) ||
-      options.some(term => hasTerm(haystack, term)));
+    return needles.every((options, index) => places?.has(index) ||
+      options.some(term => haystack.includes(term) || programmes?.includes(term)));
   };
 }
 
@@ -46,7 +47,7 @@ function schoolEntry(index: WeakMap<School, Entry>, school: School) {
   return entry;
 }
 
-export function searchUniversities<T extends School>(schools: T[], raw: string, snapshot: Snapshot): T[] {
+export function searchUniversities<T extends School>(schools: T[], raw: string, snapshot: Snapshot, translatedProgrammes?: ReadonlyMap<number, string>): T[] {
   if (!raw.trim()) return schools;
   const query = searchText(raw);
   if (!query) return [];
@@ -68,7 +69,7 @@ export function searchUniversities<T extends School>(schools: T[], raw: string, 
   return findCatalogueMatchesByWords(pool, query, school => {
     const record = entry(school);
     record.fields ??= searchable(fields(school));
-    return matches(record.fields, school.country);
+    return matches(record.fields, school.country, translatedProgrammes?.get(school.id));
   }, school => {
     const record = entry(school);
     return record.words ??= catalogueWords([school.name, school.shortName, school.canonicalName, school.city, school.country, school.programMajor]);

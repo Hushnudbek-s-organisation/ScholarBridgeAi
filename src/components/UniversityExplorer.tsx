@@ -716,7 +716,7 @@ export function UniversityExplorer({
                 const countryOption = qsCountryOption(country);
                 return (
                   <option key={country} value={country}>
-                    {countryOption ? `${countryOption.flag} ` : ""}{countryKey ? tCountry(countryKey) : country}
+                    {countryOption ? `${countryOption.flag} ` : ""}{countryKey ? tCountry(countryKey) : localizeCountry(country, locale)}
                   </option>
                 );
               })}

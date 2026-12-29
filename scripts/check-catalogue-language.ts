@@ -23,7 +23,7 @@
  * Run: npm run test:catalogue-language
  */
 import assert from "node:assert/strict";
-import { catalogueIdentifierLabel } from "../src/lib/catalogueTranslationText.server";
+import { catalogueIdentifierLabel, preserveProgrammeDegree } from "../src/lib/catalogueTranslationText.server";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import {
@@ -287,6 +287,28 @@ check("Course identifiers and degree abbreviations remain searchable in the offi
   assert.equal(catalogueIdentifierLabel("Programme code: ENG-470.", "en"), null);
   assert.equal(catalogueIdentifierLabel("Other code: ABC.", "uz"), null);
   assert.equal(catalogueIdentifierLabel("constructor: ABC.", "ru"), null);
+});
+
+check("Degree suffixes survive cached titles that expanded the abbreviation incorrectly", () => {
+  assert.equal(preserveProgrammeDegree("Advanced Urbanism (PhD)", "Продвинутый урбанизм (докторская диссертация)", "ru"), "Продвинутый урбанизм (PhD)");
+  assert.equal(preserveProgrammeDegree("Earth Systems (MA)", "Земные системы (Массачусетс)", "ru"), "Земные системы (MA)");
+  assert.equal(preserveProgrammeDegree("Public Health (MPH)", "Jamoat salomatligi (JSS)", "uz"), "Jamoat salomatligi (MPH)");
+  assert.equal(preserveProgrammeDegree("PhD in Chemistry", "Kimyo bo‘yicha doktorlik dissertatsiyasi", "uz"), "Kimyo bo‘yicha PhD dasturi");
+  assert.equal(preserveProgrammeDegree("DPhil in Physics", "Докторская диссертация по физике", "ru"), "Программа DPhil по физике");
+  assert.equal(preserveProgrammeDegree("Architecture (MSc)", "Архитектура (заочно)", "ru"), "Архитектура (заочно) (MSc)");
+  assert.equal(preserveProgrammeDegree("Chemistry (PhD)", "Kimyo (PhD)", "uz"), "Kimyo (PhD)");
+  assert.equal(preserveProgrammeDegree("PhD dissertation", "Докторская диссертация", "ru"), "Докторская диссертация");
+  assert.equal(preserveProgrammeDegree("Science", "Наука", "ru"), "Наука");
+  assert.equal(preserveProgrammeDegree("Chemistry (Doctoral)", "Химия (докторская диссертация)", "ru"), "Химия (докторская программа)");
+  assert.equal(preserveProgrammeDegree("History (Ph.D.)", "История (докторская диссертация)", "ru"), "История (докторская программа) (PhD)");
+  assert.equal(preserveProgrammeDegree("MRes in Art", "Магистерская диссертация по искусству", "ru"), "Магистерская программа по искусству (MRes)");
+  assert.equal(preserveProgrammeDegree("MPhil thesis", "Магистерская диссертация", "ru"), "Магистерская диссертация");
+  assert.equal(preserveProgrammeDegree("MSc in Robotics", "Магистр робототехники", "ru"), "Магистр робототехники (MSc)");
+  assert.equal(preserveProgrammeDegree("Physics (MSc) (Full-time)", "Fizika (kunduzgi)", "uz"), "Fizika (kunduzgi) (MSc)");
+  assert.equal(preserveProgrammeDegree("History, Minor", "Tarix, kichik", "uz"), "Tarix, qo‘shimcha yo‘nalish");
+  assert.equal(preserveProgrammeDegree("History (Minor)", "История (незначительный)", "ru"), "История (дополнительная специализация)");
+  assert.equal(preserveProgrammeDegree("Minor skin injuries", "Kichik jarohatlar", "uz"), "Kichik jarohatlar");
+  assert.equal(preserveProgrammeDegree("MPhil/PhD in Chemistry", "Химия", "ru"), "Химия (MPhil/PhD)");
 });
 
 /* ------------------------------------------------------------------ summary */

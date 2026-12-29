@@ -2,7 +2,7 @@
 import { textFilter } from "@/lib/searchText";
 
 import React, { useMemo, useState } from "react";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import { PlayCircle, BookOpen, Clock, BarChart3, Search, Layers, Video, X } from "lucide-react";
 import {
   COURSE_TRACKS,
@@ -45,8 +45,21 @@ function formatDuration(totalSeconds: number, hourSuffix: string, minuteSuffix: 
   return rest === 0 ? `${hours}${hourSuffix}` : `${hours}${hourSuffix} ${rest}${minuteSuffix}`;
 }
 
+const levels = new Map([
+  ["beginner", ["Boshlang‘ich", "Начальный"]],
+  ["intermediate", ["O‘rta", "Средний"]],
+  ["advanced", ["Yuqori", "Продвинутый"]],
+  ["all levels", ["Barcha darajalar", "Все уровни"]],
+]);
+
+function levelName(value: string, locale: string) {
+  const pair = levels.get(value?.trim().toLowerCase());
+  return pair && (locale === "uz" || locale === "ru") ? pair[locale === "uz" ? 0 : 1] : value;
+}
+
 export function CourseCatalog({ courses, onOpen }: CourseCatalogProps) {
   const t = useTranslations("courses");
+  const locale = useLocale();
   const [track, setTrack] = useState<CourseTrack>("all");
   const [query, setQuery] = useState("");
 
@@ -54,9 +67,9 @@ export function CourseCatalog({ courses, onOpen }: CourseCatalogProps) {
     const matches = textFilter(query);
     return courses.filter((course) => {
       if (!courseMatchesTrack(course, track)) return false;
-      return matches([course.title, course.description, course.instructorName].join(" "));
+      return matches([course.title, course.description, course.instructorName, course.level, levelName(course.level, locale)].join(" "));
     });
-  }, [courses, track, query]);
+  }, [courses, track, query, locale]);
 
   const trackCounts = useMemo(() => {
     const counts = new Map<CourseTrack, number>();
@@ -161,7 +174,7 @@ export function CourseCatalog({ courses, onOpen }: CourseCatalogProps) {
                     </div>
                   )}
                   <div className="absolute top-3 right-3 px-2 py-1 rounded-full bg-black/50 backdrop-blur text-white text-xs font-bold">
-                    {course.level}
+                    {levelName(course.level, locale)}
                   </div>
                   {(course.hasVideo ?? true) && (
                     <div className="absolute top-3 left-3 inline-flex items-center gap-1 rounded-full bg-rose-600/90 px-2 py-1 text-xs font-bold text-white backdrop-blur">

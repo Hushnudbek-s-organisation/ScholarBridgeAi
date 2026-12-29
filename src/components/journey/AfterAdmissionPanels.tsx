@@ -40,7 +40,8 @@ import {
   formatCurrencyAmount,
 } from "@/lib/countryCostBenchmarks";
 import { Button } from "@/components/ui/Button";
-import { countryTranslationKey } from "@/lib/countries";
+import { localizeCountry } from "@/lib/catalogLocalizer";
+import { fundingText } from "@/i18n/fundingText";
 import { AnnualCostChart } from "./AnnualCostChart";
 import chart from "./AnnualCostChart.module.css";
 import { COST_LINES, knownAnnualCostTotal, parseRecordedFundingUsd, type FundingScenario, type PostAdmissionFunding } from "@/lib/journey/funding";
@@ -735,11 +736,8 @@ const FUNDING_COUNTRIES = Object.keys(COUNTRY_COST_BENCHMARKS);
 
 export function FinancialPlanPanel({ profileId, applicationId, onNavigateTab }: { profileId: number; applicationId?: number | null; onNavigateTab: (t: string) => void }) {
   const t = useTranslations("journey");
-  const countryName = useTranslations("countryNames");
-  const displayCountry = (country: string) => {
-    const key = countryTranslationKey(country);
-    return key && countryName.has(key) ? countryName(key) : country;
-  };
+  const locale = useLocale() as "en" | "uz" | "ru";
+  const displayCountry = (country: string) => localizeCountry(country, locale);
   const amountDescriptionId = React.useId();
   const formId = React.useId();
   const [countryOverride, setCountryOverride] = useState<string>("");
@@ -754,9 +752,10 @@ export function FinancialPlanPanel({ profileId, applicationId, onNavigateTab }: 
       // The API returns USD amounts. Display conversion is local so changing
       // currency keeps the current figures, chart selection and draft visible.
       params.set("scenario",scenario);
+      params.set("locale", locale);
       return getJson<FundingData>(`/api/funding?${params.toString()}`, t("fpLoadError"));
-    }, [profileId, applicationId, countryOverride, scenario, t]),
-    [profileId, applicationId, countryOverride, scenario],
+    }, [profileId, applicationId, countryOverride, scenario, locale, t]),
+    [profileId, applicationId, countryOverride, scenario, locale],
     {
       initial: {
         costLines: [],
@@ -971,7 +970,7 @@ export function FinancialPlanPanel({ profileId, applicationId, onNavigateTab }: 
             </Field>
             <Field label={t("fpDisplayCurrency")}>
               <select className={inputClass} value={displayCurrency} onChange={(event) => setDisplayCurrency(event.target.value)}>
-                {FUNDING_CURRENCY_CODES.map((code) => <option key={code} value={code}>{CURRENCY_RATES_TO_USD[code].label}</option>)}
+                {FUNDING_CURRENCY_CODES.map((code) => <option key={code} value={code}>{fundingText(CURRENCY_RATES_TO_USD[code].label, locale)}</option>)}
               </select>
             </Field>
           </div>
@@ -986,7 +985,7 @@ export function FinancialPlanPanel({ profileId, applicationId, onNavigateTab }: 
               {data.benchmarkSource && (
                 <p>
                   {t("fpOfficialBenchmark", { country: displayCountry(data.benchmarkSource.country) })}{" "}
-                  <SourceTag url={data.benchmarkSource.url} name={data.benchmarkSource.name} lastVerified="2026-10-01" />{" "}
+                  <SourceTag url={data.benchmarkSource.url} name={fundingText(data.benchmarkSource.name, locale)} lastVerified="2026-10-01" />{" "}
                   {data.benchmarkSource.notes}
                 </p>
               )}

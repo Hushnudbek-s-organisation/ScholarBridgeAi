@@ -1,3 +1,6 @@
+import { catalogueLanguage } from "@/lib/catalogueTranslation.server";
+import { localizeProgramName } from "@/lib/catalogLocalizer";
+import { translatedSchoolProgrammes } from "@/lib/catalogueProgrammeSearch.server";
 import { searchUniversities } from "@/lib/catalogueQuery";
 import { hasVerifiedProgramEvidence } from "@/lib/catalogEvidence";
 import { NextResponse } from "next/server";
@@ -129,6 +132,12 @@ export async function GET(req: Request) {
 
     const singleId = Number(searchParams.get("universityId"));
     const requestedProgramId = Number(searchParams.get("programId"));
+    const outlook = searchParams.get("view") === "outlook";
+    const singleProgramme = outlook && searchParams.has("programId");
+    if (singleProgramme && (!Number.isSafeInteger(requestedProgramId) || requestedProgramId <= 0 ||
+      !Number.isSafeInteger(singleId) || singleId <= 0)) {
+      return NextResponse.json({ error: "Invalid programme selection" }, { status: 400 });
+    }
     const filterCountry = (searchParams.get("country") ?? "").trim();
     const searchQuery = (searchParams.get("search") ?? "").trim().slice(0, 200);
     const includeCatalog = searchParams.get("includeCatalog") === "1";
@@ -152,8 +161,10 @@ export async function GET(req: Request) {
       ];
     }
 
-    const catalogue = await getCachedUniversitiesBundleForAssessment();
-    const allCatalogUnis = searchUniversities(catalogue.unis, searchQuery, catalogue)
+    const [catalogue, translatedProgrammes] = await Promise.all([
+      getCachedUniversitiesBundleForAssessment(), translatedSchoolProgrammes(locale, searchQuery),
+    ]);
+    const allCatalogUnis = searchUniversities(catalogue.unis, searchQuery, catalogue, translatedProgrammes)
       .filter(row => !filterCountry || countriesMatch(row.country, filterCountry));
     const fitUniversity = (row: (typeof allCatalogUnis)[number]) => {
       const input = toUniversityData(row, catalogue.facts.get(row.id), { degreeLevel: matchProfile.degreeLevel });
@@ -166,7 +177,10 @@ export async function GET(req: Request) {
       ? allCatalogUnis.filter((u) => universityIds.includes(u.id))
       : [];
 
-    if ((!unis.length && allCatalogUnis.length > 0) || includeCatalog || filterCountry || searchQuery) {
+    if (singleProgramme && unis.length !== 1) {
+      return NextResponse.json({ error: "University not found" }, { status: 404 });
+    }
+    if (!singleProgramme && ((!unis.length && allCatalogUnis.length > 0) || includeCatalog || filterCountry || searchQuery)) {
       const scoredPool = allCatalogUnis
         .map((uni) => {
           const fit = fitUniversity(uni);
@@ -202,10 +216,28 @@ export async function GET(req: Request) {
     }
 
     const activeUniIds = unis.map((u) => u.id);
+
+    // Outlook only renders one assessment per school. Its dropdown needs
+    // public identities, not thousands of requirement rows and full reports.
+    // Normal API clients still receive every programme and the legacy aliases.
+    const choices = catalogue.programsByUni;
+    const savedChoices = new Set((searchParams.get("choices") ?? "").slice(0, 2000)
+      .split(",").slice(0, 200).map(Number).filter(id => Number.isSafeInteger(id) && id > 0));
+    const selectedIds = singleProgramme ? [requestedProgramId] : outlook && choices
+      ? activeUniIds.flatMap(id => {
+          const options = choices.get(id) ?? [];
+          const chosen = options.find(p => savedChoices.has(p.id)) ?? options[0];
+          return chosen ? [chosen.id] : [];
+        })
+      : undefined;
     const rawPrograms = await db
       .select()
       .from(universityPrograms)
-      .where(and(inArray(universityPrograms.universityId, activeUniIds), eq(universityPrograms.isActive, true)));
+      .where(and(inArray(universityPrograms.universityId, activeUniIds), eq(universityPrograms.isActive, true),
+        selectedIds ? inArray(universityPrograms.id, selectedIds) : undefined));
+    if (singleProgramme && rawPrograms.length !== 1) {
+      return NextResponse.json({ error: "Programme not found at this university" }, { status: 404 });
+    }
 
     const programIds = rawPrograms.map((p) => p.id);
     const rawProgramReqs =
@@ -283,8 +315,7 @@ export async function GET(req: Request) {
 
       const assessments = uniPrograms.map((program) => assessRow(uni, program));
 
-      // Selected programme: explicit ?programId=, else the programme whose
-      // SUBJECT RELATION is strongest, then the assessment's own sort policy.
+      // A caller-selected programme takes precedence over the default row.
       let selected =
         Number.isFinite(requestedProgramId) && requestedProgramId !== 0
           ? assessments.find((item) => item.programme.id === requestedProgramId)
@@ -364,6 +395,32 @@ export async function GET(req: Request) {
       };
     });
 
+    if (outlook) {
+      const options = (schoolId: number) => singleProgramme ? [] : choices?.get(schoolId) ??
+        (programsByUniId.get(schoolId) ?? []).map(p => ({ id: p.id, name: p.name, degreeLevel: p.degree }));
+      // Project only active public names. No grades, notes, search terms, or
+      // profile attributes enter the translation layer.
+      const names = new Set(rawPrograms.map(p => p.name));
+      if (!singleProgramme) for (const id of activeUniIds) for (const p of options(id)) names.add(p.name);
+      const labels = await catalogueLanguage(locale, { programmeCard: Array.from(names, name => ({ name })) }, { readOnly: true });
+      const displayed = new Map<string, string>();
+      const display = (name: string) => {
+        let text = displayed.get(name);
+        if (text === undefined) {
+          text = labels.programme(name, localizeProgramName(name, locale));
+          displayed.set(name, text);
+        }
+        return text;
+      };
+      return NextResponse.json({
+        probability: ADMISSION_PROBABILITY,
+        results: results.map(({ universityId, universityName, country, assessment }) => ({
+          universityId, universityName, country, assessment,
+          programmeLabel: assessment.programme.id > 0 ? display(assessment.programme.name) : null,
+          programmes: options(universityId).map(({ id, name, degreeLevel }) => ({ id, name: display(name), degreeLevel })),
+        })),
+      }, { headers: { "Cache-Control": "private, no-store" } });
+    }
     if(searchParams.get("view")==="changes"){
       return NextResponse.json({results:results.map(({universityId,universityName,fitScore,fitIssues,programmes})=>({
         universityId,universityName,fitScore,fitIssues,

@@ -8,18 +8,22 @@ export function searchText(value: string): string {
 }
 
 /** Padded tokens prevent a short code like MIT from hitting RMIT or Semitic. */
+export function searchNeedle(term: string): string {
+  if (!term) return "";
+  if (/\p{Script=Han}|\p{Script=Hiragana}|\p{Script=Katakana}/u.test(term)) return term;
+  if (term.length === 1 || term.length >= 4 || /\d/u.test(term)) return " " + term;
+  return " " + term + " ";
+}
+
 export function hasTerm(padded: string, term: string): boolean {
-  if (!term) return false;
-  if (/\p{Script=Han}|\p{Script=Hiragana}|\p{Script=Katakana}/u.test(term)) return padded.includes(term);
-  if (term.length === 1 || term.length >= 4 || /\d/u.test(term)) return padded.includes(" " + term);
-  return padded.includes(" " + term + " ");
+  return !!term && padded.includes(searchNeedle(term));
 }
 
 export function textFilter(raw: string) {
-  const terms = searchText(raw).split(" ");
+  const terms = searchText(raw).split(" ").map(searchNeedle);
   return (value: string) => {
     if (!raw.trim()) return true;
     const haystack = " " + searchText(value) + " ";
-    return terms.every(term => hasTerm(haystack, term));
+    return terms.every(term => !!term && haystack.includes(term));
   };
 }
