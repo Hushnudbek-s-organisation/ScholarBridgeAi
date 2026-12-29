@@ -1,10 +1,12 @@
 import type { Locale } from "@/i18n/config";
-import { getCachedScholarshipsBundle, type ScholarshipsBundle } from "./catalogCache";
+import { eq } from "drizzle-orm";
+import { db } from "@/db";
+import { scholarships } from "@/db/schema";
 import { catalogueLanguage } from "./catalogueTranslation.server";
 import { localizeScholarshipProvider } from "./catalogLocalizer";
 import { hasTerm, searchText } from "./searchText";
 
-type Awards = ScholarshipsBundle["entries"];
+type Awards = ReadonlyArray<Pick<typeof scholarships.$inferSelect, "id" | "title" | "provider">>;
 type Labels = Map<number, string>;
 type Index = { until: number; labels: Promise<Labels> };
 // The keys are the active public snapshot, never the request, student or query.
@@ -48,7 +50,12 @@ function currentLabels(locale: Locale) {
   // A keystroke must not read the revision or programme facts on every call.
   // Reuse the public labels briefly. The final SQL checks activity even if
   // a catalogue edit made this list of candidate IDs stale.
-  const labels = getCachedScholarshipsBundle().then(({ entries }) => awardLabels(entries, locale));
+  // This narrow query does not build or freeze the browse snapshot. A student
+  // opening search should never have to load award histories, facts or scores.
+  const labels = db.select({
+    id: scholarships.id, title: scholarships.title, provider: scholarships.provider,
+  }).from(scholarships).where(eq(scholarships.isActive, true))
+    .then(rows => readLabels(rows, locale));
   latest[locale] = { labels, until: Date.now() + 30_000 };
   return labels;
 }
