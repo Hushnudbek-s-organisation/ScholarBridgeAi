@@ -4,8 +4,7 @@ import { catalogueParam, PublicCatalogFilters, type CatalogueQuery } from "@/com
 import { translatedSchoolProgrammes } from "@/lib/catalogueProgrammeSearch.server";
 import { searchUniversities } from "@/lib/catalogueQuery";
 import { countriesMatch } from "@/lib/countries";
-import { supportsDegreeLevel } from "@/lib/degreeLevels";
-import { subjectAffinity } from "@/lib/subjectAffinity";
+import { cataloguePreferences } from "@/lib/cataloguePreferences";
 import { catalogueTuition } from "@/lib/catalogueTuition";
 import { safeAcademicLink, selectUniversityCardSummary } from "@/lib/universityCardSummary";
 import {resolveAcademicRequirements} from "@/lib/universityDetailRequirements";
@@ -105,23 +104,16 @@ export default async function UniversitiesPage({
     const maxTuition = maxTuitionValue === "" ? null : Number(maxTuitionValue);
     const maxIelts = ieltsValue === "" ? null : Number(ieltsValue);
     const fields = (id: number) => bundle.programFieldsByUni.get(id) ?? [];
-    const majorScores = new Map<string, number>();
-    function matchesMajor(field: string) {
-      let score = majorScores.get(field);
-      if (score == null) {
-        score = subjectAffinity([major], field).score;
-        majorScores.set(field, score);
-      }
-      return score > 0;
-    }
+    const lookups = cataloguePreferences();
+    const matchesMajor = (field: string) => lookups.fit(major, field).score > 0;
     const found = searchUniversities(active, search, bundle, translatedProgrammes).filter((row) => (
       (!country || countriesMatch(row.country, country)) &&
-      (!degree || supportsDegreeLevel(row.degreeLevel, degree)) &&
+      lookups.accepts(row.degreeLevel, degree) &&
       (!major || [row.programMajor, ...fields(row.id)].some((field) => field && matchesMajor(field))) &&
       (!qsYear || bundle.qsRankings.get(row.id)?.year === qsYear)
     ));
     type Candidate = (typeof found)[number];
-    const tuitionFor = (u: Candidate) => catalogueTuition(u, bundle.cardEvidence.programmes.get(u.id) ?? [], degree, major);
+    const tuitionFor = (u: Candidate) => catalogueTuition(u, bundle.cardEvidence.programmes.get(u.id) ?? [], degree, major, lookups);
     const day = new Date().toISOString().slice(0, 10);
     const academicsFor = (u: Candidate) => catalogueAcademics(bundle.facts.get(u.id), { degreeLevel: degree || null }, day);
     const projected = found.map((university) => ({
@@ -139,19 +131,24 @@ export default async function UniversitiesPage({
     groups = countryGroups(projected.map(({ university }) => university.country), locale);
     const page = paginateArray(projected, requestedPage, ITEMS_PER_PAGE);
     ({ page: currentPage, totalPages, total: totalItems } = page);
+    // Resolve a card's tuition once, including a confirmed absence. Translation
+    // and display then refer to exactly the same programme and amount.
+    const cards = page.items.map(item => ({
+      ...item,
+      tuition: maxTuition == null ? tuitionFor(item.university) : item.tuition,
+    }));
     const language = await catalogueLanguage(locale, {
-      schoolCard: page.items.map(({ university }) => university),
-      programmeCard: page.items.map(({ university, tuition }) => ({ name: (tuition ?? tuitionFor(university))?.programme })),
+      schoolCard: cards.map(({ university }) => university),
+      programmeCard: cards.map(({ tuition }) => ({ name: tuition?.programme })),
     });
-    rows = page.items.map(({ university, rank, tuition: filterTuition, academic: filterAcademic }) => {
+    rows = cards.map(({ university, rank, tuition, academic: filterAcademic }) => {
       const card = selectUniversityCardSummary(
         university, bundle.cardEvidence.programmes.get(university.id) ?? [],
         bundle.cardEvidence.deadlines.get(university.id) ?? [],
-        { degreeLevel: degree, targetMajor: major },
+        { degreeLevel: degree, targetMajor: major }, day, lookups,
       );
       const verified = university.verificationStatus === "verified";
       const costs = resolvedUsdUniversityCosts(university);
-      const tuition = filterTuition ?? tuitionFor(university);
       const academic = filterAcademic ?? academicsFor(university);
       return {
         id: university.id,
@@ -172,7 +169,7 @@ export default async function UniversitiesPage({
         official_website_url: card.admissionsUrl,
         tuition_source_url: tuition?.source ?? safeAcademicLink(university.sourceUrl),
         tuition_programme: tuition?.programme ? language.programme(tuition.programme) : null,
-        deadline: card.deadline && (!degree || supportsDegreeLevel(card.deadline.degreeLevel, degree)) ? card.deadline.date : null,
+        deadline: card.deadline && lookups.accepts(card.deadline.degreeLevel, degree) ? card.deadline.date : null,
         ieltsEvidence: academic.evidence.ielts,
         recorded_min_ielts: verified ? university.minIelts : null,
       };

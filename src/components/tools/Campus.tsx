@@ -115,7 +115,7 @@ function Caption({ school, data }: { school?: School; data: Atlas }) {
   );
 }
 
-export function CampusCard({ school }: { school: School }) {
+export function CampusCard({ school, place }: { school: School; place?: string }) {
   const t = useText();
   const container = useRef<HTMLElement>(null);
   const [visible, show] = useState(false);
@@ -155,7 +155,7 @@ export function CampusCard({ school }: { school: School }) {
             <MapPin size={18} aria-hidden className="text-indigo-600 dark:text-indigo-300" />
             {title}
           </h3>
-          <p className="text-sm">{[city, country].filter(Boolean).join(", ")}</p>
+          <p className="text-sm">{place ?? [city, country].filter(Boolean).join(", ")}</p>
         </div>
         {points.length > 0 && (
           <Button variant="outline" onClick={() => expand(true)} aria-haspopup="dialog">

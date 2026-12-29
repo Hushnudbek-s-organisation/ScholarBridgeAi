@@ -43,7 +43,9 @@ const translationCopy = {
   ru: { summary: "Автоматический перевод · Показать оригинал", note: "Перед подачей заявки сверьтесь с оригиналом." },
 } as const;
 
-export function CatalogueOriginal({ locale, values }: {
+const originalCopy = { en: "Show original", uz: "Asl matnni ko‘rish", ru: "Показать оригинал" } as const;
+export function CatalogueOriginal({ locale, values, automatic = true }: {
+  automatic?: boolean;
   locale: Locale;
   values: (string | null | undefined)[];
 }) {
@@ -52,7 +54,7 @@ export function CatalogueOriginal({ locale, values }: {
   return <details className="mt-3 rounded-surface border border-slate-200 px-3 py-1 text-sm text-slate-600 dark:border-slate-700 dark:text-slate-300">
     <summary className="cursor-pointer py-2 font-medium text-blue-700 dark:text-blue-300">
       <Languages className="me-1.5 inline size-4" aria-hidden />
-      {translationCopy[locale].summary}
+      {automatic ? translationCopy[locale].summary : originalCopy[locale]}
     </summary>
     <p className="mb-2 text-sm">{translationCopy[locale].note}</p>
     {texts.map((text, i) => <p className="mb-2 whitespace-pre-line break-words leading-relaxed" key={i} dir="auto">{text}</p>)}

@@ -37,7 +37,7 @@ import {
   localizeUniversityDescription,
   universityDescriptionState,
 } from "../src/lib/catalogLocalizer";
-import { reconcileEmbeddedRank } from "../src/lib/universityProse";
+import { reconcileEmbeddedRank, withPublishedQsBand } from "../src/lib/universityProse";
 
 const ROOT = join(__dirname, "..");
 let passed = 0;
@@ -203,30 +203,52 @@ check("an English chip that only had its number fixed is still English", () => {
 const page = readFileSync(join(ROOT, "src/app/universities/[id]/page.tsx"), "utf8");
 const route = readFileSync(join(ROOT, "src/app/api/universities/[id]/route.ts"), "utf8");
 
-check("the profile page passes the verified rank into both localizers", () => {
-  // Phase AD: the figure is `qsPosition.rank` — `verifiedQsRank(u)`, which is
-  // null unless the row records the edition. Same requirement, one source.
-  assert.match(
-    page,
-    /universityDescriptionState\(\s*u\.description,\s*locale,\s*qsPosition\?\.rank \?\? null\s*\)/,
-    "the description is rendered without the verified rank"
-  );
-  assert.match(
-    page,
-    /localizeHighlights\(\s*u\.highlights,\s*locale,\s*qsPosition\?\.rank \?\? null\s*\)/,
-    "the chips are rendered without the verified rank"
-  );
+check("a verified band remains a band in translated prose, chips and both subsequent passes", () => {
+  const source = { description: LATVIA.description, highlights: JSON.stringify(LATVIA.highlights) };
+  const band = { rank: 801, upperRank: 850 };
+  const updated = withPublishedQsBand(source, band);
+  assert.match(updated.description, /#801–850/);
+  assert.match(updated.highlights, /#801–850/);
+  assert.match(source.description, /#200/);
+  assert.equal(withPublishedQsBand(source, null), source);
+  assert.equal(reconcileEmbeddedRank(updated.description, band.rank), updated.description);
+  assert.equal(reconcileEmbeddedRank(updated.description, 300, 300), LATVIA.description.replace("#200", "#300"));
+  assert.equal(reconcileEmbeddedRank("Ranked #3 in the UK", band.rank, band.upperRank), "Ranked #3 in the UK");
+  for (const locale of ["en", "uz", "ru"] as const) {
+    const state = universityDescriptionState(updated.description, locale, band.rank);
+    const items = JSON.parse(localizeHighlights(updated.highlights, locale, band.rank)) as string[];
+    assert.match(state.text, /801–850/);
+    assert.match(items[0], /801–850/);
+    assert.doesNotMatch(state.text, /#200|801850/);
+    if (locale !== "en") {
+      assert.doesNotMatch(state.text, /premier global research university/);
+      assert.doesNotMatch(items[0], /globally/);
+    }
+  }
+});
+
+check("the profile page corrects the verified rank before looking up the translation", () => {
+  assert.match(page, /const rank = qsPosition\?\.rank \?\? null/);
+  const corrected = page.indexOf("reconcileEmbeddedRank(u.description, rank, qsPosition?.upperRank)");
+  assert.ok(corrected > 0 && page.indexOf("await catalogueLanguage(locale") > corrected);
+  assert.match(page, /description: original, highlights: storedHighlights/);
+  assert.match(page, /universityDescriptionState\(original, locale, rank\)/);
+  assert.match(page, /language\.prose\(original,/);
 });
 
 check("the profile page compares chips against the corrected strings", () => {
-  assert.match(page, /reconcileEmbeddedRank\(item, qsPosition\?\.rank \?\? null\)/);
+  assert.match(page, /reconcileEmbeddedRank\(item, rank, qsPosition\?\.upperRank\)/);
+  assert.match(page, /localizeHighlights\(storedHighlights, locale, rank\)/);
+  assert.match(page, /language\.text\(storedHighlights\[i\], value\)/);
 });
 
 check("the detail API corrects before it caches or localizes", () => {
   // Reconcile embedded exact positions before creating a shared base payload.
+  const bandCorrection = route.indexOf("withPublishedQsBand(uni, qsRanking)");
   const correction = route.indexOf('localizeUniversityDescription(uni.description, "en", exactRank)');
   const cacheWrite = route.indexOf("setCachedUniversityDetailBase(uniId, basePayload, detailGeneration)");
   const cacheRead = route.indexOf("getCachedUniversityDetailBase(uniId)");
+  assert.ok(bandCorrection > 0 && bandCorrection < correction, "correct published bands before translating individual fields");
   assert.ok(correction > 0, "the API does not correct the description");
   assert.ok(cacheWrite > correction, "the cache is written before the correction");
   assert.ok(cacheRead > correction, "the cache is read before the correction");

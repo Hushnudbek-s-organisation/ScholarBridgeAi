@@ -16,14 +16,14 @@
  * loading line on the server and on first paint, then the controls.
  */
 import React, { useId, useMemo, useState } from "react";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import { Check, Copy, Eye, EyeOff, Loader2, RotateCcw, ShieldCheck, Sparkles, Zap } from "lucide-react";
 import type { SampleExemplar, SampleGroup, SampleOf, SampleRole } from "@/lib/samples/exemplars";
 import { evidenceCount, placeholderCount, sampleWordCount, segmentSampleText, splitParagraphs } from "@/lib/samples/text";
 import { useSampleLibrary } from "./useSampleLibrary";
 import { Button } from "@/components/ui/Button";
 
-export type SampleVariant = "en" | "uz";
+export type SampleVariant = "en" | "uz" | "ru";
 
 type SampleTranslator = (key: string, values?: Record<string, string | number>) => unknown;
 function useSafeSampleT() {
@@ -45,9 +45,12 @@ const primaryButton =
 
 export const sampleButtonClass = { primary: primaryButton, secondary: secondaryButton };
 
-/** The text of the chosen language variant (some documents carry an Uzbek version). */
+/** The chosen document language never changes the source text used by other tools. */
 export function sampleTextFor(sample: SampleExemplar, variant: SampleVariant = "en"): string {
-  return variant === "uz" && sample.group === "document" && sample.textUz ? sample.textUz : sample.text;
+  if (sample.group !== "document") return sample.text;
+  if (variant === "uz") return sample.textUz || sample.text;
+  if (variant === "ru") return sample.textRu || sample.text;
+  return sample.text;
 }
 
 /** A leading "Officer:", "Subject:", "Date:" or heading label is set in bold. */
@@ -210,7 +213,10 @@ export function SampleExemplarBar<G extends SampleGroup>({
   const baseId = useId();
   const [localId, setLocalId] = useState<string | null>(null);
   const [open, setOpen] = useState(defaultOpen);
-  const [variant, setVariant] = useState<SampleVariant>("en");
+  const locale = useLocale();
+  const [selection, setSelection] = useState<{ locale: string; variant: SampleVariant } | null>(null);
+  const variant = selection?.locale === locale ? selection.variant :
+    locale === "ru" || locale === "uz" ? locale : "en";
   const { state: copyState, copy, reset } = useCopy();
 
   const samples = useMemo(() => {
@@ -225,14 +231,14 @@ export function SampleExemplarBar<G extends SampleGroup>({
   // Generic narrowing does not reach through SampleOf<G>; widen once for checks.
   const known = sample as SampleExemplar | null;
   const text = known ? sampleTextFor(known, variant) : "";
-  const hasUzbek = known?.group === "document" && Boolean(known.textUz);
+  const versions = known?.group === "document" ? (["en", "uz", "ru"] as const).filter(key =>
+    key === "en" || (key === "uz" ? known.textUz : known.textRu)) : [];
   const heading = title ?? t(`groups.${group}` as never);
   const panelId = `${baseId}-annotated`;
   const selectId = `${baseId}-track`;
 
   const choose = (id: string) => {
     setLocalId(id);
-    setVariant("en");
     reset();
     onSelect?.(id);
   };
@@ -328,16 +334,16 @@ export function SampleExemplarBar<G extends SampleGroup>({
             </div>
           </div>
 
-          {hasUzbek && (
+          {versions.length > 1 && (
             <div className="mt-2 flex flex-wrap items-center gap-1.5" role="group" aria-label={t("versionLabel")}>
               <span className="text-xs font-semibold text-slate-600">{t("versionLabel")}:</span>
-              {(["en", "uz"] as const).map((option) => (
+              {versions.map((option) => (
                 <Button variant="unstyled"
                   key={option}
                   type="button"
                   aria-pressed={variant === option}
                   onClick={() => {
-                    setVariant(option);
+                    setSelection({ locale, variant: option });
                     reset();
                   }}
                   className={`inline-flex min-h-11 items-center rounded-control px-3 py-2 text-xs font-bold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${
@@ -346,14 +352,14 @@ export function SampleExemplarBar<G extends SampleGroup>({
                       : "border border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
                   }`}
                 >
-                  {option === "en" ? t("versionEnglish") : t("versionUzbek")}
+                  {option === "en" ? t("versionEnglish") : option === "uz" ? t("versionUzbek")
+                    : locale === "ru" ? "Русский" : locale === "uz" ? "Ruscha" : "Russian"}
                 </Button>
               ))}
             </div>
           )}
 
           {sample.origin === "composite" && <p className="mt-2 rounded-control border border-amber-300 bg-amber-50 px-3 py-2 text-sm leading-relaxed text-amber-900 dark:border-amber-700 dark:bg-amber-950/30 dark:text-amber-100">{t("compositeNotice")}</p>}
-      {sample.sourceChecks && <details className="mt-2 text-xs text-slate-600 dark:text-slate-300"><summary className="min-h-11 cursor-pointer py-2 font-semibold">{t("sourceRefs")}</summary><ul className="list-inside list-disc space-y-1">{sample.sourceChecks.map((source) => <li key={source.url}><a className="underline" href={source.url} target="_blank" rel="noopener noreferrer">{source.note}</a> · {source.checkedAt}</li>)}</ul></details>}
           {sample.sourceChecks && <details className="mt-2 text-xs text-slate-600 dark:text-slate-300"><summary className="min-h-11 cursor-pointer py-2 font-semibold">{t("sourceRefs")}</summary><ul className="list-inside list-disc space-y-1">{sample.sourceChecks.map((source) => <li key={source.url}><a className="underline" href={source.url} target="_blank" rel="noopener noreferrer">{source.note}</a> · {source.checkedAt}</li>)}</ul></details>}
           <p className="mt-2 flex items-start gap-1.5 text-sm leading-relaxed text-slate-600">
             <ShieldCheck aria-hidden className="mt-0.5 h-3.5 w-3.5 shrink-0 text-indigo-600" />
@@ -364,7 +370,7 @@ export function SampleExemplarBar<G extends SampleGroup>({
           </p>
           {copyState === "fail" && <p className="mt-1 text-sm font-semibold text-rose-700">{t("copyFailed")}</p>}
 
-          <div id={panelId} hidden={!open} className="mt-3">
+          <div id={panelId} hidden={!open} data-template-language={versions.length ? variant : undefined} className="mt-3">
             {open && (
               <>
                 <AnnotatedSample text={text} roles={sample.roles} />

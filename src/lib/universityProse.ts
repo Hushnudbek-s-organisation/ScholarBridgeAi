@@ -46,7 +46,7 @@ function money(raw: string): string {
 
 /** QS rank "#1" → "1". */
 function rankNumber(raw: string): string {
-  return raw.replace(/[^\d]/g, "");
+  return raw.replace(/^#/, "").replace("-", "–");
 }
 
 /**
@@ -56,7 +56,7 @@ function rankNumber(raw: string): string {
  * sentence without the number, and the rank is never invented to fill it in.
  */
 const PREMIER =
-  /^(.+?) is a premier global research university in (.+), (.+?)(?: \(QS World Ranking #(\d+)\))?, renowned for academic excellence, cutting-edge laboratories, and international career outcomes\.$/;
+  /^(.+?) is a premier global research university in (.+), (.+?)(?: \(QS World Ranking #(\d+(?:[-–]\d+)?)\))?, renowned for academic excellence, cutting-edge laboratories, and international career outcomes\.$/;
 
 /**
  * The second shape is assembled from sentences, and the live rows disagree on
@@ -299,12 +299,34 @@ function fundingTerms(raw: string, tl: "uz" | "ru"): string | null {
  * verified one. A row with no verified rank keeps its prose untouched — the
  * number is never invented, and a non-QS "#' is never rewritten.
  */
-export function reconcileEmbeddedRank(text: string, rank: number | null | undefined): string {
-  if (!text) return text;
-  if (rank == null || !Number.isFinite(rank) || rank <= 0) return text;
-  return text.replace(/(QS World(?: University)? Rankings? #)(\d+)/g, (whole, prefix: string, digits: string) =>
-    digits === String(rank) ? whole : `${prefix}${rank}`
-  );
+export function reconcileEmbeddedRank(
+  text: string,
+  rank: number | null | undefined,
+  upperRank?: number | null,
+): string {
+  if (!text || rank == null || !Number.isSafeInteger(rank) || rank <= 0) return text;
+  if (upperRank != null && (!Number.isSafeInteger(upperRank) || upperRank < rank)) return text;
+  const value = upperRank != null && upperRank > rank ? `${rank}–${upperRank}` : String(rank);
+  return text.replace(/(QS World(?: University)? Rankings? #)(\d+)(?:\s*[-–]\s*(\d+))?/g,
+    (whole, prefix: string, lower: string, upper?: string) => {
+      // A later sorting projection may carry only the lower bound. Never let
+      // it turn an already reconciled published band into an exact position.
+      if (upper && upperRank == null) return whole;
+      return !upper && lower === value ? whole : prefix + value;
+    });
+}
+
+/** Only process prose that already states a QS position. No change to sort keys. */
+export function withPublishedQsBand<T extends { description?: string | null; highlights?: string | null }>(
+  row: T,
+  position: { rank: number; upperRank: number } | null,
+): T {
+  if (!position || position.upperRank === position.rank) return row;
+  const correct = (text: string) => reconcileEmbeddedRank(text, position.rank, position.upperRank);
+  const description = row.description ? correct(row.description) : row.description;
+  const highlights = row.highlights ? correct(row.highlights) : row.highlights;
+  if (description === row.description && highlights === row.highlights) return row;
+  return { ...row, description, highlights };
 }
 
 /**
@@ -326,6 +348,14 @@ export function localizeUniversityNarrative(text: string, locale: Locale): Narra
     // sentence is unchanged, so a university the edition does not rank still
     // reads as itself instead of falling back to English.
     const n = rank ? rankNumber(rank) : "";
+    if (n.includes("–")) {
+      return {
+        text: tl === "uz"
+          ? `${name} — ${country}ning ${city} shahridagi yetakchi tadqiqot universiteti. QS jahon reytingida ${n}-o‘rinlar oralig‘ida. Ta’lim sifati, zamonaviy laboratoriyalari va xalqaro karyera imkoniyatlari bilan tanilgan.`
+          : `${name} — ведущий исследовательский университет в городе ${city}, ${country}. В мировом рейтинге QS входит в группу ${n}. Известен качеством образования, современными лабораториями и возможностями международной карьеры.`,
+        verbatim: false,
+      };
+    }
     return {
       text: n
         ? tl === "uz"

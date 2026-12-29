@@ -58,6 +58,7 @@ import {
 } from "@/lib/catalogLocalizer";
 import { formatMoney, formatNumber } from "@/lib/format";
 import { CatalogueOriginal, SourceLanguageProse } from "@/components/SourceLanguageProse";
+import { admissionRoundLabel, universitySourceLabel } from "@/lib/universityEvidenceLabels";
 import { reconcileEmbeddedRank } from "@/lib/universityProse";
 
 /**
@@ -185,18 +186,36 @@ export default async function UniversityDetailPage({ params }: DetailPageProps) 
 
   // Correct embedded rank numbers before deriving any translation key.
   const rank = qsPosition?.rank ?? null;
-  const original = verified && u.description ? reconcileEmbeddedRank(u.description, rank) : "";
+  const original = verified && u.description ? reconcileEmbeddedRank(u.description, rank, qsPosition?.upperRank) : "";
   const storedHighlights = verified && u.highlights
-    ? listValues(u.highlights).map(item => reconcileEmbeddedRank(item, rank))
+    ? listValues(u.highlights).map(item => reconcileEmbeddedRank(item, rank, qsPosition?.upperRank))
     : [];
   const programmeEvidence = bundle.cardEvidence;
   const programmes = programmeEvidence.programmes.get(u.id) ?? [];
+  const source = bundle?.sourceMap.get(u.id) ?? null;
+  const today = todayYmd();
+  // Catalogue deadlines arrive ordered by date and ID. Keep the first
+  // date that has not passed. The lowest ID wins any same-day tie.
+  const nextDeadline = (programmeEvidence.deadlines.get(u.id) ?? []).find(item => item.date >= today);
+  const rawRound = nextDeadline?.category ?? "";
+  const round = admissionRoundLabel(rawRound, locale);
+  const rawSource = source?.sourceTitle ?? "";
+  const sourceLabel = universitySourceLabel(rawSource, locale);
   const language = await catalogueLanguage(locale, {
     school: [{ city: u.city, universityType: u.universityType, description: original, highlights: storedHighlights }],
     awardCard: awards,
+    intake: nextDeadline ? [{
+      applicationType: rawRound === round ? rawRound : null,
+      programmeName: nextDeadline.programmeName,
+    }] : [],
+    guide: sourceLabel === rawSource ? [{ text: rawSource }] : [],
     programmeCard: programmes.map(p => ({ name: p.name, field: p.field, sourceTitle: p.tuition?.sourceTitle })),
   }, { detail: true });
 
+  const displaySource = sourceLabel === rawSource ? language.text(rawSource) : sourceLabel;
+  const displayRound = round === rawRound ? language.text(rawRound) : round;
+  const displayProgramme = nextDeadline?.programmeName
+    ? language.programme(nextDeadline.programmeName, localizeProgramName(nextDeadline.programmeName, locale)) : "";
   const country = localizeCountry(u.country, locale);
   const place = [language.text(u.city, localizeCity(u.city, locale)), country].filter(Boolean).join(", ");
   const type = u.universityType ? language.text(u.universityType, localizeUniversityType(u.universityType, locale)) : null;
@@ -204,7 +223,7 @@ export default async function UniversityDetailPage({ params }: DetailPageProps) 
   const known = universityDescriptionState(original, locale, rank);
   const description = language.prose(original, { text: known.text, sourceLanguage: known.verbatim });
   const highlights = verified && u.highlights
-    ? listValues(localizeHighlights(u.highlights, locale, rank)).map((value, i) => language.text(storedHighlights[i], value))
+    ? localizeHighlights(storedHighlights, locale, rank).map((value, i) => language.text(storedHighlights[i], value))
     : [];
   const highlightsInSource = locale !== "en" && highlights.some((item, i) => item === storedHighlights[i]);
   const publishedProgrammes = programmes.map(programme => {
@@ -216,7 +235,6 @@ export default async function UniversityDetailPage({ params }: DetailPageProps) 
       ...(programme.tuition && sourceTitle ? { tuition: { ...programme.tuition, sourceTitle: language.text(sourceTitle) } } : {}),
     };
   });
-  const source = bundle?.sourceMap.get(u.id) ?? null;
 
   // Costs show the stored currency first and the USD comparison second; when
   // only the USD mirror exists, it is labelled as such.
@@ -307,10 +325,6 @@ export default async function UniversityDetailPage({ params }: DetailPageProps) 
   const pennScope = { en: "2026–27 · traditional undergraduate, living on campus", uz: "2026–27 · bakalavriat, kampusda yashash", ru: "2026–27 · бакалавриат, проживание в кампусе" }[locale];
   const planLabel = { en: "Add to my plan", uz: "Rejamga qo‘shish", ru: "Добавить в план" }[locale];
   const awardTitle = { en: "University-linked scholarships", uz: "Universitetga bog‘langan grantlar", ru: "Стипендии, связанные с университетом" }[locale];
-  const today = todayYmd();
-  const nextDeadline = (programmeEvidence.deadlines.get(u.id) ?? [])
-    .filter(item => item.date >= today)
-    .sort((a, b) => a.date.localeCompare(b.date))[0];
   const relatedAwards = awards.filter((award) => deadlineStateOf(award, today) !== "passed");
   const summary = [
     { id: "fields", label: nav.programmes, value: publishedProgrammes.length || null, icon: GraduationCap },
@@ -372,7 +386,7 @@ export default async function UniversityDetailPage({ params }: DetailPageProps) 
           <a href="#official">{t.officialPages}</a>
         </nav>
         <div className={style.layout}>
-          {/* ------------------------------------------------------- main */} 
+          {/* ------------------------------------------------------- main */}
           <div className={style.panel}>
             <Section id="overview" title={t.overview} icon={<Globe2 className="h-4 w-4" aria-hidden />}>
               {overviewFacts.length > 0 && (
@@ -456,7 +470,7 @@ export default async function UniversityDetailPage({ params }: DetailPageProps) 
 
             {pennCost && <PublicBudgetGap locale={locale} total={99_082} scope={pennScope}
               source="https://srfs.upenn.edu/costs-budgeting/undergraduate-cost-attendance" />}
-            <CampusCard school={{id:u.id, name:u.name, city:u.city, country:u.country}} />
+            <CampusCard school={{id:u.id, name:u.name, city:u.city, country:u.country}} place={place} />
             {relatedAwards.length > 0 && <section id="awards" className="rounded-overlay border border-slate-200 bg-white p-5 dark:border-slate-700 dark:bg-slate-900">
               <h2 className="mb-2 text-lg font-bold">{awardTitle}</h2>
               <ul>
@@ -474,7 +488,13 @@ export default async function UniversityDetailPage({ params }: DetailPageProps) 
             {nextDeadline && <section className={style.dateBox}>
               <h2><CalendarDays size={18} aria-hidden />{guide.nextDeadline}</h2>
               <time dateTime={nextDeadline.date}>{nextDeadline.date}</time>
-              <p>{[nextDeadline.programmeName, nextDeadline.category].filter(Boolean).join(" · ")}</p>
+              <p>{[displayProgramme, displayRound].filter(Boolean).join(" · ")}</p>
+              <CatalogueOriginal locale={locale}
+                automatic={round === rawRound || !!language.original(nextDeadline.programmeName, displayProgramme)}
+                values={[
+                  language.original(nextDeadline.programmeName, displayProgramme),
+                  rawRound !== displayRound ? rawRound : null,
+                ]} />
               <a className={style.source} href={nextDeadline.sourceUrl} target="_blank" rel="noopener noreferrer">
                 {guide.apply} <ExternalLink size={14} aria-hidden />
               </a>
@@ -507,17 +527,20 @@ export default async function UniversityDetailPage({ params }: DetailPageProps) 
                 {source?.sourceUrl ? (
                   <a
                     href={source.sourceUrl}
+                    title={displaySource !== rawSource ? rawSource : undefined}
                     target="_blank"
                     rel="noopener noreferrer"
                     className="inline-flex items-center gap-1 font-semibold text-blue-700 hover:text-blue-900"
                   >
-                    {source.sourceTitle ?? t.source}
+                    {displaySource || t.source}
                     <ExternalLink className="h-3 w-3" aria-hidden />
                   </a>
                 ) : (
                   t.sourcePending
                 )}
               </p>
+              <CatalogueOriginal locale={locale} automatic={sourceLabel === rawSource}
+                values={[rawSource !== displaySource ? rawSource : null]} />
               <p className="mt-1 text-sm text-slate-500">
                 {t.lastVerified}: {lastVerified ?? catalog.notPublished}
               </p>

@@ -391,7 +391,7 @@ export function ApostilleReadinessCard({
       {readiness.profile && (
         <div className="mt-3 overflow-hidden rounded-surface border border-slate-200 dark:border-slate-700">
           <p className="border-b border-slate-200 dark:border-slate-700 bg-slate-50 px-3 py-2 text-sm font-bold uppercase tracking-wide text-slate-500">
-            {t("matrixTitle", { country: readiness.profile.country })}
+            {t("matrixTitle", { country: countryLabel(readiness.profile.country) })}
           </p>
           <ul className="divide-y divide-slate-100">
             {readiness.profile.documents.map((document) => (
@@ -399,13 +399,13 @@ export function ApostilleReadinessCard({
                 <span className="min-w-0 break-words text-xs font-bold text-slate-800 whitespace-normal">
                   {t(`documents.${document.id as DocumentId}`)}
                 </span>
-                <span className="flex shrink-0 flex-wrap items-center gap-1.5">
+                <span className="flex min-w-0 flex-wrap items-center gap-1.5">
                   <span className={`rounded-full border px-2 py-0.5 text-xs font-bold ${NEED_TONE[document.apostille]}`}>
                     {t(`apostilleNeeds.${document.apostille}`)}
                   </span>
                   <span className={`rounded-full border px-2 py-0.5 text-xs font-bold ${TRANSLATION_TONE[document.translation]}`}>
                     {t(`translationNeeds.${document.translation}`)}
-                    {document.translationLanguage ? ` · ${document.translationLanguage}` : ""}
+                    {document.translationLanguage ? ` · ${fundingText(document.translationLanguage, locale)}` : ""}
                   </span>
                 </span>
               </li>
@@ -433,7 +433,7 @@ export function ApostilleReadinessCard({
           className="mt-2 inline-flex min-h-11 items-center gap-1 text-xs font-semibold text-indigo-700 hover:underline"
         >
           <FileCheck2 className="h-3 w-3" aria-hidden />
-          {readiness.profile.sourceName}
+          {fundingText(readiness.profile.sourceName, locale)}
           <ExternalLink className="h-3 w-3" aria-hidden />
         </a>
       )}

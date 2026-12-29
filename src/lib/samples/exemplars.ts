@@ -216,8 +216,9 @@ export interface ActivitySample extends SampleBase {
 export interface DocumentSample extends SampleBase {
   group: "document";
   kind: "affidavit" | "coldEmail" | "coverNote";
-  /** Uzbek version with the same paragraph structure, for documents signed in Uzbekistan. */
+  /** Reading and copying use the chosen version. The original English stays available. */
   textUz?: string;
+  textRu?: string;
 }
 
 export interface VisaSample extends SampleBase {
@@ -1810,6 +1811,24 @@ Signed in [City], Uzbekistan, on [date].
 [Sponsor's full name] · [phone number] · [e-mail]
 
 Notarisation: signature certified by notary [notary's full name], [notary office], register no. [number], on [date]. Attach a certified translation if the embassy or university asks for one.`,
+  textRu: `ЗАЯВЛЕНИЕ О ФИНАНСОВОЙ ПОДДЕРЖКЕ
+
+Я, [Ф. И. О. спонсора], дата рождения [дата рождения], паспорт [серия и номер], выдан [дата] органом [кем выдан], проживаю по адресу [полный адрес в Узбекистане] и заявляю о следующем.
+
+1. Родство. Я являюсь [отцом / матерью / законным опекуном] студента [Ф. И. О. студента], дата рождения [дата рождения], паспорт [серия и номер].
+
+2. Обязательство. Обязуюсь оплачивать обучение, жильё, повседневные расходы, медицинскую страховку и поездки студента [Ф. И. О. студента] в период учёбы по программе [степень и программа] в [университет], [город, страна], с [месяц и год начала] по [месяц и год окончания]. Согласно документу университета [письмо о зачислении / I-20 / CAS / смета расходов] от [дата], ориентировочные расходы за учебный год составляют [сумма цифрами] ([сумма прописью]).
+
+3. Источники и подтверждение средств. Мой доход поступает от [работы в должности … в … / зарегистрированного бизнеса … / сдачи … в аренду]. Среднемесячный доход составляет [сумма] [валюта]. Прилагаю выписку из банка [название банка] с остатком [сумма] [валюта] на счёте с [дата], справку с места работы с указанием зарплаты от [дата], [свидетельство о праве собственности / регистрации бизнеса].
+
+4. Достоверность сведений. Подтверждаю полноту и достоверность указанных сведений и понимаю, что посольство или университет могут их проверить.
+
+Подписано в городе [город], Узбекистан, [дата].
+
+[Подпись]
+[Ф. И. О. спонсора] · [телефон] · [электронная почта]
+
+Нотариальное удостоверение. Подлинность подписи удостоверяет нотариус [Ф. И. О. нотариуса], [нотариальная контора], запись в реестре № [номер] от [дата]. Если посольство или университет запросят заверенный перевод, приложите его.`,
   textUz: `HOMIYLIK XATI (MOLIYAVIY QO‘LLAB-QUVVATLASH TO‘G‘RISIDA)
 
 Men, [homiyning to‘liq ismi-sharifi], [tug‘ilgan sanasi]da tug‘ilganman, [berilgan sanasi]da [bergan organ] tomonidan berilgan [seriyasi va raqami] pasport egasiman, [to‘liq manzil, O‘zbekiston] manzilida yashayman va quyidagilarni ma’lum qilaman.
@@ -1836,6 +1855,36 @@ export const SAMPLE_PROFESSOR_COLD_EMAIL: DocumentSample = {
   group: "document",
   origin: "authored",
   kind: "coldEmail",
+  textUz: `Mavzu — Magistrlik tadqiqoti uchun murojaat (M.Sc.). Sug‘orishni prognozlashda qurilmaning o‘zida ishlaydigan sun’iy intellekt (TATU, IEEE nashrlarida 2 ta maqola)
+
+Hurmatli professor [familiya],
+
+Toshkent axborot texnologiyalari universitetida dasturiy injiniring yo‘nalishining bitiruvchi kursida o‘qiyman. Guruhingizning [yil]da chop etilgan «[maqola nomi]» maqolasini diqqat bilan o‘qidim. Siz qo‘llagan [maqoladagi muayyan usul yoki natijani o‘z so‘zingiz bilan yozing] men ikki yildan beri o‘rganayotgan muammoga bevosita bog‘liq.
+
+TATUning aqlli sug‘orish va iqlim laboratoriyasida arzon mikrokontrollerlarda ishlaydigan kvantlangan segmentatsiya modelini yaratdim. U 180 gektar maydonda o‘simlik ildizlari qatlamidagi namlik tanqisligini 48 soat oldin 91,4% aniqlikda prognoz qiladi. Natijalarimiz IEEE ICISCT 2025 anjumanining ikkita maqolasida e’lon qilindi. Tog‘ suvi bilan sug‘oriladigan dalalarda belgilangan ma’lumotlar kamligi sababli model aniqligi pasayadi. Sizning [maqolangiz / loyihangiz] aynan shunday sharoitga bag‘ishlangan.
+
+[Universitet]ning [dastur] dasturiga [yil]gi [qishki / kuzgi] qabul uchun ariza topshiryapman. Guruhingizda [aniq mavzu] bo‘yicha magistrlik dissertatsiyasini yozish imkoniyatini muhokama qilish uchun yaqin haftalarda 15 daqiqa suhbatlashishga vaqtingiz bo‘ladimi? Rezyumem va tadqiqotimning bir betlik qisqacha bayonini ilova qildim. Dastur kodi [havola] orqali ochiladi.
+
+Vaqtingiz uchun rahmat.
+
+Hurmat bilan,
+Timur Rashidov
+Dasturiy injiniring bakalavriati (B.Sc.), TATU · [elektron pochta] · [telefon]`,
+  textRu: `Тема — Магистерское исследование (M.Sc.). Прогнозирование полива с помощью ИИ на устройстве (ТУИТ, 2 публикации IEEE)
+
+Уважаемый профессор [фамилия]!
+
+Я учусь на выпускном курсе Ташкентского университета информационных технологий по направлению «Программная инженерия». Я внимательно прочитал статью вашей группы «[название статьи]» за [год] год. Ваш подход к [конкретный метод или результат статьи своими словами] напрямую связан с задачей, которой я занимаюсь два года.
+
+В лаборатории интеллектуального орошения и климата ТУИТ я разработал квантованную модель сегментации для недорогих микроконтроллеров. На участке в 180 гектаров она за 48 часов прогнозирует дефицит влаги в корневой зоне с точностью 91,4%. Мы опубликовали результаты в двух статьях в материалах IEEE ICISCT 2025. На полях с орошением из горных источников точность падает из-за нехватки размеченных данных. Именно эти условия рассматриваются в вашей работе [статья / проект].
+
+Я подаю заявку на программу [программа] в [университет] на [зимний / осенний] набор [год] года. Найдётся ли у вас в ближайшие недели 15 минут для звонка, чтобы обсудить возможность написать в вашей группе магистерскую диссертацию на тему [конкретная тема]? Прилагаю резюме и краткое описание исследования на одной странице. Мой код доступен по адресу [ссылка].
+
+Благодарю за ваше время.
+
+С уважением,
+Тимур Рашидов
+Программная инженерия (B.Sc.), ТУИТ · [электронная почта] · [телефон]`,
   text: `Subject: Prospective M.Sc. thesis student — edge AI for irrigation forecasting (TUIT, 2 IEEE papers)
 
 Dear Professor [Surname],
@@ -1859,6 +1908,64 @@ export const SAMPLE_FINANCIAL_STUDY_PLAN_COVER_NOTE: DocumentSample = {
   group: "document",
   origin: "authored",
   kind: "coverNote",
+  textUz: `Mavzu — Moliyaviy reja va o‘quv rejasi. [Talabaning to‘liq ismi-sharifi], [ta’lim bosqichi va dastur], [universitet]
+
+[Davlat]ning Toshkentdagi elchixonasi viza bo‘limiga / [stipendiya komissiyasiga]
+
+Ushbu xatda o‘qishim qanday moliyalashtirilishi va dastur kasbiy rejalarimga qanday mos kelishini bayon qilaman. Quyidagi har bir raqam ilova qilingan hujjatlarga mos keladi.
+
+1. Dastur. [Ta’lim bosqichi va dastur], [universitet], [shahar]. O‘qish [boshlanish sanasi]dan [tugash sanasi]gacha davom etadi. Qabul xati [sana]da berilgan.
+
+2. Universitetning rasmiy hisob-kitobi bo‘yicha birinchi yil xarajatlari
+• Kontrakt to‘lovi — [summa] [valyuta]
+• Yashash xarajatlari (turar joy, ovqatlanish, mahalliy transport) — [summa] [valyuta]
+• Tibbiy sug‘urta — [summa] [valyuta]
+• Jami — [summa] [valyuta]
+
+3. Moliyalashtirish manbalari (hujjatlar ilova qilingan)
+• Stipendiya — [nomi], yiliga [summa] [valyuta]. Stipendiya tayinlangani haqidagi xat [sana]da berilgan.
+• Oilaviy homiy — [ismi-sharifi va qarindoshligi], [summa] [valyuta]. Notarial tasdiqlangan homiylik xati va bank ko‘chirmasi.
+• Bloklangan hisob yoki shaxsiy jamg‘arma — [summa] [valyuta]. [Bank] bergan tasdiqnoma.
+• Jami mavjud mablag‘ — [summa] [valyuta]. Bu yuqoridagi birinchi yil xarajatlarini qoplaydi.
+
+4. O‘quv rejasi. 1–2-semestrlarda [asosiy fanlar], 3–4-semestrlarda [dissertatsiya yoki ixtisoslik]. Dastur [soha] bo‘yicha olgan [darajam yoki ish tajribam]ni rivojlantirishga yordam beradi.
+
+5. Bitirgach, O‘zbekistonga qaytib, [tashkilot yoki soha]da [lavozim] sifatida ishlayman. [Bitta aniq asos — ish taklifi, ish beruvchi xati, oilaviy biznes yoki grant sharti].
+
+Ilovalar — qabul xati, stipendiya tayinlangani haqidagi xat, homiylik xati (notarial tasdiqlangan, tarjimasi bilan), so‘nggi [3 / 6] oylik bank ko‘chirmalari, homiy daromadini tasdiqlovchi hujjat va pasport nusxasi.
+
+Hurmat bilan,
+[Imzo]
+[Talabaning to‘liq ismi-sharifi] · [elektron pochta] · [telefon]`,
+  textRu: `Тема — Финансовый и учебный планы. [Ф. И. О. студента], [степень и программа], [университет]
+
+В визовый отдел посольства [страна] в Ташкенте / в [стипендиальную комиссию]
+
+В этом письме я объясняю, как будет оплачиваться моя учёба и как программа связана с моими карьерными планами. Все суммы соответствуют приложенным документам.
+
+1. Программа. [Степень и программа], [университет], [город]. Срок обучения с [дата начала] по [дата окончания]. Письмо о зачислении от [дата].
+
+2. Расходы за первый год по официальной смете университета
+• Обучение — [сумма] [валюта]
+• Проживание (жильё, питание, местный транспорт) — [сумма] [валюта]
+• Медицинская страховка — [сумма] [валюта]
+• Итого — [сумма] [валюта]
+
+3. Финансирование (документы прилагаются)
+• Стипендия — [название], [сумма] [валюта] в год. Письмо о назначении от [дата].
+• Спонсор из семьи — [имя, степень родства], [сумма] [валюта]. Нотариально заверенное заявление и выписка из банка.
+• Блокированный счёт или личные сбережения — [сумма] [валюта]. Подтверждение от [банк].
+• Всего доступно [сумма] [валюта]. Этого достаточно для покрытия указанных расходов за первый год.
+
+4. Учебный план. В семестрах 1–2 предусмотрены [основные дисциплины], в семестрах 3–4 — [диссертация или специализация]. Программа опирается на [образование или опыт работы] в области [направление].
+
+5. После выпуска я вернусь в Узбекистан для работы в должности [должность] в [организация или отрасль]. [Конкретное основание — предложение работы, письмо работодателя, семейное предприятие или условие стипендии о возвращении].
+
+Приложения — письмо о зачислении, письмо о назначении стипендии, нотариально заверенное заявление спонсора с переводом, банковские выписки за последние [3 / 6] месяцев, справка о доходах спонсора и копия паспорта.
+
+С уважением,
+[Подпись]
+[Ф. И. О. студента] · [электронная почта] · [телефон]`,
   text: `Subject: Financial plan and study plan — [Student's full name], [degree and programme], [University]
 
 To the Visa Section, Embassy of [Country] in Tashkent / To the [Scholarship committee],

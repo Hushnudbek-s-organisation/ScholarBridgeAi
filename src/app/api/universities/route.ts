@@ -22,13 +22,13 @@ import { localeFromRequest, translateReasons } from "@/lib/engineText";
 import { seedForRequest } from "@/db/requestSeed";
 import { getCachedScholarshipsBundle, getUniversityAtlas, getUniversityNameRows, getCachedUniversitiesBundleForAssessment, getCachedProfileForMatching } from "@/lib/catalogCache";
 import { paginatedPayload } from "@/lib/pagination";
-import { supportsDegreeLevel } from "@/lib/degreeLevels";
 import { countriesMatch } from "@/lib/countries";
 import { localizeUniversityRow, localizeCity, localizeProgramName } from "@/lib/catalogLocalizer";
 import { memoizeMatch, prepareMatchInput } from "@/lib/matchMemo";
 import { profileMatchFingerprint } from "@/lib/profileMatchFingerprint";
 import { toUniversityDataFromRequirements } from "@/lib/profileMapping";
-import { subjectAffinity } from "@/lib/subjectAffinity";
+import { cataloguePreferences } from "@/lib/cataloguePreferences";
+import { withPublishedQsBand } from "@/lib/universityProse";
 import {computeScholarshipStatus} from "@/lib/scholarshipStatus";
 import { safeAcademicLink, selectUniversityCardSummary } from "@/lib/universityCardSummary";
 import { universityProgrammeDiscovery } from "@/lib/universityProgrammeDiscovery";
@@ -56,7 +56,10 @@ function projectUniversity(uni: School, bundle: UniversitiesBundle) {
     worldRanking: qsRanking?.rank ?? null,
     qsRankYear: qsRanking?.year ?? null,
   };
-  if (uni.verificationStatus === "verified") return { ...withResolvedUsdCosts(uni), ...ranking };
+  if (uni.verificationStatus === "verified") {
+    const resolved = withResolvedUsdCosts(uni);
+    return { ...withPublishedQsBand(resolved, qsRanking), ...ranking };
+  }
   return {
     ...uni,
     ...ranking,
@@ -188,9 +191,10 @@ async function readPage(req: Request) {
     // Only explicit conflicting levels are excluded; unspecified levels stay
     // visible without claiming verified compatibility or rewriting NULL.
     // The request filter is retained for visitors with no profile.
+    const lookups = cataloguePreferences();
     const requestedDegree = profileData?.degreeLevel || degreeLevel;
     if (requestedDegree && requestedDegree !== "All" && searchParams.get("view") !== "map-details") {
-      eligible = eligible.filter((u) => supportsDegreeLevel(u.degreeLevel, requestedDegree));
+      eligible = eligible.filter((u) => lookups.accepts(u.degreeLevel, requestedDegree));
     }
 
     let sharedRows = projections.get(bundle);
@@ -222,7 +226,7 @@ async function readPage(req: Request) {
     const tuitionById = new Map<number, ReturnType<typeof catalogueTuition>>();
     const tuitionFor = (row: (typeof allUnis)[number]) => {
       if (tuitionById.has(row.id)) return tuitionById.get(row.id) ?? null;
-      const tuition = catalogueTuition(row, bundle.cardEvidence.programmes.get(row.id) ?? [], requestedDegree, major);
+      const tuition = catalogueTuition(row, bundle.cardEvidence.programmes.get(row.id) ?? [], requestedDegree, major, lookups);
       tuitionById.set(row.id, tuition);
       return tuition;
     };
@@ -287,16 +291,8 @@ async function readPage(req: Request) {
       const major = majorFilter.trim();
       // Shared fields are common across programmes. Resolve each label once
       // per request and keep the sort comparator free of tokenization work.
-      const fits = new Map<string, ReturnType<typeof subjectAffinity>>();
       const scores = new Map<number, number>();
-      function affinity(field: string) {
-        let fit = fits.get(field);
-        if (!fit) {
-          fit = subjectAffinity([major], field);
-          fits.set(field, fit);
-        }
-        return fit;
-      }
+      const affinity = (field: string) => lookups.fit(major, field);
       allUnis = allUnis.filter((u) => {
         const fields = programFieldsByUni.get(u.id) ?? [];
         if (!fields.length && !u.programMajor) {
@@ -521,7 +517,7 @@ async function readPage(req: Request) {
         cardSummary: selectUniversityCardSummary(university, bundle.cardEvidence.programmes.get(university.id) ?? [], bundle.cardEvidence.deadlines.get(university.id) ?? [], {
           degreeLevel: degreeLevel && degreeLevel !== "All" ? degreeLevel : profileData?.degreeLevel,
           targetMajor: majorFilter && majorFilter !== "All" ? majorFilter : profileData?.targetMajor,
-        }),
+        }, asOfDate, lookups),
         academicRequirements: academicDecisionEnvelope(academicFor(university.id)),
         resolvedFacts: presentedCatalogueFacts(bundle.facts?.get(university.id) ?? []),
         evidence: legacyEvidence({
