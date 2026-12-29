@@ -1,9 +1,10 @@
+import { translatedAwardIds } from "@/lib/catalogueAwardSearch.server";
 import { catalogueLanguage } from "@/lib/catalogueTranslation.server";
 import {observeSearch} from "@/lib/searchMetrics";
 import { searchText, textFilter } from "@/lib/searchText";
 import {resolveDocumentStatuses} from "@/lib/documentReviews.server";
 import {privateNoStoreJson} from "@/lib/apiResponse";
-import { and, desc, eq, ilike, or, sql, type Column, type GetColumnData, type SQL, type SQLWrapper } from "drizzle-orm";
+import { and, desc, eq, ilike, inArray, or, sql, type Column, type GetColumnData, type SQL, type SQLWrapper } from "drizzle-orm";
 import { db } from "@/db";
 import {
   applications,
@@ -123,6 +124,7 @@ async function readPage(req: Request) {
     );
     found.push(...featureHits);
 
+    const awardIds = await translatedAwardIds(locale, normalized);
     const { unis: matchedUnis, programs, schs, apps, docs, stories, courseRows, tasks, activities, essays } = await searchGroups({
       unis: hits({ site:universities.websiteUrl, id: universities.id, name: universities.name, shortName: universities.shortName, country: universities.country, city: universities.city })
         .from(universities)
@@ -140,7 +142,10 @@ async function readPage(req: Request) {
         .limit(5),
       schs: hits({ id: scholarships.id, title: scholarships.title, provider: scholarships.provider, country: scholarships.country })
         .from(scholarships)
-        .where(and(eq(scholarships.isActive, true), or(matches(scholarships.title), matches(scholarships.provider), matches(scholarships.country))))
+        .where(and(eq(scholarships.isActive, true), or(
+          matches(scholarships.title), matches(scholarships.provider), matches(scholarships.country),
+          awardIds.length ? inArray(scholarships.id, awardIds) : undefined,
+        )))
         .limit(6),
       apps: hits({ id: applications.id, universityName: applications.universityName, programName: applications.programName })
         .from(applications)

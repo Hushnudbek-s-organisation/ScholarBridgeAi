@@ -1,6 +1,8 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { db, pool } from "@/db";
 import { appConfig, savedScholarships, scholarships, studentProfiles, universities, userDocuments, courses, courseModules, lessons, auditLogs, universityPrograms, sources, universityRankings } from "@/db/schema";
+import { catalogueKey } from "@/lib/catalogueTranslationText.server";
+import { catalogueSamples } from "./catalogueSamples";
 import { hashPassword } from "@/lib/password";
 
 async function main() {
@@ -8,6 +10,9 @@ async function main() {
   if (target.hostname !== "127.0.0.1" || !/^\/sb_e2e_\d+$/.test(target.pathname)) throw new Error("Use a disposable browser test database");
   await pool.query(readFileSync("supabase/add_google_sign_in.sql", "utf8"));
   if(process.env.E2E_CONTINUATION_SCHEMA==="1")await(await import("./continuation-schema")).continuationFixtureSchema();
+  for (const [text, uz, ru] of catalogueSamples) {
+    await pool.query("INSERT INTO public.catalogue_translations (source_hash,uz,ru) VALUES ($1,$2,$3)", [catalogueKey(text), uz, ru]);
+  }
   // Expose all student panes in this disposable audit fixture only.
   await db.insert(appConfig).values({ key: "nav_hidden_items", value: "[]" });
   const password = "Phase12-E2E-Only-Password-2026!";

@@ -114,7 +114,7 @@ export function universitySuggestions<T extends NameRow>(schools: T[], raw: stri
   }));
 }
 
-type Award = { title: string; provider: string; country: string; description?: Field;
+type Award = { id?: number; title: string; provider: string; country: string; description?: Field;
   eligibleMajors?: Field; coverageType?: Field; degreeLevels?: Field };
 
 // A refresh replaces the row objects. Hold neither search strings nor results.
@@ -128,10 +128,14 @@ function awardEntry(row: Award) {
   return entry;
 }
 
-export function searchAwards<T extends Award>(rows: T[], query: string): T[] {
+export function searchAwards<T extends Award>(rows: T[], query: string, labels?: ReadonlyMap<number, string>): T[] {
   if (!query.trim()) return rows;
   const matches = compile(query);
-  return findCatalogueMatchesByWords(rows, query, row => matches(awardEntry(row).text, row.country), row => {
+  return findCatalogueMatchesByWords(rows, query, row => {
+    const source = awardEntry(row).text;
+    const extra = row.id == null ? undefined : labels?.get(row.id);
+    return matches(extra ? source + extra : source, row.country);
+  }, row => {
     const entry = awardEntry(row);
     return entry.words ??= catalogueWords([row.title, row.provider, row.country, row.eligibleMajors]);
   });

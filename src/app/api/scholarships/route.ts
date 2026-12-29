@@ -7,6 +7,7 @@ import { scholarshipAssessment } from "@/lib/scholarshipAssessment";
 import { todayYmd } from "@/lib/catalogueOrder";
 import { compareScholarshipDeadlines, compareScholarshipStatus, publishedYearlyScholarshipUsd, scholarshipWindow } from "@/lib/scholarshipBrowsing";
 import { safeAcademicLink } from "@/lib/universityCardSummary";
+import { awardLabels } from "@/lib/catalogueAwardSearch.server";
 import { searchAwards } from "@/lib/catalogueQuery";
 import {prepareAwardCoverage} from "@/lib/awardCoverageContext.server";
 import { presentedCatalogueFacts } from "@/lib/catalogueFacts.server";
@@ -222,7 +223,7 @@ async function readPage(req: Request) {
       }));
     }
 
-    if (search) allScholarships = searchAwards(allScholarships, search);
+    if (search) allScholarships = searchAwards(allScholarships, search, await awardLabels(bundle.entries, locale));
 
     // Country facet — snapshotted BEFORE the country selection is applied, so
     // the dropdown keeps listing every destination the SEARCH matches with the

@@ -1,6 +1,7 @@
 import { catalogueLanguage } from "@/lib/catalogueTranslation.server";
 import { PublicCatalogCompare, PublicCompareButton } from "@/components/PublicCatalogCompare";
 import { catalogueParam, PublicCatalogFilters, type CatalogueQuery } from "@/components/PublicCatalogFilters";
+import { awardLabels } from "@/lib/catalogueAwardSearch.server";
 import { searchAwards } from "@/lib/catalogueQuery";
 import { countriesMatch } from "@/lib/countries";
 import { supportsDegreeLevel } from "@/lib/degreeLevels";
@@ -117,7 +118,8 @@ export default async function ScholarshipsPage({
         (!country || countriesMatch(row.country, country)) &&
         (!degree || parseScholarshipDegreeLevels(row.degreeLevels).some((level) => supportsDegreeLevel(level, degree)));
     });
-    const found = searchAwards(candidates, search).map(award => ({ id: award.id, award, ...datesFor(award) }));
+    const labels = search ? await awardLabels(bundle.entries, locale) : undefined;
+    const found = searchAwards(candidates, search, labels).map(award => ({ id: award.id, award, ...datesFor(award) }));
     groups = roundGroups(found.map(row => row.computedStatus), locale);
     const page = paginateArray(found.sort(compareScholarshipDeadlines), requestedPage, ITEMS_PER_PAGE);
     ({ page: currentPage, totalPages, total: totalItems } = page);
