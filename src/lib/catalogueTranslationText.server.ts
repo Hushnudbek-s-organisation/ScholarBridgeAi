@@ -94,6 +94,12 @@ export function preserveProgrammeDegree(source: string, translated: string, loca
   }
   const awards = canonical.match(programmeAward);
   if (!awards) return label;
+  // The field dictionary expands BS/MS to BSc/MSc. Display the school's
+  // own abbreviation once and preserve genuine combined qualifications.
+  if (awards.length === 1 && (awards[0] === "BS" || awards[0] === "MS")) {
+    label = label.replace(awards[0] === "BS" ? /\(BSc\)/g : /\(MSc\)/g, "(" + awards[0] + ")");
+  }
+  label = label.replace(/\((PhD|BS|MS|BSc|MSc)\)(?:\s+\(\1\))+/g, "($1)");
   const present = new Set(label.replace(/\b(?:PHD|Ph\.D\.?)(?![a-z])/g, "PhD").match(programmeAward));
   const missing = [...new Set(awards)].filter(code => !present.has(code));
   if (!missing.length) return label;

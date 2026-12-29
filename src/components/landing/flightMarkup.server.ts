@@ -49,7 +49,6 @@ export function localizedFlightMarkup(locale: FlightLocale, returning = false): 
   const markup = (returning ? returningVisitor(flightMarkup) : flightMarkup)
     .replace(/class="(lang-btn|lang-card-btn)" data-lang="(uz|en|ru)"/g, (_, name, lang) =>
       `class="${name}${lang === locale ? " is-active" : ""}" data-lang="${lang}" aria-pressed="${lang === locale}"`)
-    .replace(/(id="heroRotatingWord">)[^<]*/, (_, opening) => opening + escapeText(copy.rot_words[0]))
     .replace(/(id="(?:liveFitScore|inlineFitText)"[^>]*>)[^<]*/g, (_, opening) => opening + overallFit + "%")
     .replace(/(id="budgetValLabel">)[^<]*/, (_, opening) => opening + escapeText(budgetLabel))
     .replace('id="liveMatchList">', () => 'id="liveMatchList">' + rows)

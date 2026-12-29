@@ -742,15 +742,61 @@ const UNTRANSLATABLE_ENGLISH = new Set([
   "part-time",
 ]);
 
-/** True when `value` still contains an English word the alias layer can translate. */
+// Compile the language-specific word checks once. These sets are derived from
+// public dictionaries only. No query, field or student text is cached.
+function residueTokens(tl: TargetLocale) {
+  const result = new Set(UNTRANSLATABLE_ENGLISH);
+  for (const { words, translation } of ALIAS_WORDS) {
+    if (translation[tl].toLowerCase() !== words.join(" ")) {
+      for (const word of words) result.add(word);
+    }
+  }
+  return result;
+}
+const residueByLocale = { uz: residueTokens("uz"), ru: residueTokens("ru") };
+
 function hasEnglishResidue(value: string, tl: TargetLocale): boolean {
-  const tokens = new Set(value.toLowerCase().split(/[^a-z'-]+/).filter(Boolean));
-  for (const token of tokens) if (UNTRANSLATABLE_ENGLISH.has(token)) return true;
-  return ALIAS_WORDS.some(
-    (alias) =>
-      alias.translation[tl].toLowerCase() !== alias.words.join(" ") &&
-      alias.words.some((word) => tokens.has(word))
-  );
+  const tokens = residueByLocale[tl];
+  return value.toLowerCase().split(/[^a-z'-]+/).some(token => tokens.has(token));
+}
+
+// Test only aliases whose first literal word is present, plus the small
+// set with inflections. After a replacement, recompute candidates so the
+// original dictionary order also holds when one replacement feeds another.
+const byFirstWord = new Map<string, number[]>();
+const nonLiteral: number[] = [];
+FIELD_WORD_ALIASES.forEach(([re], index) => {
+  const first = /^\\b([a-z]+)(?: |\\b)/.exec(re.source)?.[1];
+  if (!first) {
+    nonLiteral.push(index);
+    return;
+  }
+  const list = byFirstWord.get(first);
+  if (list) list.push(index);
+  else byFirstWord.set(first, [index]);
+});
+
+function applyFieldAliases(value: string, tl: TargetLocale) {
+  let start = 0;
+  while (start < FIELD_WORD_ALIASES.length) {
+    let first = FIELD_WORD_ALIASES.length;
+    const consider = (candidates: number[]) => {
+      for (const index of candidates) {
+        if (index >= first) break;
+        if (index >= start && FIELD_WORD_ALIASES[index][0].test(value)) first = index;
+      }
+    };
+    consider(nonLiteral);
+    for (const word of value.toLowerCase().match(/[a-z]+/g) ?? []) {
+      const candidates = byFirstWord.get(word);
+      if (candidates) consider(candidates);
+    }
+    if (first === FIELD_WORD_ALIASES.length) break;
+    const [re, translation] = FIELD_WORD_ALIASES[first];
+    value = value.replace(re, translation[tl]);
+    start = first + 1;
+  }
+  return value;
 }
 
 /**
@@ -792,12 +838,7 @@ export function localizeMajorOrField(field: string | null | undefined, locale: L
     }
   }
   // Word/alias layer on the full remaining string.
-  let out = trimmed;
-  for (const [pattern, translations] of FIELD_WORD_ALIASES) {
-    if (pattern.test(out)) {
-      out = out.replace(pattern, translations[tl]);
-    }
-  }
+  let out = applyFieldAliases(trimmed, tl);
   // Anything still English means the alias pass only translated part of the
   // label. Ship the original rather than a hybrid.
   if (hasEnglishResidue(out, tl)) return trimmed;
@@ -1905,8 +1946,8 @@ export function localizeProgramName(name: string | null | undefined, locale: Loc
     let field: string | null = null;
     let keptQualifier = qualifier;
     if (rest) {
-      if (isUntranslatedLabel(rest, locale)) return name; // clean or verbatim
       field = localizeMajorOrField(rest, locale);
+      if (field.trim() === rest && hasEnglishResidue(rest, tl)) return name;
     } else if (subject) {
       field = localizeMajorOrField(subject, locale);
     } else if (qualifier) {

@@ -31,6 +31,8 @@ export async function register() {
           m.getCachedUniversitiesBundle(),
           m.getCachedScholarshipsBundle(),
         ]);
+        const { warmProgrammeSearch } = await import("./lib/catalogueProgrammeSearch.server");
+        await warmProgrammeSearch();
       } catch {
         // A cold database at boot is not fatal — the next request warms it.
       }

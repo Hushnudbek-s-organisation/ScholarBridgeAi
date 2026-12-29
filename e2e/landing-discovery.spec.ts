@@ -14,7 +14,7 @@ async function searchPage(page: Page, baseURL: string) {
   return search;
 }
 
-test("the landing form, photo guide and entry buttons work before scripts load", async ({ browser, baseURL }) => {
+test("the landing form, campus deck, tools and entry buttons work before scripts load", async ({ browser, baseURL }) => {
   const context = await browser.newContext({ baseURL, javaScriptEnabled: false, viewport: { width: 390, height: 844 } });
   try {
     const page = await context.newPage();
@@ -22,7 +22,10 @@ test("the landing form, photo guide and entry buttons work before scripts load",
     await page.goto("/");
     const field = page.getByRole("searchbox", { name: copy.uz.search_label });
     await expect(field).toHaveAttribute("placeholder", copy.uz.search_hint);
-    await page.getByRole("radio", { name: copy.uz.b4_pill }).check();
+    await page.getByRole("radio", { name: "MIT", exact: true }).check();
+    await expect(page.locator("#visit-mit .campus-link")).toBeVisible();
+    await expect(page.locator("#visit-toronto")).toBeHidden();
+    await page.getByRole("radio", { name: copy.uz.demo_d }).check();
     await expect(page.locator("#chapter-4")).toBeVisible();
     await expect(page.locator("#chapter-1")).toBeHidden();
     await field.fill("Phase12");
@@ -164,10 +167,10 @@ test("calculator bars track the labels and guide controls work with motion off",
   }));
   expect(values).toHaveLength(3);
   expect(Math.max(...values)).toBeLessThan(0.6);
-  const group = page.getByRole("radiogroup", { name: copy.en.s2_eyebrow });
+  const group = page.getByRole("radiogroup", { name: copy.en.nav_workspace });
   await group.getByRole("radio").first().press("ArrowRight");
   await expect(page.locator("#chapter-2")).toBeVisible();
-  await expect(page.locator("#chapter-2 img")).toHaveCSS("transition-duration", "0s");
+  await expect(page.locator("#chapter-2")).toHaveCSS("animation-name", "none");
   await page.getByRole("button", { name: copy.en.step_prev }).click();
   await expect(group.getByRole("radio").first()).toBeChecked();
   await page.getByRole("button", { name: copy.en.step_prev }).click();

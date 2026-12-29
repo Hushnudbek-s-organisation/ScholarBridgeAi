@@ -190,21 +190,26 @@ check("theme switching does not animate every descendant and SVG", () => {
   assert.match(css, /html\.theme-transition :where\(body, header, main, nav, aside, footer\)/);
 });
 
-check("below-fold landing images are lazy and the restored animation tears down after navigation", () => {
+check("campus photos load on demand and landing effects release their observers", () => {
   const markup = read("src/components/landing/flight-markup.html");
   const landing = read("src/components/landing/FlightLanding.tsx");
   const interactions = read("src/components/landing/flight-interactions.js");
-  assert.equal((markup.match(/id="bentoImg\d"[^>]*loading="lazy"/g) ?? []).length, 4);
+  const photos = markup.match(/<img src="\/landing\/campuses\/[^>]*>/g) ?? [];
+  assert.equal(photos.length, 4);
+  assert.match(photos[0], /loading="eager" fetchpriority="high"/);
+  assert.equal(photos.filter(p => p.includes('loading="lazy"')).length, 3);
+  for (const photo of photos) assert.match(photo, /520w,[^>]*955w" sizes=/);
+  assert.match(landing, /imageSrcSet: "\/landing\/campuses\/toronto-520.avif/);
   assert.doesNotMatch(markup, /data:image\/[^;]+;base64,/);
   assert.match(landing, /import\("\.\/flight-interactions"\)/);
   assert.match(interactions, /requestAnimationFrame\(updateScroll\)/);
   assert.match(interactions, /controller\.abort\(\)/);
   assert.match(interactions, /cancelAnimationFrame\(scrollFrame\)/);
-  assert.match(interactions, /clearInterval\(headline\)/);
+  assert.match(interactions, /cancelAnimationFrame\(fitFrame\)/);
   assert.doesNotMatch(markup, /constellationCanvas|page-grain/, "the landing must not repaint a window-sized star field");
-  assert.doesNotMatch(interactions, /getContext\("2d"\)|drawCanvas/);
-  assert.match(interactions, /headlineObserver\?\.disconnect\(\)/);
-  assert.match(interactions, /clearTimeout\(headlineSwap\)/);
+  assert.doesNotMatch(interactions, /getContext\("2d"\)|drawCanvas|setInterval\(/);
+  assert.match(interactions, /resize\?\.disconnect\(\)/);
+  assert.match(interactions, /reveal\?\.disconnect\(\)/);
 });
 
 check("destination changes never wait for outgoing nested animations", () => {

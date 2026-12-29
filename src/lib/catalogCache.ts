@@ -172,10 +172,10 @@ const universityDetailCache = new Map<number, CacheEntry<Record<string, unknown>
 // A read that began before an admin invalidation must not repopulate old data.
 let universityDetailGeneration = 0;
 export function universityDetailCacheGeneration(): number { return universityDetailGeneration; }
-function clearUniversityDetails(): void {
+function clearUniversityDetails(clearLabels = true): void {
   universityDetailGeneration++;
   universityDetailCache.clear();
-  clearProgrammeAliases();
+  if (clearLabels) clearProgrammeAliases();
 }
 
 export function getCachedUniversityDetailBase(uniId: number): Record<string, unknown> | null {
@@ -542,13 +542,16 @@ export async function ensureCatalogRevision(): Promise<string> {
   if (key !== publicSnapshots.revision) {
     universitiesCache.clear();
     scholarshipsCache.clear();
+    clearProgrammeAliases();
     publicSnapshots.revision = key;
   }
   if (key !== lastSharedCatalogRevision) {
     atlasCache.clear();
     namesCache.clear();
     opportunitiesCache.clear();
-    clearUniversityDetails();
+    // A new route module has no local revision yet. Another route or
+    // instrumentation may already have warmed the shared public labels.
+    clearUniversityDetails(false);
     invalidateMatchMemo();
     invalidateLocalizeMemo();
     lastSharedCatalogRevision = key;

@@ -23,6 +23,8 @@
  * Run: npm run test:catalogue-language
  */
 import assert from "node:assert/strict";
+import { programmeSearchLabels } from "../src/lib/programmeSearchLabels.server";
+import { searchText } from "../src/lib/searchText";
 import { catalogueIdentifierLabel, preserveProgrammeDegree } from "../src/lib/catalogueTranslationText.server";
 import { admissionRoundLabel, universitySourceLabel } from "../src/lib/universityEvidenceLabels";
 import { APOSTILLE_MATRIX } from "../src/lib/apostilleChecker";
@@ -281,6 +283,22 @@ check("short funding types are localized; unknown prose is never guessed", () =>
     "Hungarian government scholarship coordinated by Tempus Public Foundation, with tuition and accommodation support and a monthly stipend for holders";
   assert.equal(localizeFundingType(prose, "uz"), prose, "unknown values are returned verbatim");
   assert.ok(isEnglishProse(prose), "the caller must be able to recognise it as prose");
+});
+
+check("A visible programme and the previous translation both resolve to the same public course", () => {
+  const title = "Advanced Urbanism (PhD)";
+  const cached = "Ilg'or shaharsozlik (PhD)";
+  const labels = programmeSearchLabels(title, cached, "uz");
+  const displayed = localizeProgramName(title, "uz");
+  assert.equal(displayed, "Ilg‘or urbanistika (PhD)");
+  for (const alias of [displayed, cached]) assert.ok(labels.includes(" " + searchText(alias) + " "));
+  assert.deepEqual(programmeSearchLabels(title, null, "uz"), [" ilgor urbanistika phd "]);
+  assert.ok(programmeSearchLabels(title, "Продвинутый урбанизм (докторская диссертация)", "ru")
+    .includes(" продвинутыи урбанизм phd "));
+  assert.equal(preserveProgrammeDegree("MS in Statistics", "Statistika bo‘yicha magistr (MSc)", "uz"), "Statistika bo‘yicha magistr (MS)");
+  assert.equal(preserveProgrammeDegree("BS in Art", "Искусство (BSc)", "ru"), "Искусство (BS)");
+  assert.equal(preserveProgrammeDegree("BS / MSc in Physics", "Fizika (BS / MSc)", "uz"), "Fizika (BS / MSc)");
+  assert.equal(preserveProgrammeDegree("Management (PhD) (PhD)", "Menejment (PhD) (PhD)", "uz"), "Menejment (PhD)");
 });
 
 check("Course identifiers and degree abbreviations remain searchable in the official catalogue", () => {

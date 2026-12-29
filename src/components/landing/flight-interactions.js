@@ -3,14 +3,12 @@ import { mountFlightSearch } from "./flightSearch";
 import I18N from "./flight-copy.json";
 
 // Interactions from the public landing design. Inputs and card content are local examples.
-export function mountFlightLanding(root, initialLocale, authLabels, onMotionChange) {
+export function mountFlightLanding(root, initialLocale, authLabels) {
   const controller = new AbortController();
   const { signal } = controller;
   const byId = id => root.querySelector("#" + id);
   const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
-  let headlineSwap = 0;
   let currentLang = initialLocale;
-  let rotIndex = 0;
 
   const gpaSlider = byId("gpaSlider");
   const ieltsSlider = byId("ieltsSlider");
@@ -101,79 +99,109 @@ export function mountFlightLanding(root, initialLocale, authLabels, onMotionChan
     }, { signal });
   });
 
-  // Native radios keep the photo guide usable with a keyboard or without scripts.
-  const guide = root.querySelector(".photo-guide");
-  const chapters = Array.from(guide.querySelectorAll("input"));
-  function moveChapter(step) {
-    const active = chapters.findIndex(input => input.checked);
-    chapters[(active + step + chapters.length) % chapters.length].click();
+  const syncSearch = mountFlightSearch(root, signal, () => I18N[currentLang]);
+  const switchGroups = [
+    { region: ".campus-deck", buttons: "data-turn", input: "visit", surface: ".deck-stack" },
+    { region: ".tool-studio", buttons: "data-move", input: "guide-chapter", surface: ".demo-stack" },
+  ];
+  // Radio groups provide keyboard access even without the interaction bundle.
+  // Navigation arrows and swipe are additional ways to move through each group.
+  for (const { region, buttons, input, surface } of switchGroups) {
+    const parent = root.querySelector(region);
+    const choices = [...parent.querySelectorAll('input[name="' + input + '"]')];
+    function next(delta) {
+      const index = choices.findIndex(choice => choice.checked);
+      const target = choices[(index + delta + choices.length) % choices.length];
+      target.click();
+    }
+    for (const button of parent.querySelectorAll("[" + buttons + "]")) {
+      button.hidden = false;
+      button.addEventListener("click", () => next(Number(button.getAttribute(buttons))), { signal });
+    }
+    parent.querySelector(".chapter-arrows")?.removeAttribute("hidden");
+    const panel = parent.querySelector(surface);
+    let touch;
+    panel.addEventListener("touchstart", event => {
+      touch = event.touches.length === 1 && !event.target.closest("label, input, button")
+        ? event.touches[0] : null;
+    }, { passive: true, signal });
+    panel.addEventListener("touchend", event => {
+      const start = touch;
+      touch = null;
+      const end = event.changedTouches[0];
+      if (!start || !end || start.identifier !== end.identifier || event.touches.length) return;
+      const dx = end.clientX - start.clientX;
+      const dy = end.clientY - start.clientY;
+      if (Math.abs(dx) > 48 && Math.abs(dx) > Math.abs(dy) * 1.7) next(dx < 0 ? 1 : -1);
+    }, { passive: true, signal });
   }
-  for (const button of guide.querySelectorAll("[data-move]")) {
-    button.addEventListener("click", () => moveChapter(Number(button.dataset.move)), { signal });
-  }
-  guide.querySelector(".chapter-arrows").hidden = false;
-
-  // Let the browser handle vertical scroll and pinch zoom, even mid-swipe.
-  const photos = guide.querySelector(".bento-grid-12");
-  let touch;
-  photos.addEventListener("touchstart", event => {
-    touch = event.touches.length === 1 ? event.touches[0] : null;
-  }, { signal, passive: true });
-  photos.addEventListener("touchend", event => {
-    const end = event.changedTouches[0];
-    const start = touch;
-    touch = null;
-    if (!start || !end || end.identifier !== start.identifier || event.touches.length) return;
-    const dx = end.clientX - start.clientX;
-    const dy = end.clientY - start.clientY;
-    if (Math.abs(dx) > 45 && Math.abs(dx) > Math.abs(dy) * 1.6) moveChapter(dx < 0 ? 1 : -1);
-  }, { signal, passive: true });
-
-  // Altimeter ticks
-  const tickCount = 13;
-  byId("altimeterTicks").innerHTML = Array.from({ length: tickCount }, (_, i) =>
-    `<span class="altimeter-tick ${i % 3 === 0 ? "is-major" : ""}"></span>`
-  ).join("");
-
-  // Only the looping desktop marquee needs a second set. Keep the original
-  // buttons mounted when the screen or motion preference changes.
   const motionControl = root.querySelector("[data-flight-motion]");
   const motionLabel = motionControl.querySelector("[data-i18n]");
   let paused = false;
-  const staticRows = window.matchMedia("(max-width:1024px), (pointer:coarse), (prefers-reduced-motion:reduce)");
-  const rows = [byId("marqueeRowTop"), byId("marqueeRowBottom")];
-  function syncMarqueeCopies() {
-    for (const row of rows) {
-      const copies = row.querySelectorAll('.ui-window-card[aria-hidden="true"]');
-      if (staticRows.matches || paused) {
-        for (const copy of copies) copy.remove();
-      } else if (!copies.length) {
-        for (const card of Array.from(row.children)) {
-          const copy = card.cloneNode(true);
-          copy.setAttribute("aria-hidden", "true");
-          copy.querySelector(".window-action").tabIndex = -1;
-          row.append(copy);
-        }
-      }
+  const reveal = typeof IntersectionObserver === "undefined" ? null : new IntersectionObserver(entries => {
+    for (const entry of entries) {
+      if (!entry.isIntersecting) continue;
+      reveal.unobserve(entry.target);
+      if (!paused && !reduced.matches) entry.target.classList.add("flight-arrive");
     }
-  }
-  staticRows.addEventListener("change", syncMarqueeCopies, { signal });
+  }, { threshold: 0.08 });
+  root.querySelectorAll(".reveal").forEach(section => reveal?.observe(section));
 
-  // On narrow screens browsers can treat a sliver of the next card as visible.
-  // Center only keyboard focus, leaving touch swipes and clicks alone.
-  byId("workspace").addEventListener("focusin", event => {
-    if (event.target.matches(".window-action:focus-visible")) {
-      event.target.scrollIntoView({ block: "nearest", inline: "center", behavior: "instant" });
+  const header = root.querySelector(".nav-shell");
+  const progressLine = header.querySelector(".read-line");
+  const silk = root.querySelector(".sky-field svg");
+  const targets = [...root.querySelectorAll("main > section[id]")];
+  const links = [...root.querySelectorAll('.nav-shell a[href^="#"]:not(.nav-brand)')];
+  let lastKnown = "", scrollFrame = 0, end = 1, headerHeight = 0;
+  let bounds = [];
+  let refresh = true;
+  function updateScroll() {
+    scrollFrame = 0;
+    const pos = Math.max(0, window.scrollY);
+    if (refresh) {
+      // Read layout only after viewport or content changes. Scroll frames
+      // use the saved offsets, including after switching the language.
+      bounds = targets.map(section => [section.id, section.getBoundingClientRect().top + pos]);
+      end = Math.max(1, document.documentElement.scrollHeight - innerHeight);
+      headerHeight = header.offsetHeight;
+      refresh = false;
     }
+    const line = pos + Math.max(headerHeight + 18, innerHeight * .26);
+    const current = pos > 0 && pos >= end - 1 ? 'start'
+      : bounds.findLast(([, top]) => top <= line)?.[0] || "hero";
+    if (current !== lastKnown) {
+      lastKnown = current;
+      links.forEach(el => {
+        if (el.hash === "#" + current) el.setAttribute("aria-current", "location");
+        else el.removeAttribute("aria-current");
+      });
+    }
+    header.classList.toggle("is-scrolled", pos > 6);
+    progressLine.style.transform = "scaleX(" + Math.min(1, pos / end) + ")";
+    const lift = paused || reduced.matches ? 0 : Math.min(54, Math.floor(pos * .105));
+    silk.style.transform = "translate3d(0," + lift + "px,0)";
+  }
+  function scroll() {
+    if (!scrollFrame) scrollFrame = requestAnimationFrame(updateScroll);
+  }
+  function measure() {
+    refresh = true;
+    scroll();
+  }
+  const resize = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(measure);
+  targets.forEach(section => resize?.observe(section));
+  window.addEventListener("scroll", scroll, { passive: true, signal });
+  window.addEventListener("resize", measure, { signal });
+  reduced.addEventListener("change", measure, { signal });
+  motionControl.addEventListener("click", () => {
+    paused = !paused;
+    root.toggleAttribute("data-flight-paused", paused);
+    motionLabel.dataset.i18n = paused ? "play_motion" : "pause_motion";
+    motionLabel.textContent = I18N[currentLang][motionLabel.dataset.i18n];
+    scroll();
   }, { signal });
 
-  const syncSearch = mountFlightSearch(root, signal, () => I18N[currentLang]);
-
-  // Complete Language Switcher
   function applyLanguage(lang) {
-    clearTimeout(headlineSwap);
-    byId("heroRotatingWord").classList.remove("is-swapping");
-    rotIndex = 0;
     currentLang = lang;
     for (const signIn of root.querySelectorAll("[data-flight-sign-in]")) signIn.textContent = authLabels[lang].signIn;
     const menu = root.querySelector("[data-flight-menu]");
@@ -196,159 +224,18 @@ export function mountFlightLanding(root, initialLocale, authLabels, onMotionChan
       b.classList.toggle("is-active", selected);
       b.setAttribute("aria-pressed", String(selected));
     });
-    const slot = byId("heroRotatingWord");
-    if (slot && dict.rot_words) {
-      slot.textContent = dict.rot_words[rotIndex % dict.rot_words.length];
-    }
     syncSearch();
     computeFitAndMatches();
-    syncMarqueeCopies();
-    if (currentSection) requestScroll();
+    measure();
   }
-
-  function rotateHeadline() {
-    const slot = byId("heroRotatingWord");
-    const dict = I18N[currentLang] || I18N.uz;
-    if (document.hidden || !slot || !dict.rot_words) return;
-    slot.classList.add("is-swapping");
-    headlineSwap = window.setTimeout(() => {
-      rotIndex = (rotIndex + 1) % dict.rot_words.length;
-      slot.textContent = dict.rot_words[rotIndex];
-      slot.classList.remove("is-swapping");
-    }, 250);
-  }
-  let headline = 0;
-  let headlineVisible = true;
-  function syncHeadline() {
-    clearInterval(headline);
-    clearTimeout(headlineSwap);
-    byId("heroRotatingWord").classList.remove("is-swapping");
-    if (!paused && !reduced.matches && !document.hidden && headlineVisible) {
-      headline = window.setInterval(rotateHeadline, 3600);
-    }
-  }
-  const headlineObserver = typeof IntersectionObserver === "undefined" ? null : new IntersectionObserver(entries => {
-    headlineVisible = entries[0].isIntersecting;
-    syncHeadline();
-  });
-  headlineObserver?.observe(byId("heroRotatingWord"));
-  motionControl.addEventListener("click", () => {
-    paused = !paused;
-    onMotionChange(paused);
-    root.toggleAttribute("data-flight-paused", paused);
-    motionLabel.dataset.i18n = paused ? "play_motion" : "pause_motion";
-    motionLabel.textContent = I18N[currentLang][motionLabel.dataset.i18n];
-    syncMarqueeCopies();
-    syncHeadline();
-    requestScroll();
-  }, { signal });
-  reduced.addEventListener("change", () => { syncHeadline(); requestScroll(); }, { signal });
-  document.addEventListener("visibilitychange", syncHeadline, { signal });
-  syncHeadline();
-
-  // Only animate content as it enters. It remains visible without JS.
-  const reveal = typeof IntersectionObserver === "undefined" ? null : new IntersectionObserver(entries => {
-    for (const entry of entries) {
-      if (!entry.isIntersecting) continue;
-      reveal.unobserve(entry.target);
-      if (!paused && !reduced.matches) entry.target.classList.add("flight-arrive");
-    }
-  });
-  if (reveal) {
-    root.querySelectorAll(".section-title, .route-pass, .bento-card, .finale-main-card, .finale-lang-card, .marquee-rows-stack")
-      .forEach(card => reveal.observe(card));
-  }
-
-  // Observe the stationary containers, not their moving children. Pausing
-  // preserves the scroll position of both rows when a visitor returns.
-  const loops = typeof IntersectionObserver === "undefined" ? null : new IntersectionObserver(entries => {
-    for (const entry of entries) entry.target.toggleAttribute("data-offscreen", !entry.isIntersecting);
-  });
-  root.querySelectorAll(".marquee-rows-stack").forEach(el => loops?.observe(el));
-
-  // Load each background when the visitor reaches it.
-  const scenes = [0, 1, 2, 3].map(index => byId("sceneLayer" + index));
-  let activeSceneIdx = 0;
-  function setActiveScene(idx) {
-    if (idx === activeSceneIdx) return;
-    scenes[idx].dataset.loaded = "";
-    scenes[activeSceneIdx].classList.remove("is-active");
-    scenes[idx].classList.add("is-active");
-    activeSceneIdx = idx;
-  }
-
-  const sections = Array.from(root.querySelectorAll("main > section[id], #calculator")).reverse();
-  const links = root.querySelectorAll('#flight-page-sections a[href^="#"]');
-  let currentSection;
-  function markSection(section) {
-    if (section === currentSection) return;
-    currentSection = section;
-    for (const link of links) {
-      const active = link.hash === "#" + section.id;
-      link.classList.toggle("is-active", active);
-      if (active) link.setAttribute("aria-current", "location");
-      else link.removeAttribute("aria-current");
-    }
-  }
-
-  const flightJet = byId("flightJet");
-  const header = root.querySelector(".nav-shell");
-  const ticks = root.querySelectorAll(".altimeter-tick");
-  const altitude = byId("altimeterPct");
-  let lastShift = 0;
-  let lastPercent = -1;
-  let lastTick = -1;
-  let scrollFrame = 0;
-  function updateScroll() {
-    scrollFrame = 0;
-    const scrollY = window.scrollY || window.pageYOffset;
-    const maxScroll = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
-    const progress = Math.min(1, Math.max(0, scrollY / maxScroll));
-
-    // Account for the sticky header and a final section shorter than the viewport.
-    const line = Math.max(160, window.innerHeight * 0.3);
-    const section = scrollY > 0 && scrollY >= maxScroll - 1 ? sections[0]
-      : sections.find(item => item.getBoundingClientRect().top <= line) || sections[sections.length - 1];
-
-    const wide = window.innerWidth > 1024;
-    // Move the horizon on its own plane while the top of the page is in view.
-    // The result is clamped so later scrolling never repaints the globe.
-    const shift = paused || reduced.matches ? 0 : Math.max(0, Math.min(84, Math.round(scrollY * .12)));
-    if (lastShift !== shift) {
-      scenes[0].style.setProperty("--horizon-shift", shift + "px");
-      lastShift = shift;
-    }
-    header.classList.toggle("is-scrolled", scrollY > 12);
-    markSection(section);
-    const pctInt = Math.round(progress * 100);
-    if (wide && pctInt !== lastPercent) {
-      altitude.textContent = `${pctInt}%`;
-      flightJet.style.transform = `translate3d(0, ${pctInt * 1.2}px, 0) rotate(180deg)`;
-      lastPercent = pctInt;
-    }
-    const activeTick = Math.round(progress * (tickCount - 1));
-    if (wide && activeTick !== lastTick) {
-      ticks.forEach((tick, idx) => tick.classList.toggle("is-near", Math.abs(idx - activeTick) <= 1));
-      lastTick = activeTick;
-    }
-
-    setActiveScene(progress < 0.28 ? 0 : progress < 0.58 ? 1 : progress < 0.84 ? 2 : 3);
-  }
-
-  function requestScroll() { if (!scrollFrame) scrollFrame = requestAnimationFrame(updateScroll); }
-  window.addEventListener("scroll", requestScroll, { passive: true, signal });
-  window.addEventListener("resize", requestScroll, { signal });
-
   if (sliders.some(s => s.value !== s.defaultValue)) selectPreset(null);
   applyLanguage(initialLocale);
-  updateScroll();
+  root.setAttribute("data-ready", "");
   function dispose() {
     controller.abort();
+    root.removeAttribute("data-ready");
+    resize?.disconnect();
     reveal?.disconnect();
-    loops?.disconnect();
-    headlineObserver?.disconnect();
-    clearInterval(headline);
-    clearTimeout(headlineSwap);
     cancelAnimationFrame(scrollFrame);
     cancelAnimationFrame(fitFrame);
   }
