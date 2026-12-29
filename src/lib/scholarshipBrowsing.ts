@@ -1,3 +1,4 @@
+import { displayDate } from "@/i18n/displayDate";
 import type { Locale } from "@/i18n/config";
 import { calendarDate } from "./examRecords";
 import { todayYmd, ymdOf } from "./catalogueOrder";
@@ -24,7 +25,7 @@ function dateValue(value: Date | string | null | undefined): string | null {
 export function formatScholarshipDate(day: string | null | undefined, locale: Locale): string | null {
   if (!calendarDate(day)) return null;
   if (locale === "uz") return day.split("-").reverse().join(".");
-  return new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeZone: "UTC" }).format(new Date(day + "T12:00:00Z"));
+  return displayDate(locale, { dateStyle: "medium", timeZone: "UTC" }).format(new Date(day + "T12:00:00Z"));
 }
 
 function roundDates(raw: string | null): string[] {

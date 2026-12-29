@@ -89,7 +89,7 @@ const localDay = () => {
 };
 const workspaceLabels = {
   en: { template: "Use a template", templates: ["Review a topic", "Plan an application", "Practice speaking"], updated: "Syncs with your profile while open", emptyResults: "No matching items", clear: "Clear filters", progress: "Completed", sourceConnected: "Connected items", due: "Cards due" },
-  uz: { template: "Shablondan foydalanish", templates: ["Mavzuni takrorlash", "Arizani rejalash", "Speaking mashqi"], updated: "Ochiq turganda profilingiz bilan yangilanadi", emptyResults: "Mos yozuv topilmadi", clear: "Filtrlarni tozalash", progress: "Bajarilgan", sourceConnected: "Bog‘langan yozuvlar", due: "Takrorlanadigan kartalar" },
+  uz: { template: "Shablondan foydalanish", templates: ["Mavzuni takrorlash", "Arizani rejalash", "Gapirish mashqi"], updated: "Ochiq turganda profilingiz bilan yangilanadi", emptyResults: "Mos yozuv topilmadi", clear: "Filtrlarni tozalash", progress: "Bajarilgan", sourceConnected: "Bog‘langan yozuvlar", due: "Takrorlanadigan kartalar" },
   ru: { template: "Использовать шаблон", templates: ["Повторить тему", "Спланировать заявку", "Практика речи"], updated: "Синхронизируется с профилем, пока открыта", emptyResults: "Ничего не найдено", clear: "Сбросить фильтры", progress: "Выполнено", sourceConnected: "Связанные записи", due: "Карточки к повторению" },
 };
 const templateNotes = {

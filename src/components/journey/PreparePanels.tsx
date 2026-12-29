@@ -1,4 +1,6 @@
 "use client";
+import { displayDate } from "@/i18n/displayDate";
+import dynamic from "next/dynamic";
 import {download} from "../tools/common";
 import { PracticeLibrary, usePracticeLibrary } from "@/components/PracticeExams";
 import { practiceKind, practicePercent } from "@/lib/practiceExams";
@@ -352,8 +354,10 @@ function planDate(value: string | null | undefined, locale: string): string | nu
   const day = new Date(value + "T12:00:00Z");
   if (!Number.isFinite(day.getTime()) || day.toISOString().slice(0, 10) !== value) return null;
   if (locale === "uz") return value.split("-").reverse().join(".");
-  return new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeZone: "UTC" }).format(day);
+  return displayDate(locale, { dateStyle: "medium", timeZone: "UTC" }).format(day);
 }
+
+const StudyCalendar = dynamic(() => import("../tools/StudyCalendar"));
 
 export function TestPlannerPanel({ profileId }: { profileId: number }) {
   const t = useTranslations("journey");
@@ -366,6 +370,18 @@ export function TestPlannerPanel({ profileId }: { profileId: number }) {
   );
   // The paper list and the test plan load independently, including on a cold visit.
   const practice = usePracticeLibrary();
+  const [calendarOpen, setCalendarOpen] = useState(false);
+  const calendarTrigger = React.useRef<HTMLButtonElement>(null);
+  const closeStudyCalendar = () => {
+    setCalendarOpen(false);
+    // Some browsers drop focus on the body when the native dialog unmounts.
+    // Restore it after the dialog and its focus boundary have been removed.
+    requestAnimationFrame(() => {
+      if (document.activeElement === document.body && !document.querySelector("dialog[open]")) {
+        calendarTrigger.current?.focus({ preventScroll: true });
+      }
+    });
+  };
   const [browseAll, setBrowseAll] = useState(false);
   const practiceSection = React.useRef<HTMLDivElement>(null);
   const [selected, setSelected] = useState<number | null>(()=>{
@@ -380,6 +396,7 @@ export function TestPlannerPanel({ profileId }: { profileId: number }) {
 
   const plan = data.plans.find((record) => record.id === selected) ?? data.plans[0];
   const copy = (uz:string, en:string, ru:string) => locale === "uz" ? uz : locale === "ru" ? ru : en;
+  const calendarTitle = copy("Tayyorgarlik taqvimi", "Study calendar", "Календарь подготовки");
   const papers = practice.data?.papers ?? [];
   const results = practice.data?.results ?? [];
   const mockHistory = results.filter(row => practiceKind(row.exam) === plan?.testType);
@@ -502,6 +519,16 @@ export function TestPlannerPanel({ profileId }: { profileId: number }) {
             </div>
           )}
           {unusedTypes.length > 0 && <Button type="button" className="min-h-11" onClick={() => openEditor("add")}><Plus className="h-4 w-4" aria-hidden /> {t("mpAddTest")}</Button>}
+          <Button type="button" variant="outline" size="sm" className="mt-2 min-h-11 w-full whitespace-normal"
+            ref={calendarTrigger} aria-haspopup="dialog" onClick={() => setCalendarOpen(true)}>
+            <CalendarPlus className="size-4 shrink-0" aria-hidden />
+            {calendarTitle}
+          </Button>
+          {calendarOpen && (
+            <PanelDialog fullscreen title={calendarTitle} onClose={closeStudyCalendar}>
+              <StudyCalendar profileId={profileId} test={plan} history={practice.data?.results} />
+            </PanelDialog>
+          )}
           {roadmaps.length > 0 && (
             <details className="mt-3 border-t border-slate-200 dark:border-slate-700">
               <summary className="min-h-11 cursor-pointer py-3 text-sm font-semibold">{t("mpTemplates")}</summary>
@@ -904,6 +931,7 @@ export function ActivityPortfolioPanel({ profileId }: { profileId: number }) {
   const t = useTranslations("journey");
   const ts = useTranslations("samples");
   const tc = useTranslations("common");
+  const { locale } = useLocaleContext();
   const { data, loading, error, reload } = useResource<ActivityData>(
     useCallback(() => getJson<ActivityData>(`/api/activities?profileId=${profileId}`, t("actLoadError")), [profileId, t]),
     [profileId],
@@ -1025,7 +1053,7 @@ export function ActivityPortfolioPanel({ profileId }: { profileId: number }) {
       <div className="grid gap-3 lg:grid-cols-2">
         <JourneyCard title={t("actTitle")} tone="accent" action={<Button type="button" className="min-h-11" onClick={() => openEditor("new")}><Plus className="size-4" aria-hidden />{t("actAdd")}</Button>}>
           <p className="text-sm text-slate-600 dark:text-slate-300">{t("actOverviewHint")}</p>
-          {visible.length>0&&<Button variant="outline" size="sm" onClick={()=>download("Portfolio.txt",new Blob([visible.map(a=>[a.title,a.category,a.role,a.organization,a.description,a.achievements].filter(Boolean).join("\n")).join("\n\n")],{type:"text/plain;charset=utf-8"}))}>Portfolio ↓ · {visible.length}</Button>}
+          {visible.length>0&&<Button variant="outline" size="sm" onClick={()=>download("Portfolio.txt",new Blob([visible.map(a=>[a.title,categoryLabel(a.category),a.role,a.organization,a.description,a.achievements].filter(Boolean).join("\n")).join("\n\n")],{type:"text/plain;charset=utf-8"}))}>{locale === "ru" ? "Портфолио" : locale === "uz" ? "Faoliyatlar" : "Portfolio"} ↓ · {visible.length}</Button>}
         </JourneyCard>
         <JourneyCard title={t("actSummary")}>
           <dl className="grid grid-cols-3 gap-1.5">

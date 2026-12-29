@@ -3,10 +3,13 @@ import { useState } from "react";
 import { useLocale } from "next-intl";
 import { Button } from "@/components/ui/Button";
 import type { MockResult } from "@/lib/practiceExams";
+import Calendar from "./StudyCalendar";
+import { displayDate } from "@/i18n/displayDate";
 import { field, card, grid, useText, useSaved, useData, Status, download, request, type Props } from "./common";
 
 type Word = { word: string; meaning: string; example: string; due: number; round: number };
 function Vocab({ profileId }: Props) {
+  const locale = useLocale();
   const t = useText(),
     [list, L, fail] = useSaved<Word[]>("sb:words:" + profileId, []),
     [show, reveal] = useState(false),
@@ -123,7 +126,7 @@ function Vocab({ profileId }: Props) {
               <b>
                 {w.word} · {w.meaning}
               </b>
-              {w.due > 0 && new Date(w.due).toLocaleDateString()}
+              {w.due > 0 && displayDate(locale).format(new Date(w.due))}
               <Button
                 variant="ghost"
                 aria-label={"− " + w.word}
@@ -222,149 +225,6 @@ export function Writing({ prompt = "", essay = "" }: { prompt?: string; essay?: 
     </>
   );
 }
-function Calendar({ profileId }: Props) {
-  const t = useText(),
-    locale = useLocale(),
-    [plan, P] = useSaved("sb:calendar:" + profileId, {
-      date: "",
-      exam: "IELTS",
-      time: "18:00",
-      mins: 45,
-      days: [1, 3, 5],
-    });
-  const data = useData<{ results: MockResult[] }>("/api/practice-exams?history=1");
-  const [start] = useState(() => new Date());
-  const tasks = [
-    ...new Set([
-      ...(data?.results
-        .filter((r) => r.exam.toLowerCase().includes(plan.exam.toLowerCase()))
-        .slice(0, 2)
-        .flatMap((r) => r.missed) ?? []),
-      ...(plan.exam === "IELTS" ? ["Reading", "Writing", "Listening", "Speaking"] : ["Reading & Writing", "Math"]),
-    ]),
-  ];
-  const days: Date[] = [];
-  for (let i = 0; i <= 365; i++) {
-    const date = new Date(start);
-    date.setDate(start.getDate() + i);
-    date.setHours(+plan.time.slice(0, 2), +plan.time.slice(3), 0, 0);
-    if (plan.time && plan.days.includes(date.getDay()) && date > start && date < new Date(plan.date + "T00:00"))
-      days.push(date);
-  }
-  const label = (d: Date) => d.toLocaleDateString(locale, { month: "short", day: "numeric", weekday: "short" });
-  const topic = (i: number) => tasks[i % tasks.length];
-  function calendar() {
-    const stamp = (d: Date) => d.toISOString().replace(/[-:]/g, "").replace(/\.\d+/, "");
-    download(
-      "Study.ics",
-      new Blob(
-        [
-          [
-            "BEGIN:VCALENDAR",
-            "VERSION:2.0",
-            "PRODID:-//ScholarBridge//Study//EN",
-            ...days.flatMap((d, i) => [
-              "BEGIN:VEVENT",
-              "UID:" + crypto.randomUUID() + "@scholarbridge",
-              "DTSTAMP:" + stamp(new Date()),
-              "DTSTART:" + stamp(d),
-              "DTEND:" + stamp(new Date(d.getTime() + plan.mins * 60000)),
-              "SUMMARY:" + plan.exam + " " + topic(i).replace(/[\r\n,;\\]/g, " "),
-              "END:VEVENT",
-            ]),
-            "END:VCALENDAR",
-            "",
-          ].join("\r\n"),
-        ],
-        { type: "text/calendar" },
-      ),
-    );
-  }
-  return (
-    <>
-      <p>
-        {t(
-          "Xato mavzular birinchi. Keyingi 12 oy, mahalliy vaqt.",
-          "Missed topics first. Next 12 months, local time.",
-          "Сначала ошибки. Ближайшие 12 месяцев, местное время.",
-        )}
-      </p>
-      <div className={grid}>
-        <select
-          className={field}
-          aria-label="Exam"
-          value={plan.exam}
-          onChange={(e) => P({ ...plan, exam: e.target.value })}
-        >
-          <option>IELTS</option>
-          <option>SAT</option>
-        </select>
-        <label>
-          {t("Imtihon sanasi", "Test date", "Дата экзамена")}
-          <input
-            className={field}
-            type="date"
-            value={plan.date}
-            onChange={(e) => P({ ...plan, date: e.target.value })}
-          />
-        </label>
-        <label>
-          {t("Boshlanishi", "Start", "Начало")}
-          <input
-            className={field}
-            type="time"
-            value={plan.time}
-            onChange={(e) => P({ ...plan, time: e.target.value })}
-          />
-        </label>
-        <label>
-          {t("Daqiqa", "Minutes", "Минуты")}
-          <select
-            className={field}
-            value={plan.mins}
-            onChange={(e) => P({ ...plan, mins: Number(e.target.value) })}
-          >
-            {[15, 30, 45, 60, 90, 120].map((n) => (
-              <option key={n}>{n}</option>
-            ))}
-          </select>
-        </label>
-      </div>
-      <div className="flex flex-wrap gap-1">
-        {[1, 2, 3, 4, 5, 6, 0].map((n) => {
-          const on = plan.days.includes(n);
-          return (
-            <Button
-              key={n}
-              aria-pressed={on}
-              size="sm"
-              variant={on ? "primary" : "outline"}
-              onClick={() => P({ ...plan, days: on ? plan.days.filter((x) => x !== n) : [...plan.days, n] })}
-            >
-              {new Date(2024, 0, 7 + n).toLocaleDateString(locale, { weekday: "short" })}
-            </Button>
-          );
-        })}
-      </div>
-      {days.length ? (
-        <>
-          <Button onClick={calendar}>
-            {t("Taqvimga yuklash", "Export calendar", "Экспорт календаря")} · {days.length}
-          </Button>
-          <ol className="max-h-56 overflow-auto">
-            {days.map((d, i) => (
-              <li className="border-b py-2" key={i}>
-                {label(d)} · {plan.time} · <b>{topic(i)}</b>
-              </li>
-            ))}
-          </ol>
-        </>
-      ) : (
-        t("Kelgusi sana va kunlarni tanlang", "Select a future date and days", "Выберите дату и дни")
-      )}
-    </>
-  );
-}
 function Duel() {
   const t = useText(),
     [selected, S] = useState(0),
@@ -415,7 +275,7 @@ function Duel() {
       </p>
       <select
         className={field}
-        aria-label="Test"
+        aria-label={t("Test", "Test", "Тест")}
         value={selected || data.results[0].id}
         onChange={(e) => S(+e.target.value)}
       >

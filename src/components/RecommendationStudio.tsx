@@ -1,4 +1,5 @@
 "use client";
+import { displayDate } from "@/i18n/displayDate";
 import {examRule,type ExamKind} from "@/lib/examRecords";
 import {recordedToefl,type ApplicantContext} from "@/lib/applicantContext";
 import {ToeflRecordFields,type ToeflRecord} from "@/components/ToeflRecordFields";
@@ -598,7 +599,7 @@ export function RecommendationStudio({
     (iso: string | null) => {
       if (!iso) return "—";
       try {
-        return new Date(`${iso}T00:00:00`).toLocaleDateString(locale, { year: "numeric", month: "short", day: "numeric" });
+        return displayDate(locale).format(new Date(`${iso}T00:00:00`));
       } catch {
         return iso;
       }
@@ -823,7 +824,7 @@ export function RecommendationStudio({
                       id="rec-countries"
                       value={form.countries.join(", ")}
                       onChange={(e) => setField("countries", e.target.value.split(",").map((s) => s.trim()).filter(Boolean).slice(0, 12))}
-                      placeholder="Germany, Japan"
+                      placeholder={[localizeCountry("Germany", locale), localizeCountry("Japan", locale)].join(", ")}
                       className={inputCls}
                     />
                     <p className={hintCls}>{t("countriesWhy")}</p>

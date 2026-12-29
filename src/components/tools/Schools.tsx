@@ -1,4 +1,6 @@
 "use client";
+import { useLocale } from "next-intl";
+import { displayDate } from "@/i18n/displayDate";
 import { MapView } from "./Campus";
 import { useState } from "react";
 import { Button } from "@/components/ui/Button";
@@ -154,6 +156,7 @@ function Scenario({ profileId, openSchool }: Props) {
   );
 }
 function Folders({ profileId, openSchool }: Props) {
+  const locale = useLocale();
   const t = useText(),
     data = useData<{ savedUniversities: { university: School }[] }>(
       "/api/saved-universities?profileId=" + profileId,
@@ -184,7 +187,7 @@ function Folders({ profileId, openSchool }: Props) {
         .join(" · ");
       doc.body.append(title, p);
     }
-    doc.body.append(new Date().toLocaleDateString());
+    doc.body.append(displayDate(locale).format(new Date()));
     download(
       "ScholarBridge.html",
       new Blob(["<!doctype html>", doc.documentElement.outerHTML], { type: "text/html" }),
@@ -200,7 +203,7 @@ function Folders({ profileId, openSchool }: Props) {
         )}
       </p>
       <div className="flex flex-wrap gap-2">
-        <select className={field} aria-label="Filter" value={filter} onChange={(e) => F(e.target.value)}>
+        <select className={field} aria-label={t("Guruh bo‘yicha saralash","Filter by group","Фильтр по группе")} value={filter} onChange={(e) => F(e.target.value)}>
           <option value="">{t("Hammasi", "All", "Все")}</option>
           {groups.map((g) => (
             <option key={g}>{g}</option>

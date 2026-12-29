@@ -1,7 +1,8 @@
 "use client";
 
+import { displayDate } from "@/i18n/displayDate";
 import React, { useCallback, useEffect, useState } from "react";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import { m as Motion } from "framer-motion";
 import { AlertTriangle, BellRing, CheckCircle2, KeyRound, Loader2, Send, ShieldAlert, Unlink, Zap } from "lucide-react";
 import type { StudentProfile } from "../Navbar";
@@ -41,6 +42,7 @@ const ADMIN_ONLY = new Set(["forum_report", "forum_thread"]);
  */
 export function TelegramSettings({ activeProfile, onNavigate }: { activeProfile: StudentProfile | null; onNavigate?: (tab: string) => void }) {
   const t = useTranslations("telegram");
+  const locale = useLocale();
   const [data, setData] = useState<MeResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -164,7 +166,7 @@ export function TelegramSettings({ activeProfile, onNavigate }: { activeProfile:
                   <p className="break-words text-sm text-slate-600">
                     {[link.firstName, link.username ? `@${link.username}` : null].filter(Boolean).join(" · ") || "Telegram"}
                   </p>
-                  <p className="text-sm text-slate-500">{t("connectedSince", { date: new Date(link.linkedAt).toLocaleDateString() })}</p>
+                  <p className="text-sm text-slate-500">{t("connectedSince", { date: displayDate(locale).format(new Date(link.linkedAt)) })}</p>
                 </div>
               </div>
 

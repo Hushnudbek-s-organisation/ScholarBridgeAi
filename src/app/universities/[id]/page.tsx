@@ -1,3 +1,4 @@
+import { displayDate } from "@/i18n/displayDate";
 import { catalogueLanguage } from "@/lib/catalogueTranslation.server";
 import { postgresId } from "@/lib/pagination";
 import { and, eq } from "drizzle-orm";
@@ -240,7 +241,7 @@ export default async function UniversityDetailPage({ params }: DetailPageProps) 
     ? formatMoney(u.applicationFeeUsd, "USD")
     : null;
   const lastVerified = u.lastVerifiedAt
-    ? new Intl.DateTimeFormat(locale, { dateStyle: "long", timeZone: "UTC" }).format(u.lastVerifiedAt)
+    ? displayDate(locale, { dateStyle: "long", timeZone: "UTC" }).format(u.lastVerifiedAt)
     : null;
   const internationalLine = verified
     ? u.internationalStudentsCount != null

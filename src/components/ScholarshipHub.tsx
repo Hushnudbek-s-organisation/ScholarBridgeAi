@@ -1,4 +1,5 @@
 "use client";
+import { displayDate } from "@/i18n/displayDate";
 import { CatalogueOriginal } from "@/components/SourceLanguageProse";
 import {visit} from "@/lib/returnPath";
 import {AwardCoverageNote} from "@/components/AwardCoverageNote";
@@ -1068,7 +1069,7 @@ export function ScholarshipHub({
                       )}
                       {s.sourceLastVerifiedAt ? (
                         <span className="text-slate-500">
-                          {t("lastVerified", { date: new Date(s.sourceLastVerifiedAt).toLocaleDateString() })}
+                          {t("lastVerified", { date: displayDate(locale).format(new Date(s.sourceLastVerifiedAt)) })}
                         </span>
                       ) : s.sourceUrl ? (
                         <span className="text-slate-500">{t("lastVerifiedUnknown")}</span>

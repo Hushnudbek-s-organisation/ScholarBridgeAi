@@ -19,8 +19,9 @@
  * network. A deadline with no date on file is listed as undated and never given
  * an invented one.
  */
+import { displayDate } from "@/i18n/displayDate";
 import React from "react";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import {
   AlertTriangle,
   CalendarClock,
@@ -124,6 +125,7 @@ const ESSENTIAL_MILESTONE_IDS = new Set(["shortlist_final", "english_test", "ban
 
 export function SmartTimelineCalendar({ profileId, onTasksSynced, onNavigateTab, deadlineItems, className = "" }: SmartTimelineCalendarProps) {
   const t = useTranslations("timeline");
+  const locale = useLocale();
   const [rows, setRows] = React.useState<DeadlineRow[]>([]);
   const [uniCountries, setUniCountries] = React.useState<{ name: string; country: string; id: number | null }[]>([]);
   const [loading, setLoading] = React.useState(true);
@@ -381,7 +383,7 @@ export function SmartTimelineCalendar({ profileId, onTasksSynced, onNavigateTab,
     const date = new Date(`${ymd}T00:00:00Z`);
     return Number.isNaN(date.getTime())
       ? ymd
-      : date.toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric", timeZone: "UTC" });
+      : displayDate(locale, { dateStyle: "medium", timeZone: "UTC" }).format(date);
   };
 
   return (

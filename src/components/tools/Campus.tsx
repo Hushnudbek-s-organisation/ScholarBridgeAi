@@ -390,7 +390,7 @@ export function MapView({ openSchool,profileId,savedIds }: { openSchool:(id:numb
               <select className={field} value={dest} aria-label={t("Manzil","Destination","Куда")} onChange={e=>to(Number(e.target.value))}><option value={0}>{t("Ikkinchi universitet","Second university","Второй вуз")}</option>
               {all?.filter(s=>s.id!==current.id&&pin(s,data).length).map(s=><option key={s.id} value={s.id}>{s.name}</option>)}</select>
               {km!=null&&end&&<div className="space-y-2 py-2"><b>{km.toFixed(1)} km</b> · {t("to‘g‘ri chiziqda","straight line","по прямой")}
-              <p>{t("Taxminiy vaqt, 40 km/soat","Estimate at 40 km/h","Оценка при 40 км/ч")} · {Math.ceil(km/40*60)} min</p>
+              <p>{t("Taxminiy vaqt, 40 km/soat","Estimate at 40 km/h","Оценка при 40 км/ч")} · {Math.ceil(km/40*60)} {t("daq.", "min", "мин")}</p>
               <a target="_blank" rel="noreferrer" className="underline" href={"https://www.google.com/maps/dir/?api=1&origin="+start.lat+","+start.lng+"&destination="+end.lat+","+end.lng}>{t("Yo‘l va haqiqiy qatnov vaqtini ko‘rish","Check route and travel time","Проверить маршрут и время")} ↗</a></div>}
             </details>}
           </div>

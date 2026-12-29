@@ -1,7 +1,8 @@
 "use client";
 
+import { displayDate } from "@/i18n/displayDate";
 import React from "react";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import { Receipt } from "lucide-react";
 
 export interface PaymentItem {
@@ -27,6 +28,7 @@ const statusStyle: Record<string, string> = {
 
 export function PaymentHistory({ payments }: PaymentHistoryProps) {
   const t = useTranslations("payments");
+  const locale = useLocale();
 
   if (payments.length === 0) {
     return (
@@ -57,13 +59,13 @@ export function PaymentHistory({ payments }: PaymentHistoryProps) {
                   {p.provider === "payme" ? "Payme" : "Click"} · {p.purpose}
                 </p>
                 <p className="text-sm text-slate-500">
-                  {new Date(p.createdAt).toLocaleString()}
+                  {displayDate(locale, { dateStyle: "medium", timeStyle: "short" }).format(new Date(p.createdAt))}
                 </p>
               </div>
             </div>
             <div className="flex items-center gap-3">
               <span className="text-sm font-bold text-slate-900">
-                {p.amount.toLocaleString()} {p.currency}
+                {p.amount.toLocaleString(locale)} {p.currency}
               </span>
               <span className={`px-2 py-0.5 rounded-full text-xs font-bold ${statusStyle[p.status] ?? "bg-slate-100 text-slate-600"}`}>
                 {t(p.status) || p.status}

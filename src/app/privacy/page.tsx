@@ -4,6 +4,7 @@ import { cookies } from "next/headers";
 import { defaultLocale, isLocale, LOCALE_COOKIE } from "@/i18n/config";
 import { messagesFor, publicMessagesFor } from "@/i18n/messages.server";
 import { LocaleProvider } from "@/i18n/LocaleProvider";
+import { ruLegal } from "@/i18n/legal.ru";
 import { uzLegal } from "@/i18n/legal.uz";
 import { PublicCatalogHeader } from "@/components/PublicCatalogHeader";
 
@@ -38,7 +39,7 @@ export async function generateMetadata(): Promise<Metadata> {
 export default async function PrivacyPage() {
   const locale = await getLocale();
   const copy = localized[locale];
-  const text = locale === "uz" ? uzLegal.privacy : undefined;
+  const text = locale === "uz" ? uzLegal.privacy : locale === "ru" ? ruLegal.privacy : undefined;
   const footer = messagesFor(locale).common.appFooter;
   return (
     <LocaleProvider initialLocale={locale} initialMessages={publicMessagesFor(locale)}>
@@ -49,12 +50,12 @@ export default async function PrivacyPage() {
           <p>{copy.summary}</p>
         </div>
       </section>}
-      <div lang={locale === "uz" ? "uz" : "en"} className="min-h-screen bg-slate-50 font-sans dark:bg-slate-950">
-      <main className="max-w-4xl mx-auto px-4 sm:px-6 py-10">
+      <div lang={locale} className="min-h-screen bg-slate-50 font-sans dark:bg-slate-950">
+      <main className="max-w-4xl mx-auto [overflow-wrap:anywhere] px-4 sm:px-6 py-10">
         <div className="bg-white rounded-overlay border border-slate-200 shadow-sm p-6 sm:p-10">
           {locale === "en"
             ? <h1 className="text-2xl font-extrabold text-slate-900 sm:text-3xl">Privacy Policy</h1>
-            : <h2 className="text-xl font-extrabold text-slate-900">{locale === "uz" ? "Maxfiylik siyosatining to‘liq matni" : "Privacy Policy · English"}</h2>}
+            : <h2 className="text-xl font-extrabold text-slate-900">{locale === "uz" ? "Maxfiylik siyosatining to‘liq matni" : "Полный текст политики конфиденциальности"}</h2>}
           <p className="mt-2 text-sm text-slate-500">{text?.lastUpdated ?? "Last updated:"} <time dateTime="2026-11-04">{text?.updatedDate ?? "November 4, 2026"}</time> {text?.privacyTagline ?? "• ScholarBridgeAI respects your privacy"}</p>
 
           <div className="mt-8 space-y-8 text-sm text-slate-700 leading-relaxed">

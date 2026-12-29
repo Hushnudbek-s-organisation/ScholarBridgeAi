@@ -6,8 +6,9 @@
  * the external handover checklist. Every action is re-authorised by the
  * server (/api/admin/ownership); the flags here only decide what to show.
  */
+import { displayDate } from "@/i18n/displayDate";
 import React, { useCallback, useEffect, useState } from "react";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import { CheckCircle2, Crown, Loader2, RefreshCw, ShieldAlert, UserCog, XCircle } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 
@@ -66,6 +67,7 @@ const STATUS_CLS: Record<TransferView["status"], string> = {
 
 export function OwnershipManager() {
   const t = useTranslations("adminOwnership");
+  const locale = useLocale();
   const [data, setData] = useState<Overview | null>(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState<string | null>(null);
@@ -122,7 +124,7 @@ export function OwnershipManager() {
     }
   };
 
-  const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString() : "—");
+  const when = (iso: string | null) => (iso ? displayDate(locale, { dateStyle: "medium", timeStyle: "short" }).format(new Date(iso)) : "—");
   const checkText = (id: string, field: "label" | "detail", fallback: string) =>
     t.has(`check.${id}.${field}`) ? t(`check.${id}.${field}`) : fallback;
 

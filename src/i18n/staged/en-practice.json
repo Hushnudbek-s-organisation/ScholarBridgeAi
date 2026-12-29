@@ -193,7 +193,7 @@
     "unmodified": "This is still the unchanged sample. Replace it with your own details before saving.",
     "versionLabel": "Template language",
     "versionEnglish": "English",
-    "versionUzbek": "O‘zbekcha",
+    "versionUzbek": "Uzbek",
     "sopLoadedDrafter": "Sample loaded into the drafter fields. Rewrite each field with your own story before you generate a draft to keep.",
     "sopLoadedReviewer": "Sample loaded into the reviewer. Run the review to see how the AI feedback works.",
     "essayLoaded": "Sample loaded and scored by the deterministic rubric. It is not saved to your versions.",

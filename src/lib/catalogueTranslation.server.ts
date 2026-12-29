@@ -3,7 +3,7 @@ import { reconcileEmbeddedRank } from "@/lib/universityProse";
 import { pool } from "@/db";
 import type { Locale } from "@/i18n/config";
 import {
-  canTranslate, catalogueKey, catalogueSource, groupCatalogueText,
+  canTranslate, catalogueIdentifierLabel, catalogueKey, catalogueSource, groupCatalogueText,
   requestTranslations, scriptConfig, splitCatalogueText, validTranslation,
 } from "./catalogueTranslationText.server";
 import { isEnglishProse, localizeDetailPayload } from "./catalogLocalizer";
@@ -89,7 +89,7 @@ function collect(rows: PublicCatalogueRows, to: Locale) {
     if (raw.trimStart().startsWith("{")) return;
     for (const source of splitCatalogueText(raw)) {
       if (phrases.size>=maxFields) break;
-      if (!canTranslate(source) || phrases.has(source)) continue;
+      if (!canTranslate(source) || phrases.has(source) || catalogueIdentifierLabel(source, to)) continue;
       const from = catalogueSource(source);
       if (from===to) continue;
       const hash = catalogueKey(source,from);
@@ -234,15 +234,19 @@ export class CatalogueLanguage {
   text(raw: string | null | undefined, fallback?: string | null): string {
     const original = raw ?? "";
     const current = fallback ?? original;
-    if (!original || !this.entries.size) return current;
+    if (!original) return current;
+    const identifier = catalogueIdentifierLabel(original, this.locale);
+    if (identifier) return identifier;
+    const containsCode = this.locale !== "en" && /(?: code|Degree designation): /.test(original);
+    if (!this.entries.size && !containsCode) return current;
     // Preserve reviewed labels. A Latin field name may still be English even
     // after the deterministic translator has translated surrounding text.
-    if (completeLabel(original, current, this.locale)) return current;
+    if (!containsCode && completeLabel(original, current, this.locale)) return current;
     const directly = this.entries.get(original);
-    if (directly) return directly;
+    if (directly && !containsCode) return directly;
     let changed = false;
     const result = splitCatalogueText(original).map(part=>{
-      const translated = this.entries.get(part);
+      const translated = (containsCode && catalogueIdentifierLabel(part, this.locale)) || this.entries.get(part);
       if (!translated) return part;
       changed = true;
       return translated;
@@ -256,7 +260,8 @@ export class CatalogueLanguage {
   }
 
   original(original: string | null | undefined, displayed: string | null | undefined) {
-    if (!original || !displayed || original===displayed || !this.entries.size) return null;
+    if (!original || !displayed || original===displayed) return null;
+    if (!this.entries.size && !/(?: code|Degree designation): /.test(original)) return null;
     return this.text(original)===displayed ? original : null;
   }
 

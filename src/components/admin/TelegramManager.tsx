@@ -1,7 +1,8 @@
 "use client";
 
+import { displayDate } from "@/i18n/displayDate";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import {
   AlertTriangle,
   CheckCircle2,
@@ -103,6 +104,7 @@ const MAX_BROADCAST = 3500;
  */
 export function TelegramManager() {
   const t = useTranslations("adminTelegram");
+  const locale = useLocale();
   const tt = useTranslations("telegram");
   const [data, setData] = useState<AdminData | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -450,7 +452,7 @@ export function TelegramManager() {
         <p className="text-sm text-slate-700">
           {data.lastSweep
             ? t("sweepLast", {
-                when: new Date(data.lastSweep.finishedAt).toLocaleString(),
+                when: displayDate(locale, { dateStyle: "medium", timeStyle: "short" }).format(new Date(data.lastSweep.finishedAt)),
                 source: data.lastSweep.source,
                 profiles: data.lastSweep.profiles,
                 created: data.lastSweep.created,
@@ -541,7 +543,7 @@ export function TelegramManager() {
                       {u.name} {u.isAdmin && <span className="ml-1 rounded-control bg-slate-900 px-1 py-0.5 text-xs font-bold text-white">ADMIN</span>}
                     </p>
                     <p className="truncate text-sm text-slate-500">
-                      {u.username ? `@${u.username}` : u.firstName} · {new Date(u.linkedAt).toLocaleDateString()}
+                      {u.username ? `@${u.username}` : u.firstName} · {displayDate(locale).format(new Date(u.linkedAt))}
                     </p>
                   </div>
                   <span
@@ -583,7 +585,7 @@ export function TelegramManager() {
                     </p>
                     {m.error && <p className="text-sm text-rose-600">{m.error}</p>}
                   </div>
-                  <span className="shrink-0 text-xs text-slate-500">{new Date(m.createdAt).toLocaleString([], { hour: "2-digit", minute: "2-digit", day: "2-digit", month: "2-digit" })}</span>
+                  <span className="shrink-0 text-xs text-slate-500">{displayDate(locale, { hour: "2-digit", minute: "2-digit", day: "2-digit", month: "2-digit" }).format(new Date(m.createdAt))}</span>
                 </li>
               ))}
             </ul>

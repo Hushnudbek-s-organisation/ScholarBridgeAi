@@ -1,7 +1,7 @@
 {
   "visa": {
     "currentSession": "hozirgi",
-    "title": "Viza Speaking Assistant",
+    "title": "Viza suhbatiga tayyorgarlik",
     "subtitle": "AI bilan viza suhbatini mashq qiling va javoblaringiz bo‘yicha fikr oling.",
     "stepSetup": "Sozlash",
     "stepInterview": "Suhbat",
@@ -80,10 +80,10 @@
     "liveTokenError": "Xavfsiz AI ovozli sessiyani boshlab bo‘lmadi.",
     "liveUnsupported": "Bu brauzer real vaqtda AI audioni qo‘llab-quvvatlamaydi.",
     "liveFallback": "Bu brauzer uchun standart AI ovoz rejimiga o‘tildi.",
-    "liveQuotaReached": "Bugungi Live ovozli sessiyalar tugadi. Suhbat matnli mashg‘ulotda davom etadi.",
-    "liveDisabled": "Live ovozli mashg‘ulot hozir to‘xtatilgan. Suhbat matnli mashg‘ulotda davom etadi.",
-    "livePremiumRequired": "Live ovozli mashg‘ulot Premium tarkibiga kiradi. Suhbat matnli mashg‘ulotda davom etadi.",
-    "liveSessionTimeLimit": "Bu Live sessiya vaqt chegarasiga yetdi. Suhbat matnli mashg‘ulotda davom etadi.",
+    "liveQuotaReached": "Bugungi ovozli mashg‘ulotlar limitingiz tugadi. Suhbatni yozishmalar orqali davom ettirishingiz mumkin.",
+    "liveDisabled": "Ovozli mashg‘ulotlar hozircha to‘xtatilgan. Suhbat yozishmalar orqali davom etadi.",
+    "livePremiumRequired": "Ovozli mashg‘ulotlar Premium tarifida mavjud. Suhbat yozishmalar orqali davom etadi.",
+    "liveSessionTimeLimit": "Ovozli mashg‘ulot vaqti tugadi. Suhbat yozishmalar orqali davom etadi.",
     "liveReconnecting": "AI ovozli aloqa qayta ulanmoqda…",
     "aiVoiceBadge": "AI Ovoz",
     "aiSimulatorBadge": "AI Viza Simulyatori",

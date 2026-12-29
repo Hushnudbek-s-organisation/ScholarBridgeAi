@@ -10,6 +10,7 @@
  * and Premium gates, and each one still brings its own loading / empty /
  * error / success states.
  */
+import { displayDate } from "@/i18n/displayDate";
 import {Shelf} from "../tools/Shelf";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import dynamic from "next/dynamic";
@@ -710,7 +711,7 @@ export function MaterialsHub({ profile, pane, setPane, navigate, hidden, workspa
   const deadline = selectedApplication?.deadline?.slice(0, 10);
   const deadlineDate = deadline ? new Date(`${deadline}T00:00:00Z`) : null;
   const deadlineLabel = deadlineDate && Number.isFinite(deadlineDate.getTime())
-    ? new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeZone: "UTC" }).format(deadlineDate)
+    ? displayDate(locale, { dateStyle: "medium", timeZone: "UTC" }).format(deadlineDate)
     : null;
   const openWorkspace = (id: number) => {
     setWorkspaceId?.(id);

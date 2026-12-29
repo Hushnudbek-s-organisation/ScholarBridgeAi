@@ -84,7 +84,7 @@ export function WritingTools({ draft, change, cacheKey, sample, review=false }: 
   </details>;
   const actions=<div className="flex flex-wrap items-center gap-2">
     {!focus && <Button type="button" variant="outline" size="sm" onClick={()=>setFocus(true)}><Maximize2 size={15}/>{t("To‘liq ekran","Focus mode","Полный экран")}</Button>}
-    <Button type="button" variant="ghost" disabled={!words} size="sm" onClick={()=>saveDocument(text)}><FileText size={15}/>Word</Button>
+    <Button type="button" variant="ghost" disabled={!words} size="sm" onClick={()=>saveDocument(text)}><FileText size={15}/>{t("Word fayli", "Word", "Файл Word")}</Button>
     <Button type="button" variant="ghost" disabled={!words} size="sm" onClick={()=>printEssay(text)}>{t("PDF / Chop etish","PDF / Print","PDF / Печать")}</Button>
     {review && <Button type="button" size="sm" variant="outline" disabled={text.trim().length<50||busy||sample||text.length>40000} onClick={()=>void requestReview()}>
       <Sparkles size={15}/>{busy?"…":t("AI tahlili","AI review","Разбор ИИ")}

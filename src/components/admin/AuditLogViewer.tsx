@@ -1,5 +1,7 @@
 "use client";
 
+import { useLocale } from "next-intl";
+import { displayDate } from "@/i18n/displayDate";
 import { useAdminText } from "@/i18n/useAdminText";
 
 import React, { useCallback, useEffect, useState } from "react";
@@ -23,6 +25,7 @@ interface AuditRow {
 }
 
 export function AuditLogViewer({ adminProfileId }: AdminAuditViewerProps) {
+  const locale = useLocale();
   const copy = useAdminText();
   const [logs, setLogs] = useState<AuditRow[]>([]);
   const [loading, setLoading] = useState(true);
@@ -103,7 +106,7 @@ export function AuditLogViewer({ adminProfileId }: AdminAuditViewerProps) {
                 {logs.map((l) => (
                   <tr key={l.id} className="border-b border-slate-100 last:border-0 hover:bg-slate-50/60">
                     <td className="px-4 py-2.5 text-slate-500 whitespace-nowrap">
-                      {new Date(l.createdAt).toLocaleString()}
+                      {displayDate(locale, { dateStyle: "medium", timeStyle: "short" }).format(new Date(l.createdAt))}
                     </td>
                     <td className="px-4 py-2.5">
                       <span className="font-bold text-slate-700">{l.entityType}</span>

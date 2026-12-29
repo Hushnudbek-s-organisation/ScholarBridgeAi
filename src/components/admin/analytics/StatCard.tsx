@@ -11,7 +11,7 @@ import { DeltaBadge, formatNumber } from "./charts";
 export function StatCard({
   icon,
   label,
-  uz,
+  description,
   value,
   delta,
   hint,
@@ -21,7 +21,7 @@ export function StatCard({
 }: {
   icon: React.ReactNode;
   label: string;
-  uz?: string;
+  description?: string;
   value: number | string | null | undefined;
   delta?: number | null;
   hint?: string;
@@ -43,7 +43,7 @@ export function StatCard({
       <div className="flex items-start gap-3">
         <div className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-surface ${accent}`}>{icon}</div>
         <div className="min-w-0 flex-1">
-          <p className="truncate text-sm font-extrabold uppercase tracking-wide text-slate-500" title={uz ?? label}>
+          <p className="truncate text-sm font-extrabold uppercase tracking-wide text-slate-500" title={description ?? label}>
             {label}
           </p>
           <p className="mt-0.5 truncate text-2xl font-extrabold leading-tight text-slate-900" title={String(display)}>
@@ -52,7 +52,7 @@ export function StatCard({
         </div>
         {delta !== undefined ? <DeltaBadge value={delta} /> : null}
       </div>
-      {uz ? <p className="mt-2 truncate text-sm font-semibold text-slate-500">{uz}</p> : null}
+      {description ? <p className="mt-2 truncate text-sm font-semibold text-slate-500">{description}</p> : null}
       {hint ? <p className="mt-1 truncate text-sm font-semibold text-slate-500">{hint}</p> : null}
     </div>
   );

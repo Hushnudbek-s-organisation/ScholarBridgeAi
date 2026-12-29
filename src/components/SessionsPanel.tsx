@@ -1,5 +1,6 @@
 "use client";
 
+import { displayDate } from "@/i18n/displayDate";
 import React, { useCallback, useEffect, useState } from "react";
 import { useTranslations, useLocale } from "next-intl";
 import { Globe2, Send, ShieldCheck, Trash2, Loader2, AlertTriangle } from "lucide-react";
@@ -32,7 +33,7 @@ export function SessionsPanel() {
   const [actionError, setActionError] = useState(false);
 
   const fmt = useCallback(
-    (iso: string) => new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" }).format(new Date(iso)),
+    (iso: string) => displayDate(locale, { dateStyle: "medium", timeStyle: "short" }).format(new Date(iso)),
     [locale]
   );
 

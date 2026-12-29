@@ -1,5 +1,7 @@
 "use client";
 
+import { useLocale } from "next-intl";
+import { displayDate } from "@/i18n/displayDate";
 import { useAdminText } from "@/i18n/useAdminText";
 
 import React, { useCallback, useEffect, useState } from "react";
@@ -31,6 +33,7 @@ const STATUS_STYLES: Record<string, string> = {
 };
 
 export function ConsultingManager({ adminProfileId }: ConsultingManagerProps) {
+  const locale = useLocale();
   const copy = useAdminText();
   const [requests, setRequests] = useState<RequestRow[]>([]);
   const [loading, setLoading] = useState(true);
@@ -116,7 +119,7 @@ export function ConsultingManager({ adminProfileId }: ConsultingManagerProps) {
                     </div>
                     <p className="text-sm text-slate-500 mt-0.5">
                       <b>{r.studentName || `Profile #${r.profileId}`}</b> · {r.preferredContact || "no contact"} ·{" "}
-                      {new Date(r.createdAt).toLocaleString()}
+                      {displayDate(locale, { dateStyle: "medium", timeStyle: "short" }).format(new Date(r.createdAt))}
                     </p>
                     {r.message && (
                       <p className="text-sm text-slate-600 mt-1.5 bg-slate-50 rounded-surface px-3 py-2">{r.message}</p>

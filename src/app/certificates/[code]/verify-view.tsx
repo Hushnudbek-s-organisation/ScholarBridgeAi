@@ -1,5 +1,6 @@
 "use client";
 
+import { displayDate } from "@/i18n/displayDate";
 import React, { useEffect, useState } from "react";
 import { useTranslations, useLocale } from "next-intl";
 import Link from "next/link";
@@ -60,7 +61,7 @@ export function CertificateVerifyView({ code }: { code: string }) {
   }, [code]);
 
   const fmt = (iso: string) =>
-    new Intl.DateTimeFormat(locale, { dateStyle: "long" }).format(new Date(iso));
+    displayDate(locale, { dateStyle: "long" }).format(new Date(iso));
 
   return (
     <main aria-busy={status === "loading"}>

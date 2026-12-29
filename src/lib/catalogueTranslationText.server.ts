@@ -5,6 +5,35 @@ export type TextPair = { source: string; translated: string };
 export const BATCH_LIMIT = 4600;
 export const CHUNK_LIMIT = 80;
 
+// Public identifiers must survive even if the translation cache is empty or
+// a provider would try to expand an acronym or translate a course URL slug.
+const identifierHeadings = {
+  "Course code": ["Kurs kodi", "Код курса"],
+  "Programme code": ["Dastur kodi", "Код программы"],
+  "Program code": ["Dastur kodi", "Код программы"],
+  "Module code": ["Modul kodi", "Код модуля"],
+  "Subject code": ["Fan kodi", "Код дисциплины"],
+  "Degree designation": ["Daraja belgisi", "Обозначение степени"],
+} as const;
+export function catalogueIdentifierLabel(source: string, locale: CatalogueLocale): string | null {
+  if (locale === "en" || source.length > 300) return null;
+  const at = source.indexOf(": ");
+  if (at < 1 || at > 20) return null;
+  const heading = source.slice(0, at) as keyof typeof identifierHeadings;
+  if (!Object.hasOwn(identifierHeadings, heading)) return null;
+  const value = source.slice(at + 2);
+  if (!/^[A-Za-z0-9+&#.,()_' /-]+$/.test(value)) return null;
+  if (heading !== "Degree designation" && /\s/.test(value)) return null;
+  if (heading === "Degree designation" && /[.?!]\s+[A-Z][a-z]{3}/.test(value)) return null;
+  // Source records sometimes append punctuation after an abbreviated degree.
+  const label = identifierHeadings[heading][locale === "uz" ? 0 : 1];
+  const id = value.replace(/\.\.$/, ".");
+  if (heading === "Degree designation" && id.startsWith("Joint ")) {
+    return (locale === "uz" ? "Qo‘shma daraja belgisi" : "Обозначение совместной степени") + ": " + id.slice(6);
+  }
+  return label + ": " + id;
+}
+
 // This module handles public text only. No browser-supplied fields are passed
 // to the provider. Never interpret either the catalogue or the reply as HTML.
 const localNotices = new Set([

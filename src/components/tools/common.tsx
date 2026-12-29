@@ -23,6 +23,25 @@ export function useText() {
   const lang = useLocale();
   return (uz: string, en: string, ru: string) => local(lang, uz, en, ru);
 }
+// Keep the stored test identifiers and the exam questions in their original
+// language. Section names are shared by the timer, results and calendar.
+const sections = {
+  Listening: ["Tinglab tushunish", "Аудирование"],
+  Reading: ["O‘qish", "Чтение"],
+  Writing: ["Yozish", "Письмо"],
+  Speaking: ["Gapirish", "Говорение"],
+  "Reading & Writing": ["O‘qish va yozish", "Чтение и письмо"],
+  Math: ["Matematika", "Математика"],
+  Break: ["Tanaffus", "Перерыв"],
+} as const;
+
+export function examSection(name: string, text: ReturnType<typeof useText>) {
+  const stem = name.replace(/ [12]$/, "");
+  if (!Object.hasOwn(sections, stem)) return name;
+  const [uz, ru] = sections[stem as keyof typeof sections];
+  return text(uz, stem, ru) + name.slice(stem.length);
+}
+
 export function read<T>(key: string, fallback: T): T {
   try {
     return JSON.parse(localStorage.getItem(key) ?? "null") ?? fallback;

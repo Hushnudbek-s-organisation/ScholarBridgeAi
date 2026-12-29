@@ -1,5 +1,7 @@
 "use client";
 
+import { useLocale } from "next-intl";
+import { localizeCountry } from "@/lib/catalogLocalizer";
 import { useAdminText } from "@/i18n/useAdminText";
 
 import React, { useCallback, useEffect, useMemo, useState } from "react";
@@ -60,53 +62,53 @@ interface AnalyticsDashboardProps {
 }
 
 const RANGES = [
-  { days: 7, label: "7 kun" },
-  { days: 30, label: "30 kun" },
-  { days: 90, label: "90 kun" },
+  { days: 7, label: "7 days" },
+  { days: 30, label: "30 days" },
+  { days: 90, label: "90 days" },
 ];
 
 const SCHOLLY_ONBOARDING_STEPS = [
-  ["started", "Boshlaganlar"],
-  ["name", "Ismni kiritganlar"],
-  ["reminder", "Eslatma vaqtini tanlaganlar"],
-  ["tone", "Muloqot uslubini tanlaganlar"],
-  ["challenge", "Maqsad savoliga javob berganlar"],
-  ["completed", "Tugatganlar"],
-  ["skipped", "O‘tkazib yuborganlar"],
+  ["started", "Started"],
+  ["name", "Entered a name"],
+  ["reminder", "Set a reminder time"],
+  ["tone", "Chose a tone"],
+  ["challenge", "Answered the goal question"],
+  ["completed", "Finished setup"],
+  ["skipped", "Skipped setup"],
 ] as const;
 
 function schollyPercent(part: number, total: number): string {
   return total > 0 ? `${(part * 100 / total).toFixed(1)}%` : "—";
 }
 
-/** In-app section ids → readable names (Uzbek, like the sidebar). */
+/** In-app section identifiers with translated labels. */
 const SCREEN_LABELS: Record<string, string> = {
-  landing: "Landing (bosh sahifa)",
-  onboarding: "Ro'yxatdan o'tish (wizard)",
+  landing: "Landing page",
+  onboarding: "Signup",
   dashboard: "Dashboard",
-  universities: "Universitetlar",
-  scholarships: "Grantlar",
-  tracker: "Ariza trekeri",
-  sop: "AI SOP studio",
-  tasks: "Vazifalar / Roadmap",
-  deadlines: "Dedlayn markazi",
-  chat: "AI Mentor chat",
+  universities: "Universities",
+  scholarships: "Scholarships",
+  tracker: "Application tracker",
+  sop: "AI writing studio",
+  tasks: "Tasks and plan",
+  deadlines: "Deadlines",
+  chat: "AI mentor chat",
   forum: "Forum",
-  courses: "Video kurslar",
-  payments: "To'lovlar / Premium",
-  rewards: "Mukofotlar",
-  consulting: "Konsalting",
-  admin: "Admin panel",
+  courses: "Video courses",
+  payments: "Payments and Premium",
+  rewards: "Rewards",
+  consulting: "Consultations",
+  admin: "Administration",
 };
 
 const screenLabel = (screen: string): string =>
   SCREEN_LABELS[screen] ?? screen.charAt(0).toUpperCase() + screen.slice(1);
 
 const DEVICE_META: Record<string, { label: string; icon: React.ReactNode }> = {
-  desktop: { label: "Desktop / Kompyuter", icon: <Monitor className="h-3.5 w-3.5" /> },
-  mobile: { label: "Mobil telefon", icon: <Smartphone className="h-3.5 w-3.5" /> },
-  tablet: { label: "Planshet", icon: <Tablet className="h-3.5 w-3.5" /> },
-  bot: { label: "Bot / krawler", icon: <Bot className="h-3.5 w-3.5" /> },
+  desktop: { label: "Computer", icon: <Monitor className="h-3.5 w-3.5" /> },
+  mobile: { label: "Mobile phone", icon: <Smartphone className="h-3.5 w-3.5" /> },
+  tablet: { label: "Tablet", icon: <Tablet className="h-3.5 w-3.5" /> },
+  bot: { label: "Crawler", icon: <Bot className="h-3.5 w-3.5" /> },
 };
 
 const MONTHS_UZ = ["yanvar", "fevral", "mart", "aprel", "may", "iyun", "iyul", "avgust", "sentabr", "oktabr", "noyabr", "dekabr"];
@@ -116,7 +118,10 @@ function shortDay(iso: string): string {
   const [, m, d] = iso.split("-");
   return `${d}.${m}`;
 }
-function longDay(iso: string): string {
+function longDay(iso: string, locale: string): string {
+  const date = new Date(iso + "T00:00:00Z");
+  if (Number.isNaN(date.valueOf())) return iso;
+  if (locale !== "uz") return date.toLocaleDateString(locale, { dateStyle: "long", timeZone: "UTC" });
   const [y, m, d] = iso.split("-");
   return `${Number(d)}-${MONTHS_UZ[Number(m) - 1] ?? m}, ${y}`;
 }
@@ -130,11 +135,17 @@ function fmtDateTime(iso: string): string {
     .padStart(2, "0")}:${d.getMinutes().toString().padStart(2, "0")}`;
 }
 
-function timeAgo(iso: string): string {
+function timeAgo(iso: string, locale: string): string {
   const diff = Date.now() - new Date(iso).getTime();
   if (!Number.isFinite(diff)) return "";
   const min = Math.floor(diff / 60000);
-  if (min < 1) return "hozir";
+  if (min < 1) return locale === "uz" ? "hozir" : locale === "ru" ? "сейчас" : "now";
+  if (locale !== "uz" && min < 30 * 1440) {
+    const relative = new Intl.RelativeTimeFormat(locale);
+    if (min < 60) return relative.format(-min, "minute");
+    if (min < 1440) return relative.format(-Math.floor(min / 60), "hour");
+    return relative.format(-Math.floor(min / 1440), "day");
+  }
   if (min < 60) return `${min} daqiqa oldin`;
   const hours = Math.floor(min / 60);
   if (hours < 24) return `${hours} soat oldin`;
@@ -150,6 +161,8 @@ function timeAgo(iso: string): string {
  */
 export function AnalyticsDashboard({ adminProfileId }: AnalyticsDashboardProps) {
   const copy = useAdminText();
+  const selected = useLocale();
+  const locale = selected === "ru" || selected === "uz" ? selected : "en";
   const [data, setData] = useState<AnalyticsOverview | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -164,10 +177,10 @@ export function AnalyticsDashboard({ adminProfileId }: AnalyticsDashboardProps) 
         if (fresh) params.set("fresh", "1");
         const res = await fetch(`/api/admin/analytics?${params.toString()}`);
         const json = await res.json();
-        if (!res.ok) throw new Error(json?.error || "Statistikani yuklab bo'lmadi");
+        if (!res.ok) throw new Error(json?.error || "Could not load statistics");
         setData(json as AnalyticsOverview);
       } catch (err) {
-        setError(err instanceof Error ? err.message : "Statistikani yuklab bo'lmadi");
+        setError(err instanceof Error ? err.message : "Could not load statistics");
       } finally {
         setLoading(false);
       }
@@ -185,21 +198,21 @@ export function AnalyticsDashboard({ adminProfileId }: AnalyticsDashboardProps) 
     () =>
       (data?.series ?? []).map((p) => ({
         label: shortDay(p.date),
-        title: longDay(p.date),
+        title: longDay(p.date, locale),
         value: p.views,
         secondary: p.visitors,
       })),
-    [data]
+    [data, locale]
   );
 
   const signupChart: ChartPoint[] = useMemo(
     () =>
       (data?.series ?? []).map((p) => ({
         label: shortDay(p.date),
-        title: longDay(p.date),
+        title: longDay(p.date, locale),
         value: p.signups,
       })),
-    [data]
+    [data, locale]
   );
 
   const mainCurrency = data?.revenue.byCurrency[0]?.currency ?? "UZS";
@@ -215,41 +228,41 @@ export function AnalyticsDashboard({ adminProfileId }: AnalyticsDashboardProps) 
     return {
       views: series.reduce((sum, p) => sum + p.views, 0),
       visitorsPeak: series.reduce((max, p) => Math.max(max, p.visitors), 0),
-      bestDay: series.reduce<ChartPoint | null>((best, p) => (!best || p.views > best.value ? { label: shortDay(p.date), title: longDay(p.date), value: p.views } : best), null),
+      bestDay: series.reduce<ChartPoint | null>((best, p) => (!best || p.views > best.value ? { label: shortDay(p.date), title: longDay(p.date, locale), value: p.views } : best), null),
       signups: series.reduce((sum, p) => sum + p.signups, 0),
     };
-  }, [data]);
+  }, [data, locale]);
 
   const exportCsv = () => {
     if (!data) return;
     const rows: string[][] = [];
-    rows.push(["ScholarBridgeAI — Analytics", `${data.range.days} kun`, fmtDateTime(data.range.generatedAt)]);
+    rows.push([copy("ScholarBridgeAI analytics"), copy("{a} days", { a: data.range.days }), fmtDateTime(data.range.generatedAt)]);
     rows.push([]);
-    rows.push(["Summary", "Value"]);
-    rows.push(["Unique visitors", String(data.traffic.visitors)]);
-    rows.push(["Views", String(data.traffic.views)]);
-    rows.push(["New visitors", String(data.traffic.newVisitors)]);
-    rows.push(["Signups (events)", String(data.traffic.signups)]);
-    rows.push(["Total users", String(data.users.total)]);
-    rows.push(["New users", String(data.users.newInWindow)]);
-    rows.push(["Premium users", String(data.users.premium)]);
-    rows.push(["Active subscribers", String(data.users.activeSubscribers)]);
-    rows.push([`Paid revenue (${mainCurrency})`, String(data.revenue.paidTotalInWindow)]);
+    rows.push([copy("Summary"), copy("Value")]);
+    rows.push([copy("Unique visitors"), String(data.traffic.visitors)]);
+    rows.push([copy("Views"), String(data.traffic.views)]);
+    rows.push([copy("New visitors"), String(data.traffic.newVisitors)]);
+    rows.push([copy("Signup events"), String(data.traffic.signups)]);
+    rows.push([copy("Total users"), String(data.users.total)]);
+    rows.push([copy("New users"), String(data.users.newInWindow)]);
+    rows.push([copy("Premium users"), String(data.users.premium)]);
+    rows.push([copy("Active subscribers"), String(data.users.activeSubscribers)]);
+    rows.push([copy("Payments received ({a})", { a: mainCurrency }), String(data.revenue.paidTotalInWindow)]);
     rows.push([]);
-    rows.push(["Date", "Views", "Visitors", "New visitors", "Signups"]);
+    rows.push([copy("Date"), copy("Views"), copy("Visitors"), copy("New visitors"), copy("Signups")]);
     for (const p of data.series) rows.push([p.date, String(p.views), String(p.visitors), String(p.newVisitors), String(p.signups)]);
     rows.push([]);
-    rows.push(["Top page", "Views", "Visitors"]);
+    rows.push([copy("Top page"), copy("Views"), copy("Visitors")]);
     for (const p of data.topPages) rows.push([p.path, String(p.views), String(p.visitors)]);
     rows.push([]);
-    rows.push(["Top section", "Views", "Visitors"]);
-    for (const s of data.topScreens) rows.push([screenLabel(s.screen), String(s.views), String(s.visitors)]);
+    rows.push([copy("Top section"), copy("Views"), copy("Visitors")]);
+    for (const s of data.topScreens) rows.push([copy(screenLabel(s.screen)), String(s.views), String(s.visitors)]);
     rows.push([]);
-    rows.push(["Referrer", "Views", "Visitors"]);
-    for (const ref of data.topReferrers) rows.push([ref.referrer, String(ref.views), String(ref.visitors)]);
+    rows.push([copy("Referrer"), copy("Views"), copy("Visitors")]);
+    for (const ref of data.topReferrers) rows.push([ref.referrer === "direct" ? copy("Direct link") : ref.referrer === "internal" ? copy("Within this site") : ref.referrer, String(ref.views), String(ref.visitors)]);
     rows.push([]);
-    rows.push(["Device", "Views", "Visitors"]);
-    for (const d of data.devices) rows.push([d.device, String(d.views), String(d.visitors)]);
+    rows.push([copy("Device"), copy("Views"), copy("Visitors")]);
+    for (const d of data.devices) rows.push([copy(DEVICE_META[d.device]?.label ?? d.device), String(d.views), String(d.visitors)]);
 
     const csv = rows
       .map((row) => row.map((cell) => (/[";\n]/.test(cell) ? `"${cell.replace(/"/g, '""')}"` : cell)).join(";"))
@@ -279,7 +292,7 @@ export function AnalyticsDashboard({ adminProfileId }: AnalyticsDashboardProps) 
           <div className="min-w-0">
             <h2 className="text-sm font-extrabold text-slate-800">{copy("Platform Statistics")}</h2>
             <p className="text-sm text-slate-500">
-              Tashriflar, foydalanuvchilar, to&apos;lovlar va kontent — hammasi bir joyda
+              {copy("Visitors, accounts, payments and content in one place")}
             </p>
           </div>
 
@@ -293,7 +306,7 @@ export function AnalyticsDashboard({ adminProfileId }: AnalyticsDashboardProps) 
                     days === range.days ? "bg-slate-900 text-white shadow-sm" : "text-slate-500 hover:text-slate-800"
                   }`}
                 >
-                  {range.label}
+                  {copy(range.label)}
                 </Button>
               ))}
             </div>
@@ -301,7 +314,7 @@ export function AnalyticsDashboard({ adminProfileId }: AnalyticsDashboardProps) 
               onClick={exportCsv}
               disabled={!data}
               className="flex items-center gap-1.5 rounded-surface border border-slate-200 px-3 py-2 text-xs font-bold text-slate-600 hover:bg-slate-50 disabled:opacity-50"
-              title="CSV fayl sifatida yuklab olish"
+              title={copy("Download a CSV file")}
             >
               <Download className="h-3.5 w-3.5" />
               CSV
@@ -312,7 +325,7 @@ export function AnalyticsDashboard({ adminProfileId }: AnalyticsDashboardProps) 
               className="flex items-center gap-1.5 rounded-surface bg-slate-900 px-3 py-2 text-xs font-bold text-white hover:bg-slate-800 disabled:opacity-60"
             >
               <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />
-              Yangilash
+              {copy("Refresh")}
             </Button>
           </div>
         </div>
@@ -320,18 +333,18 @@ export function AnalyticsDashboard({ adminProfileId }: AnalyticsDashboardProps) 
         <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-slate-100 pt-3 text-xs font-semibold text-slate-500">
           <span className="inline-flex items-center gap-1">
             <Clock className="h-3 w-3" />
-            {data ? `Davrlar: ${rangeLabel}` : "—"}
+            {data ? copy("Period · {a}", { a: rangeLabel }) : "—"}
           </span>
           {t?.trackingSince ? (
             <span className="inline-flex items-center gap-1">
               <Activity className="h-3 w-3" />
-              Kuzatuv {t.trackingSince.slice(0, 10)} dan beri
+              {copy("Tracking since {date}", { date: t.trackingSince.slice(0, 10) })}
             </span>
           ) : null}
           {data ? (
             <span className="inline-flex items-center gap-1">
               <RefreshCw className="h-3 w-3" />
-              Yangilandi: {fmtDateTime(data.range.generatedAt)}
+              {copy("Updated")} {fmtDateTime(data.range.generatedAt)}
             </span>
           ) : null}
         </div>
@@ -349,9 +362,7 @@ export function AnalyticsDashboard({ adminProfileId }: AnalyticsDashboardProps) 
         <div className="flex items-start gap-2 rounded-overlay border border-amber-200 bg-amber-50 px-4 py-3 text-xs font-semibold text-amber-800">
           <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
           <span>
-            Tashriflar jadvali (<code className="font-mono">site_visits</code>) hali yaratilmagan — shu sababli visitor
-            ko&apos;rsatkichlari 0. Supabase SQL Editor&apos;da <code className="font-mono">supabase/add_analytics.sql</code>{" "}
-            faylini ishga tushiring.
+            {copy("Visit metrics are zero because the site_visits table is missing. Run supabase/add_analytics.sql in the Supabase SQL editor.")}
           </span>
         </div>
       ) : null}
@@ -359,7 +370,7 @@ export function AnalyticsDashboard({ adminProfileId }: AnalyticsDashboardProps) 
       {data?.warnings?.length ? (
         <details className="rounded-overlay border border-slate-200 bg-white px-4 py-3 text-xs text-slate-500">
           <summary className="cursor-pointer font-bold text-slate-600">
-            {data.warnings.length} ta metrika yuklanmadi (batafsil)
+            {copy("Metrics unavailable · {count} · Details", { count: data.warnings.length })}
           </summary>
           <ul className="mt-2 list-disc space-y-1 pl-5 font-mono text-sm">
             {data.warnings.map((w) => (
@@ -372,50 +383,51 @@ export function AnalyticsDashboard({ adminProfileId }: AnalyticsDashboardProps) 
       {scholly && (
         <Panel
           title="Scholly"
-          subtitle={`Dashboard va missiya faolligi · ${scholly.timeZone}`}
+          subtitle={copy("Home and mission activity · {a}", { a: scholly.timeZone })}
         >
           <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-            <MiniStat label="1-kuni qaytganlar" value={schollyPercent(scholly.retention1.returned, scholly.retention1.eligible)}
+            <MiniStat label={copy("Returned on day 1")} value={schollyPercent(scholly.retention1.returned, scholly.retention1.eligible)}
               hint={`${scholly.retention1.returned} / ${scholly.retention1.eligible}`} tone="indigo" />
-            <MiniStat label="7-kuni qaytganlar" value={schollyPercent(scholly.retention7.returned, scholly.retention7.eligible)}
+            <MiniStat label={copy("Returned on day 7")} value={schollyPercent(scholly.retention7.returned, scholly.retention7.eligible)}
               hint={`${scholly.retention7.returned} / ${scholly.retention7.eligible}`} tone="indigo" />
-            <MiniStat label="WAU / MAU" value={schollyPercent(scholly.active7, scholly.active30)}
-              hint={`${scholly.active7} / ${scholly.active30} faol foydalanuvchi`} tone="sky" />
-            <MiniStat label="Bugungi missiya" value={schollyPercent(
+            <MiniStat label={copy("Weekly / monthly activity")} value={schollyPercent(scholly.active7, scholly.active30)}
+              hint={copy("Active users · {a} / {b}", { a: scholly.active7, b: scholly.active30 })} tone="sky" />
+            <MiniStat label={copy("Today’s mission")} value={schollyPercent(
               scholly.activity.at(-1)?.completers ?? 0, scholly.activity.at(-1)?.visitors ?? 0,
-            )} hint={`${scholly.activity.at(-1)?.completers ?? 0} ta foydalanuvchi bajardi`} tone="emerald" />
+            )} hint={copy("Completed by {a} users", { a: scholly.activity.at(-1)?.completers ?? 0 })} tone="emerald" />
           </div>
           <div className="mt-4">
-            <p className="text-sm text-slate-600">{copy("Ustunlar – missiyani bajarganlar. Chiziq – dashboard yoki missiyaga kirganlar.")}</p>
+            <p className="text-sm text-slate-600">{copy("Bars show how many people completed a mission. The line shows how many opened the dashboard or a mission.")}</p>
             <BarLineChart
               points={scholly.activity.map(({ date, visitors, completers }) => ({
-                title: longDay(date), label: shortDay(date), value: completers, secondary: visitors,
+                title: longDay(date, locale), label: shortDay(date), value: completers, secondary: visitors,
               }))}
-              barName="Bajarganlar"
-              lineName="Tashrifchilar"
+              barName={copy("Finished missions")}
+              lineName={copy("Visitors")}
+              emptyLabel={copy("No activity in this period")}
             />
           </div>
-          <h4 className="mb-2 mt-4 text-sm font-semibold text-slate-800">{copy("Onboarding bosqichlari")}</h4>
+          <h4 className="mb-2 mt-4 text-sm font-semibold text-slate-800">{copy("Profile setup steps")}</h4>
           <div className="grid grid-cols-2 gap-2 md:grid-cols-4">
             {SCHOLLY_ONBOARDING_STEPS.map(([step, label]) => (
-              <MiniStat key={step} label={label}
+              <MiniStat key={step} label={copy(label)}
                 value={formatNumber(scholly.onboarding.find((entry) => entry.step === step)?.users)} />
             ))}
           </div>
-          <h4 className="mb-2 mt-4 text-sm font-semibold text-slate-800">Scholly yordam mavzulari</h4>
+          <h4 className="mb-2 mt-4 text-sm font-semibold text-slate-800">{copy("Scholly help topics")}</h4>
           {scholly.helpTopics?.length ? (
             <div className="grid grid-cols-2 gap-2 lg:grid-cols-3">
               {scholly.helpTopics.map(topic => <MiniStat key={topic.topic} label={topic.topic.replaceAll("/", " / ").replaceAll("-", " ")}
-                value={formatNumber(topic.visits)} hint={`${topic.helpful} foydali · ${topic.needsWork} yaxshilash kerak`} />)}
+                value={formatNumber(topic.visits)} hint={copy("Helpful · {a} · Needs work · {b}", { a: topic.helpful, b: topic.needsWork })} />)}
             </div>
-          ) : <p className="text-sm text-ink-muted">Mavzu bo‘yicha natija kamida besh ishtirokchidan keyin ko‘rinadi.</p>}
-          <h4 className="mb-2 mt-4 text-sm font-semibold text-slate-800">Missiya eslatmasi A/B sinovi</h4>
+          ) : <p className="text-sm text-ink-muted">{copy("Topic results appear after at least five people take part.")}</p>}
+          <h4 className="mb-2 mt-4 text-sm font-semibold text-slate-800">{copy("Mission reminder A/B test")}</h4>
           <div className="grid grid-cols-2 gap-2">
             {(["A", "B"] as const).map(variant => {
               const result = scholly.reminderExperiment?.find(row => row.variant === variant);
-              return <MiniStat key={variant} label={`Variant ${variant}`}
+              return <MiniStat key={variant} label={copy("Variant {a}", { a: variant })}
                 value={schollyPercent(result?.completed ?? 0, result?.sent ?? 0)}
-                hint={`${result?.sent ?? 0} yuborildi · ${result?.opened ?? 0} ochildi · ${result?.completed ?? 0} bajarildi`} />;
+                hint={copy("Sent {a} · Opened {b} · Completed {c}", { a: result?.sent ?? 0, b: result?.opened ?? 0, c: result?.completed ?? 0 })} />;
             })}
           </div>
         </Panel>
@@ -426,40 +438,40 @@ export function AnalyticsDashboard({ adminProfileId }: AnalyticsDashboardProps) 
         <StatCard
           icon={<Users className="h-5 w-5" />}
           label={copy("Unique visitors")}
-          uz="Noyob tashriflar (odam soni)"
+          description={copy("Individual visitors")}
           value={t?.visitors ?? null}
           delta={t?.visitorsDelta}
-          hint={`Bugun: ${formatNumber(t?.visitorsToday ?? 0)} · Kecha: ${formatNumber(t?.visitorsYesterday ?? 0)}`}
+          hint={copy("Today {a} · Yesterday {b}", { a: formatNumber(t?.visitorsToday ?? 0), b: formatNumber(t?.visitorsYesterday ?? 0) })}
           accent="bg-indigo-50 text-indigo-600"
           loading={loading && !data}
         />
         <StatCard
           icon={<Eye className="h-5 w-5" />}
           label={copy("Views")}
-          uz="Ko'rishlar (sahifa + bo'limlar)"
+          description={copy("Page and section views")}
           value={t?.views ?? null}
           delta={t?.viewsDelta}
-          hint={`Bugun: ${formatNumber(t?.viewsToday ?? 0)} · Jami: ${formatNumber(t?.totalViewsAllTime ?? 0)}`}
+          hint={copy("Today {a} · Total {b}", { a: formatNumber(t?.viewsToday ?? 0), b: formatNumber(t?.totalViewsAllTime ?? 0) })}
           accent="bg-sky-50 text-sky-600"
           loading={loading && !data}
         />
         <StatCard
           icon={<UserPlus className="h-5 w-5" />}
           label={copy("New users")}
-          uz="Yangi ro'yxatdan o'tganlar"
+          description={copy("New registrations")}
           value={u?.newInWindow ?? null}
           delta={u?.newInWindowDelta}
-          hint={`Bugun: ${formatNumber(u?.newToday ?? 0)} · Jami: ${formatNumber(u?.total ?? 0)}`}
+          hint={copy("Today {a} · Total {b}", { a: formatNumber(u?.newToday ?? 0), b: formatNumber(u?.total ?? 0) })}
           accent="bg-emerald-50 text-emerald-600"
           loading={loading && !data}
         />
         <StatCard
           icon={<Globe className="h-5 w-5" />}
           label={copy("Total users")}
-          uz="Barcha foydalanuvchilar"
+          description={copy("All accounts")}
           value={u?.total ?? null}
           delta={u?.totalDelta}
-          hint={`Premium: ${formatNumber(u?.premium ?? 0)} · Obuna: ${formatNumber(u?.activeSubscribers ?? 0)}`}
+          hint={copy("Premium {a} · Subscriptions {b}", { a: formatNumber(u?.premium ?? 0), b: formatNumber(u?.activeSubscribers ?? 0) })}
           accent="bg-slate-100 text-slate-700"
           loading={loading && !data}
         />
@@ -469,19 +481,19 @@ export function AnalyticsDashboard({ adminProfileId }: AnalyticsDashboardProps) 
         <StatCard
           icon={<Crown className="h-5 w-5" />}
           label={copy("Premium users")}
-          uz="Premium foydalanuvchilar"
+          description={copy("Accounts with Premium")}
           value={u?.premium ?? null}
-          hint={`Faol obunalar: ${formatNumber(u?.activeSubscribers ?? 0)}`}
+          hint={copy("Active subscriptions · {a}", { a: formatNumber(u?.activeSubscribers ?? 0) })}
           accent="bg-amber-50 text-amber-600"
           loading={loading && !data}
         />
         <StatCard
           icon={<Wallet className="h-5 w-5" />}
           label={copy("Revenue")}
-          uz={`To'lovlar (${mainCurrency})`}
+          description={copy("Payments ({a})", { a: mainCurrency })}
           value={`${compactNumber(r?.paidTotalInWindow ?? 0)} ${mainCurrency}`}
           delta={r?.revenueDelta}
-          hint={`${formatNumber(r?.paidInWindow ?? 0)} ta to'lov · Jami: ${compactNumber(r?.paidTotal ?? 0)}`}
+          hint={copy("Payments {a} · Total {b}", { a: formatNumber(r?.paidInWindow ?? 0), b: compactNumber(r?.paidTotal ?? 0) })}
           accent="bg-emerald-50 text-emerald-600"
           raw
           loading={loading && !data}
@@ -489,9 +501,9 @@ export function AnalyticsDashboard({ adminProfileId }: AnalyticsDashboardProps) 
         <StatCard
           icon={<Percent className="h-5 w-5" />}
           label={copy("Conversion")}
-          uz="Tashrif → ro'yxatdan o'tish"
-          value={`${(t?.conversionRate ?? 0).toLocaleString("en-US")}%`}
-          hint={`${formatNumber(t?.signups ?? 0)} signup / ${formatNumber(t?.visitors ?? 0)} visitor`}
+          description={copy("Visit to signup")}
+          value={`${(t?.conversionRate ?? 0).toLocaleString(locale)}%`}
+          hint={copy("Signups {a} / visitors {b}", { a: formatNumber(t?.signups ?? 0), b: formatNumber(t?.visitors ?? 0) })}
           accent="bg-violet-50 text-violet-600"
           raw
           loading={loading && !data}
@@ -499,9 +511,9 @@ export function AnalyticsDashboard({ adminProfileId }: AnalyticsDashboardProps) 
         <StatCard
           icon={<Gauge className="h-5 w-5" />}
           label={copy("Engagement")}
-          uz="Har bir tashrifchi o'rtacha"
-          value={`${(t?.viewsPerVisitor ?? 0).toLocaleString("en-US")} views`}
-          hint={`Yangi: ${formatNumber(t?.newVisitors ?? 0)} · Qaytgan: ${formatNumber(t?.returningVisitors ?? 0)}`}
+          description={copy("Average per visitor")}
+          value={copy("Views · {a}", { a: (t?.viewsPerVisitor ?? 0).toLocaleString(locale) })}
+          hint={copy("New {a} · Returning {b}", { a: formatNumber(t?.newVisitors ?? 0), b: formatNumber(t?.returningVisitors ?? 0) })}
           accent="bg-rose-50 text-rose-600"
           raw
           loading={loading && !data}
@@ -510,14 +522,14 @@ export function AnalyticsDashboard({ adminProfileId }: AnalyticsDashboardProps) 
 
       {loading && !data ? (
         <div className="flex items-center justify-center gap-2 rounded-overlay border border-slate-200 bg-white p-10 text-xs font-semibold text-slate-500">
-          <Loader2 className="h-4 w-4 animate-spin" /> Statistika yuklanmoqda…
+          <Loader2 className="h-4 w-4 animate-spin" /> {copy("Loading statistics…")}
         </div>
       ) : null}
 
       {/* --------------------------------------------------------------- Charts */}
       <Panel
-        title={`Traffic — oxirgi ${days} kun`}
-        subtitle="Ustunlar: ko'rishlar · Chiziq: noyob tashriflar (har bir ustun ustiga sichqoncha olib borsangiz sana ko'rinadi)"
+        title={copy("Traffic over {a} days", { a: days })}
+        subtitle={copy("Bars show views and the line shows unique visitors. Hover over a bar for its date.")}
         action={
           <div className="flex items-center gap-3 text-xs font-bold text-slate-500">
             <span className="inline-flex items-center gap-1">
@@ -530,32 +542,32 @@ export function AnalyticsDashboard({ adminProfileId }: AnalyticsDashboardProps) 
         }
       >
         {trafficChart.some((p) => p.value > 0 || (p.secondary ?? 0) > 0) ? (
-          <BarLineChart points={trafficChart} />
+          <BarLineChart points={trafficChart} barName={copy("Views")} lineName={copy("Visitors")} emptyLabel={copy("No visits recorded during this period")} />
         ) : (
-          <ChartEmpty label="Bu davrda tashriflar qayd etilmagan" />
+          <ChartEmpty label={copy("No visits recorded during this period")} />
         )}
         <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
-          <MiniStat label="Eng yuqori kun" value={totals.bestDay ? `${formatNumber(totals.bestDay.value)} views` : "—"} hint={totals.bestDay?.title} tone="indigo" />
-          <MiniStat label={copy("Jami views")} value={formatNumber(totals.views)} tone="slate" />
-          <MiniStat label={copy("Bugun views")} value={formatNumber(t?.viewsToday ?? 0)} hint={`Kecha: ${formatNumber(t?.viewsYesterday ?? 0)}`} tone="emerald" />
-          <MiniStat label="Kiritilgan foydalanuvchi" value={formatNumber(t?.signedInVisitors ?? 0)} hint="profil bilan kirganlar" tone="sky" />
+          <MiniStat label={copy("Busiest day")} value={totals.bestDay ? copy("Views · {a}", { a: formatNumber(totals.bestDay.value) }) : "—"} hint={totals.bestDay?.title} tone="indigo" />
+          <MiniStat label={copy("Total views")} value={formatNumber(totals.views)} tone="slate" />
+          <MiniStat label={copy("Views today")} value={formatNumber(t?.viewsToday ?? 0)} hint={copy("Yesterday · {a}", { a: formatNumber(t?.viewsYesterday ?? 0) })} tone="emerald" />
+          <MiniStat label={copy("Signed-in visitors")} value={formatNumber(t?.signedInVisitors ?? 0)} hint={copy("Visited with a profile")} tone="sky" />
         </div>
       </Panel>
 
       <div className="grid gap-4 lg:grid-cols-3">
         <Panel
-          title={copy("Signups — yangi foydalanuvchilar")}
-          subtitle="Har kuni ro'yxatdan o'tganlar soni"
+          title={copy("New account registrations")}
+          subtitle={copy("Daily signups")}
           className="lg:col-span-2"
         >
           {signupChart.some((p) => p.value > 0) ? (
-            <AreaChart points={signupChart} />
+            <AreaChart points={signupChart} name={copy("Signups")} emptyLabel={copy("No new users during this period")} />
           ) : (
-            <ChartEmpty label="Bu davrda yangi foydalanuvchi yo'q" />
+            <ChartEmpty label={copy("No new users during this period")} />
           )}
         </Panel>
 
-        <Panel title="Qurilmalar" subtitle="Tashriflar qaysi qurilmadan">
+        <Panel title={copy("Devices")} subtitle={copy("Visits by device")}>
           {data?.devices.length ? (
             <ul className="space-y-3">
               {data.devices.map((d) => {
@@ -581,35 +593,35 @@ export function AnalyticsDashboard({ adminProfileId }: AnalyticsDashboardProps) 
               })}
             </ul>
           ) : (
-            <ChartEmpty label="Ma'lumot yo'q" />
+            <ChartEmpty label={copy("No data")} />
           )}
         </Panel>
       </div>
 
       {/* ------------------------------------------------------ Where they look */}
       <div className="grid gap-4 lg:grid-cols-3">
-        <Panel title={copy("Top bo'limlar")} subtitle="Foydalanuvchilar qaysi bo'limga ko'p kirgan">
+        <Panel title={copy("Popular sections")} subtitle={copy("Most visited sections")}>
           <HBarList
-            items={(data?.topScreens ?? []).map((s) => ({ label: screenLabel(s.screen), value: s.views, hint: `· ${formatNumber(s.visitors)} odam` }))}
+            items={(data?.topScreens ?? []).map((s) => ({ label: copy(screenLabel(s.screen)), value: s.views, hint: copy("· Visitors {a}", { a: formatNumber(s.visitors) }) }))}
             color="bg-violet-500"
-            emptyLabel="Hozircha bo'lim tashriflari yo'q"
+            emptyLabel={copy("No section visits yet")}
           />
         </Panel>
-        <Panel title={copy("Top sahifalar")} subtitle="URL bo'yicha kirishlar">
+        <Panel title={copy("Popular pages")} subtitle={copy("Visits by URL")}>
           <HBarList
-            items={(data?.topPages ?? []).map((p) => ({ label: p.path, value: p.views, hint: `· ${formatNumber(p.visitors)} odam` }))}
-            emptyLabel="Hozircha sahifa tashriflari yo'q"
+            items={(data?.topPages ?? []).map((p) => ({ label: p.path, value: p.views, hint: copy("· Visitors {a}", { a: formatNumber(p.visitors) }) }))}
+            emptyLabel={copy("No page visits yet")}
           />
         </Panel>
-        <Panel title="Qayerdan kelgan" subtitle="Trafik manbalari (referrer)">
+        <Panel title={copy("Where visitors came from")} subtitle={copy("Traffic sources")}>
           <HBarList
             items={(data?.topReferrers ?? []).map((ref) => ({
-              label: ref.referrer === "direct" ? "Direct / havola orqali" : ref.referrer === "internal" ? "Sayt ichidan" : ref.referrer,
+              label: ref.referrer === "direct" ? copy("Direct link") : ref.referrer === "internal" ? copy("Within this site") : ref.referrer,
               value: ref.views,
-              hint: `· ${formatNumber(ref.visitors)} odam`,
+              hint: copy("· Visitors {a}", { a: formatNumber(ref.visitors) }),
             }))}
             color="bg-emerald-500"
-            emptyLabel="Manbalar hali qayd etilmagan"
+            emptyLabel={copy("No sources recorded yet")}
           />
         </Panel>
       </div>
@@ -617,27 +629,27 @@ export function AnalyticsDashboard({ adminProfileId }: AnalyticsDashboardProps) 
       {/* ------------------------------------------------------- Users & money */}
       <div className="grid gap-4 lg:grid-cols-2">
         <Panel
-          title="Foydalanuvchilar"
-          subtitle="Registratsiya, onboarding va premium holati"
+          title={copy("Users")}
+          subtitle={copy("Signups, profile setup and Premium access")}
           action={<Users className="h-4 w-4 text-slate-300" />}
         >
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-            <MiniStat label="Jami" value={formatNumber(u?.total ?? 0)} tone="indigo" />
-            <MiniStat label={`Yangi (${days} kun)`} value={formatNumber(u?.newInWindow ?? 0)} hint={`oldingi: ${formatNumber(u?.prevNewInWindow ?? 0)}`} tone="emerald" />
-            <MiniStat label="Shu oyda" value={formatNumber(u?.newThisMonth ?? 0)} tone="emerald" />
-            <MiniStat label="Bugun" value={formatNumber(u?.newToday ?? 0)} hint={`kecha: ${formatNumber(u?.newYesterday ?? 0)}`} tone="slate" />
+            <MiniStat label={copy("Total")} value={formatNumber(u?.total ?? 0)} tone="indigo" />
+            <MiniStat label={copy("New in {a} days", { a: days })} value={formatNumber(u?.newInWindow ?? 0)} hint={copy("Previous period · {a}", { a: formatNumber(u?.prevNewInWindow ?? 0) })} tone="emerald" />
+            <MiniStat label={copy("This month")} value={formatNumber(u?.newThisMonth ?? 0)} tone="emerald" />
+            <MiniStat label={copy("Today")} value={formatNumber(u?.newToday ?? 0)} hint={copy("Yesterday · {a}", { a: formatNumber(u?.newYesterday ?? 0) })} tone="slate" />
             <MiniStat label="Premium" value={formatNumber(u?.premium ?? 0)} tone="amber" />
-            <MiniStat label="Faol obuna" value={formatNumber(u?.activeSubscribers ?? 0)} tone="amber" />
-            <MiniStat label={copy("Onboarding tugagan")} value={formatNumber(u?.onboardingCompleted ?? 0)} hint={`${u?.total ? Math.round(((u?.onboardingCompleted ?? 0) / u.total) * 100) : 0}%`} tone="sky" />
-            <MiniStat label={copy("Onboarding boshlagan")} value={formatNumber(u?.onboardingStarted ?? 0)} tone="sky" />
-            <MiniStat label={copy("Referral orqali")} value={formatNumber(u?.referredUsers ?? 0)} tone="violet" />
-            <MiniStat label="Saqlangan tanlovlar" value={formatNumber(u?.usersWithSavedItems ?? 0)} hint="universitet saqlaganlar" tone="slate" />
-            <MiniStat label="Adminlar" value={formatNumber(u?.admins ?? 0)} tone="slate" />
-            <MiniStat label="Qaytgan tashriflar" value={formatNumber(t?.returningVisitors ?? 0)} tone="indigo" />
+            <MiniStat label={copy("Active subscription")} value={formatNumber(u?.activeSubscribers ?? 0)} tone="amber" />
+            <MiniStat label={copy("Completed profile setup")} value={formatNumber(u?.onboardingCompleted ?? 0)} hint={`${u?.total ? Math.round(((u?.onboardingCompleted ?? 0) / u.total) * 100) : 0}%`} tone="sky" />
+            <MiniStat label={copy("Started profile setup")} value={formatNumber(u?.onboardingStarted ?? 0)} tone="sky" />
+            <MiniStat label={copy("By invitation")} value={formatNumber(u?.referredUsers ?? 0)} tone="violet" />
+            <MiniStat label={copy("Saved choices")} value={formatNumber(u?.usersWithSavedItems ?? 0)} hint={copy("Saved a university")} tone="slate" />
+            <MiniStat label={copy("Administrators")} value={formatNumber(u?.admins ?? 0)} tone="slate" />
+            <MiniStat label={copy("Returning visitors")} value={formatNumber(t?.returningVisitors ?? 0)} tone="indigo" />
           </div>
           {u?.byLocale.length ? (
             <div className="mt-3 border-t border-slate-100 pt-3">
-              <p className="mb-2 text-sm font-extrabold uppercase tracking-wide text-slate-500">Til bo&apos;yicha</p>
+              <p className="mb-2 text-sm font-extrabold uppercase tracking-wide text-slate-500">{copy("By language")}</p>
               <div className="flex flex-wrap gap-2">
                 {u.byLocale.map((l) => (
                   <span key={l.locale} className="rounded-control bg-slate-100 px-2 py-1 text-xs font-bold text-slate-600">
@@ -649,25 +661,25 @@ export function AnalyticsDashboard({ adminProfileId }: AnalyticsDashboardProps) 
           ) : null}
         </Panel>
 
-        <Panel title="To'lovlar va obuna" subtitle="Daromad, providerlar va valyutalar" action={<Wallet className="h-4 w-4 text-slate-300" />}>
+        <Panel title={copy("Payments and subscriptions")} subtitle={copy("Revenue, payment providers and currencies")} action={<Wallet className="h-4 w-4 text-slate-300" />}>
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-            <MiniStat label={`Daromad (${days} kun)`} value={compactNumber(r?.paidTotalInWindow ?? 0)} hint={mainCurrency} tone="emerald" />
-            <MiniStat label="Jami daromad" value={compactNumber(r?.paidTotal ?? 0)} hint={`${formatNumber(r?.paidCount ?? 0)} to'lov`} tone="emerald" />
-            <MiniStat label="O'rtacha chek" value={compactNumber(r?.avgPayment ?? 0)} hint={mainCurrency} tone="slate" />
-            <MiniStat label="Kutilmoqda" value={formatNumber(r?.pendingCount ?? 0)} hint={copy("pending to'lovlar")} tone="amber" />
-            <MiniStat label="Bekor qilingan" value={formatNumber(r?.cancelledCount ?? 0)} tone="rose" />
-            <MiniStat label="Qaytarilgan" value={formatNumber(r?.refundedCount ?? 0)} tone="rose" />
-            <MiniStat label="Obunalar" value={formatNumber(r?.subscriptionCount ?? 0)} tone="indigo" />
-            <MiniStat label="7 kunda tugaydi" value={formatNumber(r?.expiringSoon ?? 0)} hint="yangilash kerak" tone="amber" />
+            <MiniStat label={copy("Revenue over {a} days", { a: days })} value={compactNumber(r?.paidTotalInWindow ?? 0)} hint={mainCurrency} tone="emerald" />
+            <MiniStat label={copy("Total revenue")} value={compactNumber(r?.paidTotal ?? 0)} hint={copy("Payments · {a}", { a: formatNumber(r?.paidCount ?? 0) })} tone="emerald" />
+            <MiniStat label={copy("Average payment")} value={compactNumber(r?.avgPayment ?? 0)} hint={mainCurrency} tone="slate" />
+            <MiniStat label={copy("Pending")} value={formatNumber(r?.pendingCount ?? 0)} hint={copy("Pending payments")} tone="amber" />
+            <MiniStat label={copy("Cancelled")} value={formatNumber(r?.cancelledCount ?? 0)} tone="rose" />
+            <MiniStat label={copy("Refunded")} value={formatNumber(r?.refundedCount ?? 0)} tone="rose" />
+            <MiniStat label={copy("Subscriptions")} value={formatNumber(r?.subscriptionCount ?? 0)} tone="indigo" />
+            <MiniStat label={copy("Expire in 7 days")} value={formatNumber(r?.expiringSoon ?? 0)} hint={copy("Due for renewal")} tone="amber" />
             {/* Sum of KNOWN costs only (provider-reported or priced). Requests without a
                 configured price are counted separately — they are never shown as $0. */}
             <MiniStat
-              label="AI xarajati"
-              value={`$${(e?.aiCost ?? 0).toLocaleString("en-US", { maximumFractionDigits: 2 })}`}
+              label={copy("AI cost")}
+              value={`$${(e?.aiCost ?? 0).toLocaleString(locale, { maximumFractionDigits: 2 })}`}
               hint={
                 (e?.aiCostUnknownRequests ?? 0) > 0
-                  ? `${formatNumber(e?.aiCostUnknownRequests ?? 0)} so'rov narxsiz (noma'lum)`
-                  : `${formatNumber(e?.aiRequests ?? 0)} so'rov`
+                  ? copy("Requests with no known price · {a}", { a: formatNumber(e?.aiCostUnknownRequests ?? 0) })
+                  : copy("Requests · {a}", { a: formatNumber(e?.aiRequests ?? 0) })
               }
               tone={(e?.aiCostUnknownRequests ?? 0) > 0 ? "amber" : "sky"}
             />
@@ -686,7 +698,7 @@ export function AnalyticsDashboard({ adminProfileId }: AnalyticsDashboardProps) 
                 </ul>
               </div>
               <div>
-                <p className="mb-2 text-sm font-extrabold uppercase tracking-wide text-slate-500">Valyuta</p>
+                <p className="mb-2 text-sm font-extrabold uppercase tracking-wide text-slate-500">{copy("Currency")}</p>
                 <ul className="space-y-1">
                   {(r?.byCurrency ?? []).map((cur) => (
                     <li key={cur.currency} className="flex items-center justify-between text-sm font-bold text-slate-600">
@@ -705,56 +717,56 @@ export function AnalyticsDashboard({ adminProfileId }: AnalyticsDashboardProps) 
 
       {/* ------------------------------------------------- Content & engagement */}
       <div className="grid gap-4 lg:grid-cols-2">
-        <Panel title="Kontent inventari" subtitle="Bazada qancha ma'lumot bor" action={<Layers className="h-4 w-4 text-slate-300" />}>
+        <Panel title={copy("Content inventory")} subtitle={copy("Records in the database")} action={<Layers className="h-4 w-4 text-slate-300" />}>
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-            <MiniStat label="Universitetlar" value={formatNumber(c?.universities ?? 0)} hint={`${formatNumber(c?.countries ?? 0)} davlat`} tone="indigo" />
-            <MiniStat label={copy("Dasturlar (programs)")} value={formatNumber(c?.programs ?? 0)} tone="indigo" />
-            <MiniStat label="Grantlar" value={formatNumber(c?.scholarships ?? 0)} hint={`${formatNumber(c?.openScholarships ?? 0)} ochiq`} tone="emerald" />
-            <MiniStat label={copy("30 kundagi dedlayn")} value={formatNumber(c?.deadlinesSoon ?? 0)} tone="amber" />
-            <MiniStat label="Kurslar" value={formatNumber(c?.courses ?? 0)} hint={`${formatNumber(c?.lessons ?? 0)} dars`} tone="sky" />
-            <MiniStat label="O'qituvchilar" value={formatNumber(c?.instructors ?? 0)} tone="sky" />
-            <MiniStat label="Forum mavzulari" value={formatNumber(c?.forumThreads ?? 0)} hint={`${formatNumber(c?.forumReplies ?? 0)} javob`} tone="violet" />
-            <MiniStat label="Konsalting so'rovlari" value={formatNumber(c?.consultingRequests ?? 0)} hint={`${formatNumber(c?.newConsulting ?? 0)} yangi`} tone="rose" />
-            <MiniStat label="Saqlangan universitet" value={formatNumber(c?.savedUniversities ?? 0)} tone="slate" />
+            <MiniStat label={copy("Universities")} value={formatNumber(c?.universities ?? 0)} hint={copy("Countries · {a}", { a: formatNumber(c?.countries ?? 0) })} tone="indigo" />
+            <MiniStat label={copy("Programs")} value={formatNumber(c?.programs ?? 0)} tone="indigo" />
+            <MiniStat label={copy("Scholarships")} value={formatNumber(c?.scholarships ?? 0)} hint={copy("Open · {a}", { a: formatNumber(c?.openScholarships ?? 0) })} tone="emerald" />
+            <MiniStat label={copy("Deadlines in the next 30 days")} value={formatNumber(c?.deadlinesSoon ?? 0)} tone="amber" />
+            <MiniStat label={copy("Courses")} value={formatNumber(c?.courses ?? 0)} hint={copy("Lessons · {a}", { a: formatNumber(c?.lessons ?? 0) })} tone="sky" />
+            <MiniStat label={copy("Instructors")} value={formatNumber(c?.instructors ?? 0)} tone="sky" />
+            <MiniStat label={copy("Forum topics")} value={formatNumber(c?.forumThreads ?? 0)} hint={copy("Replies · {a}", { a: formatNumber(c?.forumReplies ?? 0) })} tone="violet" />
+            <MiniStat label={copy("Consultation requests")} value={formatNumber(c?.consultingRequests ?? 0)} hint={copy("New · {a}", { a: formatNumber(c?.newConsulting ?? 0) })} tone="rose" />
+            <MiniStat label={copy("Saved universities")} value={formatNumber(c?.savedUniversities ?? 0)} tone="slate" />
           </div>
           {c?.topCountries.length ? (
             <div className="mt-3 border-t border-slate-100 pt-3">
-              <p className="mb-2 text-sm font-extrabold uppercase tracking-wide text-slate-500">{copy("Top davlatlar (universitetlar)")}</p>
+              <p className="mb-2 text-sm font-extrabold uppercase tracking-wide text-slate-500">{copy("Countries with the most universities")}</p>
               <HBarList
-                items={c.topCountries.map((tc) => ({ label: tc.country, value: tc.count }))}
+                items={c.topCountries.map((tc) => ({ label: localizeCountry(tc.country, locale), value: tc.count }))}
                 color="bg-sky-500"
-                valueLabel="ta"
+                valueLabel={copy("universities")}
               />
             </div>
           ) : null}
         </Panel>
 
-        <Panel title={copy("Faollik (engagement)")} subtitle="AI, kurslar, gamifikatsiya va tizim holati" action={<Zap className="h-4 w-4 text-slate-300" />}>
+        <Panel title={copy("Engagement")} subtitle={copy("AI, courses, rewards and system status")} action={<Zap className="h-4 w-4 text-slate-300" />}>
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-            <MiniStat label={`AI so'rovlari (${days} kun)`} value={formatNumber(e?.aiRequestsInWindow ?? 0)} hint={`jami: ${formatNumber(e?.aiRequests ?? 0)}`} tone="violet" />
-            <MiniStat label="AI foydalanuvchilari" value={formatNumber(e?.aiUsers ?? 0)} tone="violet" />
-            <MiniStat label="AI xatolari" value={formatNumber(e?.aiFailures ?? 0)} tone={e?.aiFailures ? "rose" : "slate"} />
-            <MiniStat label="Tokenlar" value={compactNumber((e?.aiPromptTokens ?? 0) + (e?.aiCompletionTokens ?? 0))} hint={copy("prompt + completion")} tone="sky" />
-            <MiniStat label="Kursga yozilgan" value={formatNumber(e?.enrollments ?? 0)} hint={`${formatNumber(e?.enrolledUsers ?? 0)} foydalanuvchi`} tone="indigo" />
-            <MiniStat label="Kurs tugallagan" value={formatNumber(e?.courseCompletions ?? 0)} tone="emerald" />
-            <MiniStat label="Sertifikatlar" value={formatNumber(e?.certificates ?? 0)} tone="emerald" />
-            <MiniStat label={copy("Quiz urinishlari")} value={formatNumber(e?.quizAttempts ?? 0)} hint={`${formatNumber(e?.quizPassed ?? 0)} muvaffaqiyatli`} tone="amber" />
-            <MiniStat label="Ballar berilgan" value={compactNumber(e?.pointsAwarded ?? 0)} tone="amber" />
-            <MiniStat label={copy("Badge'lar")} value={formatNumber(e?.badgesAwarded ?? 0)} hint={`${formatNumber(e?.badgeKinds ?? 0)} xil`} tone="rose" />
+            <MiniStat label={copy("AI requests over {a} days", { a: days })} value={formatNumber(e?.aiRequestsInWindow ?? 0)} hint={copy("Total · {a}", { a: formatNumber(e?.aiRequests ?? 0) })} tone="violet" />
+            <MiniStat label={copy("AI users")} value={formatNumber(e?.aiUsers ?? 0)} tone="violet" />
+            <MiniStat label={copy("AI errors")} value={formatNumber(e?.aiFailures ?? 0)} tone={e?.aiFailures ? "rose" : "slate"} />
+            <MiniStat label={copy("Tokens")} value={compactNumber((e?.aiPromptTokens ?? 0) + (e?.aiCompletionTokens ?? 0))} hint={copy("prompt + completion")} tone="sky" />
+            <MiniStat label={copy("Course enrolments")} value={formatNumber(e?.enrollments ?? 0)} hint={copy("Users · {a}", { a: formatNumber(e?.enrolledUsers ?? 0) })} tone="indigo" />
+            <MiniStat label={copy("Courses completed")} value={formatNumber(e?.courseCompletions ?? 0)} tone="emerald" />
+            <MiniStat label={copy("Certificates")} value={formatNumber(e?.certificates ?? 0)} tone="emerald" />
+            <MiniStat label={copy("Quiz attempts")} value={formatNumber(e?.quizAttempts ?? 0)} hint={copy("Passed · {a}", { a: formatNumber(e?.quizPassed ?? 0) })} tone="amber" />
+            <MiniStat label={copy("Points awarded")} value={compactNumber(e?.pointsAwarded ?? 0)} tone="amber" />
+            <MiniStat label={copy("Badges")} value={formatNumber(e?.badgesAwarded ?? 0)} hint={copy("Types · {a}", { a: formatNumber(e?.badgeKinds ?? 0) })} tone="rose" />
             {/* Referrals live on student_profiles now (the legacy table stayed
                 empty while students were inviting each other), so the live
                 numbers are shown first and the legacy rows are named as such. */}
             <MiniStat
-              label={copy("Referrallar (tizimda)")}
+              label={copy("Invitations in the system")}
               value={formatNumber(e?.referralsKnown ?? 0)}
-              hint={`${formatNumber(e?.referralsRewarded ?? 0)} mukofot olgan · eski jadval: ${formatNumber(e?.referralsTotal ?? 0)}`}
+              hint={copy("Rewarded {a} · Previous table {b}", { a: formatNumber(e?.referralsRewarded ?? 0), b: formatNumber(e?.referralsTotal ?? 0) })}
               tone="violet"
             />
-            <MiniStat label="Bildirishnomalar" value={formatNumber(e?.notifications ?? 0)} tone="slate" />
+            <MiniStat label={copy("Notifications")} value={formatNumber(e?.notifications ?? 0)} tone="slate" />
           </div>
           <div className="mt-3 grid gap-2 border-t border-slate-100 pt-3 sm:grid-cols-2">
             <div>
-              <p className="mb-2 text-sm font-extrabold uppercase tracking-wide text-slate-500">AI vazifalari</p>
+              <p className="mb-2 text-sm font-extrabold uppercase tracking-wide text-slate-500">{copy("AI tasks")}</p>
               {e?.aiByTask.length ? (
                 <ul className="space-y-1">
                   {e.aiByTask.map((task) => (
@@ -765,11 +777,11 @@ export function AnalyticsDashboard({ adminProfileId }: AnalyticsDashboardProps) 
                   ))}
                 </ul>
               ) : (
-                <p className="text-sm text-slate-500">AI so&apos;rovlari hali qayd etilmagan</p>
+                <p className="text-sm text-slate-500">{copy("No AI requests recorded yet")}</p>
               )}
             </div>
             <div>
-              <p className="mb-2 text-sm font-extrabold uppercase tracking-wide text-slate-500">Tizim holati</p>
+              <p className="mb-2 text-sm font-extrabold uppercase tracking-wide text-slate-500">{copy("System status")}</p>
               <ul className="space-y-1.5 text-sm font-semibold text-slate-600">
                 <li className="flex items-center justify-between">
                   <span className="inline-flex items-center gap-1.5">
@@ -779,25 +791,25 @@ export function AnalyticsDashboard({ adminProfileId }: AnalyticsDashboardProps) 
                 </li>
                 <li className="flex items-center justify-between">
                   <span className="inline-flex items-center gap-1.5">
-                    <AlertCircle className={`h-3.5 w-3.5 ${e?.failedRefreshJobs ? "text-rose-500" : "text-slate-300"}`} /> Muvaffaqiyatsiz
+                    <AlertCircle className={`h-3.5 w-3.5 ${e?.failedRefreshJobs ? "text-rose-500" : "text-slate-300"}`} /> {copy("Failed")}
                   </span>
                   <span>{formatNumber(e?.failedRefreshJobs ?? 0)}</span>
                 </li>
                 <li className="flex items-center justify-between">
                   <span className="inline-flex items-center gap-1.5">
-                    <Clock className="h-3.5 w-3.5 text-slate-500" /> {copy("Oxirgi refresh")}
+                    <Clock className="h-3.5 w-3.5 text-slate-500" /> {copy("Last refresh")}
                   </span>
-                  <span>{e?.lastRefreshAt ? timeAgo(e.lastRefreshAt) : "—"}</span>
+                  <span>{e?.lastRefreshAt ? timeAgo(e.lastRefreshAt, locale) : "—"}</span>
                 </li>
                 <li className="flex items-center justify-between">
                   <span className="inline-flex items-center gap-1.5">
-                    <Flag className="h-3.5 w-3.5 text-amber-500" /> Ochiq shikoyatlar
+                    <Flag className="h-3.5 w-3.5 text-amber-500" /> {copy("Open reports")}
                   </span>
                   <span>{formatNumber(c?.openReports ?? 0)}</span>
                 </li>
                 <li className="flex items-center justify-between">
                   <span className="inline-flex items-center gap-1.5">
-                    <Target className="h-3.5 w-3.5 text-slate-500" /> Tekshirilmagan ma&apos;lumot
+                    <Target className="h-3.5 w-3.5 text-slate-500" /> {copy("Unverified records")}
                   </span>
                   <span>{formatNumber((c?.unverifiedUniversities ?? 0) + (c?.unverifiedScholarships ?? 0))}</span>
                 </li>
@@ -809,7 +821,7 @@ export function AnalyticsDashboard({ adminProfileId }: AnalyticsDashboardProps) 
 
       {/* ------------------------------------------------------- Recent activity */}
       <div className="grid gap-4 lg:grid-cols-2">
-        <Panel title="So'nggi ro'yxatdan o'tganlar" subtitle="Eng yangi foydalanuvchilar" action={<UserPlus className="h-4 w-4 text-slate-300" />}>
+        <Panel title={copy("Recent signups")} subtitle={copy("Most recent users")} action={<UserPlus className="h-4 w-4 text-slate-300" />}>
           {data?.recentSignups.length ? (
             <ul className="divide-y divide-slate-100">
               {data.recentSignups.map((s) => (
@@ -826,17 +838,17 @@ export function AnalyticsDashboard({ adminProfileId }: AnalyticsDashboardProps) 
                   </div>
                   <div className="shrink-0 text-right">
                     <p className="text-sm font-bold uppercase text-slate-500">{s.locale}</p>
-                    <p className="text-sm font-semibold text-slate-500">{timeAgo(s.createdAt)}</p>
+                    <p className="text-sm font-semibold text-slate-500">{timeAgo(s.createdAt, locale)}</p>
                   </div>
                 </li>
               ))}
             </ul>
           ) : (
-            <ChartEmpty label="Hozircha foydalanuvchi yo'q" />
+            <ChartEmpty label={copy("No users yet")} />
           )}
         </Panel>
 
-        <Panel title="So'nggi tashriflar" subtitle="Real vaqtdagi harakat (anonim)" action={<MousePointerClick className="h-4 w-4 text-slate-300" />}>
+        <Panel title={copy("Recent visits")} subtitle={copy("Recent activity by visitor ID")} action={<MousePointerClick className="h-4 w-4 text-slate-300" />}>
           {data?.recentVisits.length ? (
             <ul className="divide-y divide-slate-100">
               {data.recentVisits.map((v) => (
@@ -846,32 +858,32 @@ export function AnalyticsDashboard({ adminProfileId }: AnalyticsDashboardProps) 
                   </div>
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-sm font-bold text-slate-800">
-                      {v.screen ? screenLabel(v.screen) : v.path}
-                      {v.profileId ? <span className="ml-1 text-xs font-bold text-emerald-600">· profil #{v.profileId}</span> : null}
+                      {v.screen ? copy(screenLabel(v.screen)) : v.path}
+                      {v.profileId ? <span className="ml-1 text-xs font-bold text-emerald-600">{copy("· Profile #")}{v.profileId}</span> : null}
                     </p>
                     <p className="truncate text-sm text-slate-500">
                       {v.path} · {v.referrer === "direct" ? copy("direct") : v.referrer ?? "—"} · <span className="font-mono">{v.visitorId}</span>
                     </p>
                   </div>
-                  <span className="shrink-0 text-xs font-semibold text-slate-500">{timeAgo(v.createdAt)}</span>
+                  <span className="shrink-0 text-xs font-semibold text-slate-500">{timeAgo(v.createdAt, locale)}</span>
                 </li>
               ))}
             </ul>
           ) : (
-            <ChartEmpty label="Tashriflar hali qayd etilmagan — saytga kirib ko'ring" />
+            <ChartEmpty label={copy("No visits yet. Open the site to record a visit.")} />
           )}
         </Panel>
       </div>
 
       {/* ------------------------------------------------------------ Funnel row */}
-      <Panel title={copy("Funnel — tashrifdan foydalanuvchigacha")} subtitle={`${days} kunlik kesim`}>
+      <Panel title={copy("From visitors to accounts")} subtitle={copy("Across {a} days", { a: days })}>
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
           {[
-            { label: copy("Tashriflar (views)"), value: t?.views ?? 0, icon: <Eye className="h-4 w-4" />, tone: "text-sky-600 bg-sky-50" },
-            { label: "Noyob odam", value: t?.visitors ?? 0, icon: <Users className="h-4 w-4" />, tone: "text-indigo-600 bg-indigo-50" },
-            { label: copy("Onboarding boshlagan"), value: u?.onboardingStarted ?? 0, icon: <Sparkles className="h-4 w-4" />, tone: "text-violet-600 bg-violet-50" },
-            { label: "Ro'yxatdan o'tgan", value: u?.newInWindow ?? 0, icon: <UserPlus className="h-4 w-4" />, tone: "text-emerald-600 bg-emerald-50" },
-            { label: "Premium / to'lagan", value: (u?.premium ?? 0) + (r?.paidInWindow ?? 0), icon: <Crown className="h-4 w-4" />, tone: "text-amber-600 bg-amber-50" },
+            { label: copy("Page views"), value: t?.views ?? 0, icon: <Eye className="h-4 w-4" />, tone: "text-sky-600 bg-sky-50" },
+            { label: copy("Unique visitors"), value: t?.visitors ?? 0, icon: <Users className="h-4 w-4" />, tone: "text-indigo-600 bg-indigo-50" },
+            { label: copy("Started profile setup"), value: u?.onboardingStarted ?? 0, icon: <Sparkles className="h-4 w-4" />, tone: "text-violet-600 bg-violet-50" },
+            { label: copy("Registered users"), value: u?.newInWindow ?? 0, icon: <UserPlus className="h-4 w-4" />, tone: "text-emerald-600 bg-emerald-50" },
+            { label: copy("Premium or paid"), value: (u?.premium ?? 0) + (r?.paidInWindow ?? 0), icon: <Crown className="h-4 w-4" />, tone: "text-amber-600 bg-amber-50" },
           ].map((step, idx, arr) => (
             <div key={step.label} className="rounded-surface border border-slate-200 bg-slate-50/60 p-3">
               <div className={`mb-2 flex h-7 w-7 items-center justify-center rounded-control ${step.tone}`}>{step.icon}</div>
@@ -880,7 +892,7 @@ export function AnalyticsDashboard({ adminProfileId }: AnalyticsDashboardProps) 
               <p className="mt-1 text-sm font-semibold text-slate-500">
                 {idx === 0
                   ? "100%"
-                  : `${arr[0].value ? Math.round((step.value / arr[0].value) * 100) : 0}% konversiya`}
+                  : copy("Conversion · {a}%", { a: arr[0].value ? Math.round((step.value / arr[0].value) * 100) : 0 })}
               </p>
             </div>
           ))}
@@ -890,28 +902,28 @@ export function AnalyticsDashboard({ adminProfileId }: AnalyticsDashboardProps) 
       {/* ---------------------------------------------------------- Icon legend */}
       <div className="flex flex-wrap items-center gap-x-4 gap-y-1 px-1 text-xs font-semibold text-slate-500">
         <span className="inline-flex items-center gap-1">
-          <Building2 className="h-3 w-3" /> Universitetlar: {formatNumber(c?.universities ?? 0)}
+          <Building2 className="h-3 w-3" /> {copy("Universities")} {formatNumber(c?.universities ?? 0)}
         </span>
         <span className="inline-flex items-center gap-1">
-          <Award className="h-3 w-3" /> Grantlar: {formatNumber(c?.scholarships ?? 0)}
+          <Award className="h-3 w-3" /> {copy("Scholarships")} {formatNumber(c?.scholarships ?? 0)}
         </span>
         <span className="inline-flex items-center gap-1">
-          <Video className="h-3 w-3" /> Kurslar: {formatNumber(c?.courses ?? 0)}
+          <Video className="h-3 w-3" /> {copy("Courses")} {formatNumber(c?.courses ?? 0)}
         </span>
         <span className="inline-flex items-center gap-1">
-          <GraduationCap className="h-3 w-3" /> Darslar: {formatNumber(c?.lessons ?? 0)}
+          <GraduationCap className="h-3 w-3" /> {copy("Lessons")} {formatNumber(c?.lessons ?? 0)}
         </span>
         <span className="inline-flex items-center gap-1">
-          <MessageSquare className="h-3 w-3" /> Forum: {formatNumber(c?.forumThreads ?? 0)}
+          <MessageSquare className="h-3 w-3" /> {copy("Forum")} {formatNumber(c?.forumThreads ?? 0)}
         </span>
         <span className="inline-flex items-center gap-1">
-          <Headset className="h-3 w-3" /> Konsalting: {formatNumber(c?.consultingRequests ?? 0)}
+          <Headset className="h-3 w-3" /> {copy("Consultations")} {formatNumber(c?.consultingRequests ?? 0)}
         </span>
         <span className="inline-flex items-center gap-1">
-          <Bot className="h-3 w-3" /> AI: {formatNumber(e?.aiRequests ?? 0)}
+          <Bot className="h-3 w-3" /> {copy("AI")} {formatNumber(e?.aiRequests ?? 0)}
         </span>
         <span className="inline-flex items-center gap-1">
-          <TrendingUp className="h-3 w-3" /> {copy("Jami views:")} {formatNumber(t?.totalViewsAllTime ?? 0)}
+          <TrendingUp className="h-3 w-3" /> {copy("Total views")} {formatNumber(t?.totalViewsAllTime ?? 0)}
         </span>
       </div>
     </div>

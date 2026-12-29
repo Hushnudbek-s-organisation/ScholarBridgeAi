@@ -43,9 +43,9 @@ export function Display({ owner }: { owner: number }) {
             value={p.accent}
             onChange={(e) => change({ accent: e.target.value })}
           >
-            <option value="indigo">Indigo</option>
-            <option value="blue">Blue</option>
-            <option value="teal">Teal</option>
+            <option value="indigo">{t("Binafsha-ko‘k","Indigo","Индиго")}</option>
+            <option value="blue">{t("Ko‘k","Blue","Синий")}</option>
+            <option value="teal">{t("Ko‘kimtir yashil","Teal","Бирюзовый")}</option>
           </select>
         </label>
         <label>

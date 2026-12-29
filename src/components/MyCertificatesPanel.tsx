@@ -1,5 +1,6 @@
 "use client";
 
+import { displayDate } from "@/i18n/displayDate";
 import React, { useCallback, useEffect, useState } from "react";
 import { useTranslations, useLocale } from "next-intl";
 import { Award, CheckCircle2, Copy, Loader2, Lock, Printer } from "lucide-react";
@@ -35,7 +36,7 @@ export function MyCertificatesPanel({ activeProfile }: { activeProfile: StudentP
   const ready = loadedFor === activeProfile?.id;
 
   const fmt = useCallback(
-    (iso: string) => new Intl.DateTimeFormat(locale, { dateStyle: "medium" }).format(new Date(iso)),
+    (iso: string) => displayDate(locale, { dateStyle: "medium" }).format(new Date(iso)),
     [locale]
   );
 

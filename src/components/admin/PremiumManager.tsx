@@ -1,5 +1,7 @@
 "use client";
 
+import { useLocale } from "next-intl";
+import { displayDate } from "@/i18n/displayDate";
 import { useAdminText } from "@/i18n/useAdminText";
 
 import React, { useCallback, useEffect, useState } from "react";
@@ -43,6 +45,7 @@ const inputCls =
   "w-full rounded-surface border border-slate-200 bg-white px-3 py-2 text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-amber-500";
 
 export function PremiumManager({ adminProfileId }: PremiumManagerProps) {
+  const locale = useLocale();
   const copy = useAdminText();
   const [profiles, setProfiles] = useState<AdminProfileRow[]>([]);
   const [email, setEmail] = useState("");
@@ -86,9 +89,10 @@ export function PremiumManager({ adminProfileId }: PremiumManagerProps) {
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Failed to grant premium");
       setSuccess(
-        `Premium gifted to ${data.profile?.name || data.profile?.email || "student"} until ${new Date(
-          data.subscription.currentPeriodEnd
-        ).toLocaleDateString()}.`
+        copy("Premium gifted to {name} until {date}.", {
+          name: data.profile?.name || data.profile?.email || copy("Student"),
+          date: displayDate(locale).format(new Date(data.subscription.currentPeriodEnd)),
+        })
       );
       setEmail("");
       await fetchProfiles();
@@ -126,9 +130,10 @@ export function PremiumManager({ adminProfileId }: PremiumManagerProps) {
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Failed to grant premium");
       setSuccess(
-        `Premium gifted to ${data.profile?.name || data.profile?.email || "student"} until ${new Date(
-          data.subscription.currentPeriodEnd
-        ).toLocaleDateString()}.`
+        copy("Premium gifted to {name} until {date}.", {
+          name: data.profile?.name || data.profile?.email || copy("Student"),
+          date: displayDate(locale).format(new Date(data.subscription.currentPeriodEnd)),
+        })
       );
       await fetchProfiles();
     } catch (err: any) {
@@ -281,7 +286,7 @@ export function PremiumManager({ adminProfileId }: PremiumManagerProps) {
                     )}
                     {p.isAdmin && (
                       <span className="inline-flex items-center gap-1 rounded-full bg-slate-900 px-2 py-0.5 text-xs font-bold text-white">
-                        <ShieldCheck className="h-3 w-3" /> Admin
+                        <ShieldCheck className="h-3 w-3" /> {copy("Administrator")}
                       </span>
                     )}
                   </div>
@@ -289,7 +294,7 @@ export function PremiumManager({ adminProfileId }: PremiumManagerProps) {
                     {p.email}
                     {p.isPremium && p.premiumUntil && (
                       <span className="text-amber-600">
-                        {" "}{copy("· until")} {new Date(p.premiumUntil).toLocaleDateString()}
+                        {" "}{copy("· until")} {displayDate(locale).format(new Date(p.premiumUntil))}
                       </span>
                     )}
                   </div>
@@ -307,10 +312,10 @@ export function PremiumManager({ adminProfileId }: PremiumManagerProps) {
                     <span>
                       {copy("Invited:")} <span className="font-bold text-slate-600">{p.referredCount ?? 0}</span>
                       {" "}
-                      (rewarded {p.referredRewardedCount ?? 0})
+                      ({copy("rewarded {count}", { count: p.referredRewardedCount ?? 0 })})
                     </span>
                     {p.referredBy != null && (
-                      <span className="text-slate-500">referred by #{p.referredBy}</span>
+                      <span className="text-slate-500">{copy("Invited by #{id}", { id: p.referredBy })}</span>
                     )}
                   </div>
                 </div>

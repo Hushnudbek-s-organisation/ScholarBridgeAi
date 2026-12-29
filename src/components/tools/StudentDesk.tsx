@@ -1,4 +1,5 @@
 "use client";
+import { displayDate } from "@/i18n/displayDate";
 import { useState } from "react";
 import dynamic from "next/dynamic";
 import { useLocale } from "next-intl";
@@ -81,7 +82,7 @@ export default function StudentDesk({
   steps.push(["tasks/deadlines", plan[2]], ["applications/tracker",plan[3]]);
   const dates = milestoneDates(new Date(),deadline,steps.length);
   const roadmap = steps.map(([,label],i) =>
-    (dates[i] ? dates[i].toLocaleDateString(lang,{day:"numeric",month:"short",year:"numeric"}) + " · " : "") + label);
+    (dates[i] ? displayDate(lang).format(dates[i]) + " · " : "") + label);
   const safety = flags(text);
   const tasks = [
     t(

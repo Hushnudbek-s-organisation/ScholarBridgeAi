@@ -1,7 +1,8 @@
 "use client";
 
+import { displayDate } from "@/i18n/displayDate";
 import React from "react";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import { ShieldCheck, Trash2, CheckCircle2, XCircle } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 
@@ -26,6 +27,7 @@ interface ForumModerationPanelProps {
 
 export function ForumModerationPanel({ reports, onResolve, onDismiss, onDeleteTarget }: ForumModerationPanelProps) {
   const t = useTranslations("forum");
+  const locale = useLocale();
 
   if (reports.length === 0) {
     return (
@@ -56,7 +58,7 @@ export function ForumModerationPanel({ reports, onResolve, onDismiss, onDeleteTa
             </span>
           </div>
           <p className="text-sm text-slate-700">{`\u201C${report.reason}\u201D`}</p>
-          <p className="text-sm text-slate-500">{new Date(report.createdAt).toLocaleString()}</p>
+          <p className="text-sm text-slate-500">{displayDate(locale, { dateStyle: "medium", timeStyle: "short" }).format(new Date(report.createdAt))}</p>
           <div className="flex gap-2 pt-1">
             <Button variant="unstyled"
               onClick={() => onDeleteTarget(report.targetType, report.targetId)}

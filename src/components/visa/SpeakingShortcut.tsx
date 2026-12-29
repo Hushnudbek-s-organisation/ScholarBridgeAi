@@ -20,7 +20,7 @@ export function SpeakingShortcut({ onOpen }: { onOpen: () => void }) {
   const [title, description, open] = copy[locale === "ru" || locale === "en" ? locale : "uz"];
   return (
     <Button variant="unstyled" className="sb-speech-card" onClick={onOpen} data-testid="speaking-shortcut">
-      <span className="sb-speech-label"><Mic size={22} aria-hidden />Speaking</span>
+      <span className="sb-speech-label"><Mic size={22} aria-hidden />{locale === "uz" ? "Suhbat" : locale === "ru" ? "Устная речь" : "Speaking"}</span>
       <span className="sb-speech-art" aria-hidden><Wave /><span className="sb-speech-photo" /><Wave /></span>
       <span className="sb-speech-copy"><strong>{title}</strong><span>{description}</span></span>
       <span className="sb-speech-open">{open}<ArrowRight size={17} aria-hidden /></span>

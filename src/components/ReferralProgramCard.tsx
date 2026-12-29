@@ -1,5 +1,6 @@
 "use client";
 
+import { displayDate } from "@/i18n/displayDate";
 import React, { useEffect, useState } from "react";
 import {
   Gift,
@@ -10,7 +11,7 @@ import {
   Users,
   Loader2,
 } from "lucide-react";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import { StudentProfile } from "./Navbar";
 import { absolutizeLink } from "@/lib/clientUrl";
 import { Button } from "@/components/ui/Button";
@@ -56,6 +57,7 @@ interface ReferralStatus {
 
 export function ReferralProgramCard({ activeProfile, shareCardLink }: ReferralProgramCardProps) {
   const t = useTranslations("rewards");
+  const locale = useLocale();
   const [status, setStatus] = useState<ReferralStatus | null>(null);
   const [loading, setLoading] = useState(true);
   const [copied, setCopied] = useState(false);
@@ -139,7 +141,7 @@ export function ReferralProgramCard({ activeProfile, shareCardLink }: ReferralPr
           <div className="flex items-center gap-2 rounded-surface border border-amber-300 bg-amber-50 px-4 py-3">
             <Crown className="h-4 w-4 text-amber-500 shrink-0" />
             <p className="text-sm font-bold text-amber-700">
-              {t("refPremiumActive", { date: new Date(status.premiumUntil).toLocaleDateString() })}
+              {t("refPremiumActive", { date: displayDate(locale).format(new Date(status.premiumUntil)) })}
             </p>
           </div>
         ) : (
