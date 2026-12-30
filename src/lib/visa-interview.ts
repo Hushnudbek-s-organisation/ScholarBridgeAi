@@ -739,7 +739,7 @@ export function buildAnalysisPrompt(country: VisaCountry, uiLanguage: string): s
     "Assess how clearly the applicant explained their choice of course, what they know about costs and resources and how they described future plans. An unknown detail is not a contradiction. Identify conflicting statements only if you can quote both. Do not infer dishonesty, accent, pace, voice quality or emotions from text. Allow for transcription errors.",
     "Give four practice indicators from 0 to 100. confidence measures directness and clarity, persuasiveness measures how well reasons are supported, language_level measures comprehensibility and word choice, preparation_signal measures concrete examples and coherence. Base them only on observed answers. This is coaching, NOT an approval prediction. No legal advice or forecasts of approval or refusal.",
     "Write recommendations in " + language + ". Give up to four short lines. Quote a few non-sensitive words from a real reply, explain their effect and name one missing detail to practise. Show a short phrase in " + country.language + " with its meaning for clarifying a plan. Finish with a question to retry. When evidence is thin, say what cannot be assessed. Never fabricate facts, financial amounts or a polished script.",
-    'Return only a JSON object with this shape: {"confidence":0,"persuasiveness":0,"language_level":0,"preparation_signal":0,"recommendations":"short lines"}',
+    'JSON ONLY. Return one object matching this schema. Do not include markdown, a preamble, or additional keys. {"confidence":0,"persuasiveness":0,"language_level":0,"preparation_signal":0,"recommendations":"short lines"}',
   ].join("\n");
 }
 
