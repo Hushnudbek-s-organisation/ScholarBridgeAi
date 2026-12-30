@@ -5,11 +5,9 @@ import { LOCALE_COOKIE } from "../src/i18n/config";
 test("the current section follows scrolling in the menu without a duplicate header panel", async ({ page }) => {
   await page.setViewportSize({ width: 1366, height: 768 });
   await page.goto("/");
-  await expect(page.locator(".altimeter-tick").first()).toBeAttached();
-  const orbit = page.locator("#sceneLayer0");
-  await expect(orbit).toHaveCSS("background-image", /bg0[^/]*\.webp/);
-  await expect(page.locator(".nav-center-pill, .scene-pills, [data-scene]")).toHaveCount(0);
-  await expect(page.locator(".nav-bar > *")).toHaveCount(2);
+  await expect(page.locator(".sb-flight-landing")).toHaveAttribute("data-ready", "");
+  await expect(page.locator(".nav-bar")).toHaveCount(1);
+  await expect(page.locator(".nav-shell")).toHaveCount(1);
   const menu = page.locator("#flight-page-sections");
   for (const id of ["calculator", "steps", "workspace", "start", "hero"]) {
     await page.locator("[data-flight-menu]").click();
@@ -18,8 +16,8 @@ test("the current section follows scrolling in the menu without a duplicate head
     await expect(menu.locator('a[aria-current="location"]')).toHaveAttribute("href", "#" + id);
   }
   await page.locator("#steps").evaluate(el => el.scrollIntoView());
-  await expect(menu.locator("a.is-active")).toHaveAttribute("href", "#steps");
-  await expect(page.locator(".bento-card").first()).toHaveClass(/flight-arrive/);
+  await expect(menu.locator('a[aria-current="location"]')).toHaveAttribute("href", "#steps");
+  await expect(page.locator(".directory-grid")).toHaveClass(/flight-arrive/);
 });
 
 test("landing language, title size and header fit before and after hydration", async ({ page, baseURL }) => {
@@ -30,7 +28,7 @@ test("landing language, title size and header fit before and after hydration", a
     const html = await response!.text();
     expect(html).not.toMatch(/nav-center-pill|data-scene=/);
     expect(html).toContain(`data-lang="${lang}" aria-pressed="true"`);
-    await expect(page.locator(".altimeter-tick").first()).toBeAttached();
+    await expect(page.locator(".sb-flight-landing")).toHaveAttribute("data-ready", "");
     await expect(page.locator('[data-lang].is-active')).toHaveCount(3);
     await page.evaluate(() => document.fonts.ready);
     for (const width of [320, 390, 640, 820, 1280, 1440]) {
@@ -38,54 +36,49 @@ test("landing language, title size and header fit before and after hydration", a
       await expect(page.locator("#navStartBtn")).toBeInViewport({ ratio: 1 });
       const startLabel = page.locator("#navStartBtn [data-i18n]");
       expect(await startLabel.evaluate(el => el.clientHeight / parseFloat(getComputedStyle(el).lineHeight))).toBeLessThan(1.1);
-      for (const link of await page.locator(".hero-map a,.hero-actions a[href='#calculator']").all()) {
+      for (const link of await page.locator(".hero-actions > *, .campus-submit").all()) {
         await expect(link).toBeInViewport({ ratio: 1 });
       }
       const overflow = await page.evaluate(() => document.documentElement.scrollWidth > innerWidth);
       expect(overflow, lang + " at " + width).toBe(false);
-      const heights = await page.locator("#heroRotatingWord").evaluate((word, texts) => {
-        const initial = word.textContent;
-        const values = texts.map(text => {
-          word.textContent = text;
-          return word.closest("h1")!.getBoundingClientRect().height;
-        });
-        word.textContent = initial;
-        return values;
-      }, copy[lang].rot_words);
-      expect(Math.max(...heights) - Math.min(...heights), lang + " " + width).toBeLessThan(1);
+      const title = page.locator("#path-title");
+      await expect(title).toContainText(copy[lang].s1_h1_suffix);
+      expect(await title.evaluate(el => el.scrollWidth - el.clientWidth), lang + " " + width).toBeLessThan(3);
+      await expect(page.locator(".campus-link:visible")).toHaveCount(1);
     }
   }
 });
 
-test("only the moving desktop rows need copies, and changing modes preserves keyboard focus", async ({ page }) => {
-  await page.emulateMedia({ reducedMotion: "no-preference" });
+test("the campus deck wraps, keeps one active link and preserves focus across breakpoints", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/");
-  const originals = page.locator("#workspace .ui-window-card:not([aria-hidden]) .window-action");
-  const copies = page.locator('#workspace .ui-window-card[aria-hidden="true"] .window-action');
-  await expect(originals).toHaveCount(6);
-  await expect(copies).toHaveCount(0);
-  await originals.first().focus();
-  await page.setViewportSize({ width: 1366, height: 900 });
-  await expect(copies).toHaveCount(6);
-  expect(await copies.evaluateAll(buttons => buttons.every(button => button.tabIndex === -1))).toBeTruthy();
-  await expect(originals.first()).toBeFocused();
-  await page.emulateMedia({ reducedMotion: "reduce" });
-  await expect(copies).toHaveCount(0);
-  await expect(originals.first()).toBeFocused();
-  await page.emulateMedia({ reducedMotion: "no-preference" });
-  await expect(copies).toHaveCount(6);
-  await page.setViewportSize({ width: 390, height: 844 });
-  await expect(copies).toHaveCount(0);
-  await expect(originals).toHaveCount(6);
-  await expect(originals.first()).toBeFocused();
+  await expect(page.locator(".sb-flight-landing")).toHaveAttribute("data-ready", "");
+  const radios = page.locator(".deck-dots input");
+  await page.locator('[data-turn="-1"]').click();
+  await expect(radios.last()).toBeChecked();
+  await expect(page.locator(".campus-link:visible")).toHaveAttribute("href", "/universities/3");
+  await radios.last().press("ArrowRight");
+  await expect(radios.first()).toBeChecked();
+  await page.locator('[data-turn="1"]').click();
+  await expect(radios.nth(1)).toBeChecked();
+  const link = page.locator("#visit-mit a");
+  await link.focus();
+  for (const width of [1366, 390]) {
+    await page.setViewportSize({ width, height: 900 });
+    for (const reducedMotion of ["reduce", "no-preference"] as const) {
+      await page.emulateMedia({ reducedMotion });
+      await expect(page.locator(".campus-link:visible")).toHaveCount(1);
+      await expect(link).toBeFocused();
+      await expect(radios.nth(1)).toBeChecked();
+    }
+  }
 });
 
-test("the landing motion switch stops looping previews without changing calculator inputs", async ({ page }) => {
+test("pausing landing motion stops the effects and preserves calculator inputs", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "no-preference" });
   await page.setViewportSize({ width: 1366, height: 800 });
   await page.goto("/");
-  await expect(page.locator(".altimeter-tick").first()).toBeAttached();
+  await expect(page.locator(".sb-flight-landing")).toHaveAttribute("data-ready", "");
   await page.locator('.hero-actions a[href="#calculator"]').click();
   await expect(page.locator("#calculatorTitle")).toBeInViewport({ ratio: 1 });
   await page.locator("[data-preset=jasur]").click();
@@ -94,19 +87,19 @@ test("the landing motion switch stops looping previews without changing calculat
   await expect(motion).toHaveAccessibleName(copy.en.pause_motion);
   await motion.click();
   await expect(motion).toHaveAccessibleName(copy.en.play_motion);
-  await expect(page.locator("#marqueeRowTop")).toHaveCSS("animation-name", "none");
-  await expect(page.locator(".ui-window-card")).toHaveCount(6);
+  await expect(page.locator("#visit-toronto")).toHaveCSS("animation-name", "none");
+  await expect(page.locator(".sky-field svg")).toHaveAttribute("style", /0px, 0px, 0px/);
   await motion.click();
-  await expect(page.locator(".ui-window-card")).toHaveCount(12);
+  await expect(page.locator("#visit-toronto")).toHaveCSS("animation-name", "campus-in");
   await expect(page.locator("#budgetSlider")).toHaveValue("0");
   await expect(page.locator("#liveFitScore")).toHaveText("75%");
 });
 
-test("phone theme, sample budget and keyboard access to all six tools", async ({ page }) => {
+test("phone theme, sample budget, interactive tools and keyboard access", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/");
-  await expect(page.locator(".window-action").first()).toBeAttached();
-  const card = page.locator(".calc-card").first();
+  await expect(page.locator(".sb-flight-landing")).toHaveAttribute("data-ready", "");
+  const card = page.locator(".calculator-split");
   const background = await card.evaluate(el => getComputedStyle(el).backgroundColor);
   await page.locator("[data-flight-theme]").click();
   await expect(card).not.toHaveCSS("background-color", background);
@@ -121,16 +114,27 @@ test("phone theme, sample budget and keyboard access to all six tools", async ({
   await expect(page.locator("#flight-page-sections")).toHaveCSS("animation-name", "none");
   await page.locator('#flight-page-sections [href="#workspace"]').click();
   await expect(page.locator("#flight-page-sections")).toBeHidden();
-  await expect(page.locator("#flight-page-sections a.is-active")).toHaveAttribute("href", "#workspace");
-  await expect(page.locator(".bento-card").first()).toHaveCSS("animation-name", "none");
-  const tools = page.locator("#workspace").getByRole("button");
-  await expect(tools).toHaveCount(6);
-  await tools.first().focus();
-  for (let index = 1; index < 6; index++) {
-    await page.keyboard.press("Tab");
-    await expect(tools.nth(index)).toBeFocused();
-    await expect(tools.nth(index)).toBeInViewport({ ratio: 0.9 });
+  await expect(page.locator('#flight-page-sections a[aria-current="location"]')).toHaveAttribute("href", "#workspace");
+  const group = page.locator(".chapter-switch input");
+  const visible = page.locator(".work-demo:visible");
+  await expect(visible).toHaveCSS("animation-name", "none");
+  const task = page.locator(".task-widget input").nth(1);
+  await task.check();
+  await expect(task).toBeChecked();
+  for (let index = 1; index <= 3; index++) {
+    await group.nth(index - 1).press("ArrowRight");
+    await expect(group.nth(index)).toBeChecked();
+    await expect(visible).toHaveCount(1);
+    await expect(visible).toHaveAttribute("id", "chapter-" + (index + 1));
+    const toggle = visible.locator(".pair-switch input");
+    await toggle.first().press("ArrowRight");
+    await expect(toggle.last()).toBeChecked();
+    if (index === 1) await expect(visible.locator("blockquote:visible")).toHaveText(copy.en.edited_line);
+    if (index === 2) await expect(visible.locator("blockquote:visible")).toHaveCount(1);
+    if (index === 3) await expect(visible.getByText("$0", { exact: true })).toBeVisible();
   }
-  await page.keyboard.press("Enter");
+  await group.last().press("ArrowRight");
+  await expect(task).toBeChecked();
+  await visible.locator(".window-action").press("Enter");
   await expect(page.getByRole("heading", { name: "Build your study plan" })).toBeInViewport();
 });

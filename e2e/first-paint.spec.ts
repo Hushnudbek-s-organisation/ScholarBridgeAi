@@ -33,22 +33,26 @@ test("landing hero and primary actions paint even before JavaScript runs", async
     const hero = page.locator("main #hero");
     await expect(hero.getByRole("heading", { level: 1 })).toBeVisible();
     await expect(hero.getByRole("heading", { level: 1 })).toHaveCSS("opacity", "1");
-    await expect(hero.locator("[data-preset=aziza]")).toBeVisible();
+    await expect(page.locator("[data-preset=aziza]")).toBeVisible();
   } finally { await context.close(); }
 });
 
-test("landing guide photos load when a visitor reaches the steps", async ({ page }) => {
+test("the campus deck loads one responsive photo at a time and links to real schools", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/", { waitUntil: "domcontentloaded" });
-  const photos = page.locator("#steps img.bento-card__photo");
+  const photos = page.locator(".campus-view img");
+  const choices = page.locator(".deck-dots input");
   await expect(photos).toHaveCount(4);
-  for (const photo of await photos.all()) {
-    await expect(photo).toHaveAttribute("loading", "lazy");
+  for (const [index, id] of [23, 1, 6, 3].entries()) {
+    const photo = photos.nth(index);
+    await expect(photo).toHaveAttribute("loading", index ? "lazy" : "eager");
+    await choices.nth(index).check();
+    await expect(page.locator(".campus-link:visible")).toHaveCount(1);
+    await expect(page.locator(".campus-link:visible")).toHaveAttribute("href", "/universities/" + id);
+    await expect(photo).toBeVisible();
+    await expect.poll(() => photo.evaluate((i: HTMLImageElement) => i.complete && i.naturalWidth > 0)).toBe(true);
+    expect(await photo.evaluate((i: HTMLImageElement) => i.currentSrc)).toMatch(/-520\.avif$/);
   }
-  const lastPhoto = photos.last();
-  await lastPhoto.scrollIntoViewIfNeeded();
-  await expect(lastPhoto).toHaveAttribute("src", /^\/landing\/flight\/step[1-4]\.webp$/);
-  await expect.poll(() => lastPhoto.evaluate((image: HTMLImageElement) => image.complete && image.naturalWidth > 0)).toBe(true);
 });
 
 test("landing university and scholarship discovery work without signing up", async ({ page }) => {

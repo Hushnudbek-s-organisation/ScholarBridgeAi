@@ -1,38 +1,33 @@
-<svg width="0" height="0" aria-hidden="true" style="position:absolute">
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
   <defs>
-    <linearGradient id="gaugeGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop stop-color="#36c3a1" />
-      <stop offset="100%" stop-color="#208df5" />
-    </linearGradient>
-    <symbol id="match-university" viewBox="0 0 24 24"><path d="m2.5 9 9.5-6 9.5 6v1h-19zm2.5 4v5m4.6-5v5m4.8-5v5m4.6-5v5M2.5 21h19"/><circle cx="12" cy="7" r=".6"/></symbol>
-    <symbol id="match-scholarship" viewBox="0 0 24 24"><circle cx="12" cy="9" r="6.7"/><path d="m7.5 14-2 7.5 6.5-3.2 6.5 3.2-2-7.5M9.5 9.1l1.7 1.7L15 7.2"/></symbol>
+    <linearGradient id="gaugeGrad" x1="0%" y1="0%" x2="100%" y2="100%"><stop stop-color="#51ebc7"/><stop offset="1" stop-color="#7bd5ff"/></linearGradient>
+    <symbol id="match-university" viewBox="0 0 24 24"><path d="m2 9 10-6 10 6zM5 12v6m5-6v6m4-6v6m5-6v6M2 21h20"/></symbol>
+    <symbol id="match-scholarship" viewBox="0 0 24 24"><circle cx="12" cy="9" r="6.5"/><path d="m7 14-2 8 7-3 7 3-2-8m-8-5 2 2 4-4"/></symbol>
+    <symbol id="go" viewBox="0 0 24 24"><path d="M4 12h16m-6-6 6 6-6 6"/></symbol>
+    <symbol id="open-page" viewBox="0 0 24 24"><path d="M5 19 19 5M6 5h13v13"/></symbol>
+    <symbol id="pin" viewBox="0 0 24 24"><path d="M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="2.7"/></symbol>
+    <symbol id="check" viewBox="0 0 24 24"><path d="m5 12 4 4 10-10"/></symbol>
+    <symbol id="voice" viewBox="0 0 24 24"><path d="M3 10v4m4-8v12m5-15v18m5-14v10m4-7v4"/></symbol>
+    <symbol id="pen" viewBox="0 0 24 24"><path d="m4 17-1 4 4-1L21 6l-3-3-14 14Zm10-10 3 3M13 21h8"/></symbol>
+    <symbol id="planner" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4m10-4v4M3 10h18M8 15l3 3 5-5"/></symbol>
+    <symbol id="slider" viewBox="0 0 24 24"><circle cx="8" cy="7" r="3"/><circle cx="16" cy="17" r="3"/><path d="M3 7h2m6 0h10M3 17h10m6 0h2"/></symbol>
   </defs>
 </svg>
-
-<div class="scene-stage" aria-hidden="true">
-  <div class="scene-layer" id="sceneLayer1"></div>
-  <div class="scene-layer" id="sceneLayer2"></div>
-  <div class="scene-layer" id="sceneLayer3"></div>
-</div>
-
-<aside class="altimeter-hud" aria-hidden="true">
-  <span id="altimeterPct">0%</span>
-  <div id="altimeterTicks"></div>
-  <svg id="flightJet" viewBox="0 0 24 24" width="18" height="18" fill="currentColor">
-    <path d="M10.5 3a1.5 1.5 0 0 1 3 0l.6 6 8 5v2l-8-2.5-.6 5 2.5 2v1.4l-4-1-4 1v-1.4l2.5-2-.6-5-8 2.5v-2l8-5z" />
-  </svg>
-</aside>
-
-<!-- Native navigation is available before the interactive picker and wizard load. -->
 <form id="flight-onboarding" action="/" method="get" hidden><input type="hidden" name="start" value="1" /></form>
 <form id="flight-access" action="/login" method="get" hidden></form>
 
 <header class="nav-shell">
+  <div class="read-line" aria-hidden="true"></div>
   <nav class="nav-bar" data-i18n-aria="aria_navigation" aria-label="Primary navigation">
-    <a href="#hero" class="nav-brand">
+    <a href="#hero" class="nav-brand" aria-label="ScholarBridge AI">
       <img id="navLogoImg" src="/landing/flight/logo.webp" width="38" height="38" alt="" />
-      <span>ScholarBridge<span class="brand-ai">AI</span></span>
+      <span>ScholarBridge<span class="brand-ai"> AI</span></span>
     </a>
+    <div class="direct-nav">
+      <a href="/universities" data-i18n="nav_universities"></a>
+      <a href="/scholarships" data-i18n="nav_scholarships"></a>
+      <a href="#workspace" data-i18n="nav_workspace"></a>
+    </div>
     <div class="nav-right-cluster">
       <div class="lang-pill-group" role="group" data-i18n-aria="aria_language" aria-label="Language">
         <button type="button" class="lang-btn" data-lang="uz">UZ</button>
@@ -59,8 +54,8 @@
     </div>
     <button class="flight-sign-in flight-sign-in-mobile" type="submit" form="flight-access" data-flight-sign-in>Sign in</button>
     <a href="#hero" data-i18n="nav_home">Overview</a>
+    <a href="#steps" data-i18n="dest_intro"></a>
     <a href="#calculator" data-i18n="nav_calc">Match calculator</a>
-    <a href="#steps" data-i18n="nav_steps">How it works</a>
     <a href="#workspace" data-i18n="nav_workspace">Student tools</a>
     <a href="#start" data-i18n="nav_start">Get started</a>
     <a href="/universities"><span data-i18n="nav_universities">Universities</span><svg aria-hidden="true" class="flight-icon" viewBox="0 0 24 24"><path d="M5 19 19 5M5.5 5H19v13.5"/></svg></a>
@@ -70,23 +65,45 @@
     </button>
   </nav>
 </header>
-
 <main>
-
-  <section class="hero-section" id="hero">
-    <div class="section-wrap">
-      <div class="hero-header">
-        <div class="hero-copy">
-          <h1 class="hero-h1">
-            <span class="flight-kicker hero-kicker" aria-hidden="true">
-              <svg aria-hidden="true" class="flight-icon" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/><path d="m16.3 7.7-2.8 5.8-5.8 2.8 2.8-5.8z"/></svg>
-              <span data-i18n="s1_eyebrow"></span>
-              <span class="rotating-slot" id="heroRotatingWord">Full scholarships</span>
-            </span>
-            <span data-i18n="s1_h1_prefix"></span>
-            <span class="serif-italic" data-i18n="s1_h1_suffix"></span>
-          </h1>
-          <p class="hero-lead" data-i18n="s1_lead"></p>
+  <section id="hero" aria-labelledby="path-title">
+    <div class="sky-field" aria-hidden="true">
+      <svg viewBox="0 0 1600 770" preserveAspectRatio="none" fill="none">
+        <defs><linearGradient id="silk" x1="0" x2="1"><stop stop-color="#5369ff" stop-opacity=".22"/><stop offset=".12" stop-color="#5369ff" stop-opacity="0"/><stop offset=".31" stop-color="#6966ff" stop-opacity="0"/><stop offset=".45" stop-color="#9d84ff"/><stop offset=".68" stop-color="#48e4fc"/><stop offset="1" stop-color="#957dff" stop-opacity=".2"/></linearGradient></defs>
+        <g stroke="url(#silk)" stroke-width="1.05"><path d="M-80 447C490 938 650 249 1014 457S1510 633 1700 52"/>
+      <path d="M-80 454C490 926 650 262 1014 463S1510 612 1700 61"/>
+      <path d="M-80 461C490 914 650 275 1014 469S1510 591 1700 70"/>
+      <path d="M-80 468C490 902 650 288 1014 475S1510 570 1700 79"/>
+      <path d="M-80 475C490 890 650 301 1014 481S1510 549 1700 88"/>
+      <path d="M-80 482C490 878 650 314 1014 487S1510 528 1700 97"/>
+      <path d="M-80 489C490 866 650 327 1014 493S1510 507 1700 106"/>
+      <path d="M-80 496C490 854 650 340 1014 499S1510 486 1700 115"/>
+      <path d="M-80 503C490 842 650 353 1014 505S1510 465 1700 124"/>
+      <path d="M-80 510C490 830 650 366 1014 511S1510 444 1700 133"/>
+      <path d="M-80 517C490 818 650 379 1014 517S1510 423 1700 142"/>
+      <path d="M-80 524C490 806 650 392 1014 523S1510 402 1700 151"/>
+      <path d="M-80 531C490 794 650 405 1014 529S1510 381 1700 160"/>
+      <path d="M-80 538C490 782 650 418 1014 535S1510 360 1700 169"/>
+      <path d="M-80 545C490 770 650 431 1014 541S1510 339 1700 178"/>
+      <path d="M-80 552C490 758 650 444 1014 547S1510 318 1700 187"/>
+      <path d="M-80 559C490 746 650 457 1014 553S1510 297 1700 196"/>
+      <path d="M-80 566C490 734 650 470 1014 559S1510 276 1700 205"/>
+      <path d="M-80 573C490 722 650 483 1014 565S1510 255 1700 214"/>
+      <path d="M-80 580C490 710 650 496 1014 571S1510 234 1700 223"/>
+      <path d="M-80 587C490 698 650 509 1014 577S1510 213 1700 232"/>
+      <path d="M-80 594C490 686 650 522 1014 583S1510 192 1700 241"/>
+      <path d="M-80 601C490 674 650 535 1014 589S1510 171 1700 250"/>
+      <path d="M-80 608C490 662 650 548 1014 595S1510 150 1700 259"/>
+      <path d="M-80 615C490 650 650 561 1014 601S1510 129 1700 268"/>
+      <path d="M-80 622C490 638 650 574 1014 607S1510 108 1700 277"/>
+      <path d="M-80 629C490 626 650 587 1014 613S1510 87 1700 286"/></g>
+      </svg>
+    </div>
+    <div class="section-wrap hero-grid">
+      <div class="hero-copy">
+        <div class="eyeline"><span class="starlet" aria-hidden="true"></span><span data-i18n="s1_eyebrow"></span></div>
+        <h1 class="hero-h1" id="path-title"><span data-i18n="s1_h1_prefix"></span> <em data-i18n="s1_h1_suffix"></em></h1>
+        <p class="hero-lead" data-i18n="s1_lead"></p>
           <form class="campus-search" role="search" method="get" action="/universities" data-i18n-aria="search_label" aria-label="Search universities">
             <svg class="flight-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="7.5"/><path d="m16 16 5 5"/></svg>
             <input type="search" name="search" maxlength="120" enterkeyhint="search" autocomplete="off" spellcheck="false"
@@ -97,40 +114,106 @@
             </button>
             <div id="campus-choices" role="listbox" data-i18n-aria="search_choices" aria-label="Search results" hidden></div>
           </form>
-          <div class="hero-actions">
-            <button type="submit" form="flight-onboarding" class="flight-button flight-primary" data-flight-start>
-              <span data-i18n="hero_start">Build my plan</span><svg aria-hidden="true" class="flight-icon" viewBox="0 0 24 24"><path d="M4 12h15m-6-6 6 6-6 6"/></svg>
-            </button>
-            <a href="#calculator" class="flight-button flight-secondary">
-              <svg aria-hidden="true" class="flight-icon" viewBox="0 0 24 24"><rect x="4" y="2" width="16" height="20" rx="3"/><path d="M8 6.5h8m-8 4h.1m3.9 0h.1m3.9 0h.1m-8.1 3.7h.1m3.9 0h.1m3.9 0V18m-8 0h.1m3.9 0h.1"/></svg><span data-i18n="hero_demo">Try the calculator</span>
-            </a>
-          </div>
-        </div>
-        <div class="hero-map">
-          <div class="scene-layer is-active" id="sceneLayer0" aria-hidden="true"></div>
-          <svg class="hero-route" aria-hidden="true" viewBox="0 0 960 190" fill="none">
-            <path d="M120 140 C220 34 365 20 470 70 C600 132 730 5 840 85" stroke="currentColor" stroke-linecap="round" stroke-width="1.45" stroke-dasharray="2 7" vector-effect="non-scaling-stroke"/>
-            <g class="route-plane">
-              <path d="m-23 0 46-15-17 39-7-13-14 6 4-11z" fill="#a4dbff"/>
-              <path d="M-23 0 23-15-11 6Zm22 11 24-26L6 24z" fill="#fff"/>
-              <path d="M-15 17-1 11l24-26z" fill="#458fd4"/>
-            </g>
-          </svg>
-          <a class="map-stop map-universities" href="/universities">
-            <svg aria-hidden="true" class="flight-icon" viewBox="0 0 24 24"><path d="m2.5 9 9.5-6 9.5 6v1h-19zm2.5 4v5m4.6-5v5m4.8-5v5m4.6-5v5M2.5 21h19"/><circle cx="12" cy="7" r=".6"/></svg><span data-i18n="nav_universities">Universities</span><svg aria-hidden="true" class="flight-icon" viewBox="0 0 24 24"><path d="M5 19 19 5M5.5 5H19v13.5"/></svg>
-          </a>
-          <a class="map-stop map-scholarships" href="/scholarships">
-            <svg aria-hidden="true" class="flight-icon" viewBox="0 0 24 24"><circle cx="12" cy="9" r="6.7"/><path d="m7.5 14-2 7.5 6.5-3.2 6.5 3.2-2-7.5M9.5 9.1l1.7 1.7L15 7.2"/></svg><span data-i18n="nav_scholarships">Scholarships</span><svg aria-hidden="true" class="flight-icon" viewBox="0 0 24 24"><path d="M5 19 19 5M5.5 5H19v13.5"/></svg>
-          </a>
+        <div class="hero-actions">
+          <button form="flight-onboarding" type="submit" class="hero-plan" data-flight-start><span data-i18n="hero_start"></span><svg class="flight-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#go"/></svg></button>
+          <a href="#calculator"><svg class="flight-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#slider"/></svg><span data-i18n="hero_demo"></span></a>
         </div>
       </div>
-
-      <div class="match-calculator" id="calculator" role="region" aria-labelledby="calculatorTitle" tabindex="-1">
-        <div class="calculator-header">
-          <div>
-            <h2 id="calculatorTitle"><svg aria-hidden="true" class="flight-icon" viewBox="0 0 24 24"><rect x="4" y="2" width="16" height="20" rx="3"/><path d="M8 6.5h8m-8 4h.1m3.9 0h.1m3.9 0h.1m-8.1 3.7h.1m3.9 0h.1m3.9 0V18m-8 0h.1m3.9 0h.1"/></svg><span data-i18n="nav_calc">Match calculator</span></h2>
-            <p data-i18n="calc_lead"></p>
+      <div class="campus-deck" role="region" data-i18n-aria="nav_campuses" aria-label="Campus collection">
+        <div class="deck-shell">
+          <div class="deck-paper" aria-hidden="true"></div>
+          <div class="deck-stack" aria-live="polite">
+            <article class="campus-view view-0" id="visit-toronto">
+              <a href="/universities/23" class="campus-link">
+                <img src="/landing/campuses/toronto-955.avif" srcset="/landing/campuses/toronto-520.avif 520w, /landing/campuses/toronto-955.avif 955w" sizes="(max-width: 760px) 90vw, (max-width: 960px) 48vw, (max-width: 1260px) 57vw, 705px"
+                  loading="eager" fetchpriority="high" decoding="async" width="955" height="593" data-i18n-alt="photo_toronto" alt="University of Toronto" />
+                <div class="campus-meta">
+                  <div><span><svg class="flight-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#pin"/></svg><span data-i18n="location_toronto"></span></span><strong>University of Toronto</strong></div>
+                  <span class="open-university"><svg class="flight-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#open-page"/></svg><span class="sr-only" data-i18n="campus_open"></span></span>
+                </div>
+              </a>
+            </article>
+            <article class="campus-view view-1" id="visit-mit">
+              <a href="/universities/1" class="campus-link">
+                <img src="/landing/campuses/mit-955.avif" srcset="/landing/campuses/mit-520.avif 520w, /landing/campuses/mit-955.avif 955w" sizes="(max-width: 760px) 90vw, (max-width: 960px) 48vw, (max-width: 1260px) 57vw, 705px"
+                  loading="lazy" fetchpriority="low" decoding="async" width="955" height="716" data-i18n-alt="photo_mit" alt="MIT" />
+                <div class="campus-meta">
+                  <div><span><svg class="flight-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#pin"/></svg><span data-i18n="location_mit"></span></span><strong>MIT</strong></div>
+                  <span class="open-university"><svg class="flight-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#open-page"/></svg><span class="sr-only" data-i18n="campus_open"></span></span>
+                </div>
+              </a>
+            </article>
+            <article class="campus-view view-2" id="visit-cambridge">
+              <a href="/universities/6" class="campus-link">
+                <img src="/landing/campuses/cambridge-955.avif" srcset="/landing/campuses/cambridge-520.avif 520w, /landing/campuses/cambridge-955.avif 955w" sizes="(max-width: 760px) 90vw, (max-width: 960px) 48vw, (max-width: 1260px) 57vw, 705px"
+                  loading="lazy" fetchpriority="low" decoding="async" width="955" height="716" data-i18n-alt="photo_cambridge" alt="University of Cambridge" />
+                <div class="campus-meta">
+                  <div><span><svg class="flight-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#pin"/></svg><span data-i18n="location_cambridge"></span></span><strong>University of Cambridge</strong></div>
+                  <span class="open-university"><svg class="flight-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#open-page"/></svg><span class="sr-only" data-i18n="campus_open"></span></span>
+                </div>
+              </a>
+            </article>
+            <article class="campus-view view-3" id="visit-stanford">
+              <a href="/universities/3" class="campus-link">
+                <img src="/landing/campuses/stanford-955.avif" srcset="/landing/campuses/stanford-520.avif 520w, /landing/campuses/stanford-955.avif 955w" sizes="(max-width: 760px) 90vw, (max-width: 960px) 48vw, (max-width: 1260px) 57vw, 705px"
+                  loading="lazy" fetchpriority="low" decoding="async" width="955" height="636" data-i18n-alt="photo_stanford" alt="Stanford University" />
+                <div class="campus-meta">
+                  <div><span><svg class="flight-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#pin"/></svg><span data-i18n="location_stanford"></span></span><strong>Stanford University</strong></div>
+                  <span class="open-university"><svg class="flight-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#open-page"/></svg><span class="sr-only" data-i18n="campus_open"></span></span>
+                </div>
+              </a>
+            </article>
           </div>
+        </div>
+        <div class="deck-controls">
+          <button type="button" data-turn="-1" class="deck-direction" data-i18n-aria="campus_prev" aria-label="Previous" hidden><svg class="flight-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#go"/></svg></button>
+          <div class="deck-dots" role="radiogroup" data-i18n-aria="nav_campuses" aria-label="Choose campus">
+            <label><input type="radio" name="visit" value="0" aria-label="University of Toronto" aria-controls="visit-toronto" checked /><span></span></label>
+            <label><input type="radio" name="visit" value="1" aria-label="MIT" aria-controls="visit-mit" /><span></span></label>
+            <label><input type="radio" name="visit" value="2" aria-label="University of Cambridge" aria-controls="visit-cambridge" /><span></span></label>
+            <label><input type="radio" name="visit" value="3" aria-label="Stanford University" aria-controls="visit-stanford" /><span></span></label>
+          </div>
+          <button type="button" data-turn="1" class="deck-direction" data-i18n-aria="campus_next" aria-label="Next" hidden><svg class="flight-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#go"/></svg></button>
+        </div>
+      </div>
+    </div>
+  </section>
+  <section id="steps" class="route-directory section-wrap" aria-labelledby="route-heading">
+    <div class="section-head reveal">
+      <div><span class="eyeline" data-i18n="dest_intro"></span><h2 id="route-heading" data-i18n="dest_title"></h2></div>
+      <p data-i18n="dest_text"></p>
+    </div>
+    <div class="directory-grid reveal">
+        <article class="route-pass pass-de">
+          <div class="route-name"><span class="flag flag-de" aria-hidden="true"></span><div><strong data-i18n="destination_muc"></strong><span data-i18n="destination_de"></span></div><svg class="route-sketch" aria-hidden="true" viewBox="0 0 120 60" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round"><path d="M2 53H118M8 53V38h10v15m0-10 12-12 12 12v10m-19 0v-9h14v9M44 48V24h12v8l18 6V24h12v29m-42-5v5h30V38M56 32v21m-12-29c0-6 6-6 6-12 0 6 6 6 6 12m18 0c0-6 6-6 6-12 0 6 6 6 6 12M50 12V8m30 4V8M44 30h12m18 0h12M44 41h12m18 0h12M63 53V43h5v10m18-9 12-12 14 12m-22-3v12m18-12v12M96 49v-4h5v4"/><path d="M48 35v2m4-2v2m26-2v2m4-2v2M48 46v3m4-3v3m26-3v3m4-3v3M14 30h17m-6-6h12m49-4h16" /></svg></div>
+          <a href="/universities?search=TUM"><span data-i18n="dest_uni"></span><strong>TUM</strong><svg class="flight-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#open-page"/></svg></a>
+          <a href="/scholarships?search=DAAD"><span data-i18n="dest_award"></span><strong>DAAD</strong><svg class="flight-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#open-page"/></svg></a>
+        </article>
+        <article class="route-pass pass-hu">
+          <div class="route-name"><span class="flag flag-hu" aria-hidden="true"></span><div><strong data-i18n="destination_bud"></strong><span data-i18n="destination_hu"></span></div><svg class="route-sketch" aria-hidden="true" viewBox="0 0 120 60" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round"><path d="M2 53h116M8 52V36h10v16m-10-16 5-12 5 12m0 4 12-8 12 8v12m0-16h36v16M42 36l4-13 5 13m18 0 5-13 4 13m0 4 12-8 12 8v12m0-16h10v16m-10-16 5-12 5 12M51 36V25h18v11m-18-11c0-8 9-8 9-15 0 7 9 7 9 15m-9-15V4m-4 21v6m8-6v6M8 42h34m36 0h34m-72-2h40M4 57h39m8 0h27m7 0h20"/><path d="M13 46v3m9-3v3m6-3v3m6-3v3m12-4v6m7-6v6m7-6v6m7-6v6m7-6v6m12-5v3m6-3v3m6-3v3m9-3v3" /></svg></div>
+          <a href="/universities?search=BME"><span data-i18n="dest_uni"></span><strong>BME</strong><svg class="flight-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#open-page"/></svg></a>
+          <a href="/scholarships?search=Stipendium+Hungaricum"><span data-i18n="dest_award"></span><strong>Stipendium Hungaricum</strong><svg class="flight-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#open-page"/></svg></a>
+        </article>
+        <article class="route-pass pass-kr">
+          <div class="route-name"><span class="flag flag-kr" aria-hidden="true"></span><div><strong data-i18n="destination_dae"></strong><span data-i18n="destination_kr"></span></div><svg class="route-sketch" aria-hidden="true" viewBox="0 0 120 60" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round"><path d="M2 48h116m-111 4h104M8 48Q49 0 90 48M30 48Q71 0 112 48M47 25V16h8V5m2 0v10h8v12M46 16h20l-4 5H49zM53 22v3m5-3v3M10 56h21m9 0h36m9 0h12m-2-37h18M8 25h9m-1-5h18"/><path d="M18 39v9m9-16v16m9-21v21m9-23v23m9-23v23m9-23v23m9-24v24m9-22v22m9-18v18m9-13v13M20 52v4m78-4v4" /></svg></div>
+          <a href="/universities?search=KAIST"><span data-i18n="dest_uni"></span><strong>KAIST</strong><svg class="flight-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#open-page"/></svg></a>
+          <a href="/scholarships?search=GKS"><span data-i18n="dest_award"></span><strong>GKS</strong><svg class="flight-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#open-page"/></svg></a>
+        </article>
+    </div>
+    <div class="catalog-links">
+      <a href="/universities"><svg class="flight-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#match-university"/></svg><span data-i18n="browse_unis"></span><svg class="flight-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#open-page"/></svg></a>
+      <a href="/scholarships"><svg class="flight-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#match-scholarship"/></svg><span data-i18n="browse_awards"></span><svg class="flight-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#open-page"/></svg></a>
+    </div>
+  </section>
+
+  <section id="calculator" class="match-calculator" aria-labelledby="calculatorTitle">
+    <div class="section-wrap">
+      <div class="calculator-header reveal">
+        <div>
+          <span class="eyeline" data-i18n="nav_calc"></span>
+          <h2 id="calculatorTitle" data-i18n="calc_heading"></h2>
+          <p data-i18n="calc_lead"></p>
+        </div>
           <div class="preset-switcher-bar" role="group" data-i18n-aria="aria_presets" aria-label="Sample profiles">
             <button type="button" class="preset-pill is-active" data-preset="aziza" aria-pressed="true">
               <span class="preset-avatar" aria-hidden="true">AS</span>
@@ -222,95 +305,24 @@
             </div>
           </article>
         </div>
-      </div>
-
-      <section class="route-directory" aria-labelledby="route-heading">
-        <h2 class="flight-kicker" id="route-heading">
-          <svg class="flight-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/></svg>
-          <span data-i18n="passport_label"></span>
-        </h2>
-        <div class="route-list">
-          <article class="route-pass pass-de">
-            <div class="route-view">
-              <div>
-                <span class="route-city"><b aria-hidden="true">DE</b><span data-i18n="destination_muc"></span></span>
-                <h3 data-i18n="destination_de"></h3>
-              </div>
-              <svg class="city-etching" aria-hidden="true" width="150" height="88" viewBox="0 0 150 88" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.55">
-                <circle cx="115" cy="35" r="25" fill="currentColor" opacity=".14" stroke="none"/>
-                <path d="M2 68 32 46l14 12 22-19 19 16 19-22 43 35" opacity=".25"/>
-                <path d="M4 72h12V60l8-6 8 6v12h4V43l6-10 6 10v29h5V30h11v42m-12-42h13v-5c0-5-5-6-6.5-11-2 5-6.5 6-6.5 11zm6.5-16V8m-3 3h6M64 42l14-10 14 10M64 52h28m0 20V30h11v42M91 30h13v-5c0-5-5-6-6.5-11-2 5-6.5 6-6.5 11zm6.5-16V8m-3 3h6M109 72V58l10-8 9 8v14h19M14 72h110M59 36v8m38-8v8M73 72v-8a5 5 0 0 1 10 0v8M78 40v5m-9 13v3m18-3v3M42 50v5m-18 7v3m95-6v4M39 81h70m5 0h10"/>
-              </svg>
-            </div>
-            <a href="/universities?search=TUM"><span data-i18n="passport_uni"></span><strong>TUM</strong><svg aria-hidden="true" class="flight-icon" viewBox="0 0 24 24"><path d="M5 19 19 5M5 5h14v14"/></svg></a>
-            <a href="/scholarships?search=DAAD"><span data-i18n="passport_grant"></span><strong>DAAD</strong><svg aria-hidden="true" class="flight-icon" viewBox="0 0 24 24"><path d="M5 19 19 5M5 5h14v14"/></svg></a>
-          </article>
-          <article class="route-pass pass-hu">
-            <div class="route-view">
-              <div>
-                <span class="route-city"><b aria-hidden="true">HU</b><span data-i18n="destination_bud"></span></span>
-                <h3 data-i18n="destination_hu"></h3>
-              </div>
-              <svg class="city-etching" aria-hidden="true" width="150" height="88" viewBox="0 0 150 88" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.55">
-                <circle cx="47" cy="35" r="25" fill="currentColor" opacity=".14" stroke="none"/>
-                <path d="M2 72h144M9 72V50l4-12 4 12v22M17 57l15-7 11 5V39l4-12 4 12v33m-2-19 10-8V33m31 12 10 8V39l4-12 4 12v33m0-16 11-7 15 8m0 15V50l4-12 4 12v22M56 46h38l-5-7c0-14-13-15-14-25-2 10-14 11-14 25zm19-32V6m-3 4h6M60 46v25m30-25v25m-21 0V59l6-7 6 7v12m-59-9h16m73 0h18M28 55v4m91-5v4M12 77h47m8 0h32m8 0h20m-96 5h55m12 0h26"/>
-                <path d="M33 45v-9m88 9v-9M51 33l7-9m34 0 7 9" opacity=".5"/>
-              </svg>
-            </div>
-            <a href="/universities?search=BME"><span data-i18n="passport_uni"></span><strong>BME</strong><svg aria-hidden="true" class="flight-icon" viewBox="0 0 24 24"><path d="M5 19 19 5M5 5h14v14"/></svg></a>
-            <a href="/scholarships?search=Stipendium+Hungaricum"><span data-i18n="passport_grant"></span><strong>Stipendium Hungaricum</strong><svg aria-hidden="true" class="flight-icon" viewBox="0 0 24 24"><path d="M5 19 19 5M5 5h14v14"/></svg></a>
-          </article>
-          <article class="route-pass pass-kr">
-            <div class="route-view">
-              <div>
-                <span class="route-city"><b aria-hidden="true">KR</b><span data-i18n="destination_dae"></span></span>
-                <h3 data-i18n="destination_kr"></h3>
-              </div>
-              <svg class="city-etching" aria-hidden="true" width="150" height="88" viewBox="0 0 150 88" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.55">
-                <circle cx="116" cy="35" r="25" fill="currentColor" opacity=".14" stroke="none"/>
-                <path d="M3 59q16-13 25-13l21-18 25 14 30-20 15 14 29 12" opacity=".3"/>
-                <path d="M3 73h144M30 72l7-32h7l8 32M26 39h30l-4-7H30zm4-7 3-6h17l2 6M41 25V8m-6 21 2 3m10-3-2 3M35 48l8 5-12 14m15-19-6 5 11 14M55 69h91M57 69l46-19 42 19M83 71c4-30 32-30 36 0M80 72c4-41 39-41 42 0M70 64v4m9-8v8m11-13v14m11-17v17m10-15v14m12-9v9m11-4v4M26 81h50m9 0h37"/>
-                <path d="M6 64h14m-9-4v12m49-17v-9h7v8m4 0V41h8v9" opacity=".55"/>
-              </svg>
-            </div>
-            <a href="/universities?search=KAIST"><span data-i18n="passport_uni"></span><strong>KAIST</strong><svg aria-hidden="true" class="flight-icon" viewBox="0 0 24 24"><path d="M5 19 19 5M5 5h14v14"/></svg></a>
-            <a href="/scholarships?search=GKS"><span data-i18n="passport_grant"></span><strong>GKS</strong><svg aria-hidden="true" class="flight-icon" viewBox="0 0 24 24"><path d="M5 19 19 5M5 5h14v14"/></svg></a>
-          </article>
-        </div>
-      </section>
     </div>
   </section>
 
-  <section class="bento-section" id="steps">
-    <div class="section-wrap">
-      <div class="section-title">
-        <div class="flight-kicker">
-          <span data-i18n="s2_eyebrow"></span>
-        </div>
-        <h2 class="section-h2">
-          <span data-i18n="s2_h2_1"></span>
-          <span class="serif-italic" data-i18n="s2_h2_2"></span>
-        </h2>
-        <p data-i18n="s2_sub"></p>
+  <section id="workspace" class="section-wrap workspace-section" aria-labelledby="tool-heading">
+    <div class="section-head reveal">
+      <div><span class="eyeline" data-i18n="nav_workspace"></span><h2 id="tool-heading" data-i18n="tools_title"></h2></div>
+      <div class="workspace-guide">
+        <p data-i18n="tools_sub"></p>
+        <div data-flight-scholly></div>
       </div>
-      <div class="photo-guide">
-        <div class="chapter-switch" role="radiogroup" data-i18n-aria="s2_eyebrow" aria-label="How it works">
-          <label>
-            <input type="radio" name="guide-chapter" value="1" aria-controls="chapter-1" checked />
-            <span aria-hidden="true">01</span><span data-i18n="b1_pill"></span>
-          </label>
-          <label>
-            <input type="radio" name="guide-chapter" value="2" aria-controls="chapter-2" />
-            <span aria-hidden="true">02</span><span data-i18n="b2_pill"></span>
-          </label>
-          <label>
-            <input type="radio" name="guide-chapter" value="3" aria-controls="chapter-3" />
-            <span aria-hidden="true">03</span><span data-i18n="b3_pill"></span>
-          </label>
-          <label>
-            <input type="radio" name="guide-chapter" value="4" aria-controls="chapter-4" />
-            <span aria-hidden="true">04</span><span data-i18n="b4_pill"></span>
-          </label>
+    </div>
+    <div class="tool-studio reveal">
+      <div class="tool-controls">
+        <div class="chapter-switch" role="radiogroup" data-i18n-aria="nav_workspace" aria-label="Student tools">
+          <label><input type="radio" name="guide-chapter" value="1" aria-controls="chapter-1" checked /><span><svg class="flight-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#planner"/></svg><span data-i18n="demo_a"></span></span></label>
+          <label><input type="radio" name="guide-chapter" value="2" aria-controls="chapter-2" /><span><svg class="flight-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#pen"/></svg><span data-i18n="demo_b"></span></span></label>
+          <label><input type="radio" name="guide-chapter" value="3" aria-controls="chapter-3" /><span><svg class="flight-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#voice"/></svg><span data-i18n="demo_c"></span></span></label>
+          <label><input type="radio" name="guide-chapter" value="4" aria-controls="chapter-4" /><span><svg class="flight-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#match-scholarship"/></svg><span data-i18n="demo_d"></span></span></label>
         </div>
         <div class="chapter-arrows" hidden>
           <button type="button" data-move="-1" data-i18n-aria="step_prev" aria-label="Previous step">
@@ -320,269 +332,93 @@
             <svg class="flight-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h15m-6-6 6 6-6 6"/></svg>
           </button>
         </div>
-        <div class="bento-grid-12" aria-live="polite">
-
-          <article class="bento-card" id="chapter-1">
-            <img class="bento-card__photo" id="bentoImg1" src="/landing/flight/step1.webp" decoding="async" loading="lazy" fetchpriority="low" data-i18n-alt="step_alt_1" alt="Step 1 Profile" />
-            <div class="bento-card__scrim"></div>
-            <div class="bento-card__top">
-              <span class="bento-step-num">01</span>
-              <span class="bento-tag-pill" data-i18n="b1_pill"></span>
+      </div>
+      <div class="demo-stack" aria-live="polite">
+          <article id="chapter-1" class="work-demo">
+            <div class="demo-story">
+              <h3 data-i18n="demo_a_title"></h3>
+              <p data-i18n="demo_a_lead"></p>
+              <button type="submit" form="flight-onboarding" class="window-action" data-flight-start><span data-i18n="hero_start"></span><svg class="flight-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#go"/></svg></button>
             </div>
-            <div class="bento-card__bottom">
-              <h3 class="bento-card__title" data-i18n="b1_title"></h3>
-              <p class="bento-card__desc" data-i18n="b1_desc"></p>
-              <div class="bento-mini-pills">
-                <span class="bento-mini-pill">GPA 4.8 / 5.0</span>
-                <span class="bento-mini-pill">IELTS 7.5</span>
-                <span class="bento-mini-pill" data-i18n="b1_p3"></span>
-              </div>
+            <div class="demo-instrument">
+              <div class="demo-title"><svg class="flight-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#planner"/></svg><span data-i18n="sample_label"></span></div>
+              <div class="task-widget"><strong data-i18n="sample_plan"></strong><label><input type="checkbox" checked /><span><svg class="flight-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#check"/></svg></span><span data-i18n="task_a"></span></label><label><input type="checkbox"  /><span><svg class="flight-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#check"/></svg></span><span data-i18n="task_b"></span></label><label><input type="checkbox"  /><span><svg class="flight-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#check"/></svg></span><span data-i18n="task_c"></span></label></div>
             </div>
           </article>
-
-          <article class="bento-card" id="chapter-2">
-            <img class="bento-card__photo" id="bentoImg2" src="/landing/flight/step2.webp" decoding="async" loading="lazy" fetchpriority="low" data-i18n-alt="step_alt_2" alt="Step 2 Universities and Grants" />
-            <div class="bento-card__scrim"></div>
-            <div class="bento-card__top">
-              <span class="bento-step-num">02</span>
-              <span class="bento-tag-pill" data-i18n="b2_pill"></span>
+          <article id="chapter-2" class="work-demo">
+            <div class="demo-story">
+              <h3 data-i18n="demo_b_title"></h3>
+              <p data-i18n="demo_b_lead"></p>
+              <button type="submit" form="flight-onboarding" class="window-action" data-flight-start><span data-i18n="cta_create_profile"></span><svg class="flight-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#go"/></svg></button>
             </div>
-            <div class="bento-card__bottom">
-              <h3 class="bento-card__title" data-i18n="b2_title"></h3>
-              <p class="bento-card__desc" data-i18n="b2_desc"></p>
-              <div class="bento-mini-pills">
-                <span class="bento-mini-pill">TU Munich</span>
-                <span class="bento-mini-pill"  data-i18n="b2_p2"></span>
-              </div>
+            <div class="demo-instrument">
+              <div class="demo-title"><svg class="flight-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#pen"/></svg><span data-i18n="sample_label"></span></div>
+              <div class="pair-panel essay-example"><div class="pair-switch"><label><input type="radio" name="essay-example" value="0" checked /><span data-i18n="draft_tab"></span></label><label><input type="radio" name="essay-example" value="1" /><span data-i18n="edited_tab"></span></label></div><blockquote data-i18n="draft_line"></blockquote><blockquote data-i18n="edited_line"></blockquote></div>
             </div>
           </article>
-
-          <article class="bento-card" id="chapter-3">
-            <img class="bento-card__photo" id="bentoImg3" src="/landing/flight/step3.webp" decoding="async" loading="lazy" fetchpriority="low" data-i18n-alt="step_alt_3" alt="Step 3 SOP and Roadmap" />
-            <div class="bento-card__scrim"></div>
-            <div class="bento-card__top">
-              <span class="bento-step-num">03</span>
-              <span class="bento-tag-pill" data-i18n="b3_pill"></span>
+          <article id="chapter-3" class="work-demo">
+            <div class="demo-story">
+              <h3 data-i18n="demo_c_title"></h3>
+              <p data-i18n="demo_c_lead"></p>
+              <button type="submit" form="flight-onboarding" class="window-action" data-flight-start><span data-i18n="cta_create_profile"></span><svg class="flight-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#go"/></svg></button>
             </div>
-            <div class="bento-card__bottom">
-              <h3 class="bento-card__title" data-i18n="b3_title"></h3>
-              <p class="bento-card__desc" data-i18n="b3_desc"></p>
-              <div class="bento-mini-pills">
-                <span class="bento-mini-pill">SOP · 9.1 / 10</span>
-                <span class="bento-mini-pill"  data-i18n="b3_p2"></span>
-              </div>
+            <div class="demo-instrument">
+              <div class="demo-title"><svg class="flight-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#voice"/></svg><span data-i18n="sample_label"></span></div>
+              <div class="pair-panel interview-example"><div class="pair-switch"><label><input type="radio" name="question-example" value="0" checked /><span data-i18n="visa_tab"></span></label><label><input type="radio" name="question-example" value="1" /><span>IELTS</span></label></div><div class="sound-line" aria-hidden="true"><i style="--scale:0.19;--order:0"></i><i style="--scale:0.16;--order:1"></i><i style="--scale:0.16;--order:2"></i><i style="--scale:0.32;--order:3"></i><i style="--scale:0.31;--order:4"></i><i style="--scale:0.14;--order:5"></i><i style="--scale:0.35;--order:6"></i><i style="--scale:0.58;--order:7"></i><i style="--scale:0.26;--order:8"></i><i style="--scale:0.23;--order:9"></i><i style="--scale:0.74;--order:10"></i><i style="--scale:0.60;--order:11"></i><i style="--scale:0.14;--order:12"></i><i style="--scale:0.59;--order:13"></i><i style="--scale:0.92;--order:14"></i><i style="--scale:0.32;--order:15"></i><i style="--scale:0.27;--order:16"></i><i style="--scale:0.91;--order:17"></i><i style="--scale:0.66;--order:18"></i><i style="--scale:0.14;--order:19"></i><i style="--scale:0.57;--order:20"></i><i style="--scale:0.80;--order:21"></i><i style="--scale:0.27;--order:22"></i><i style="--scale:0.24;--order:23"></i><i style="--scale:0.61;--order:24"></i><i style="--scale:0.41;--order:25"></i><i style="--scale:0.14;--order:26"></i><i style="--scale:0.32;--order:27"></i><i style="--scale:0.36;--order:28"></i></div><blockquote data-i18n="q1"></blockquote><blockquote data-i18n="q2"></blockquote></div>
             </div>
           </article>
-
-          <article class="bento-card" id="chapter-4">
-            <img class="bento-card__photo" id="bentoImg4" src="/landing/flight/step4.webp" decoding="async" loading="lazy" fetchpriority="low" data-i18n-alt="step_alt_4" alt="Step 4 Visa and Departure" />
-            <div class="bento-card__scrim"></div>
-            <div class="bento-card__top">
-              <span class="bento-step-num">04</span>
-              <span class="bento-tag-pill" data-i18n="b4_pill"></span>
+          <article id="chapter-4" class="work-demo">
+            <div class="demo-story">
+              <h3 data-i18n="demo_d_title"></h3>
+              <p data-i18n="demo_d_lead"></p>
+              <a class="window-action" href="/scholarships"><svg class="flight-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#match-scholarship"/></svg><span data-i18n="browse_awards"></span><svg class="flight-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#open-page"/></svg></a>
             </div>
-            <div class="bento-card__bottom">
-              <h3 class="bento-card__title" data-i18n="b4_title"></h3>
-              <p class="bento-card__desc" data-i18n="b4_desc"></p>
-              <div class="bento-mini-pills">
-                <span class="bento-mini-pill"  data-i18n="b4_p1"></span>
-                <span class="bento-mini-pill"  data-i18n="b4_p2"></span>
-                <span class="bento-mini-pill"  data-i18n="b4_p3"></span>
-              </div>
+            <div class="demo-instrument">
+              <div class="demo-title"><svg class="flight-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#match-scholarship"/></svg><span data-i18n="sample_label"></span></div>
+              <div class="pair-panel award-example"><div class="pair-switch"><label><input type="radio" name="award-example" value="0" checked /><span data-i18n="half_sample"></span></label><label><input type="radio" name="award-example" value="1" /><span data-i18n="full_sample"></span></label></div><p><span data-i18n="annual_fee"></span><strong>$8,000</strong></p><div class="award-meter"><i></i></div><p><span data-i18n="you_pay"></span><strong>$4,000</strong><strong>$0</strong></p></div>
             </div>
           </article>
-        </div>
       </div>
     </div>
   </section>
-
-  <section class="workspace-section" id="workspace">
-    <div class="section-wrap">
-      <div class="section-title">
-        <div class="flight-kicker">
-          <span data-i18n="s3_eyebrow"></span>
-        </div>
-        <h2 class="section-h2">
-          <span data-i18n="s3_h2_1"></span>
-          <span class="serif-italic" data-i18n="s3_h2_2"></span>
-        </h2>
-        <p data-i18n="s3_sub"></p>
+  <section id="start" class="invitation">
+    <div class="section-wrap reveal">
+      <div>
+        <h2 data-i18n="s4_h2_1"></h2>
+        <p data-i18n="s4_lead"></p>
       </div>
-    </div>
-    <div class="marquee-rows-stack" data-offscreen>
-      <div class="ui-marquee-row ui-marquee-row--left" id="marqueeRowTop">
-
-        <article class="ui-window-card">
-          <h3>
-            <button type="submit" form="flight-onboarding" class="window-action" data-flight-start>
-              <span data-i18n="tools_dashboard"></span><svg aria-hidden="true" class="flight-icon" viewBox="0 0 24 24"><path d="M5 19 19 5M5.5 5H19v13.5"/></svg>
-            </button>
-          </h3>
-          <div class="window-body preview-dashboard">
-            <div class="preview-completion">
-              <svg aria-hidden="true" viewBox="0 0 84 84" fill="none">
-                <circle cx="42" cy="42" r="35" stroke="var(--line)" stroke-width="7"/>
-                <circle cx="42" cy="42" r="35" stroke="var(--bar)" stroke-width="7" stroke-linecap="round" stroke-dasharray="164.9 220" transform="rotate(-90 42 42)"/>
-              </svg>
-              <strong>75%</strong>
-            </div>
-            <div class="preview-tasks">
-              <span><svg aria-hidden="true" class="flight-icon" viewBox="0 0 24 24"><path d="m4 12 5.5 5.5L20 6.5"/></svg><span data-i18n="b1_pill"></span></span>
-              <span><svg aria-hidden="true" class="flight-icon" viewBox="0 0 24 24"><path d="m4 12 5.5 5.5L20 6.5"/></svg><span data-i18n="b2_pill"></span></span>
-              <span><svg aria-hidden="true" class="flight-icon" viewBox="0 0 24 24"><path d="m4 12 5.5 5.5L20 6.5"/></svg><span data-i18n="b3_pill"></span></span>
-              <span><i aria-hidden="true"></i><span data-i18n="b4_pill"></span></span>
-            </div>
-          </div>
-          <div class="window-foot">
-            <span data-i18n="tools_progress"></span>
-            <span data-i18n="tools_sample"></span>
-          </div>
-        </article>
-
-        <article class="ui-window-card">
-          <h3>
-            <button type="submit" form="flight-onboarding" class="window-action" data-flight-start>
-              <span data-i18n="tools_grants"></span><svg aria-hidden="true" class="flight-icon" viewBox="0 0 24 24"><path d="M5 19 19 5M5.5 5H19v13.5"/></svg>
-            </button>
-          </h3>
-          <div class="window-body preview-grants">
-            <div class="preview-line"><span data-i18n="match_danube"></span><strong data-i18n="tools_award"></strong></div>
-            <div class="preview-line"><span data-i18n="tools_de"></span><strong data-i18n="tools_fee"></strong></div>
-            <div class="preview-line"><span data-i18n="tools_kr"></span><strong data-i18n="tools_flight"></strong></div>
-          </div>
-          <div class="window-foot">
-            <span>Stipendium · DAAD · GKS</span>
-            <span data-i18n="tools_sample"></span>
-          </div>
-        </article>
-
-        <article class="ui-window-card">
-          <h3>
-            <button type="submit" form="flight-onboarding" class="window-action" data-flight-start>
-              <span data-i18n="tools_review"></span><svg aria-hidden="true" class="flight-icon" viewBox="0 0 24 24"><path d="M5 19 19 5M5.5 5H19v13.5"/></svg>
-            </button>
-          </h3>
-          <div class="window-body preview-review">
-            <div class="preview-line"><span data-i18n="tools_evidence"></span><strong>9.4 / 10</strong></div>
-            <div class="preview-meter" aria-hidden="true" style="--score:94%"></div>
-            <div class="preview-line"><span data-i18n="tools_alignment"></span><strong>8.9 / 10</strong></div>
-            <div class="preview-meter" aria-hidden="true" style="--score:89%"></div>
-          </div>
-          <div class="window-foot">
-            <span data-i18n="tools_essay"></span>
-            <strong>9.1 / 10</strong>
-          </div>
-        </article>
-      </div>
-      <div class="ui-marquee-row ui-marquee-row--right" id="marqueeRowBottom">
-
-        <article class="ui-window-card">
-          <h3>
-            <button type="submit" form="flight-onboarding" class="window-action" data-flight-start>
-              <span data-i18n="tools_chat"></span><svg aria-hidden="true" class="flight-icon" viewBox="0 0 24 24"><path d="M5 19 19 5M5.5 5H19v13.5"/></svg>
-            </button>
-          </h3>
-          <div class="window-body preview-chat">
-            <div class="preview-question" data-i18n="tools_ask"></div>
-            <div class="preview-answer"><img loading="lazy" decoding="async" fetchpriority="low" src="/landing/flight/scholly.webp" width="30" height="30" alt=""/><span data-i18n="tools_reply"></span></div>
-          </div>
-          <div class="window-foot">
-            <span data-i18n="tools_sources"></span>
-            <span data-i18n="tools_sample"></span>
-          </div>
-        </article>
-
-        <article class="ui-window-card">
-          <h3>
-            <button type="submit" form="flight-onboarding" class="window-action" data-flight-start>
-              <span data-i18n="tools_plan"></span><svg aria-hidden="true" class="flight-icon" viewBox="0 0 24 24"><path d="M5 19 19 5M5.5 5H19v13.5"/></svg>
-            </button>
-          </h3>
-          <div class="window-body preview-plan">
-            <div class="preview-line is-done"><span data-i18n="tools_documents"></span><strong data-i18n="tools_done"></strong></div>
-            <div class="preview-line"><span data-i18n="tools_deadline"></span><strong data-i18n="b3_p2"></strong></div>
-          </div>
-          <div class="window-foot">
-            <span data-i18n="tools_roadmap"></span>
-            <span data-i18n="tools_sample"></span>
-          </div>
-        </article>
-
-        <article class="ui-window-card">
-          <h3>
-            <button type="submit" form="flight-onboarding" class="window-action" data-flight-start>
-              <span data-i18n="tools_interview"></span><svg aria-hidden="true" class="flight-icon" viewBox="0 0 24 24"><path d="M5 19 19 5M5.5 5H19v13.5"/></svg>
-            </button>
-          </h3>
-          <div class="window-body preview-interview">
-            <span class="preview-label" data-i18n="tools_embassy"></span>
-            <q data-i18n="tools_visa"></q>
-            <div class="preview-answer"><svg aria-hidden="true" class="flight-icon" viewBox="0 0 24 24"><path d="m4 12 5.5 5.5L20 6.5"/></svg><span data-i18n="tools_note"></span></div>
-          </div>
-          <div class="window-foot">
-            <span>F-1 · Schengen</span>
-            <span data-i18n="tools_sample"></span>
-          </div>
-        </article>
-      </div>
-    </div>
-  </section>
-
-  <section class="finale-section" id="start">
-    <div class="section-wrap">
-      <div class="finale-split-grid">
-        <div class="finale-main-card">
-          <div class="flight-kicker" data-i18n="s4_eyebrow"></div>
-          <h2 class="section-h2">
-            <span data-i18n="s4_h2_1"></span>
-            <span class="serif-italic" data-i18n="s4_h2_2"></span>
-          </h2>
-          <p data-i18n="s4_lead"></p>
-          <div class="hero-actions">
-            <button type="submit" form="flight-onboarding" class="flight-button flight-primary" data-flight-start>
-              <span data-i18n="cta_create_profile"></span><svg aria-hidden="true" class="flight-icon" viewBox="0 0 24 24"><path d="M4 12h15m-6-6 6 6-6 6"/></svg>
-            </button>
-            <a href="https://t.me/scholarbridge_uz" target="_blank" rel="noopener" class="flight-button flight-secondary">
-              <svg aria-hidden="true" class="flight-icon" viewBox="0 0 24 24"><path d="m21 3-3.4 17.5-6.5-5-3.2 3 .7-5.5L3 10.6zM8.6 13l7.6-5-5.1 7.5"/></svg>Telegram
-            </a>
-          </div>
-        </div>
-        <div class="finale-lang-card">
-          <div class="scholly-header">
-            <div class="scholly-avatar-orb" data-flight-scholly>
-              <img id="schollyMascotImg" src="/landing/flight/scholly.webp" decoding="async" loading="lazy" fetchpriority="low" width="64" height="64" alt="Scholly AI" />
-            </div>
-            <div>
-              <span class="flight-kicker" data-i18n="s4_lang_tag"></span>
-              <h3 data-i18n="s4_lang_title"></h3>
-            </div>
-          </div>
-          <div class="lang-stack-list" role="group" data-i18n-aria="aria_language" aria-label="Language">
-            <button type="button" class="lang-card-btn" data-lang="uz" lang="uz">
-              <span>UZ</span>O‘zbek tili<svg aria-hidden="true" class="flight-icon" viewBox="0 0 24 24"><path d="m4 12 5.5 5.5L20 6.5"/></svg>
-            </button>
-            <button type="button" class="lang-card-btn" data-lang="en" lang="en">
-              <span>EN</span>English<svg aria-hidden="true" class="flight-icon" viewBox="0 0 24 24"><path d="m4 12 5.5 5.5L20 6.5"/></svg>
-            </button>
-            <button type="button" class="lang-card-btn" data-lang="ru" lang="ru">
-              <span>RU</span>Русский язык<svg aria-hidden="true" class="flight-icon" viewBox="0 0 24 24"><path d="m4 12 5.5 5.5L20 6.5"/></svg>
-            </button>
-          </div>
-        </div>
-      </div>
-
-      <footer class="footer-minimal">
-        <div>© 2026 ScholarBridge AI · <span data-i18n="footer_tagline"></span></div>
-        <div class="footer-links">
-          <a href="#calculator" data-i18n="nav_calc"></a>
-          <a href="#steps" data-i18n="nav_steps"></a>
-          <a href="#workspace" data-i18n="nav_workspace"></a>
-          <a href="/about" data-i18n="about"></a>
-          <a href="/terms" data-i18n="terms"></a>
-          <a href="/privacy" data-i18n="privacy"></a>
-          <a href="https://t.me/scholarbridge_uz" target="_blank" rel="noopener">@scholarbridge_uz</a>
-        </div>
-      </footer>
+      <button type="submit" form="flight-onboarding" class="start-application" data-flight-start><span data-i18n="cta_create_profile"></span><svg class="flight-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#go"/></svg></button>
     </div>
   </section>
 </main>
+<footer class="footer-minimal">
+  <div class="section-wrap">
+    <div class="footer-line">
+      <a class="nav-brand" href="#hero"><img loading="lazy" src="/landing/flight/logo.webp" width="32" height="32" alt="" /> ScholarBridge AI</a>
+      <div class="footer-links">
+        <a href="/about" data-i18n="about"></a>
+        <a href="/terms" data-i18n="terms"></a>
+        <a href="/privacy" data-i18n="privacy"></a>
+        <a href="https://t.me/scholarbridge_uz" target="_blank" rel="noopener noreferrer">@scholarbridge_uz</a>
+      </div>
+    </div>
+    <div class="footer-line">
+      <span>© 2026 ScholarBridge AI</span>
+      <div class="lang-pill-group" role="group" data-i18n-aria="aria_language" aria-label="Language">
+        <button type="button" class="lang-btn" data-lang="uz">O‘zbekcha</button>
+        <button type="button" class="lang-btn" data-lang="en">English</button>
+        <button type="button" class="lang-btn" data-lang="ru">Русский</button>
+      </div>
+    </div>
+    <details class="photo-attribution">
+      <summary data-i18n="campus_photo"></summary>
+      <p data-i18n="campus_changes"></p>
+      <ul>
+          <li><a href="https://commons.wikimedia.org/wiki/File:University_College%2C_University_of_Toronto%2C_Canada.jpg" target="_blank" rel="noopener noreferrer">University of Toronto · BeautifulWaters</a> · <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener noreferrer">CC BY-SA 4.0</a></li>
+          <li><a href="https://commons.wikimedia.org/wiki/File:Great_Dome%2C_MIT_-_IMG_8390.JPG" target="_blank" rel="noopener noreferrer">MIT · Daderot</a> · <span data-i18n="campus_pd"></span></li>
+          <li><a href="https://commons.wikimedia.org/wiki/File:King%27s_College_Chapel%2C_Cambridge_15.JPG" target="_blank" rel="noopener noreferrer">University of Cambridge · Sailko</a> · <a href="https://creativecommons.org/licenses/by-sa/3.0/" target="_blank" rel="noopener noreferrer">CC BY-SA 3.0</a></li>
+          <li><a href="https://commons.wikimedia.org/wiki/File:Stanford_University_from_Hoover_Tower_May_2011_004.jpg" target="_blank" rel="noopener noreferrer">Stanford University · King of Hearts</a> · <a href="https://creativecommons.org/licenses/by-sa/3.0/" target="_blank" rel="noopener noreferrer">CC BY-SA 3.0</a></li>
+      </ul>
+    </details>
+  </div>
+</footer>

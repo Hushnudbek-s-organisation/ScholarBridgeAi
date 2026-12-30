@@ -2,9 +2,8 @@
 
 import { useEffect, useRef, useState, type MouseEvent } from "react";
 import { createPortal, preload } from "react-dom";
-import globe from "../../../public/landing/flight/bg0.webp";
-import { Button } from "@/components/ui/Button";
 import dynamic from "next/dynamic";
+import { Button } from "@/components/ui/Button";
 import { useTranslations } from "next-intl";
 import { isLocale, type Locale } from "@/i18n/config";
 import { useLocaleContext } from "@/i18n/LocaleProvider";
@@ -12,7 +11,8 @@ import { useTheme } from "@/components/ThemeProvider";
 import { useLandingMotion } from "@/components/motion/MotionProvider";
 import "./flight-landing.css";
 
-const SchollyModel = dynamic(() => import("@/components/SchollyModel").then((module) => module.SchollyModel));
+const SchollyModel = dynamic(() => import("@/components/SchollyModel").then(mod => mod.SchollyModel));
+
 type AuthLabels = Record<Locale, { menu: string; signIn: string }>;
 
 export function FlightLanding({ markup, onStart, onSignIn }: {
@@ -20,8 +20,12 @@ export function FlightLanding({ markup, onStart, onSignIn }: {
   onStart: () => void;
   onSignIn: () => void;
 }) {
-  // Only this screen uses the photo. Start it with the HTML, before CSS discovery.
-  preload(globe.src, { as: "image", fetchPriority: "high" });
+  // Match the first image's responsive candidate. Offscreen campuses stay lazy.
+  preload("/landing/campuses/toronto-955.avif", {
+    as: "image", type: "image/avif", fetchPriority: "high",
+    imageSrcSet: "/landing/campuses/toronto-520.avif 520w, /landing/campuses/toronto-955.avif 955w",
+    imageSizes: "(max-width: 760px) 90vw, (max-width: 960px) 48vw, (max-width: 1260px) 57vw, 705px",
+  });
   useLandingMotion();
   const { locale, setLocale } = useLocaleContext();
   const t = useTranslations("landing");
@@ -46,16 +50,18 @@ export function FlightLanding({ markup, onStart, onSignIn }: {
   useEffect(() => {
     const target = root.current?.querySelector("[data-flight-scholly]");
     if (!target) return;
-    const frame = requestAnimationFrame(() => setMascot(target));
-    const show = () => setShowModel(true);
-    const observer = typeof IntersectionObserver === "undefined" ? null : new IntersectionObserver((entries) => {
-      if (entries.some((entry) => entry.isIntersecting)) {
-        show();
+    // Reserve room in the page, but leave the 3D renderer out of the initial load.
+    const observer = typeof IntersectionObserver === "undefined" ? null : new IntersectionObserver(entries => {
+      if (entries.some(entry => entry.isIntersecting)) {
+        setShowModel(true);
         observer?.disconnect();
       }
+    }, { rootMargin: "140px 0px" });
+    const frame = requestAnimationFrame(() => {
+      setMascot(target);
+      if (observer) observer.observe(target);
+      else setShowModel(true);
     });
-    if (observer) observer.observe(target);
-    else show();
     return () => {
       cancelAnimationFrame(frame);
       observer?.disconnect();
@@ -63,7 +69,6 @@ export function FlightLanding({ markup, onStart, onSignIn }: {
     };
   }, []);
   function wave() {
-    setShowModel(true);
     setWaving(true);
     if (waveTimer.current) clearTimeout(waveTimer.current);
     waveTimer.current = setTimeout(() => setWaving(false), 1100);
@@ -157,7 +162,7 @@ export function FlightLanding({ markup, onStart, onSignIn }: {
     }
   }
 
-  // Build-owned markup from the supplied design. Incoming content never enters this HTML.
+  // Markup is generated from our templates and translations on the server.
   return <>
     <div ref={root} className="sb-flight-landing" data-flight-actions={menuOpen}
       onClick={activate} dangerouslySetInnerHTML={html} />

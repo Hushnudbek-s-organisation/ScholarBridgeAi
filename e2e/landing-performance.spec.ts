@@ -13,16 +13,17 @@ test("the first HTML contains localized calculator results without waiting for s
     for (const locale of ["en", "uz", "ru"] as const) {
       await context.addCookies([{ name: LOCALE_COOKIE, value: locale, url: baseURL! }]);
       await page.goto("/");
-      await expect(page.locator("#heroRotatingWord")).toHaveText(copy[locale].rot_words[0]);
+      await expect(page.locator("#path-title em")).toHaveText(copy[locale].s1_h1_suffix);
+      await expect(page.locator("#visit-toronto img")).toHaveAttribute("alt", copy[locale].photo_toronto);
       await expect(page.locator("#liveMatchList .match-row")).toHaveCount(3);
       await expect(page.locator("#liveFitScore")).toHaveText("92%");
       await expect(page.locator("#inlineFitText")).toHaveText("92%");
       await expect(page.locator("#budgetValLabel")).toHaveText(copy[locale].budget_line.replace("{n}", "8"));
-      await expect(page.locator("#workspace .window-action")).toHaveCount(6);
-      await expect(page.locator("#workspace .window-action").first()).toContainText(copy[locale].tools_dashboard);
-      const map = page.locator(".hero-map");
-      await expect(map.getByRole("link", { name: copy[locale].nav_universities })).toHaveAttribute("href", "/universities");
-      await expect(map.getByRole("link", { name: copy[locale].nav_scholarships })).toHaveAttribute("href", "/scholarships");
+      await expect(page.locator("#workspace .window-action")).toHaveCount(4);
+      await expect(page.locator("#workspace .window-action").first()).toContainText(copy[locale].hero_start);
+      const map = page.locator("#steps");
+      await expect(map.getByRole("link", { name: copy[locale].browse_unis })).toHaveAttribute("href", "/universities");
+      await expect(map.getByRole("link", { name: copy[locale].browse_awards })).toHaveAttribute("href", "/scholarships");
     }
   } finally {
     await context.close();
@@ -36,7 +37,13 @@ test("direct onboarding keeps the localized first step without the entire dictio
     const html = await response!.text();
     expect(html).toContain(messages.careerDiscovery.pathSubtitle);
     expect(Buffer.byteLength(html)).toBeLessThan(250_000);
-    await expect(page.locator("#onboarding-path-subtitle")).toHaveText(messages.careerDiscovery.pathSubtitle);
+    // Streaming can briefly expose both the hidden server fragment and its
+    // replacement. Check the server copy, then the single interactive form.
+    expect(html.match(/id="onboarding-path-subtitle"/g)).toHaveLength(1);
+    const destination = page.locator('form[aria-busy="false"] #onboarding-path-subtitle');
+    await expect(destination).toBeVisible();
+    await expect(page.locator("#onboarding-path-subtitle")).toHaveCount(1);
+    await expect(destination).toHaveText(messages.careerDiscovery.pathSubtitle);
     await expect(page.getByRole("radio")).toHaveCount(3);
   }
 });
@@ -44,7 +51,7 @@ test("direct onboarding keeps the localized first step without the entire dictio
 test("changing landing language downloads just the public labels and preserves the study choices", async ({ page }) => {
   await page.setViewportSize({ width: 1366, height: 800 });
   await page.goto("/");
-  await expect(page.locator(".altimeter-tick").first()).toBeAttached();
+  await expect(page.locator(".sb-flight-landing")).toHaveAttribute("data-ready", "");
   for (const [locale, messages] of [["uz", uz], ["ru", ru], ["en", en]] as const) {
     const start = await page.evaluate(() => performance.now());
     await page.locator(`.nav-bar [data-lang="${locale}"]`).click();
@@ -63,17 +70,25 @@ test("changing landing language downloads just the public labels and preserves t
   await expect(page.getByRole("radio").first()).toContainText(uz.careerDiscovery.path.goal.title);
 });
 
-test("calculator, flight animation, scene artwork and step images survive hydration", async ({ page }) => {
+test("only the visible campus downloads and the progress indicator follows the page", async ({ page }) => {
+  const images: string[] = [];
+  page.on("request", r => {
+    if (r.resourceType() === "image" && r.url().includes("/landing/campuses/")) images.push(new URL(r.url()).pathname);
+  });
   await page.setViewportSize({ width: 1440, height: 940 });
   await page.emulateMedia({ reducedMotion: "no-preference" });
   await page.goto("/");
-  await expect(page.locator("#flightJet")).toHaveAttribute("style", /translate3d/);
-  const jet = page.locator("#flightJet");
-  const before = await jet.getAttribute("style");
-  // The guide pauses outside the viewport, so check its rotation while visible.
-  const guide = page.locator("#heroRotatingWord");
-  await expect(guide).toBeInViewport();
-  await expect(guide).not.toHaveText(copy.en.rot_words[0], { timeout: 7500 });
+  await expect(page.locator(".sb-flight-landing")).toHaveAttribute("data-ready", "");
+  const photo = page.locator("#visit-toronto img");
+  await expect.poll(() => photo.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
+  expect(images).toHaveLength(1);
+  expect(images[0]).toContain("toronto-");
+  await page.locator('[data-turn="1"]').click();
+  await expect.poll(() => images.length).toBe(2);
+  expect(images[1]).toContain("mit-");
+  await expect(page.locator("#visit-mit")).toHaveCSS("animation-name", "campus-in");
+  const silk = page.locator(".sky-field svg");
+  const before = await silk.getAttribute("style");
   await expect(page.locator("#liveFitScore")).toHaveText("92%");
   await page.locator('[data-preset="jasur"]').click();
   await expect(page.locator("#liveFitScore")).toHaveText("75%");
@@ -81,48 +96,19 @@ test("calculator, flight animation, scene artwork and step images survive hydrat
   await page.locator("#gpaSlider").press("End");
   await expect(page.locator("#liveFitScore")).toHaveText("87%");
   await expect(page.locator("#liveMatchList .match-row")).toHaveCount(3);
-  const row = page.locator("#marqueeRowTop");
-  // Don't accidentally hover a card as it scrolls under the last preset click.
-  await page.mouse.move(5, 5);
-  await expect(row).toHaveCSS("animation-play-state", "paused");
-  for (const [n, fraction] of [[1, 0.4], [2, 0.7], [3, 1], [0, 0]]) {
+  await expect(silk).not.toHaveAttribute("style", before!);
+  const line = page.locator(".read-line");
+  for (const fraction of [.4, .7, 1, 0]) {
     await page.evaluate(f => window.scrollTo({
       top: (document.documentElement.scrollHeight - innerHeight) * f,
       behavior: "instant",
     }), fraction);
-    const layer = page.locator(`#sceneLayer${n}`);
-    await expect(layer).toHaveClass(/is-active/);
-    await expect(page.locator(".scene-layer.is-active")).toHaveCount(1);
-    await expect(layer).toHaveCSS("background-image", new RegExp(`bg${n}[^/]*[.]webp`));
-    const image = await layer.evaluate(async element => {
-      const img = new Image();
-      img.src = getComputedStyle(element).backgroundImage.slice(5, -2);
-      // Check the visible result of each crossfade before jumping again.
-      // The slower background zoom is independent of the fade.
-      const fades = element.getAnimations().filter(
-        (a): a is CSSTransition => a instanceof CSSTransition && a.transitionProperty === "opacity",
-      );
-      await Promise.all([img.decode(), ...fades.map(fade => fade.finished)]);
-      return img.naturalWidth;
-    });
-    expect(image).toBeGreaterThan(0);
-    await expect(layer).toHaveCSS("opacity", "0.68");
-    if (n === 2) {
-      await expect(row).toHaveCSS("animation-play-state", "running");
-      const bounds = await row.boundingBox();
-      await page.mouse.move(500, bounds!.y + 30);
-      await expect(row).toHaveCSS("animation-play-state", "paused");
-      await page.mouse.move(5, 5);
-      await expect(row).toHaveCSS("animation-play-state", "running");
-    }
-    if (n === 0) await expect(row).toHaveCSS("animation-play-state", "paused");
+    await expect.poll(() => line.evaluate(el => new DOMMatrix(getComputedStyle(el).transform).a))
+      .toBeCloseTo(fraction, 2);
+    await expect(page.locator('#flight-page-sections [aria-current="location"]')).toHaveCount(1);
   }
-  for (const id of ["navLogoImg", "bentoImg1", "bentoImg2", "bentoImg3", "bentoImg4"]) {
-    const img = page.locator("#" + id);
-    await img.scrollIntoViewIfNeeded();
-    await expect.poll(() => img.evaluate((element: HTMLImageElement) => element.naturalWidth)).toBeGreaterThan(0);
-  }
-  await expect(jet).not.toHaveAttribute("style", before!);
+  expect(images).toHaveLength(2);
+  await expect.poll(() => page.locator("#navLogoImg").evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
 });
 
 test("restoring a dashboard shares its reads and leaves saved lists alone after roadmap generation", async ({ page, baseURL }) => {

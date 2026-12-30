@@ -124,16 +124,16 @@ test("catalogue links reject a partial numeric ID", async ({ page }) => {
 
 test("landing language changes preserve the interactive controls", async ({ page }) => {
   await page.goto("/");
-  const tick = page.locator(".altimeter-tick").first();
-  await expect(tick).toBeAttached();
-  const firstTick = await tick.elementHandle();
+  await expect(page.locator(".sb-flight-landing")).toHaveAttribute("data-ready", "");
+  const campus = page.locator("#visit-toronto img");
+  const originalImage = await campus.elementHandle();
   const preset = page.locator('[data-preset="jasur"]');
   await preset.click();
   await page.getByRole("button", { name: "UZ", exact: true }).click();
   await expect(page.locator("html")).toHaveAttribute("lang", "uz");
-  await expect(page.locator("#bentoImg1")).toHaveAttribute("alt", "1-qadam: profil");
+  await expect(campus).toHaveAttribute("alt", "Toronto universitetidagi University College binosi");
   await expect(page.locator('a[data-i18n="privacy"]')).toHaveText("Maxfiylik");
-  expect(await firstTick!.evaluate((element) => element.isConnected)).toBe(true);
+  expect(await originalImage!.evaluate((element) => element.isConnected)).toBe(true);
   await expect(preset).toHaveClass(/is-active/);
   await expect(page.locator("#budgetSlider")).toHaveValue("0");
 
@@ -141,9 +141,8 @@ test("landing language changes preserve the interactive controls", async ({ page
     top: (document.documentElement.scrollHeight - innerHeight) * 0.7,
     behavior: "instant",
   }));
-  const scene = page.locator("#sceneLayer2");
-  await expect(scene).toHaveClass(/is-active/);
-  await expect(scene).toHaveCSS("background-image", /bg2[^/]*\.webp/);
+  await expect(page.locator(".read-line")).toHaveAttribute("style", /scaleX\(0\.(69|7)/);
+  await expect(page.locator('#flight-page-sections [aria-current="location"]')).toHaveCount(1);
 });
 
 test("public language/theme controls and missing reset link are usable", async ({ page }) => {
