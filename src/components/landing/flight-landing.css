@@ -265,7 +265,7 @@ html:not(.dark) .sb-flight-landing .sky-field svg { opacity:.53; }
 .sb-flight-landing h2 { font-size:clamp(35px,3.72vw,58px); line-height:1.075; letter-spacing:-.047em; font-weight:650; text-wrap:balance; }
 .sb-flight-landing h3 { letter-spacing:-.035em; }
 .sb-flight-landing .eyeline+h2 { margin-top:15px; }
-.sb-flight-landing .section-head>p, .sb-flight-landing .calculator-header p, .sb-flight-landing .demo-story p, .sb-flight-landing .invitation p { color:var(--muted); font-size:clamp(16px,1.28vw,19px); line-height:1.6; max-width:51ch; }
+.sb-flight-landing .section-head>p, .sb-flight-landing .workspace-guide p, .sb-flight-landing .calculator-header p, .sb-flight-landing .demo-story p, .sb-flight-landing .invitation p { color:var(--muted); font-size:clamp(16px,1.28vw,19px); line-height:1.6; max-width:51ch; }
 .sb-flight-landing .directory-grid { border-top:1px solid var(--line); }
 .sb-flight-landing .route-pass { display:grid; grid-template-columns:1fr .9fr 1.2fr; padding-block:9px; align-items:stretch; gap:4%; border-bottom:1px solid var(--line); }
 .sb-flight-landing .route-pass :is(a,.route-name) { display:grid; gap:2px 20px; grid-template-columns:1fr auto; align-items:center; align-content:center; padding:17px 12px; min-width:0; }
@@ -660,3 +660,22 @@ html:not(.dark) .sb-flight-landing .sky-field svg { opacity:.53; }
   .sb-flight-landing .deck-dots span, .sb-flight-landing .pair-switch span, .sb-flight-landing .task-widget input+span { border:1px solid; }
   .sb-flight-landing .deck-dots input:checked+span, .sb-flight-landing input:checked+span { box-shadow:inset 0 0 0 2px Highlight; }
 }
+
+.sb-flight-landing .workspace-guide {
+  display: grid;
+  align-items: center;
+  grid-template-columns: minmax(0, 1fr) clamp(70px, 7vw, 96px);
+  gap: clamp(10px, 1.5vw, 22px);
+}
+.sb-flight-landing [data-flight-scholly] { aspect-ratio: 1; position: relative; }
+.sb-flight-landing .flight-scholly-wave {
+  display: grid;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  place-items: center;
+  cursor: pointer;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, var(--selected), transparent);
+}
+.sb-flight-landing .flight-scholly-wave .sb-scholly-model { width: 100%; height: 100%; }

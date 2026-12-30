@@ -3,7 +3,7 @@ import { mountFlightSearch } from "./flightSearch";
 import I18N from "./flight-copy.json";
 
 // Interactions from the public landing design. Inputs and card content are local examples.
-export function mountFlightLanding(root, initialLocale, authLabels) {
+export function mountFlightLanding(root, initialLocale, authLabels, onPause) {
   const controller = new AbortController();
   const { signal } = controller;
   const byId = id => root.querySelector("#" + id);
@@ -195,6 +195,7 @@ export function mountFlightLanding(root, initialLocale, authLabels) {
   reduced.addEventListener("change", measure, { signal });
   motionControl.addEventListener("click", () => {
     paused = !paused;
+    onPause?.(paused);
     root.toggleAttribute("data-flight-paused", paused);
     motionLabel.dataset.i18n = paused ? "play_motion" : "pause_motion";
     motionLabel.textContent = I18N[currentLang][motionLabel.dataset.i18n];

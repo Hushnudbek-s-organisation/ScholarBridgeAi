@@ -1,13 +1,17 @@
 "use client";
 
 import { useEffect, useRef, useState, type MouseEvent } from "react";
-import { preload } from "react-dom";
+import { createPortal, preload } from "react-dom";
+import dynamic from "next/dynamic";
+import { Button } from "@/components/ui/Button";
 import { useTranslations } from "next-intl";
 import { isLocale, type Locale } from "@/i18n/config";
 import { useLocaleContext } from "@/i18n/LocaleProvider";
 import { useTheme } from "@/components/ThemeProvider";
 import { useLandingMotion } from "@/components/motion/MotionProvider";
 import "./flight-landing.css";
+
+const SchollyModel = dynamic(() => import("@/components/SchollyModel").then(mod => mod.SchollyModel));
 
 type AuthLabels = Record<Locale, { menu: string; signIn: string }>;
 
@@ -38,6 +42,37 @@ export function FlightLanding({ markup, onStart, onSignIn }: {
     ru: { menu: "Открыть меню навигации", signIn: "Войти" },
   });
   const [menuOpen, setMenuOpen] = useState(false);
+  const [paused, setPaused] = useState(false);
+  const [mascot, setMascot] = useState<Element | null>(null);
+  const [showModel, setShowModel] = useState(false);
+  const [waving, setWaving] = useState(false);
+  const waveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => {
+    const target = root.current?.querySelector("[data-flight-scholly]");
+    if (!target) return;
+    // Reserve room in the page, but leave the 3D renderer out of the initial load.
+    const observer = typeof IntersectionObserver === "undefined" ? null : new IntersectionObserver(entries => {
+      if (entries.some(entry => entry.isIntersecting)) {
+        setShowModel(true);
+        observer?.disconnect();
+      }
+    }, { rootMargin: "140px 0px" });
+    const frame = requestAnimationFrame(() => {
+      setMascot(target);
+      if (observer) observer.observe(target);
+      else setShowModel(true);
+    });
+    return () => {
+      cancelAnimationFrame(frame);
+      observer?.disconnect();
+      if (waveTimer.current) clearTimeout(waveTimer.current);
+    };
+  }, []);
+  function wave() {
+    setWaving(true);
+    if (waveTimer.current) clearTimeout(waveTimer.current);
+    waveTimer.current = setTimeout(() => setWaving(false), 1100);
+  }
   const activeLocale = useRef(locale);
   useEffect(() => {
     if (!menuOpen) return;
@@ -82,7 +117,7 @@ export function FlightLanding({ markup, onStart, onSignIn }: {
     if (!element) return;
     let disposed = false;
     void import("./flight-interactions").then(({ mountFlightLanding }) => {
-      if (!disposed) interactions.current = mountFlightLanding(element, activeLocale.current, authLabels.current);
+      if (!disposed) interactions.current = mountFlightLanding(element, activeLocale.current, authLabels.current, setPaused);
     }).catch(error => console.error("Landing interactions unavailable", error));
     return () => {
       disposed = true;
@@ -128,6 +163,13 @@ export function FlightLanding({ markup, onStart, onSignIn }: {
   }
 
   // Markup is generated from our templates and translations on the server.
-  return <div ref={root} className="sb-flight-landing" data-flight-actions={menuOpen}
-    onClick={activate} dangerouslySetInnerHTML={html} />;
+  return <>
+    <div ref={root} className="sb-flight-landing" data-flight-actions={menuOpen}
+      onClick={activate} dangerouslySetInnerHTML={html} />
+    {mascot && createPortal(
+      <Button variant="unstyled" type="button" className="flight-scholly-wave" onClick={wave} onFocus={() => setShowModel(true)}
+        aria-label={locale === "uz" ? "Scholly bilan salomlashish" : locale === "ru" ? "Помахать Scholly" : "Wave to Scholly"}>
+        {showModel && <SchollyModel motion={waving ? "wave" : "idle"} paused={paused} />}
+      </Button>, mascot)}
+  </>;
 }
