@@ -1,6 +1,7 @@
 "use client";
 
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
+import { spokenWords } from "@/lib/spokenWords";
 import { WritingTools, readDraft } from "./WritingTools";
 import { useLocale, useTranslations } from "next-intl";
 import { local } from "@/lib/toolIndex";
@@ -176,7 +177,11 @@ export function EssayRubricStudio({
   const [targetName, setTargetName] = useState(restored?.target ?? universityName ?? programName ?? "");
   const [wordLimit, setWordLimit] = useState(restored?.limit ?? "");
   const [prompt, setPrompt] = useState(restored?.prompt ?? "");
-  const [feedback, setFeedback] = useState<Feedback | null>(null);
+  const [lastFeedback, setFeedback] = useState<Feedback | null>(null);
+  const [reviewedDraft, setReviewedDraft] = useState("");
+  const draftKey = JSON.stringify([activeProfileId, text, essayType, targetName, wordLimit, prompt]);
+  const feedback = reviewedDraft === draftKey ? lastFeedback : null;
+  const historyRequest = useRef<AbortController | null>(null);
   const [behaviorSignals, setBehaviorSignals] = useState<AdvisoryBehaviorSignals | null>(null);
   const [comparison, setComparison] = useState<Comparison | null>(null);
   const [versions, setVersions] = useState<Version[]>([]);
@@ -194,48 +199,70 @@ export function EssayRubricStudio({
     gaps: string[];
     plan: string[];
   }
-  const [fitMatches, setFitMatches] = useState<FitMatch[] | null>(null);
-  const [fitBusy, setFitBusy] = useState(false);
-  const [fitError, setFitError] = useState("");
+  // A language switch only repeats the local rules check. Rewriting is an
+  // explicit action, and a late response never belongs to a different draft.
+  const [request, setRequest] = useState<{ key: string; text: string } | null>(null);
+  const requested = request?.key === draftKey ? request : null;
+  const [result, setResult] = useState<{
+    input: NonNullable<typeof requested>; language: string; matches: FitMatch[] | null;
+  } | null>(null);
+  const current = result && result.input === requested && result.language === locale ? result : null;
+  const fitMatches = current?.matches;
+  const fitBusy = !!requested && !current;
+  const [adaptationError, setAdaptationError] = useState("");
   const [adapted, setAdapted] = useState<Record<number, { text: string | null; source: string }>>({});
   const [adaptingId, setAdaptingId] = useState<number | null>(null);
+  const fitError = current && !current.matches
+    ? local(locale, "Moslikni baholab bo‘lmadi. Qayta urinib ko‘ring.", "Could not score the fit. Please try again.", "Не удалось проверить соответствие. Повторите попытку.")
+    : requested && adaptationError === draftKey
+      ? local(locale, "Esseni moslab bo‘lmadi. Qayta urinib ko‘ring.", "Could not adapt the essay. Please try again.", "Не удалось адаптировать эссе. Повторите попытку.")
+      : "";
 
-  const analyzeFit = async () => {
-    if (text.trim().length < 50) return;
-    setFitBusy(true);
-    setFitError("");
-    setFitMatches(null);
+  const analyzeFit = () => {
+    if (text.trim().length < 50 || adaptingId !== null) return;
+    setAdaptationError("");
     setAdapted({});
-    try {
-      const res = await fetch("/api/essay-adapter", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ essayText: text }),
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || "Could not score the fit");
-      setFitMatches(data.matches ?? []);
-    } catch (err) {
-      setFitError(err instanceof Error ? err.message : "Could not score the fit");
-    } finally {
-      setFitBusy(false);
-    }
+    setRequest({ key: draftKey, text });
   };
+
+  useEffect(() => {
+    if (!requested) return;
+    const controller = new AbortController();
+    const finish = (matches: FitMatch[] | null) => {
+      if (!controller.signal.aborted) setResult({ input: requested, language: locale, matches });
+    };
+    void (async () => {
+      try {
+        const res = await fetch("/api/essay-adapter", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ essayText: requested.text, locale }),
+          signal: controller.signal,
+        });
+        const data = await res.json();
+        if (data.code === "no_saved_awards") finish([]);
+        else finish(res.ok && Array.isArray(data.matches) ? data.matches : null);
+      } catch {
+        finish(null);
+      }
+    })();
+    return () => controller.abort();
+  }, [requested, locale]);
 
   const adaptEssay = async (scholarshipId: number) => {
     setAdaptingId(scholarshipId);
-    setFitError("");
+    setAdaptationError("");
     try {
       const res = await fetch("/api/essay-adapter/adapt", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ essayText: text, scholarshipId }),
+        body: JSON.stringify({ essayText: text, scholarshipId, locale }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Could not adapt the essay");
       setAdapted((prev) => ({ ...prev, [scholarshipId]: { text: data.adapted, source: data.source } }));
-    } catch (err) {
-      setFitError(err instanceof Error ? err.message : "Could not adapt the essay");
+    } catch {
+      setAdaptationError(draftKey);
     } finally {
       setAdaptingId(null);
     }
@@ -243,13 +270,16 @@ export function EssayRubricStudio({
 
   const loadVersions = useCallback(async () => {
     if (!activeProfileId) return;
+    historyRequest.current?.abort();
+    const request = new AbortController();
+    historyRequest.current = request;
     try {
       const params = new URLSearchParams({ profileId: String(activeProfileId), essayType });
       if (applicationId != null) params.set("applicationId", String(applicationId));
       else if (universityId != null) params.set("universityId", String(universityId));
-      const res = await fetch(`/api/essays?${params.toString()}`, { cache: "no-store" });
+      const res = await fetch(`/api/essays?${params.toString()}`, { cache: "no-store", signal: request.signal });
       const data = await res.json();
-      if (res.ok) {
+      if (res.ok && !request.signal.aborted) {
         const loaded: Version[] = data.versions ?? [];
         setVersions(loaded);
         if (!restored && loaded[0]?.content) setText((current) => current.trim() ? current : loaded[0].content);
@@ -260,7 +290,9 @@ export function EssayRubricStudio({
   }, [activeProfileId, essayType, applicationId, universityId, restored]);
 
   useEffect(() => {
-    void Promise.resolve().then(loadVersions);
+    let disposed = false;
+    void Promise.resolve().then(() => { if (!disposed) return loadVersions(); });
+    return () => { disposed = true; historyRequest.current?.abort(); };
   }, [loadVersions]);
 
   if (!activeProfile) {
@@ -292,11 +324,12 @@ export function EssayRubricStudio({
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Could not score the essay");
+      setReviewedDraft(JSON.stringify([activeProfileId, draft.content, draft.essayType, draft.targetName, draft.wordLimit, draft.prompt]));
       setFeedback(data.feedback);
       setBehaviorSignals(normalizeBehaviorSignals(data.behaviorSignals));
       setComparison(null);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not score the essay");
+    } catch {
+      setError(local(locale, "Esseni baholab bo‘lmadi. Qayta urinib ko‘ring.", "Could not score the essay. Please try again.", "Не удалось оценить эссе. Повторите попытку."));
     } finally {
       setBusy(false);
     }
@@ -347,18 +380,19 @@ export function EssayRubricStudio({
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Could not save the version");
       if (data.schollyPointsAwarded) announceSchollyPointsChanged(activeProfile.id, data.schollyPointsAwarded);
+      setReviewedDraft(draftKey);
       setFeedback(data.feedback);
       setBehaviorSignals(normalizeBehaviorSignals(data.behaviorSignals));
       setComparison(data.comparison);
       await loadVersions();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not save the version");
+    } catch {
+      setError(local(locale, "Nusxani saqlab bo‘lmadi. Qayta urinib ko‘ring.", "Could not save the version. Please try again.", "Не удалось сохранить версию. Повторите попытку."));
     } finally {
       setBusy(false);
     }
   };
 
-  const wordCount = text.trim() ? text.trim().split(/\s+/).length : 0;
+  const wordCount = spokenWords(text).length;
   const limit = wordLimit ? Number(wordLimit) : null;
   const overLimit = limit !== null && wordCount > limit;
   const localizeIssue = (issue: Issue) => {
@@ -695,7 +729,8 @@ export function EssayRubricStudio({
           </div>
           <Button variant="unstyled"
             onClick={() => void analyzeFit()}
-            disabled={fitBusy || text.trim().length < 50}
+            disabled={fitBusy || adaptingId !== null || text.trim().length < 50 || text.length > 60_000}
+            aria-label={t("scholarshipFitAnalyze")} aria-busy={fitBusy}
             className="min-h-11 rounded-control bg-indigo-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-indigo-700 disabled:opacity-60"
           >
             {fitBusy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : t("scholarshipFitAnalyze")}
@@ -704,10 +739,12 @@ export function EssayRubricStudio({
         {text.trim().length < 50 && (
           <p className="mt-2 text-sm text-slate-500">{t("scholarshipFitNeedLength")}</p>
         )}
-        {fitError && <p className="mt-2 text-sm font-semibold text-rose-600">{fitError}</p>}
+        {text.length > 40_000 && <p className="mt-2 text-sm text-slate-500">{local(locale, "Moslikni tekshirish uchun 60 000, AI bilan tahrirlash uchun 40 000 tagacha belgi kiriting.", "The fit check accepts 60,000 characters. AI editing accepts 40,000.", "Для проверки соответствия доступно до 60 000 знаков, для редактирования с ИИ — до 40 000.")}</p>}
+        {fitError && <p role="alert" className="mt-2 text-sm font-semibold text-rose-600">{fitError}</p>}
 
         {fitMatches && (
-          <div className="mt-3 space-y-3">
+          <div className="mt-3 space-y-3 [overflow-wrap:anywhere]" aria-live="polite" data-essay-fit="">
+            {fitMatches.length > 0 && <p className="text-sm text-slate-500">{local(locale, "Foiz esse va profilning e’londagi mezonlarga mosligini bildiradi. Grant bo‘yicha qarorni tashkilot qabul qiladi.", "This score compares your draft and profile with the listed criteria. Only the provider can confirm eligibility.", "Оценка показывает, насколько эссе и профиль соответствуют указанным критериям. Допуск подтверждает организатор.")}</p>}
             {fitMatches.length === 0 && (
               <p className="text-sm text-slate-500">{t("scholarshipFitNoSaved")}</p>
             )}
@@ -749,7 +786,8 @@ export function EssayRubricStudio({
                   )}
                   <Button variant="unstyled"
                     onClick={() => void adaptEssay(m.scholarshipId)}
-                    disabled={adaptingId !== null}
+                    disabled={adaptingId !== null || text.length > 40_000}
+                    aria-label={t("scholarshipFitAdapt")} aria-busy={adaptingId === m.scholarshipId}
                     className="mt-2 min-h-11 rounded-control border border-indigo-200 bg-indigo-50 px-2.5 py-1 text-xs font-bold text-indigo-700 hover:bg-indigo-100 disabled:opacity-60"
                   >
                     {adaptingId === m.scholarshipId ? (

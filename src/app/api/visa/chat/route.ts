@@ -1,7 +1,8 @@
 import {officerPressure,languageChallenge} from "@/lib/speakingOptions";
 import { NextResponse } from "next/server";
 import { aiChat, isAiConfigured } from "@/lib/ai/index";
-import { activities, practiceInstruction, scriptedPractice, type Activity } from "@/lib/speakingPractice";
+import { practiceContext, practiceInstruction } from "@/lib/speakingCoach.server";
+import { activities, scriptedPractice, type Activity } from "@/lib/speakingPractice";
 import { authenticate } from "@/lib/auth";
 import {
   buildInstantOpeningLine,
@@ -105,14 +106,14 @@ export async function POST(req: Request) {
         messages: [
           {
             role: "system",
-            content: buildOfficerSystemPrompt(country, gender, profile)+officerPressure(body?.pressure),
+            content: buildOfficerSystemPrompt(country, gender) + officerPressure(body?.pressure),
           },
           {
             role: "user",
-            content: buildInterviewUserPrompt(country, history),
+            content: buildInterviewUserPrompt(country, history, profile),
           },
         ],
-        temperature: 0.8,
+        temperature: 0.45,
         maxTokens: 2048,
         reasoningEffort: "low",
         // Keep follow-up turns bounded; the opening never pays for an LLM request.
@@ -120,7 +121,7 @@ export async function POST(req: Request) {
       },
       { maxAttempts: 2, baseDelayMs: 100 },
     );
-    if (!result.ok) {
+    if (!result.ok || !result.response.text.trim()) {
       // Keep practice usable when a configured provider is overloaded or its
       // key/model is temporarily unusable. This is an explicit scripted reply,
       // labelled to the client as offline rather than pretending it is AI.
@@ -133,15 +134,7 @@ export async function POST(req: Request) {
       });
     }
 
-    const reply = result.response.text.trim();
-    if (!reply) {
-      return NextResponse.json(
-        { error: "The AI officer returned an empty reply. Please try again." },
-        { status: 502 },
-      );
-    }
-
-    return NextResponse.json({ reply });
+    return NextResponse.json({ reply: result.response.text.trim(), aiUsed: true, source: "ai" });
   } catch (err) {
     console.error("Visa chat error:", (err as Error)?.message);
     return NextResponse.json(
@@ -153,7 +146,7 @@ export async function POST(req: Request) {
 
 async function practiceReply(mode: Activity, country: VisaCountry, body: Record<string, unknown>, profileId: number) {
   const review = body.review === true;
-  const turns = sanitizeHistory(body.messages, 48, 2000);
+  const turns = sanitizeHistory(body.messages, 48, 2000).filter(turn => turn.text.trim());
   const offline = () => NextResponse.json({
     aiUsed: false, source: "script",
     reply: review ? "" : scriptedPractice(mode, country, body.persona, turns),
@@ -164,11 +157,9 @@ async function practiceReply(mode: Activity, country: VisaCountry, body: Record<
     simpleDialogue: !review && (mode==="daily"||mode==="free"||mode==="part1"),
     messages: [
       { role: "system", content: practiceInstruction(mode, country, body.persona, review, body.locale)+(review?"":languageChallenge(body.challenge)) },
-      { role: "user", content: JSON.stringify((review ? turns : turns.slice(-6)).map(turn => ({
-        speaker: turn.role === "user" ? "learner" : "partner", text: turn.text,
-      }))) },
+      { role: "user", content: practiceContext(turns, review) },
     ],
-    maxTokens: review ? 1100 : 650, temperature: review ? 0.3 : 0.7,
+    maxTokens: review ? 1600 : 950, temperature: review ? 0.25 : mode === "teacher" ? 0.35 : 0.65,
     reasoningEffort: "low", timeoutMs: 10000,
   }, { maxAttempts: 1 });
   if (!answer.ok || !answer.response.text.trim()) return offline();

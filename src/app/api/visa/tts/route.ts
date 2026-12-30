@@ -122,7 +122,10 @@ export async function POST(req: Request) {
     // A missing Google credential must never forward a student's text to another vendor.
     if (parsed.body.gemini===true || !process.env.OPENROUTER_TTS_MODEL?.trim()) {
       const locale=typeof parsed.body.language==="string"&&/^[a-z]{2,3}(-[A-Z]{2})?$/.test(parsed.body.language)?parsed.body.language:"";
-      const voiceStyle=parsed.body.style==="fast"?"Lively and energetic":parsed.body.style==="irritated"?"Stern and impatient":parsed.body.style==="calm"?"Warm and patient":"Professional interview";
+      const voiceStyle = parsed.body.style === "fast" ? "Brisk, clear and energetic"
+        : parsed.body.style === "irritated" ? "Frustrated and impatient but civil, no shouting"
+        : parsed.body.style === "calm" ? "Warm, slow and patient"
+        : parsed.body.style === "normal" ? "Natural, conversational, everyday pace" : "Professional interview";
       const style=voiceStyle+(locale?" in "+locale:"");
       const disabled = parseDisabledProviders(await getStoredConfig(DISABLED_PROVIDERS_CONFIG_KEY).catch(() => null) ?? process.env.AI_PROVIDERS_DISABLED);
       const { apiKey } = disabled.includes("google") ? {} : await resolveProviderCredential("google");

@@ -9,6 +9,8 @@
  * Pure module — asserted in `scripts/check-essays.ts`.
  */
 
+import { spokenWords } from "./spokenWords";
+
 export type EssayType = "sop" | "personal_statement" | "why_us" | "supplemental" | "scholarship";
 
 export interface RubricScores {
@@ -66,8 +68,7 @@ export interface EssayOptions {
 // --- Text helpers ----------------------------------------------------------
 
 export function countWords(text: string): number {
-  const words = text.trim().split(/\s+/).filter((w) => /[a-z\u0400-\u04ff]/i.test(w));
-  return words.length;
+  return spokenWords(text).length;
 }
 
 export function sentences(text: string): string[] {
@@ -312,23 +313,23 @@ export const WEAK_VERBS: { phrase: string; re: RegExp }[] = [
 ];
 
 const PROMPT_ELEMENTS: { key: string; prompt: RegExp; response: RegExp }[] = [
-  { key: "motivation", prompt: /\b(?:why|motivat|reason|interest|choose|chose)\b/i, response: /\b(?:because|motivat|decided|chose|reason|interested|drawn to)\b/i },
-  { key: "preparation", prompt: /\b(?:experience|background|prepared|preparation|skills|qualification|ready for)\b/i, response: /\b(?:experience|research|project|course|skill|prepared|built|led|published|worked)\b/i },
-  { key: "programme_fit", prompt: /\b(?:programme|program|university|college|course|curriculum|faculty|lab|laboratory)\b/i, response: /\b(?:course|curriculum|faculty|professor|lab|laboratory|university|programme|program|module|research group)\b/i },
-  { key: "future_goals", prompt: /\b(?:future|goal|career|after|plan|ambition|long.term)\b/i, response: /\b(?:goal|career|after graduation|plan to|aim to|intend to|future|profession|long.term)\b/i },
-  { key: "challenge_growth", prompt: /\b(?:challenge|overcame|failure|fail|difficult|obstacle|growth|learned)\b/i, response: /\b(?:challenge|difficult|fail|learned|grew|overcame|changed|mistake|obstacle)\b/i },
-  { key: "contribution", prompt: /\b(?:contribut|community|impact|serve|share|support)\b/i, response: /\b(?:contribut|community|serve|share|impact|support|help|bring)\b/i },
-  { key: "financial_need", prompt: /\b(?:scholarship|financial need|financial aid|funding|afford|cost)\b/i, response: /\b(?:scholarship|financial aid|need|funding|cost|afford|tuition)\b/i },
-  { key: "leadership", prompt: /\b(?:leader|leadership|lead|manage|team)\b/i, response: /\b(?:lead|led|leader|manage|organized|organised|captain|president|mentor|founded)\b/i },
-  { key: "direct_response", prompt: /\b(?:describe|explain|discuss|tell|share|reflect|what|how|which)\b/i, response: /\b(?:i|my|we|because|when|after|during|at)\b/i },
+  { key: "motivation", prompt: /\b(?:why|motivat|reason|interest|choose|chose)\b|nima uchun|nega|sabab|qiziqish|почему|причин|мотив|интерес/i, response: /\b(?:because|motivat|decided|chose|reason|interested|drawn to)\b|chunki|sabab|qiziq|tanladim|qaror qildim|потому что|причин|интерес|решил|выбра/i },
+  { key: "preparation", prompt: /\b(?:experience|background|prepared|preparation|skills|qualification|ready for)\b|tajrib|tayyorgar|ko[‘’ʻ']nikma|опыт|подгот|навык/i, response: /\b(?:experience|research|project|course|skill|prepared|built|led|published|worked)\b|tajrib|ishladim|loyiha|tadqiqot|o[‘’ʻ']rgandim|опыт|работал|проект|исследов|изучал/i },
+  { key: "programme_fit", prompt: /\b(?:programme|program|university|college|course|curriculum|faculty|lab|laboratory)\b|universitet|dastur|kurs|fakultet|программ|университет|курс|факультет/i, response: /\b(?:course|curriculum|faculty|professor|lab|laboratory|university|programme|program|module|research group)\b|dastur|universitet|laboratoriya|kurs|fakultet|программ|университет|курс|факультет|лаборатори/i },
+  { key: "future_goals", prompt: /\b(?:future|goal|career|after|plan|ambition|long.term)\b|maqsad|reja|kelajak|karyera|план|цел[ьи]|карьер|будущ/i, response: /\b(?:goal|career|after graduation|plan to|aim to|intend to|future|profession|long.term)\b|maqsad|reja|kelajak|moqchiman|karyera|после учёбы|планирую|будущ|карьер|цель|намерен/i },
+  { key: "challenge_growth", prompt: /\b(?:challenge|overcame|failure|fail|difficult|obstacle|growth|learned)\b|qiyinchilik|xato|sinov|o[‘’ʻ']rgand|трудност|вызов|ошиб|научил|преодол/i, response: /\b(?:challenge|difficult|fail|learned|grew|overcame|changed|mistake|obstacle)\b|qiyinchilik|o[‘’ʻ']rgand|xato|o[‘’ʻ']zgardi|трудност|ошиб|научил|преодол|изменил/i },
+  { key: "contribution", prompt: /\b(?:contribut|community|impact|serve|share|support)\b|hissa|yordam|ta[‘’ʻ']sir|jamoa|вклад|сообществ|помощ|влияни/i, response: /\b(?:contribut|community|serve|share|impact|support|help|bring)\b|hissa|yordam|jamoa|ulash|помо[гщ]|вклад|поддерж|сообществ/i },
+  { key: "financial_need", prompt: /\b(?:financial need|financial aid|funding|afford|costs?)\b|moliyaviy|xarajat|mablag[‘’ʻ']|финанс|затрат|стоимост/i, response: /\b(?:scholarship|financial aid|need|funding|cost|afford|tuition)\b|moliyaviy|xarajat|mablag[‘’ʻ']|grant|финанс|затрат|стипенд|стоимост/i },
+  { key: "leadership", prompt: /\b(?:leader|leadership|lead|manage|team)\b|yetakchi|boshqar|rahbar|лидер|руковод|команд/i, response: /\b(?:lead|led|leader|manage|organized|organised|captain|president|mentor|founded)\b|yetakchi|boshqar|rahbar|tashkil qildim|руковод|организов|основал|возглав/i },
+  { key: "direct_response", prompt: /\b(?:describe|explain|discuss|tell|share|reflect|what|how|which)\b|tushuntir|bayon|tasvirla|qanday|пояснит|объяснит|опишит|расскажит/i, response: /\b(?:i|my|we|because|when|after|during|at)\b|\b(?:men|biz|mening|bizning|[a-z‘’ʻ']+(?:dim|ganman|yapman))\b|(?:^|\s)(?:мне|мой|моя|когда|мы|я)(?=\s|[,.?!]|$)/i },
 ];
 
 const TYPE_PROMPT_ELEMENTS: Record<EssayType, string[]> = {
   sop: ["motivation", "preparation", "programme_fit", "future_goals"],
-  personal_statement: ["motivation", "challenge_growth", "preparation", "future_goals"],
+  personal_statement: ["motivation", "challenge_growth"],
   why_us: ["motivation", "programme_fit", "future_goals"],
-  supplemental: ["direct_response", "preparation"],
-  scholarship: ["motivation", "preparation", "contribution", "financial_need"],
+  supplemental: ["direct_response"],
+  scholarship: ["motivation", "contribution"],
 };
 
 // --- Sub-scores ------------------------------------------------------------
@@ -439,9 +440,9 @@ function structureScore(text: string, wordCount: number): { score: number; issue
   return { score: clamp(score, 0, 100), issues };
 }
 
-function specificityScore(text: string): { score: number; issues: EssayFeedback["issues"] } {
+function specificityScore(text: string, wordCount: number): { score: number; issues: EssayFeedback["issues"] } {
   const issues: EssayFeedback["issues"] = [];
-  const words = countWords(text) || 1;
+  const words = wordCount || 1;
 
   const concrete = CONCRETE_MARKERS.reduce((n, re) => n + (text.match(re)?.length ?? 0), 0);
   const density = (concrete / words) * 1000; // per 1000 words
@@ -478,9 +479,9 @@ function specificityScore(text: string): { score: number; issues: EssayFeedback[
   return { score, issues };
 }
 
-function languageScore(text: string): { score: number; issues: EssayFeedback["issues"]; cliches: EssayFeedback["cliches"] } {
+function languageScore(text: string, wordCount: number): { score: number; issues: EssayFeedback["issues"]; cliches: EssayFeedback["cliches"] } {
   const issues: EssayFeedback["issues"] = [];
-  const words = countWords(text) || 1;
+  const words = wordCount || 1;
   const ss = sentences(text);
 
   const clicheHits = CLICHE_PATTERNS.map((c) => ({
@@ -542,20 +543,22 @@ function languageScore(text: string): { score: number; issues: EssayFeedback["is
   return { score: clamp(score, 0, 100), issues, cliches: clicheHits };
 }
 
-function fitScore(text: string, opts: EssayOptions): { score: number; issues: EssayFeedback["issues"] } {
+function fitScore(text: string, opts: EssayOptions, words: number, coverage: EssayFeedback["promptCoverage"]): { score: number; issues: EssayFeedback["issues"] } {
   const issues: EssayFeedback["issues"] = [];
-  const words = countWords(text);
   let score = 60;
 
   const target = (opts.targetName || "").trim();
+  const namesRequired = !opts.type || opts.type === "sop" || opts.type === "why_us" ||
+    /\b(?:name|identify) (?:the |your )?(?:university|programme?|school)\b/i.test(opts.prompt ?? "");
   if (target) {
     const genericNameWords = new Set(["the", "and", "for", "university", "college", "institute", "school", "of"]);
-    const targetWords = target.toLowerCase().match(/[a-z\u0400-\u04ff0-9]+/gi) ?? [];
-    const essayWords = new Set(text.toLowerCase().match(/[a-z\u0400-\u04ff0-9]+/gi) ?? []);
+    const nameTokens = (value: string) => value.toLowerCase().match(/[\p{L}\p{N}\p{M}]+/gu) ?? [];
+    const targetWords = nameTokens(target);
+    const essayWords = new Set(nameTokens(text));
     const nameWords = targetWords.filter((word) => !genericNameWords.has(word));
     const mentioned = nameWords.some((word) => essayWords.has(word));
     if (mentioned) score += 20;
-    else {
+    else if (namesRequired && nameWords.length) {
       score -= 25;
       issues.push({
         code: "target_not_named",
@@ -566,7 +569,7 @@ function fitScore(text: string, opts: EssayOptions): { score: number; issues: Es
   }
 
   if (opts.type === "why_us") {
-    if (!/\b(?:professor|faculty|lab|laboratory|course|module|curriculum|research group)\b/i.test(text)) {
+    if (!/\b(?:professor|faculty|lab|laboratory|course|module|curriculum|research group)\b|laboratoriya|o[‘ʻ’']quv reja|modul|tadqiqot guruhi|профессор|лаборатори|дисциплин|учебный план|исследовательск/i.test(text)) {
       score -= 15;
       issues.push({
         code: "why_us_generic",
@@ -598,7 +601,7 @@ function fitScore(text: string, opts: EssayOptions): { score: number; issues: Es
     }
   }
 
-  if (["sop", "personal_statement"].includes(opts.type ?? "sop") && !/\b(?:goal|career|after gradua|professionally|aim to|plan to)\b/i.test(text)) {
+  if ((opts.type ?? "sop") === "sop" && !opts.prompt?.trim() && !coverage.covered.includes("future_goals")) {
     score -= 10;
     issues.push({
       code: "no_forward_look",
@@ -607,7 +610,6 @@ function fitScore(text: string, opts: EssayOptions): { score: number; issues: Es
     });
   }
 
-  const coverage = promptCoverage(text, opts);
   score += Math.min(8, coverage.covered.length * 2);
   for (const key of coverage.missing.slice(0, 4)) {
     score -= 5;
@@ -631,11 +633,11 @@ export function analyzeEssay(text: string, opts: EssayOptions = {}): EssayFeedba
   const hook = hookScore(text);
   const structure = structureScore(text, wordCount);
   const flow = analyzeFlow(text);
-  const specificity = specificityScore(text);
-  const language = languageScore(text);
+  const specificity = specificityScore(text, wordCount);
+  const language = languageScore(text, wordCount);
   const agency = analyzeActionVerbs(text);
-  const fit = fitScore(text, opts);
   const coverage = promptCoverage(text, opts);
+  const fit = fitScore(text, opts, wordCount, coverage);
 
   const issues = [...hook.issues, ...structure.issues, ...flow.issues, ...specificity.issues, ...language.issues, ...agency.issues, ...fit.issues];
 

@@ -110,6 +110,19 @@ test("test dates prefill a translated calendar and repeat downloads keep the sam
         await expect(day).toHaveValue(date);
         await page.keyboard.press("Escape");
         await expect(open).toBeFocused();
+
+        const writing = page.locator('[data-tool="writing"]');
+        await writing.click();
+        const editor = page.getByRole("dialog").filter({ has: page.locator("progress[max]") });
+        await expect(editor.locator('progress[max="250"]')).toBeVisible();
+        const tasks = editor.locator("button[aria-pressed]");
+        await tasks.first().click();
+        await expect(editor.locator('progress[max="150"]')).toBeVisible();
+        await tasks.nth(1).click();
+        await expect(editor.locator('progress[max="250"]')).toBeVisible();
+        expect(await editor.evaluate(node => node.scrollWidth - node.clientWidth)).toBeLessThan(2);
+        await page.keyboard.press("Escape");
+        await expect(editor).toBeHidden();
         if (process.env.E2E_CONTINUATION_SCHEMA === "1") expect(unexpected).toEqual([]);
       } finally {
         await context.close();

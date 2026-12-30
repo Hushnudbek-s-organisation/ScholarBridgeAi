@@ -3,6 +3,7 @@ import { and, eq, inArray, isNull } from "drizzle-orm";
 import { aiChat, aiErrorStatus, describeAiError, isAiConfigured } from "@/lib/ai/index";
 import {
   buildAnalysisPrompt,
+  buildInterviewUserPrompt,
   getVisaCountry,
   parseAnalysisJson,
   sanitizeHistory,
@@ -67,6 +68,9 @@ export async function POST(req: Request) {
     }
 
     const history = sanitizeHistory(body?.messages, 40, 2000).filter(({ text }) => text.trim().length > 0);
+    const hasAnswers = history.some(turn => turn.role === "user");
+    const uiLanguage = /^(uz|uzbek)$/i.test(body?.uiLanguage) ? "Uzbek" :
+      /^(ru|russian)$/i.test(body?.uiLanguage) ? "Russian" : "English";
     // Profile context is read only from the authenticated session; a body
     // profileId can never select another student's academic or funding data.
     const ownerId = session?.profile.id ?? null;
@@ -76,7 +80,7 @@ export async function POST(req: Request) {
       budgetAnnualUsd: number | null;
       fundingSources: { name: string; kind: string; amountUsd: number; status: string }[];
     } | null = null;
-    if (ownerId) {
+    if (ownerId && hasAnswers) {
       const [[savedProfile], savedFunding] = await Promise.all([
         db.select({
           targetMajor: studentProfiles.targetMajor,
@@ -95,6 +99,17 @@ export async function POST(req: Request) {
           )),
       ]);
       if (savedProfile) profileContext = { ...savedProfile, fundingSources: savedFunding };
+    }
+
+    // Check access before starting any provider calls. Empty interviews
+    // get practice guidance without consuming a session or producing scores.
+    if (!hasAnswers) return NextResponse.json({
+      aiAvailable: false, rubric: scoreVisaInterview([]), preparation_signal: null,
+      preparationDisclosure: visaPreparationDisclosure(), recommendations: "",
+    });
+    if (ownerId) {
+      const capped = await enforceFreeCap(ownerId, "visa_practice");
+      if (capped) return capped;
     }
 
     // Independent typed signals add coaching only; a timeout/rate limit leaves
@@ -123,8 +138,6 @@ export async function POST(req: Request) {
     // the signed-in account. Free plan: limited practice sessions/day; Pro is
     // unlimited. Anonymous practice is unaffected by the cap (no account).
     if (ownerId) {
-      const capped = await enforceFreeCap(ownerId, "visa_practice");
-      if (capped) return capped;
       try {
         await db.insert(aiEvaluations).values({
           profileId: ownerId,
@@ -159,9 +172,6 @@ export async function POST(req: Request) {
         openRouterReview: await openRouterReviewPromise,
       });
     }
-    const uiLanguage = /^(uz|uzbek)$/i.test(body?.uiLanguage) ? "Uzbek" :
-      /^(ru|russian)$/i.test(body?.uiLanguage) ? "Russian" : "English";
-
     // The analysis prompt asks for "JSON ONLY" (json_object mode requires the
     // word "JSON" in the messages; providers without JSON mode still get the
     // instruction and parseAnalysisJson tolerates fences). Reasoning tokens
@@ -170,13 +180,18 @@ export async function POST(req: Request) {
       {
         taskType: "visa",
         profileId: ownerId,
-        prompt: buildAnalysisPrompt(country, history, uiLanguage),
+        prompt: "",
+        messages: [
+          { role: "system", content: buildAnalysisPrompt(country, uiLanguage) },
+          { role: "user", content: buildInterviewUserPrompt(country, history) },
+        ],
+        timeoutMs: 10000,
         temperature: 0.3,
         maxTokens: 2048,
         jsonMode: true,
         reasoningEffort: "low",
       },
-      { maxAttempts: 3 },
+      { maxAttempts: 1 },
     );
     if (!result.ok) {
       // The deterministic rubric is still a real answer — return it with the reason.
@@ -195,10 +210,11 @@ export async function POST(req: Request) {
 
     const analysis = parseAnalysisJson(result.response.text);
     if (!analysis) {
-      return NextResponse.json(
-        { error: "Could not parse the AI analysis. Please try again." },
-        { status: 502 },
-      );
+      return NextResponse.json({
+        aiAvailable: false, rubric, preparation_signal: null,
+        preparationDisclosure: visaPreparationDisclosure(), recommendations: "",
+        openRouterReview: await openRouterReviewPromise,
+      });
     }
 
     return NextResponse.json({

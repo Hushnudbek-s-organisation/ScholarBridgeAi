@@ -1,3 +1,4 @@
+import { spokenWords as words } from "./spokenWords";
 /**
  * AI Visa Interview scoring (#9) — the deterministic half.
  *
@@ -33,7 +34,7 @@ export interface VisaRubric {
     languageClarity: number;
     total: number;
   };
-  /** Refusal grounds and profile consistency checks the transcript leaves exposed. */
+  /** Practice prompts and consistency checks, never an official assessment. */
   risks: { code: string; message: string; severity: "high" | "medium" | "low"; params?: Record<string, string | number> }[];
   /** Questions asked but never substantively answered. */
   unanswered: string[];
@@ -69,16 +70,16 @@ export interface VisaScoringOptions {
 // --- Signal patterns -------------------------------------------------------
 
 const FUNDING_RE =
-  /\b(?:scholarship|grant|sponsor|parents? (?:will|are) (?:pay|fund|cover)|tuition (?:is )?(?:covered|paid)|blocked account|education loan|bank (?:statement|balance)|self[- ]funded|stipend|assistantship|fellowship)\b/i;
+  /\b(?:scholarship|grant|sponsor|parents? (?:will|are) (?:pay|fund|cover)|tuition (?:is )?(?:covered|paid)|blocked account|education loan|bank (?:statement|balance)|self[- ]funded|stipend|assistantship|fellowship)\b|стипенди|опла(?:т|ч)|спонсор|грант|scholarships?|stipendium|studiengebühr|studiekosten|studiebeurs|bourse|frais de scolarité|beca\b|matrícula|bolsa de estudo|borsa di studio|stipendi|studiestöd|studielån|opintotuki|beasiswa|biaya kuliah|تمويل|منحة|رسوم الدراسة|奖学金|獎學金|学费|學費|奨学金|学費|장학금|등록금|학비/i;
 
 const HOME_TIES_RE =
-  /\b(?:return (?:to|home)|come back|my family (?:is|lives)|my parents (?:live|are)|job offer|employer|my (?:business|company|position)|property|my country|serve my (?:country|community)|obligation)\b/i;
+  /\b(?:return (?:to|home)|come back|my family (?:is|lives)|my parents (?:live|are)|job offer|employer|my (?:business|company|position)|property|my country|serve my (?:country|community)|obligation)\b|верну[тс]|вернусь|родин[уе]|моя семья|zurückkehr|zurück nach|terug naar|rentrer|retourner|revenir|regresar|volver a mi|voltar|regressar|tornare|ritornare|tilbage til|tillbaka|tilbake|palaan|kembali|سأعود|العودة إلى|回国|回國|回家|帰国|帰り|귀국|돌아갈/i;
 
 const IMMIGRANT_INTENT_RE =
   /\b(?:settle (?:down )?(?:there|permanently|in)|stay (?:there )?(?:permanently|forever)|never (?:come|go) back|get (?:a )?(?:green card|permanent residency|citizenship)|move (?:there )?permanently|no plans? to return)\b/i;
 
 const PURPOSE_RE =
-  /\b(?:because|specifically|research|professor|course|curriculum|career|goal|specializ|focus(?:ing)? on|prepare(?:s)? me|equip)\b/i;
+  /\b(?:because|specifically|research|professor|course|curriculum|career|goal|specializ|focus(?:ing)? on|prepare(?:s)? me|equip)\b|программ|курс|исследован|потому что|проект|forschung|studiengang|weil ich|opleiding|onderzoek|recherche|parce que|investigación|porque|curso\b|pesquisa|ricerca|perché|forskning|uddannelse|tutkimus|penelitian|karena|تخصص|بحث|لأن|研究|专业|專業|课程|課程|専攻|学び|연구|전공|과정/i;
 
 const VAGUE_RE =
   /\b(?:i don'?t know|maybe|something like that|i guess|whatever|not sure|hard to say|i think so)\b/i;
@@ -89,9 +90,6 @@ const MIN_ANSWER_WORDS = 12;
 
 const clamp = (v: number) => Math.max(0, Math.min(100, Math.round(v)));
 
-function words(text: string): string[] {
-  return text.trim().split(/\s+/).filter((w) => /[a-z\u0400-\u04ff]/i.test(w));
-}
 
 /**
  * Officer questions with no substantive applicant reply are the ones that sink
@@ -103,11 +101,16 @@ function findUnanswered(turns: VisaTurn[]): string[] {
     if (turn.role !== "officer") return;
     const reply = turns[i + 1];
     const question = turn.text.trim().replace(/\s+/g, " ");
+    if (i === turns.length - 1 && !/[?？؟]/u.test(question)) return;
     if (!reply || reply.role !== "user") {
       if (question.length > 12) unanswered.push(question);
       return;
     }
-    if (words(reply.text).length < MIN_ANSWER_WORDS) unanswered.push(question);
+    const answer = reply.text.trim().replace(/[.?!。！？؟]+$/u, "");
+    // A short, concrete reply can still fully answer the question.
+    if (!words(answer).length || /^(?:maybe|pass|skip|no idea|i don['’]?t know|not sure|возможно|не знаю|пропустить|bilmayman|不确定|不知道|わかりません|모르겠어요|لا أعرف)$/iu.test(answer)) {
+      unanswered.push(question);
+    }
   });
   return unanswered.slice(0, 5);
 }
@@ -260,7 +263,7 @@ export function scoreVisaInterview(turns: VisaTurn[], opts: VisaScoringOptions =
   if (purposeOfStudy < 60) {
     risks.push({
       code: "weak_purpose",
-      message: "You never explained WHY this programme. Officers refuse on unclear study purpose more than on anything else — name the specialisation and what it leads to.",
+      message: "Try naming one course or project and explaining how it fits your study goal.",
       severity: "high",
     });
   }
@@ -272,7 +275,7 @@ export function scoreVisaInterview(turns: VisaTurn[], opts: VisaScoringOptions =
   if (!fundingMentioned) {
     risks.push({
       code: "funding_not_stated",
-      message: "Funding was never explained. Say who pays, how much, and what the document is called — a one-sentence answer is enough, silence is not.",
+      message: "Check whether you clearly explained how you plan to pay for tuition and living expenses. Use only details you can verify.",
       severity: "high",
     });
   }
@@ -283,18 +286,22 @@ export function scoreVisaInterview(turns: VisaTurn[], opts: VisaScoringOptions =
   if (!tiesMentioned) {
     risks.push({
       code: "no_home_ties",
-      message: `Nothing in your answers ties you back to ${opts.homeCountry || "your home country"}. A concrete tie — a job offer, family, a business, property — is the single most persuasive thing you can say.`,
+      message: `If relevant, describe one genuine personal or professional connection to ${opts.homeCountry || "your home country"}.`,
       severity: "high",
     });
   }
 
   // --- Non-immigrant intent ------------------------------------------------
-  const intentFlag = IMMIGRANT_INTENT_RE.test(transcript);
+  const intentFlag = answers.some(answer => {
+    // “I do not plan to stay permanently” should not trigger a warning.
+    const statement = answer.replace(/\b(?:do not|don't|don’t|never|not|no intention of|won't|won’t)\s+(?:(?:plan|intend|want|going|wish)\s+to\s+)?(?:stay|settle|move|get)\b/gi, "");
+    return IMMIGRANT_INTENT_RE.test(statement);
+  });
   const nonImmigrantIntent = intentFlag ? 15 : 78;
   if (intentFlag) {
     risks.push({
       code: "immigrant_intent",
-      message: "You said something that reads as intending to stay permanently. On a student visa that is grounds for refusal — answer about returning, even if your long-term plans are open.",
+      message: "Clarify your actual plans after studying. Separate confirmed arrangements from possibilities and be honest about uncertainty.",
       severity: "high",
     });
   }
@@ -305,7 +312,7 @@ export function scoreVisaInterview(turns: VisaTurn[], opts: VisaScoringOptions =
   if (concrete === 0) {
     risks.push({
       code: "no_concrete_detail",
-      message: "Not one number, date or named thing in your answers. Officers test whether the plan is real — give amounts, dates and names.",
+      message: "Where relevant, make one answer more specific with a date or amount you have checked.",
       severity: "medium",
     });
   }
@@ -317,14 +324,14 @@ export function scoreVisaInterview(turns: VisaTurn[], opts: VisaScoringOptions =
   if (vague > 0) {
     risks.push({
       code: "hedging",
-      message: `${vague} hedging phrase${vague === 1 ? "" : "s"} ("maybe", "I don't know"). Hesitation reads as inconsistency to an officer.`,
+      message: "Explain what is still uncertain and how you plan to check it.",
       severity: "medium",
     });
   }
   if (averageAnswerWords < MIN_ANSWER_WORDS) {
     risks.push({
       code: "answers_too_short",
-      message: `Average answer is ${averageAnswerWords} words. One-word answers invite follow-ups you cannot control — aim for 20–60 words.`,
+      message: "Try adding a concrete reason or example to one of your brief replies.",
       severity: "medium",
     });
   }

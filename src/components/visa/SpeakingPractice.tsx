@@ -1,6 +1,9 @@
 "use client";
 import "./speaking.css";
 import {Replay} from "./Replay";
+import { LongTurnClock, PracticeGuide } from "./PracticeGuide";
+import { practiceReviewLabels } from "@/lib/practicePhrases";
+import { spokenWords } from "@/lib/spokenWords";
 import { useLocale, useTranslations } from "next-intl";
 import { countryTranslationKey } from "@/lib/countries";
 import { practiceLanguage } from "./practiceLanguages";
@@ -12,6 +15,25 @@ import { SpeakingRoom } from "./SpeakingRoom";
 import { allowsPersona, languageFor, scriptedPractice, styleFor, type Activity } from "@/lib/speakingPractice";
 import { speakerProfiles, type SpeakerStyle } from "@/lib/daily-speaking";
 import { VISA_COUNTRIES, type VisaMessage } from "@/lib/visa-interview";
+
+type QuestionSource = "script" | "ai" | "unavailable";
+
+function FeedbackNotes({ value, locale }: { value: string; locale: string }) {
+  const [, ...headings] = practiceReviewLabels[locale === "ru" || locale === "uz" ? locale : "en"];
+  return <div className="sb-practice-notes">
+    {value.split(/\r?\n/).map((raw, index) => {
+      const line = raw.trim().replace(/^#{1,5}\s+/, "").replaceAll("**", "");
+      if (!line) return null;
+      const heading = headings.find(title => line === title || line.startsWith(title + ":") || line.startsWith(title + " — "));
+      if (!heading) return <p key={index} dir="auto">{line}</p>;
+      const detail = line.slice(heading.length).replace(/^[: —–]+/, "");
+      return <div key={index}>
+        <h4>{heading}</h4>
+        {detail && <p dir="auto">{detail}</p>}
+      </div>;
+    })}
+  </div>;
+}
 
 type Recognition = {onspeechstart?:()=>void;onspeechend?:()=>void; lang: string; start(): void; stop(): void; abort(): void; onend():void; onerror():void;
   onresult(event: { results:{0:{0:{transcript:string}}} }):void };
@@ -46,11 +68,12 @@ export default function SpeakingPractice({visa, onDocuments}: {visa: React.React
   const [destination,setDestination] = useState("US");
   const [pace,setPace]=useState(1);
   const [challenge,setChallenge]=useState("normal");
-  const [persona,setPersona] = useState<SpeakerStyle>("calm");
+  const [persona,setPersona] = useState<SpeakerStyle>("normal");
   const [turns,setTurns] = useState<VisaMessage[]>([]);
   const [draft,setDraft] = useState("");
   const [feedback,setFeedback] = useState<string | null>(null);
-  const [source,setSource] = useState<"script"|"ai"|"unavailable">("script");
+  const [source,setSource] = useState<QuestionSource>("script");
+  const questionSources = useRef(new WeakMap<VisaMessage, QuestionSource>());
   const [busy,setBusy] = useState(false);
   const [speaking,setSpeaking] = useState(false);
   const [listening,setListening] = useState(false);
@@ -65,7 +88,9 @@ export default function SpeakingPractice({visa, onDocuments}: {visa: React.React
   const style=styleFor(mode,persona);
   const titles = {
     daily:t("Kundalik suhbat","Daily conversation","Бытовой разговор"),
-    part1:"IELTS · Part 1",part2:"IELTS · Part 2",part3:"IELTS · Part 3",
+    part1:t("IELTS · 1-qism","IELTS · Part 1","IELTS · Часть 1"),
+    part2:t("IELTS · 2-qism","IELTS · Part 2","IELTS · Часть 2"),
+    part3:t("IELTS · 3-qism","IELTS · Part 3","IELTS · Часть 3"),
     teacher:t("Ingliz tili o‘qituvchisi","English teacher","Учитель английского"),
     admission:t("Universitet intervyusi","Admissions interview","Интервью в вуз"),
     free:t("Erkin mavzu","Free conversation","Свободная тема"),
@@ -122,7 +147,7 @@ export default function SpeakingPractice({visa, onDocuments}: {visa: React.React
     engine.onspeechend=()=>{end=performance.now()};
     engine.onresult=e=>{if(mic.current!==engine)return;
      const text=e.results[0][0].transcript;
-     const words=text.toLowerCase().match(/[\p{L}\p{N}’']+/gu)??[];
+     const words=spokenWords(text.toLocaleLowerCase(engine.lang));
      const elapsed=(end||performance.now())-start;
      const repeats=[...new Set(words.filter((word,i)=>i&&words[i-1]===word))];
      if(words.length&&elapsed>0)showStats({words,wpm:Math.round(words.length*60000/elapsed),gaps,repeats,lang:engine.lang});
@@ -142,26 +167,30 @@ export default function SpeakingPractice({visa, onDocuments}: {visa: React.React
     const timer=setTimeout(()=>controller.abort(),15000);
     try {
       const res=await fetch("/api/visa/chat",{method:"POST",signal:controller.signal,headers:{"Content-Type":"application/json"},
-        body:JSON.stringify({countryCode:country.code,practice:mode,challenge,persona:style,review,locale,messages:history.slice(-48)})});
+        body:JSON.stringify({countryCode:country.code,practice:mode,challenge,persona:style,review,locale,messages:history.length > 48 ? [history[0], ...history.slice(-47)] : history})});
       if(!res.ok) throw new Error("Unavailable");
       const data=await res.json();reply=data.reply;ai=!!data.aiUsed;
     } catch {failed=true;} finally {clearTimeout(timer);}
     if (request.current!==controller) return;
-    request.current=null;setBusy(false);setSource(failed?"unavailable":ai?"ai":"script");
+    request.current=null;setBusy(false);
+    const origin: QuestionSource = failed ? "unavailable" : ai && reply ? "ai" : "script";
+    setSource(origin);
     if(review){setFeedback(reply||"");return;}
     const text=reply||scriptedPractice(mode,country,style,history);
-    setTurns([...history,{role:"officer",text}]);speak(text);
+    const prompt: VisaMessage = { role: "officer", text };
+    questionSources.current.set(prompt, origin);
+    setTurns([...history, prompt]);speak(text);
   }
   const own=turns.filter(x=>x.role==="user");
   const last=turns.filter(x=>x.role==="officer").at(-1)?.text;
   const groups = {
     interviews: [GraduationCap, t("Intervyular","Interviews","Интервью"), t("Viza va universitet","Visa and university","Виза и поступление")],
-    ielts: [BookOpen, "IELTS", t("Speaking · 1–3-qismlar","Speaking · Parts 1–3","Speaking · Части 1–3")],
+    ielts: [BookOpen, "IELTS", t("Og‘zaki nutq · 1–3-qismlar","Speaking · Parts 1–3","Устная речь · Части 1–3")],
     conversation: [MessageCircle, t("Suhbat","Conversation","Разговор"), t("Kundalik, ustoz va erkin","Daily, teacher and free","Бытовой, учитель и тема")],
   } as const;
   const compactNames = {
     visa: t("Viza","Visa","Виза"), admission: t("Universitet","University","В вуз"),
-    part1: "Part 1", part2: "Part 2", part3: "Part 3",
+    part1: t("1-qism","Part 1","Часть 1"), part2: t("2-qism","Part 2","Часть 2"), part3: t("3-qism","Part 3","Часть 3"),
     daily: t("Kundalik","Daily","Бытовой"), teacher: t("Ustoz","Teacher","Учитель"),
     free: t("Erkin","Free","Свободно"),
   };
@@ -176,7 +205,7 @@ export default function SpeakingPractice({visa, onDocuments}: {visa: React.React
     free:t("O‘zingiz qiziqqan mavzuni tanlang.","Choose a topic that interests you.","Выберите интересную вам тему."),
   };
   const prompt = !visaMode && !turns.length ? scriptedPractice(mode,country,style,[]) : "";
-  const wordCount = (text:string) => text.match(/[\p{L}\p{N}’']+/gu)?.length ?? 0;
+  const wordCount = (text:string) => spokenWords(text).length;
   const counts = own.slice(-8).map(answer => wordCount(answer.text));
   return <div className="sb-practice-shell">
     <div className="sb-practice">
@@ -229,6 +258,7 @@ export default function SpeakingPractice({visa, onDocuments}: {visa: React.React
               <span className="sb-speech-photo" />
             </div>
             <p dir="auto" lang={language.locale}>{prompt || turns[0]?.text}</p>
+            <PracticeGuide mode={mode} language={language.locale} locale={locale} style={style} />
           </div>
           <div className="sb-practice-options sb-session-settings">
             <h3><SlidersHorizontal size={18} aria-hidden />{t("Mashq sozlamalari","Practice settings","Параметры практики")}</h3>
@@ -239,9 +269,10 @@ export default function SpeakingPractice({visa, onDocuments}: {visa: React.React
             </label>}
             {allowsPersona(mode)&&<label>{t("Suhbatdosh","Personality","Характер")}
               <select className={field} value={persona} onChange={e=>setPersona(e.target.value as SpeakerStyle)}>
+                <option value="normal">{t("Odatiy","Natural","Обычный")}</option>
                 <option value="calm">{t("Xotirjam","Patient","Спокойный")}</option>
                 <option value="fast">{t("Serharakat","Energetic","Энергичный")}</option>
-                <option value="irritated">{t("Jahldor · qo‘pol iboralar","Irritated · mild swearing","Сердитый · брань")}</option>
+                <option value="irritated">{t("Jahli chiqqan","Frustrated","Раздражённый")}</option>
               </select>
             </label>}
             <label>{t("Savollar darajasi","AI difficulty","Сложность ИИ")}<select className={field} value={challenge} onChange={e=>setChallenge(e.target.value)}>
@@ -259,11 +290,11 @@ export default function SpeakingPractice({visa, onDocuments}: {visa: React.React
         <div className="sb-speaking-status">
           <div className="sb-dialogue-orb"><WhiteSpeakingOrb synthetic temperament={style} listening={listening} thinking={busy} speaking={speaking} mouthOpen={speaking?0.6:0}/></div>
           <div className="min-w-0 flex-1">
-            {voice&&<small className="opacity-80">{voice==="gemini"?"Gemini TTS":voice==="browser"?t("Qurilma ovozi","Device voice","Голос устройства"):t("Ovoz mavjud emas","Audio unavailable","Нет звука")}</small>}
+            {voice&&<small className="opacity-80">{voice==="gemini"?t("Gemini ovozi","Gemini voice","Голос Gemini"):voice==="browser"?t("Qurilma ovozi","Device voice","Голос устройства"):t("Ovoz mavjud emas","Audio unavailable","Нет звука")}</small>}
           <div className="font-semibold text-indigo-800 dark:text-indigo-200">
             {listening?t("Tinglayapman…","Listening…","Слушаю…"):speaking?t("Gapiryapman…","Speaking…","Говорю…"):busy?t("Kuting…","One moment…","Подождите…"):feedback===null?t("Sizning navbatingiz","Your turn","Ваш ход"):t("Mashq tugadi","Practice complete","Готово")}
           </div>
-          <span className="text-xs">{source==="ai"?"AI":source==="script"?t("Tayyor savol","Scripted prompt","Готовый вопрос"):t("Aloqa uzildi · tayyor savol","Offline · scripted prompt","Нет связи · готовый вопрос")}</span>
+          <span className="text-xs">{source==="ai"?t("Sun’iy intellekt","AI","ИИ"):feedback!==null?t("Mustaqil mashq","Self-review","Самопроверка"):source==="script"?t("Tayyor savol","Scripted prompt","Готовый вопрос"):t("Aloqa uzildi · tayyor savol","Offline · scripted prompt","Нет связи · готовый вопрос")}</span>
           </div>
           <div className="sb-answer-summary">
             <b>{t("Javoblar","Answers","Ответы")} · {own.length}</b>
@@ -276,25 +307,38 @@ export default function SpeakingPractice({visa, onDocuments}: {visa: React.React
           </div>
         </div>
         {!!turns.length&&<Replay finished={feedback!==null}/>}
+        {mode === "part2" && !own.length && feedback === null && <LongTurnClock locale={locale} />}
         <div className="sb-turns" role="log" ref={feed}>
-          {turns.map((m,i)=><p key={i} className={"w-fit max-w-[90%] whitespace-pre-wrap break-words rounded-surface p-3 text-base "+(m.role==="user"?"ml-auto bg-indigo-600 text-white":"bg-white dark:bg-slate-800")}>{m.text}</p>)}
+          {turns.map((m,i)=><p key={i} dir="auto" lang={language.locale} className={"w-fit max-w-[90%] whitespace-pre-wrap break-words rounded-surface p-3 text-base "+(m.role==="user"?"ml-auto bg-indigo-600 text-white":"bg-white dark:bg-slate-800")}>{m.text}</p>)}
           {busy&&<p role="status">{t("Kuting…","One moment…","Подождите…")}</p>}
         </div>
-        {feedback!==null ? <section className="rounded-overlay border border-slate-200 p-4 dark:border-slate-700">
-          <h3 className="text-lg font-bold">{t("Tahlil","Feedback","Разбор")}</h3>
-          <p className="whitespace-pre-line">{feedback||t("AI tahlili mavjud emas. Javoblaringizni yuqorida tekshirishingiz mumkin.","AI feedback unavailable. Review your replies above.","Разбор ИИ недоступен. Проверьте ответы выше.")}</p>
+        {feedback!==null ? <section className="sb-coach-feedback">
+          <h3>{t("Mashq tahlili","Practice review","Разбор упражнения")}</h3>
+          {feedback ? <FeedbackNotes value={feedback} locale={locale} /> : <>
+            <p>{t("Hozir AI tahlili mavjud emas. Oxirgi javobingizni quyidagi usulda mashq qiling.","AI feedback is unavailable. Practise your last reply with this prompt.","Сейчас разбор ИИ недоступен. Потренируйте последний ответ с этой подсказкой.")}</p>
+            <PracticeGuide mode={mode} language={language.locale} locale={locale} style={style} review />
+          </>}
+          <Button type="button" size="sm" variant="outline" onClick={()=>{
+            setDraft(own.at(-1)?.text ?? "");
+            const previous = turns.slice(0, turns.lastIndexOf(own.at(-1)!));
+            const question = previous.at(-1);
+            setTurns(previous);
+            setFeedback(null);
+            setSource((question && questionSources.current.get(question)) || "script");
+            showStats(undefined);
+          }}>{t("Oxirgi javobni qayta mashq qilish","Retry last answer","Повторить последний ответ")}</Button>
         </section> : <>
-          <textarea rows={2} maxLength={2000} onKeyDown={e => {
+          <textarea dir="auto" lang={language.locale} rows={2} maxLength={2000} onKeyDown={e => {
             if ((e.ctrlKey || e.metaKey) && !e.nativeEvent.isComposing && e.key === "Enter") { e.preventDefault(); void respond(false); }
           }} aria-label={t("Javob","Answer","Ответ")} value={draft} onChange={e=>setDraft(e.target.value)} className={field} disabled={busy}
             placeholder={t("Gapiring yoki yozing…","Speak or type…","Говорите или напишите…")}/>
           <details className="my-2 text-sm"><summary className="cursor-pointer">{t("Talaffuzni mashq qilish","Pronunciation practice","Тренировка произношения")}</summary>
             <input className={field} placeholder={t("Iborani yozing va mikrofonga o‘qing","Type a phrase and read it into the mic","Введите фразу и прочитайте в микрофон")} value={reference} onChange={e=>modelText(e.target.value)} maxLength={200}/>
             {reference.trim()&&<Button size="sm" variant="outline" type="button" onClick={()=>void speak(reference)}>{t("Tinglash","Listen","Послушать")}</Button>}
-            {stats&&reference.trim()&&<p>{t("Ovozdan aniqlanmagan so‘zlar. Mikrofon ham xato qilishi mumkin.","Words not recognized. Microphone errors are possible.","Нераспознанные слова. Возможны ошибки микрофона.")} · {reference.toLowerCase().match(/[\p{L}\p{N}’']+/gu)?.filter(word=>!stats.words.includes(word)).join(", ")||"—"}</p>}
+            {stats&&reference.trim()&&<p>{t("Ovozdan aniqlanmagan so‘zlar. Mikrofon ham xato qilishi mumkin.","Words not recognized. Microphone errors are possible.","Нераспознанные слова. Возможны ошибки микрофона.")} · {spokenWords(reference.toLocaleLowerCase(language.locale)).filter(word=>!stats.words.includes(word)).join(", ")||"—"}</p>}
           </details>
-          {stats&&stats.lang===language.locale&&<details className="my-2 text-sm"><summary className="cursor-pointer">{t("Oxirgi ovozli javob","Last voice answer","Последний голосовой ответ")} · ≈ {stats.wpm} WPM</summary>
-          <p>{t("Aniqlangan pauzalar","Detected pauses","Замеченные паузы")} ≥ 0.65s · {stats.gaps} · {t("Ketma-ket takror","Repeated words","Повтор подряд")} · {stats.repeats.join(", ")||"—"}</p>
+          {stats&&stats.lang===language.locale&&<details className="my-2 text-sm"><summary className="cursor-pointer">{t("Oxirgi ovozli javob","Last voice answer","Последний голосовой ответ")} · ≈ {stats.wpm} {t("so‘z/daq","words/min","слов/мин")}</summary>
+          <p>{t("Aniqlangan pauzalar","Detected pauses","Замеченные паузы")} ≥ {t("0,65 soniya","0.65 s","0,65 с")} · {stats.gaps} · {t("Ketma-ket takror","Repeated words","Повтор подряд")} · {stats.repeats.join(", ")||"—"}</p>
           <p>{t("Talaffuz mashqi uchun so‘zni bosing. Bu baho emas.","Tap a word to hear it for pronunciation practice. No pronunciation score.","Нажмите слово для образца произношения. Без оценки.")}</p>
           <div className="flex flex-wrap gap-1">{[...new Set(stats.words)].slice(0,40).map(word=><Button variant="outline" size="sm" type="button" key={word} onClick={()=>void speak(word)}>{word}</Button>)}</div></details>}
           {micError&&<p role="alert">{t("Mikrofonni tekshiring yoki javobni yozing.","Check your microphone or type instead.","Проверьте микрофон или напишите ответ.")}</p>}

@@ -8,6 +8,7 @@
  * Run: npm run test:essays
  */
 
+import "./check-writing-coaches";
 import { analyzeEssay, compareVersions, countWords, paragraphs, sentences } from "../src/lib/essay";
 import { ESSAY_RUBRIC_SAMPLES, SOP_SAMPLES } from "../src/lib/samples/exemplars";
 

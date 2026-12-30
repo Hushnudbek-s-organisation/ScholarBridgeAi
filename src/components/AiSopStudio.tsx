@@ -2,7 +2,7 @@
 
 import React, { useState } from "react";
 import { sanitizePastedPlainText } from "@/lib/plainTextSanitizer";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import { StudentProfile } from "./Navbar";
 import { 
   FileText, 
@@ -40,6 +40,7 @@ interface AiSopStudioProps {
 }
 
 export function AiSopStudio({ activeProfile, applicationId, universityId, universityName, programName, reviewDraft, onReviewDraftChange }: AiSopStudioProps) {
+  const locale = useLocale();
   const t = useTranslations("ai");
   const ts = useTranslations("samples");
   const cacheKey = "sb:draft:" + activeProfile?.id + ":sop:" + (applicationId ?? "-") + ":" + (universityId ?? "-");
@@ -68,6 +69,8 @@ export function AiSopStudio({ activeProfile, applicationId, universityId, univer
   const setExistingDraft = onReviewDraftChange ?? setLocalReviewDraft;
   const [reviewUni, setReviewUni] = useState(restored?.target ?? universityName ?? "");
   const [sopReview, setSopReview] = useState<string | null>(null);
+  const [reviewed, setReviewed] = useState("");
+  const reviewKey = JSON.stringify([locale, reviewUni, existingDraft, programName]);
   const [reviewUsedAi, setReviewUsedAi] = useState(false);
   const [behaviorSignals, setBehaviorSignals] = useState<{ available: boolean; signals: Record<string, number | null> } | null>(null);
   const [isReviewing, setIsReviewing] = useState(false);
@@ -127,6 +130,7 @@ export function AiSopStudio({ activeProfile, applicationId, universityId, univer
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           profileId: activeProfile.id,
+          language: locale,
           universityName: targetUni,
           programName: targetProgram,
           personalHook,
@@ -192,13 +196,15 @@ export function AiSopStudio({ activeProfile, applicationId, universityId, univer
         body: JSON.stringify({
           sopText: existingDraft,
           targetUniversity: reviewUni,
-          targetMajor: activeProfile?.targetMajor,
-          language: activeProfile?.preferredLocale || "en",
+          targetMajor: programName || activeProfile?.targetMajor,
+          language: locale,
+          writingTask: "sop",
         }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || t("sopRequestError"));
       if (data.review) {
+        setReviewed(reviewKey);
         setSopReview(typeof data.review === "string" ? data.review : "");
         setReviewUsedAi(data.aiUsed === true);
         const rawSignals = data.behaviorSignals && typeof data.behaviorSignals === "object" && !Array.isArray(data.behaviorSignals)
@@ -571,7 +577,7 @@ export function AiSopStudio({ activeProfile, applicationId, universityId, univer
                   t("sopStudio.reviewStage3"),
                 ]}
               />
-            ) : sopReview ? (
+            ) : sopReview && reviewed === reviewKey ? (
               <>
                 <p className="mb-3 rounded-control border border-blue-200 bg-blue-50 px-3 py-2 text-sm leading-relaxed text-blue-900">
                   {reviewUsedAi ? t("sopReviewAiNotice") : t("sopReviewFallbackNotice")}

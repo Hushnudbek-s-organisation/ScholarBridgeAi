@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/Button";
 import type { MockResult } from "@/lib/practiceExams";
 import Calendar from "./StudyCalendar";
 import { displayDate } from "@/i18n/displayDate";
+import { spokenWords } from "@/lib/spokenWords";
 import { field, card, grid, useText, useSaved, useData, Status, download, request, type Props } from "./common";
 
 type Word = { word: string; meaning: string; example: string; due: number; round: number };
@@ -148,11 +149,34 @@ export function Writing({ prompt = "", essay = "" }: { prompt?: string; essay?: 
   const language = useLocale(),
     t = useText(),
     [task, Q] = useState(prompt),
+    [kind, choose] = useState<"task1" | "task2">(/\b(?:task 1|chart|table|graph|diagram|map)\b/i.test(prompt) ? "task1" : "task2"),
     [draft, D] = useState(essay),
     [review, R] = useState<string | null>(),
+    [reviewLanguage, setReviewLanguage] = useState(language),
     [busy, B] = useState(false);
+  const report = kind === "task1";
+  const minimum = report ? 150 : 250;
+  const count = spokenWords(draft).length;
   return (
     <>
+      <div role="group" aria-label={t("Topshiriq turi","Task type","Тип задания")} className="grid min-w-0 grid-cols-2 gap-2">
+        {(["task1", "task2"] as const).map((id, i) => (
+          <Button key={id} type="button" disabled={busy} aria-pressed={kind === id}
+            variant={kind === id ? "primary" : "outline"} className="h-auto min-h-11 whitespace-normal px-2"
+            onClick={() => { choose(id); R(undefined); }}>
+            {i === 0 ? t("1-topshiriq · Tavsif","Task 1 · Report","Задание 1 · Описание") : t("2-topshiriq · Esse","Task 2 · Essay","Задание 2 · Эссе")}
+          </Button>
+        ))}
+      </div>
+      <section className="rounded-surface border border-indigo-300/40 bg-indigo-400/10 p-4 text-sm">
+        <div className="flex flex-wrap items-baseline justify-between gap-2 font-semibold">
+          <span>{t("Kamida","At least","Минимум")} {minimum} {t("so‘z","words","слов")} · {report ? 20 : 40} {t("daq","min","мин")}</span>
+          <span>{count} / {minimum}</span>
+        </div>
+        <progress className="my-2 block h-1.5 w-full accent-indigo-600" aria-label={t("So‘zlar soni","Word count","Количество слов")} max={minimum} value={Math.min(count, minimum)} />
+        {report ? t("Umumiy manzarani tasvirlang. Asosiy farqlar yoki bosqichlarni ko‘rsating. Rasm matnda berilmasa, raqamlarni tekshirib bo‘lmaydi.","Give an overview, then compare the main features or stages. Include the chart data in the prompt if you want the figures checked.","Дайте общий обзор и сравните главные показатели или этапы. Для проверки цифр добавьте данные диаграммы в текст задания.")
+          : t("Savolning barcha qismlariga javob bering. Fikringizni sabab va misol bilan asoslang.","Address every part of the question. Support your position with a reason and an example.","Ответьте на все части вопроса. Подкрепите свою позицию аргументом и примером.")}
+      </section>
       <a
         className="underline"
         target="_blank"
@@ -170,6 +194,7 @@ export function Writing({ prompt = "", essay = "" }: { prompt?: string; essay?: 
           Q(e.target.value);
           R(undefined);
         }}
+        aria-label={t("Topshiriq", "Writing prompt", "Задание")}
         placeholder={t("Topshiriq", "Writing prompt", "Задание")}
       />
       <textarea
@@ -182,10 +207,10 @@ export function Writing({ prompt = "", essay = "" }: { prompt?: string; essay?: 
           D(e.target.value);
           R(undefined);
         }}
+        aria-label={t("Javobingiz", "Response", "Ответ")}
         placeholder={t("Javobingiz", "Response", "Ответ")}
       />
       <p>
-        {draft.match(/\S+/g)?.length ?? 0} ·{" "}
         {t(
           "Matn AI xizmatiga yuboriladi. Baho taxminiy.",
           "Text is sent for AI review. Estimates only.",
@@ -201,10 +226,13 @@ export function Writing({ prompt = "", essay = "" }: { prompt?: string; essay?: 
               sopText: draft,
               language,
               writingTask: "ielts",
+              ieltsTask: kind,
               writingPrompt: task,
             });
+            setReviewLanguage(language);
             R(r.review);
           } catch {
+            setReviewLanguage(language);
             R(null);
           } finally {
             B(false);
@@ -214,7 +242,7 @@ export function Writing({ prompt = "", essay = "" }: { prompt?: string; essay?: 
         {busy ? "…" : t("AI tahliliga yuborish", "Send for review", "Отправить на проверку")}
       </Button>
       <p role="status" className="whitespace-pre-wrap break-words">
-        {review === null
+        {reviewLanguage !== language ? null : review === null
           ? t(
               "AI tahlili mavjud emas. Matningiz yuqorida.",
               "Review unavailable. Your text is above.",

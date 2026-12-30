@@ -11,6 +11,7 @@
  * Run: npm run test:visa
  */
 
+import "./check-practice-coaches";
 import { scoreVisaInterview, visaPreparationDisclosure, type VisaTurn } from "../src/lib/visaScoring";
 import { buildInstantOpeningLine, buildOfficerSystemPrompt, getVisaCountry, nextScriptedQuestion, sanitizeApplicantName, VISA_COUNTRIES, type VisaMessage } from "../src/lib/visa-interview";
 import {
