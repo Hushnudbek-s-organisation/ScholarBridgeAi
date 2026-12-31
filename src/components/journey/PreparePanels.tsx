@@ -1,4 +1,5 @@
 "use client";
+import { toolDestination } from "@/lib/toolIndex";
 import { displayDate } from "@/i18n/displayDate";
 import dynamic from "next/dynamic";
 import {download} from "../tools/common";
@@ -16,7 +17,7 @@ import { textFilter } from "@/lib/searchText";
  */
 import React, { useCallback, useState } from "react";
 import { useTranslations } from "next-intl";
-import { CalendarPlus, Check, ExternalLink, Link2, Plus, Search, Trash2 } from "lucide-react";
+import { CalendarPlus, Check, ExternalLink, Link2, PenLine, Plus, Search, Trash2 } from "lucide-react";
 import { getJson, sendJson, useResource } from "./useResource";
 import { ApostilleReadinessCard } from "@/components/ApostilleReadinessCard";
 import { SmartTimelineCalendar } from "@/components/SmartTimelineCalendar";
@@ -523,6 +524,11 @@ export function TestPlannerPanel({ profileId }: { profileId: number }) {
             ref={calendarTrigger} aria-haspopup="dialog" onClick={() => setCalendarOpen(true)}>
             <CalendarPlus className="size-4 shrink-0" aria-hidden />
             {calendarTitle}
+          </Button>
+          <Button type="button" variant="outline" size="sm" className="mt-2 h-auto min-h-11 w-full whitespace-normal"
+            aria-haspopup="dialog" data-tool="writing" onClick={() => toolDestination("tool:writing")}>
+            <PenLine className="size-4 shrink-0" aria-hidden />
+            {copy("IELTS yozma ish tahlili", "IELTS writing review", "Проверка IELTS Writing")}
           </Button>
           {calendarOpen && (
             <PanelDialog fullscreen title={calendarTitle} onClose={closeStudyCalendar}>

@@ -19,7 +19,14 @@ const VISA_LANGUAGE_NAMES: Record<string, { uz: string; ru: string }> = {
   國語: { uz: "Xitoy tili (mandarin)", ru: "Китайский (мандарин)" },
 };
 
+const ENGLISH_NAMES: Record<string, string> = {
+  Deutsch: "German", Français: "French", Español: "Spanish", Italiano: "Italian",
+  Nederlands: "Dutch", Dansk: "Danish", Norsk: "Norwegian", Svenska: "Swedish", Suomi: "Finnish",
+  Português: "Portuguese", "Bahasa Indonesia": "Indonesian", Русский: "Russian", العربية: "Arabic",
+  日本語: "Japanese", 한국어: "Korean", 普通话: "Chinese", 國語: "Mandarin Chinese",
+};
+
 export function practiceLanguage(lang: string, locale: string) {
-  if (locale !== "uz" && locale !== "ru") return lang;
+  if (locale !== "uz" && locale !== "ru") return ENGLISH_NAMES[lang] ?? lang;
   return VISA_LANGUAGE_NAMES[lang]?.[locale] ?? lang;
 }

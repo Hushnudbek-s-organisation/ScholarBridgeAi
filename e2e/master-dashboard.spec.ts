@@ -414,8 +414,8 @@ test("compact header, dock switch, speaking and shared catalogue search", async 
   await expect(page.locator(".sb-practice-intro h2")).toHaveText("Universitet intervyusi");
   await page.locator('[data-practice-group="ielts"]').click();
   await expect(page.locator(".sb-practice-activities button")).toHaveCount(3);
-  await page.getByRole("button", {name:"IELTS · Part 2", exact:true}).click();
-  await expect(page.getByRole("button", {name:"IELTS · Part 2", exact:true})).toHaveAttribute("aria-pressed","true");
+  await page.getByRole("button", {name:"IELTS · 2-qism", exact:true}).click();
+  await expect(page.getByRole("button", {name:"IELTS · 2-qism", exact:true})).toHaveAttribute("aria-pressed","true");
   const start = page.getByRole("button", {name:"Mashqni boshlash",exact:true});
   const launcher = page.locator(".sb-scholly-launcher");
   await expect(launcher).toBeVisible();

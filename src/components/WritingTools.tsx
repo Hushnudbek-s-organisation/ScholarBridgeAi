@@ -1,9 +1,12 @@
 "use client";
 import { useEffect, useState } from "react";
 import { useLocale } from "next-intl";
-import { FileText, Maximize2, Sparkles } from "lucide-react";
+import { FileText, Lightbulb, Maximize2, Sparkles } from "lucide-react";
 import { Button } from "./ui/Button";
 import { SpeakingRoom } from "./visa/SpeakingRoom";
+import { writingGoal } from "@/lib/writingGoals";
+import { spokenWords } from "@/lib/spokenWords";
+import { AiFormattedText } from "./AiFormattedText";
 import { EssayHighlightField } from "./EssayHighlightField";
 import { printEssay, saveDocument } from "@/lib/essayExport";
 
@@ -42,7 +45,9 @@ export function WritingTools({ draft, change, cacheKey, sample, review=false }: 
   const [result,setResult]=useState<{source:string;review:string;ai:boolean}>();
   const {text,prompt,limit,target}=draft;
   const key=JSON.stringify(draft);
-  const words=text.trim()?text.trim().split(/\s+/u).length:0;
+  const reviewKey=locale+"|"+key;
+  const words=spokenWords(text).length;
+  const [title,focusTip,verbs]=writingGoal(draft.type,locale);
   const max=Number(limit);
   useEffect(()=>{
     if(sample) return;
@@ -52,13 +57,14 @@ export function WritingTools({ draft, change, cacheKey, sample, review=false }: 
     } catch {void Promise.resolve().then(()=>setCached(false));}
   },[cacheKey,key,sample]);
   async function requestReview() {
+    if (busy || sample || text.trim().length < 50 || text.length > 40000) return;
     setError(false);setBusy(true);
     try {
       const response=await fetch("/api/ai/review-sop",{method:"POST",headers:{"Content-Type":"application/json"},
-        body:JSON.stringify({sopText:text,targetUniversity:target,language:locale,writingPrompt:prompt,writingTask:draft.type})});
+        body:JSON.stringify({sopText:text,targetUniversity:target,language:locale,writingPrompt:prompt,writingTask:draft.type,wordLimit:max>0?max:null})});
       const data=await response.json();
       if(!response.ok||!data.review)throw new Error();
-      setResult({source:key,review:data.review,ai:data.aiUsed===true});
+      setResult({source:reviewKey,review:data.review,ai:data.aiUsed===true});
     }catch{setError(true);}finally{setBusy(false);}
   }
   const meter=<div className="space-y-1 text-sm">
@@ -82,6 +88,13 @@ export function WritingTools({ draft, change, cacheKey, sample, review=false }: 
     {preview&&versions.includes(preview)&&<div><p className="max-h-44 overflow-auto whitespace-pre-wrap break-words">{preview.text}</p>
     <Button type="button" size="sm" disabled={preview.text===text} onClick={()=>{if(snapshot()){change(preview.text);select(undefined)}}}>{t("Matnni tiklash","Restore text","Восстановить текст")}</Button></div>}
   </details>;
+  const lesson=<div key={draft.type} className="rounded-surface border border-indigo-200/80 bg-indigo-50/70 px-4 py-3 text-sm text-slate-800 dark:border-indigo-400/25 dark:bg-indigo-400/10 dark:text-slate-100" data-writing-goal={draft.type}>
+    <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
+      <strong className="inline-flex items-center gap-2 text-indigo-800 dark:text-indigo-200"><Lightbulb aria-hidden size={16} />{title}</strong>
+      <span className="text-xs font-medium text-slate-600 dark:text-slate-300">{t("Foydali fe’llar","Useful verbs","Полезные глаголы")} · {verbs}</span>
+    </div>
+    <p className="mt-1 leading-relaxed">{focusTip}</p>
+  </div>;
   const actions=<div className="flex flex-wrap items-center gap-2">
     {!focus && <Button type="button" variant="outline" size="sm" onClick={()=>setFocus(true)}><Maximize2 size={15}/>{t("To‘liq ekran","Focus mode","Полный экран")}</Button>}
     <Button type="button" variant="ghost" disabled={!words} size="sm" onClick={()=>saveDocument(text)}><FileText size={15}/>{t("Word fayli", "Word", "Файл Word")}</Button>
@@ -93,12 +106,12 @@ export function WritingTools({ draft, change, cacheKey, sample, review=false }: 
       <small>{t("Tahlil uchun 50–40 000 belgi","Review needs 50–40,000 characters","Для разбора нужно 50–40 000 символов")}</small>}
   </div>;
   const notes=error?<p role="alert">{t("Tahlil olinmadi. Qayta urining.","Review unavailable. Try again.","Не удалось получить разбор.")}</p>:
-    result?.source===key && <aside className="max-h-[50dvh] space-y-2 overflow-auto rounded-surface border border-slate-200 p-4 dark:border-slate-700 text-sm leading-relaxed">
+    result?.source===reviewKey && <aside role="status" className="max-h-[50dvh] space-y-2 overflow-auto rounded-surface border border-slate-200 p-4 dark:border-slate-700 text-sm leading-relaxed">
       <strong>{result.ai?t("AI tavsiyalari","AI suggestions","Рекомендации ИИ"):t("Qoidalar bo‘yicha tahlil","Rule-based review","Проверка по правилам")}</strong>
-      <p className="whitespace-pre-wrap break-words">{result.review}</p>
+      <AiFormattedText text={result.review} className="break-words text-sm" />
     </aside>;
   return <>
-    <div className="my-3 space-y-3">{meter}{actions}{!focus&&history}{!focus && notes}</div>
+    <div className="my-3 space-y-3">{!focus && lesson}{meter}{actions}{!focus&&history}{!focus && notes}</div>
     <SpeakingRoom open={focus} title={target||t("Yozish","Writing","Редактор")} onExit={()=>setFocus(false)} exitLabel={t("Ortga","Back","Назад")}>
       <Button size="sm" type="button" variant="ghost" aria-pressed={quiet} onClick={()=>hide(!quiet)}>{quiet?t("Vositalarni ko‘rsatish","Show tools","Показать панель"):t("Faqat matn","Text only","Только текст")}</Button>
       <div className={quiet?"mx-auto max-w-3xl":"grid min-w-0 gap-5 lg:grid-cols-[minmax(0,2fr)_minmax(260px,1fr)]"}>
@@ -108,6 +121,7 @@ export function WritingTools({ draft, change, cacheKey, sample, review=false }: 
           <EssayHighlightField value={text} onChange={change} className="sb-writing-focus" ariaLabel={t("Matn","Draft","Текст")} placeholder={t("Yozishni boshlang…","Start writing…","Начните писать…")}/>
         </div>
         <aside hidden={quiet} className="min-w-0 space-y-4">
+          {focus && lesson}
           {prompt && <div className="rounded-surface border border-slate-200 p-4 dark:border-slate-700"><strong>{t("Topshiriq","Prompt","Задание")}</strong><p className="mt-2 whitespace-pre-wrap break-words text-sm">{prompt}</p></div>}
           {actions}{focus&&history}{notes}
         </aside>

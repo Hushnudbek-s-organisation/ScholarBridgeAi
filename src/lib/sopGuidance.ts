@@ -1,4 +1,5 @@
-import { analyzeEssay, type EssayFeedback } from "./essay";
+import { analyzeEssay, type EssayFeedback, type EssayType } from "./essay";
+import { writingGoal } from "./writingGoals";
 import { parseListColumn, type ChancingProfile } from "./chancing";
 
 export type SopLocale = "en" | "uz" | "ru";
@@ -25,16 +26,17 @@ const cleanNote = (value: string | null | undefined, max = 280): string =>
  * prompt. Missing values stay missing; no example achievements or test scores
  * are supplied by this helper.
  */
-export function getSopProfileFacts(profile: SopProfileSource): string[] {
+export function getSopProfileFacts(profile: SopProfileSource, locale = "en"): string[] {
+  const label = (en: string, uz: string, ru: string) => locale === "uz" ? uz : locale === "ru" ? ru : en;
   const facts: string[] = [];
   const degreeLevel = cleanNote(profile.degreeLevel, 120);
   const major = cleanNote(profile.targetMajor, 160);
-  if (degreeLevel) facts.push(`Target degree level recorded: ${degreeLevel}`);
-  if (major) facts.push(`Target field recorded: ${major}`);
+  if (degreeLevel) facts.push(`${label("Target degree level recorded", "Ta’lim bosqichi", "Ступень образования")} — ${degreeLevel}`);
+  if (major) facts.push(`${label("Target field recorded", "Yo‘nalish", "Направление")} — ${major}`);
 
   if (typeof profile.gpa === "number" && Number.isFinite(profile.gpa)) {
     facts.push(
-      `GPA recorded: ${profile.gpa}${typeof profile.gpaScale === "number" && Number.isFinite(profile.gpaScale) ? ` / ${profile.gpaScale}` : " (grading scale not recorded)"}`
+      `${label("GPA recorded", "O‘rtacha baho", "Средний балл")} — ${profile.gpa}${typeof profile.gpaScale === "number" && Number.isFinite(profile.gpaScale) ? ` / ${profile.gpaScale}` : label(" (grading scale not recorded)", " (baholash tizimi kiritilmagan)", " (шкала не указана)")}`
     );
   }
 
@@ -46,7 +48,7 @@ export function getSopProfileFacts(profile: SopProfileSource): string[] {
     typeof profile.greScore === "number" && profile.greScore > 0 ? `GRE ${profile.greScore}` : null,
     typeof profile.duolingoScore === "number" && profile.duolingoScore > 0 ? `Duolingo ${profile.duolingoScore}` : null,
   ].filter((value): value is string => Boolean(value));
-  if (tests.length) facts.push(`Test scores recorded: ${tests.join(", ")}`);
+  if (tests.length) facts.push(`${label("Test scores recorded", "Test natijalari", "Результаты тестов")} — ${tests.join(", ")}`);
 
   const activities = [
     ...parseListColumn(profile.projects),
@@ -60,15 +62,15 @@ export function getSopProfileFacts(profile: SopProfileSource): string[] {
     .map((item) => cleanNote(item, 180))
     .filter(Boolean)
     .slice(0, 6);
-  if (activities.length) facts.push(`Student-recorded activities/projects (confirm details): ${activities.join("; ")}`);
+  if (activities.length) facts.push(`${label("Activities and projects", "Faoliyat va loyihalar", "Занятия и проекты")} — ${activities.join(", ")}`);
 
   const workYears = Number(profile.workExperienceYears);
   if (Number.isFinite(workYears) && workYears > 0) {
-    facts.push(`Work experience duration recorded: ${workYears} year(s)`);
+    facts.push(`${label("Years of work experience", "Ish tajribasi, yil", "Стаж в годах")} — ${workYears}`);
   }
   const publications = Number(profile.researchPublications);
   if (Number.isFinite(publications) && publications > 0) {
-    facts.push(`Research publication count recorded: ${publications}`);
+    facts.push(`${label("Research publications", "Ilmiy nashrlar", "Научные публикации")} — ${publications}`);
   }
 
   return facts;
@@ -117,8 +119,8 @@ const REVIEW_COPY: Record<SopLocale, {
   issues: Record<string, string>;
 }> = {
   en: {
-    title: "Text-based SOP review (offline rubric)",
-    rubricNote: "This deterministic writing rubric describes patterns detected in the draft. It is not an admissions rating, prediction, or guarantee.",
+    title: "Writing review",
+    rubricNote: "These checks look for patterns in the text. They can miss context, especially in languages other than English.",
     wordCount: "Word count",
     dimensions: ["Opening", "Structure", "Specificity & evidence", "Language", "Prompt fit"],
     findings: "Priority findings",
@@ -150,8 +152,8 @@ const REVIEW_COPY: Record<SopLocale, {
     },
   },
   uz: {
-    title: "SOP matn tahlili (oflayn mezon)",
-    rubricNote: "Bu deterministik yozuv mezoni matnda aniqlangan xususiyatlarni ko‘rsatadi. U qabul bahosi, bashorat yoki kafolat emas.",
+    title: "Matn tahlili",
+    rubricNote: "Tekshiruv matndagi belgilarni izlaydi. Ingliz tilidan boshqa tillarda ayrim mazmunni o‘tkazib yuborishi mumkin.",
     wordCount: "So‘zlar soni",
     dimensions: ["Kirish", "Tuzilish", "Aniqlik va dalillar", "Til", "Savolga moslik"],
     findings: "Ustuvor kuzatuvlar",
@@ -183,8 +185,8 @@ const REVIEW_COPY: Record<SopLocale, {
     },
   },
   ru: {
-    title: "Анализ текста SOP (офлайн-рубрика)",
-    rubricNote: "Эта детерминированная рубрика показывает особенности, обнаруженные в тексте. Это не оценка приёма, прогноз или гарантия.",
+    title: "Разбор текста",
+    rubricNote: "Проверка ищет закономерности в тексте и может упустить контекст, особенно если вы пишете не на английском.",
     wordCount: "Количество слов",
     dimensions: ["Вступление", "Структура", "Конкретика и доказательства", "Язык", "Соответствие заданию"],
     findings: "Приоритетные наблюдения",
@@ -249,12 +251,28 @@ export function buildSopReviewFallback(
   locale: string,
   text: string,
   targetUniversity = "",
-  targetMajor = ""
+  targetMajor = "",
+  type: EssayType = "sop",
+  existing?: EssayFeedback,
 ): string {
   const loc = localeOrEnglish(locale);
   const copy = REVIEW_COPY[loc];
   const targetName = cleanNote(targetUniversity || targetMajor, 160);
-  const feedback: EssayFeedback = analyzeEssay(text, { type: "sop", targetName: targetName || undefined });
+  const feedback = existing ?? analyzeEssay(text, { type, targetName: targetName || undefined });
+  const [task, advice, verbs] = writingGoal(type, loc);
+  const local = (en: string, uz: string, ru: string) => loc === "uz" ? uz : loc === "ru" ? ru : en;
+  const severity = {
+    blocker: local("Check first", "Avval tekshiring", "В первую очередь"),
+    warning: local("Revise", "Tahrirlang", "Отредактируйте"),
+    info: local("Consider", "O‘ylab ko‘ring", "Обратите внимание"),
+  };
+  const specific: Record<string, string> = {
+    action_verb_balance: local("Clarify one action you personally took.", "Shaxsan nima qilganingizni aniqroq yozing.", "Уточните одно действие, которое вы выполнили сами."),
+    abrupt_paragraph_flow: local("Link the ideas across these paragraphs.", "Xatboshilar orasidagi bog‘lanishni ko‘rsating.", "Покажите связь между абзацами."),
+    repeated_transition: local("Check for repeated transitions.", "Takroriy bog‘lovchi iboralarni tekshiring.", "Проверьте повторяющиеся переходы."),
+    prompt_coverage_missing: local("Compare the response with each part of the question.", "Javobni savolning har bir qismi bilan solishtiring.", "Сверьте ответ с каждой частью задания."),
+    empty: local("Write your first sentence.", "Birinchi gapingizni yozing.", "Напишите первое предложение."),
+  };
   const scoreLines = [
     `- ${copy.dimensions[0]}: ${feedback.scores.hook}/100`,
     `- ${copy.dimensions[1]}: ${feedback.scores.structure}/100`,
@@ -262,22 +280,25 @@ export function buildSopReviewFallback(
     `- ${copy.dimensions[3]}: ${feedback.scores.language}/100`,
     `- ${copy.dimensions[4]}: ${feedback.scores.fit}/100`,
   ].join("\n");
-  const issues = feedback.issues.slice(0, 5).map((issue) => {
-    const message = copy.issues[issue.code] ?? copy.issues.too_short;
-    const excerpt = issue.excerpt ? `\n  ${copy.quoteLabel}: “${quote(issue.excerpt)}”` : "";
-    return `- **${issue.severity}:** ${message}${excerpt}`;
-  });
-  const noFindings = feedback.issues.length === 0 ? `- ${copy.noFindings}` : "";
-  const nextEdit = feedback.issues[0]?.excerpt
-    ? `- ${copy.nextEdit}: Review the quoted passage above. Keep its factual meaning; if a missing fact is needed, add a clearly verified detail yourself rather than substituting a guessed example.`
-    : `- ${copy.nextEdit}: Check the prompt's official requirements, then revise the highest-priority finding without adding unverified facts.`;
-  const targetLine = targetName ? `\n- Target supplied for context: ${targetName}` : "";
+  const reported = new Set<string>();
+  const issues: string[] = [];
+  for (const issue of feedback.issues) {
+    if (reported.has(issue.code)) continue;
+    reported.add(issue.code);
+    const message = copy.issues[issue.code] ?? specific[issue.code] ?? advice;
+    const excerpt = issue.excerpt ? `\n  ${copy.quoteLabel} — “${quote(issue.excerpt)}”` : "";
+    issues.push(`- **${severity[issue.severity]}** — ${message}${excerpt}`);
+    if (issues.length === 5) break;
+  }
+  const noFindings = issues.length ? "" : `- ${copy.noFindings}`;
+  const targetLine = targetName ? `\n- ${local("Target", "Maqsad", "Цель")} — ${targetName}` : "";
+  const total = local("Writing-rubric total", "Umumiy natija", "Итог по критериям");
 
   return [
-    `### ${copy.title}`,
+    `### ${copy.title} · ${task}`,
     copy.rubricNote,
     `- ${copy.wordCount}: ${feedback.wordCount}${targetLine}`,
-    `- **Writing-rubric total: ${feedback.scores.total}/100**`,
+    `- **${total} — ${feedback.scores.total}/100**`,
     scoreLines,
     "",
     `### ${copy.findings}`,
@@ -285,7 +306,8 @@ export function buildSopReviewFallback(
     noFindings,
     "",
     `### ${copy.nextEdit}`,
-    nextEdit,
+    `- ${advice}`,
+    `- ${local("Useful verbs", "Foydali fe’llar", "Полезные глаголы")} — ${verbs}`,
     `- ${copy.finalNote}`,
   ].filter((line) => line !== "").join("\n");
 }

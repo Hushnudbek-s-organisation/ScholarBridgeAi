@@ -68,6 +68,8 @@ import { localeToLanguageName } from "@/i18n/config";
 import { countryTranslationKey } from "@/lib/countries";
 import { collapsePicks, countrySearchMatch, matchesAnyCountry, rankCountryPicks } from "@/lib/countryPicker";
 import { practiceLanguage } from "./visa/practiceLanguages";
+import { PracticeGuide } from "./visa/PracticeGuide";
+import { localizedHint } from "./visa/feedbackLabels";
 import { CountryFlag } from "@/components/CountryFlag";
 import {
   VISA_COUNTRIES,
@@ -671,6 +673,7 @@ export function VisaSpeakingAssistant({
   const rawTs = useTranslations("samples");
   const rawTCountry = useTranslations("countryNames");
   const locale = useLocale();
+  const wording = (uz: string, en: string, ru: string) => locale === "uz" ? uz : locale === "ru" ? ru : en;
   const t = (key: string, values?: SafeTranslationValues) => safeT(rawT as unknown as SafeTranslator, key, safeKeyFallback(key), values);
   const ts = (key: string, values?: SafeTranslationValues) => safeT(rawTs as unknown as SafeTranslator, key, safeKeyFallback(key), values);
   const tCountry = (key: string) => safeT(rawTCountry as unknown as SafeTranslator, key, safeKeyFallback(key));
@@ -2642,6 +2645,7 @@ export function VisaSpeakingAssistant({
                 <small>{locale === "uz" ? "AI javoblardagi tafovutlarni tekshiradi va qo‘shimcha savol beradi." : locale === "ru" ? "ИИ задаёт уточняющие вопросы о противоречиях." : "AI probes inconsistencies and asks follow-up questions."}</small>
               </span>
             </label>
+            {countryCode && country && <PracticeGuide mode="visa" language={country.locale} locale={locale} />}
             <div className="sb-interview-start">
               <p role="status">{countryCode && country
                 ? <><CountryFlag country={country.name} flagEmoji={country.flag} size="sm" /> {localizedCountryName(country.name)} · {languageLabel(country.language)}</>
@@ -2765,7 +2769,7 @@ export function VisaSpeakingAssistant({
                     {muted ? t("soundOff") : t("soundOn")}
                   </div>
                   <div className="rounded-overlay border border-slate-200/80 bg-slate-50/70 px-3 py-2 dark:border-slate-700/60 dark:bg-white/5">
-                    {country.language}
+                    {languageLabel(country.language)}
                   </div>
                 </div>
               </div>
@@ -2881,7 +2885,7 @@ export function VisaSpeakingAssistant({
 
             <div className="border-t border-white/10 bg-white/[0.03] p-4">
               <p className="text-center text-sm font-bold text-cyan-100">
-                {t("answerIn", { language: country.language })}
+                {t("answerIn", { language: languageLabel(country.language) })}
               </p>
               <div className="mt-3 flex flex-wrap items-center justify-center gap-3">
                 <Button variant="unstyled"
@@ -3098,12 +3102,12 @@ export function VisaSpeakingAssistant({
               <div className="mt-3 grid gap-2 sm:grid-cols-2">
                 {(
                   [
-                    ["purposeOfStudy", "Purpose of study"],
-                    ["funding", "Funding explained"],
-                    ["homeTies", "Ties to home country"],
-                    ["nonImmigrantIntent", "Non-immigrant intent"],
-                    ["specificity", "Specific detail"],
-                    ["languageClarity", "Language clarity"],
+                    ["purposeOfStudy", wording("O‘qish maqsadi", "Purpose of study", "Цель учёбы")],
+                    ["funding", wording("Xarajatlarni qoplash", "Funding explained", "Финансирование")],
+                    ["homeTies", wording("Vatan bilan aloqalar", "Ties to home country", "Связи с родной страной")],
+                    ["nonImmigrantIntent", wording("O‘qishdan keyingi rejalar", "Plans after study", "Планы после учёбы")],
+                    ["specificity", wording("Aniq tafsilotlar", "Specific detail", "Конкретные детали")],
+                    ["languageClarity", wording("Nutq ravonligi", "Language clarity", "Ясность речи")],
                   ] as const
                 ).map(([key, label]) => (
                   <div key={key}>
@@ -3144,7 +3148,7 @@ export function VisaSpeakingAssistant({
                       <span className="min-w-0 flex-1 text-xs text-slate-700">
                         {["profile_major_conflict", "profile_degree_conflict", "profile_budget_conflict", "primary_funding_omitted"].includes(risk.code)
                           ? t(`profileRisk.${risk.code}` as never, risk.params as never)
-                          : risk.message}
+                          : localizedHint(risk.code, risk.message, locale)}
                       </span>
                     </li>
                   ))}
@@ -3310,16 +3314,17 @@ export function VisaSpeakingAssistant({
 
           {analysis.preparationDisclosure && (
             <p className="rounded-surface bg-amber-50 px-4 py-3 text-sm leading-relaxed text-amber-800">
-              {analysis.preparationDisclosure}
+              {wording("Bu tahlil javoblaringizni mashq qilishga yordam beradi. U viza berilishi ehtimolini ko‘rsatmaydi.", analysis.preparationDisclosure, "Этот разбор помогает тренировать ответы. Он не оценивает вероятность выдачи визы.")}
             </p>
           )}
 
-          {analysis.aiError && (
+          {analysis.aiAvailable === false && (
             <p role="status" className="rounded-surface bg-slate-100 px-4 py-3 text-sm leading-relaxed text-slate-600">
-              {analysis.aiError}
+              {wording("AI tahlili mavjud emas. Yuqorida javoblaringiz asosida hisoblangan natijalar ko‘rsatilgan.", "AI feedback is unavailable. The practice checklist above uses your recorded answers.", "Разбор ИИ недоступен. Выше показан разбор по записанным ответам.")}
             </p>
           )}
 
+          {analysis.aiAvailable !== false && (
           <div className="rounded-overlay border border-slate-200 bg-white p-6 text-center shadow-xs">
             <CountryFlag country={country.name} flagEmoji={country.flag} size="lg" className="mx-auto" />
             <h2 className="mt-2 text-lg font-extrabold text-slate-900 dark:text-slate-100">
@@ -3358,16 +3363,16 @@ export function VisaSpeakingAssistant({
                 color={UI_COLORS.warning}
               />
             </div>
-          </div>
+          </div>)}
 
-          <div className="rounded-overlay border border-blue-100 bg-blue-50/60 p-5">
+          {analysis.recommendations && <div className="rounded-overlay border border-blue-100 bg-blue-50/60 p-5">
             <h3 className="text-sm font-bold text-blue-900">
-              ✨ {t("recommendations")}
+              {t("recommendations")}
             </h3>
             <p className="mt-2 text-sm leading-relaxed whitespace-pre-wrap text-slate-700">
               {analysis.recommendations}
             </p>
-          </div>
+          </div>}
 
           <div className="flex flex-col justify-center gap-2 sm:flex-row">
             <Button variant="unstyled"

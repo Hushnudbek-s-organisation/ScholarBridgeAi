@@ -15,11 +15,10 @@ import {
   buildOfficerSystemPrompt,
   getVisaCountry,
   normalizeVisaLiveVoice,
-  type VisaApplicantProfile,
   type VisaOfficerGender,
 } from "@/lib/visa-interview";
 import { redactGeminiSecrets } from "@/lib/gemini";
-import { requireSession, type Session } from "@/lib/auth";
+import { requireSession } from "@/lib/auth";
 import { getConfig, getConfigNumber } from "@/lib/config";
 import { getPremiumStatus } from "@/lib/premium";
 import { logAIUsage } from "@/lib/ai/usage";
@@ -57,20 +56,6 @@ function errorDetail(err: unknown): string {
       ? String((err as { message?: unknown }).message ?? "")
       : "";
   return redactGeminiSecrets(raw || "Could not create a Gemini Live token.").slice(0, 300);
-}
-
-/**
- * The applicant context is taken from the SIGNED-IN profile, never from the
- * request body: a client-supplied string here would be placed in the officer's
- * system prompt on the server's paid key.
- */
-function applicantFromSession(session: Session): VisaApplicantProfile {
-  const clip = (v: unknown, max: number) => (typeof v === "string" ? v.slice(0, max) : null);
-  return {
-    name: clip(session.profile.name, 80),
-    degreeLevel: clip(session.profile.degreeLevel, 60),
-    targetMajor: clip(session.profile.targetMajor, 120),
-  };
 }
 
 /**
@@ -210,7 +195,7 @@ export async function POST(req: Request) {
     const gender: VisaOfficerGender =
       body?.gender === "female" ? "female" : "male";
     const voiceName = normalizeVisaLiveVoice(body?.voice, gender);
-    const profile = applicantFromSession(session);
+    // The applicant supplies context in the conversation. Keep this role fixed.
 
     const credential = await resolveProviderCredential("gemini");
     const apiKey = credential.apiKey?.trim();
@@ -236,7 +221,7 @@ export async function POST(req: Request) {
       systemInstruction: {
         parts: [
           {
-            text: buildOfficerSystemPrompt(country, gender, profile)+officerPressure(body?.pressure),
+            text: buildOfficerSystemPrompt(country, gender) + officerPressure(body?.pressure),
           },
         ],
       },

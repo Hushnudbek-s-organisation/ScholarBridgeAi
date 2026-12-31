@@ -13,10 +13,11 @@ export const destinations = [
 ] as const;
 
 export const speakerProfiles = {
-  calm: { rate: 0.88, pitch: 1, prompt: "Speak calmly at a steady pace. Be patient and easy to follow." },
-  fast: { rate: 1.28, pitch: 1.06, prompt: "Speak as a quick, energetic local. Use short phrases and natural contractions." },
-  irritated: { rate: 1.04, pitch: 0.86, prompt: "Act irritated and impatient. Use occasional mild situational swearing such as ‘damn’ or ‘what the hell’ in the conversation language. Do not insult the learner, use slurs or threats. Drop the attitude on request." },
-};
+  normal: { rate: 1, pitch: 1 },
+  calm: { rate: 0.88, pitch: 1 },
+  fast: { rate: 1.18, pitch: 1.06 },
+  irritated: { rate: 1.05, pitch: 0.92 },
+} as const;
 
 export type SpeakerStyle = keyof typeof speakerProfiles;
 
@@ -25,6 +26,7 @@ const prompts: Record<string, [opening: string, followUps: [string, string, stri
   sv: ["Hej! Vad vill du prata om?", ["Berätta mer.", "Hur känns det?", "Vad hände sedan?"], "Vad tror du själv?"],
   es: ["¡Hola! ¿De qué te gustaría hablar?", ["Cuéntame un poco más.", "¿Cómo te sientes al respecto?", "¿Qué pasó después?"], "¿Y tú qué piensas?"],
   pt: ["Oi! Sobre o que você quer conversar?", ["Conte um pouco mais.", "Como você se sente?", "O que aconteceu depois?"], "Qual é a sua opinião?"],
+  "zh-TW": ["你好！今天想聊什麼？", ["能多說一點嗎？", "你對這件事有什麼感覺？", "後來發生了什麼事？"], "你怎麼看？"],
   zh: ["你好！今天想聊什么？", ["能多说一点吗？", "你感觉怎么样？", "后来发生了什么？"], "你怎么看？"],
   da: ["Hej! Hvad har du lyst til at tale om?", ["Fortæl lidt mere.", "Hvordan føles det?", "Hvad skete der så?"], "Hvad tænker du selv?"],
   fi: ["Hei! Mistä haluaisit puhua?", ["Kerro lisää.", "Miltä se tuntuu?", "Mitä sitten tapahtui?"], "Mitä itse ajattelet?"],

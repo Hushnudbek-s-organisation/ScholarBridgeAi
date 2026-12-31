@@ -6,7 +6,7 @@ import { and, desc, eq, inArray, isNull, or } from "drizzle-orm";
 import { requireProfileAccess, requireRowAccess } from "@/lib/auth";
 import { premiumGate } from "@/lib/premium";
 import { readJsonBody, clampString, optionalNumber, positiveInt } from "@/lib/request";
-import { analyzeEssay, compareVersions, countWords, type EssayType } from "@/lib/essay";
+import { analyzeEssay, compareVersions, type EssayType } from "@/lib/essay";
 import { scoreConversationBehaviors } from "@/lib/ai/behaviorScore";
 import { recordDailyActivity } from "@/lib/gamification";
 import { awardSchollyPoints } from "@/lib/scholly-points.server";
@@ -135,7 +135,7 @@ export async function POST(req: Request) {
       prompt,
     });
     const behaviorSignalsPromise = scoreConversationBehaviors({
-      transcriptOrText: content,
+      transcriptOrText: JSON.stringify({ essayType, prompt, submission: content }),
       profileId: access.session.profile.id,
       timeoutMs: 3_500,
       behaviors: [
@@ -263,14 +263,15 @@ export async function PUT(req: Request) {
     }
 
     const essayType = parseType(body.essayType);
+    const prompt = clampString(body.prompt, 2000) || null;
     const feedback = analyzeEssay(content, {
       type: essayType,
       wordLimit: parseWordLimit(body.wordLimit),
       targetName: clampString(body.targetName, 200) || null,
-      prompt: clampString(body.prompt, 2000) || null,
+      prompt,
     });
     const behaviorSignals = await scoreConversationBehaviors({
-      transcriptOrText: content,
+      transcriptOrText: JSON.stringify({ essayType, prompt, submission: content }),
       profileId: access.session.profile.id,
       timeoutMs: 3_500,
       behaviors: [
@@ -280,7 +281,7 @@ export async function PUT(req: Request) {
       ],
     });
 
-    return NextResponse.json({ feedback, wordCount: countWords(content), behaviorSignals });
+    return NextResponse.json({ feedback, wordCount: feedback.wordCount, behaviorSignals });
   } catch (error) {
     console.error("PUT /api/essays error:", error);
     return NextResponse.json({ error: "Failed to score essay" }, { status: 500 });
