@@ -1,7 +1,7 @@
 import { catalogueLanguage } from "@/lib/catalogueTranslation.server";
 import { localizeProgramName } from "@/lib/catalogLocalizer";
 import { translatedSchoolProgrammes } from "@/lib/catalogueProgrammeSearch.server";
-import { searchUniversities } from "@/lib/catalogueQuery";
+import { hasExactInstitution, searchUniversities } from "@/lib/catalogueQuery";
 import { hasVerifiedProgramEvidence } from "@/lib/catalogEvidence";
 import { NextResponse } from "next/server";
 import { and, eq, inArray } from "drizzle-orm";
@@ -161,9 +161,9 @@ export async function GET(req: Request) {
       ];
     }
 
-    const [catalogue, translatedProgrammes] = await Promise.all([
-      getCachedUniversitiesBundleForAssessment(), translatedSchoolProgrammes(locale, searchQuery),
-    ]);
+    const catalogue = await getCachedUniversitiesBundleForAssessment();
+    const translatedProgrammes = searchQuery && locale !== "en" && !hasExactInstitution(catalogue, searchQuery)
+      ? await translatedSchoolProgrammes(locale, searchQuery) : undefined;
     const allCatalogUnis = searchUniversities(catalogue.unis, searchQuery, catalogue, translatedProgrammes)
       .filter(row => !filterCountry || countriesMatch(row.country, filterCountry));
     const fitUniversity = (row: (typeof allCatalogUnis)[number]) => {

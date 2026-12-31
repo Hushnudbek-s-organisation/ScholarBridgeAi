@@ -2,7 +2,7 @@ import { catalogueLanguage } from "@/lib/catalogueTranslation.server";
 import { PublicCatalogCompare, PublicCompareButton } from "@/components/PublicCatalogCompare";
 import { catalogueParam, PublicCatalogFilters, type CatalogueQuery } from "@/components/PublicCatalogFilters";
 import { translatedSchoolProgrammes } from "@/lib/catalogueProgrammeSearch.server";
-import { searchUniversities } from "@/lib/catalogueQuery";
+import { hasExactInstitution, searchUniversities } from "@/lib/catalogueQuery";
 import { countriesMatch } from "@/lib/countries";
 import { cataloguePreferences } from "@/lib/cataloguePreferences";
 import { catalogueTuition } from "@/lib/catalogueTuition";
@@ -89,9 +89,9 @@ export default async function UniversitiesPage({
   let groups: ReturnType<typeof countryGroups>;
   try {
     const search = catalogueParam(params, "search");
-    const [bundle, translatedProgrammes] = await Promise.all([
-      getCachedUniversitiesBundleForAssessment(), translatedSchoolProgrammes(locale, search),
-    ]);
+    const bundle = await getCachedUniversitiesBundleForAssessment();
+    const translatedProgrammes = search && locale !== "en" && !hasExactInstitution(bundle, search)
+      ? await translatedSchoolProgrammes(locale, search) : undefined;
     const active = bundle.unis.filter((university) => university.isActive !== false);
     countries = [...new Set(active.map((university) => university.country))].sort();
     years = [...new Set([...bundle.qsRankings.values()].map((ranking) => ranking.year))].sort((a, b) => b - a);

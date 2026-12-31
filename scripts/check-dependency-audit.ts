@@ -111,7 +111,12 @@ for (const entry of exceptions) {
 }
 const exceptionIds = new Set(exceptions.map((e) => e.advisory));
 
-const audit = spawnSync("npm", ["audit", "--json"], { cwd: ROOT, encoding: "utf8", maxBuffer: 1024 * 1024 * 64 });
+// npm.cmd cannot be launched by spawnSync without a shell on Windows.
+// Reuse the npm CLI running this script and pass the arguments directly.
+const cli = process.platform === "win32" && process.env.npm_execpath;
+const audit = spawnSync(cli ? process.execPath : "npm", cli ? [cli, "audit", "--json"] : ["audit", "--json"], {
+  cwd: ROOT, encoding: "utf8", maxBuffer: 1024 * 1024 * 64,
+});
 if (audit.error) {
   console.error("Could not run `npm audit`:", audit.error.message);
   process.exit(1);

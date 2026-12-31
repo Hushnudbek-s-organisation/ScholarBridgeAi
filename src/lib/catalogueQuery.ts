@@ -47,13 +47,25 @@ function schoolEntry(index: WeakMap<School, Entry>, school: School) {
   return entry;
 }
 
+function indexFor(snapshot: Snapshot) {
+  let index = indexes.get(snapshot);
+  if (!index) { index = new WeakMap(); indexes.set(snapshot, index); }
+  return (school: School) => schoolEntry(index, school);
+}
+
+/** Exact school matches take priority over every programme match. */
+export function hasExactInstitution(snapshot: Snapshot & { unis: School[] }, raw: string) {
+  const query = searchText(raw);
+  if (!query) return false;
+  const entry = indexFor(snapshot);
+  return snapshot.unis.some(school => entry(school).aliases.includes(query));
+}
+
 export function searchUniversities<T extends School>(schools: T[], raw: string, snapshot: Snapshot, translatedProgrammes?: ReadonlyMap<number, string>): T[] {
   if (!raw.trim()) return schools;
   const query = searchText(raw);
   if (!query) return [];
-  let index = indexes.get(snapshot);
-  if (!index) { index = new WeakMap(); indexes.set(snapshot, index); }
-  const entry = (school: T) => schoolEntry(index, school);
+  const entry = indexFor(snapshot);
   const exact = schools.filter(school => entry(school).aliases.includes(query));
   if (exact.length) return exact;
   // With a known code plus a subject, only search that institution's programmes.

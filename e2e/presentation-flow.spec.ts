@@ -222,3 +222,68 @@ test("support recovery invalidates the old session and the replacement link is s
     await db.end();
   }
 });
+
+test("the catalogue and details follow corrected and withdrawn fee and deadline evidence", async ({ request }) => {
+  const fixture = JSON.parse(readFileSync(process.env.E2E_FIXTURE_FILE!, "utf8"));
+  test.skip(!fixture.fixtureProgramId, "Requires the disposable continuation schema");
+  const connection = new URL(process.env.E2E_DATABASE_URL!);
+  expect(connection.hostname).toBe("127.0.0.1");
+  expect(connection.pathname).toMatch(/^\/sb_e2e_\d+$/);
+  const db = new Client({ connectionString: connection.toString() });
+  await db.connect();
+  const { fixtureProgramId: programme, verifiedUniversityId: school } = fixture;
+  const date = (days: number) => new Date(Date.now() + days * 86400000).toISOString().slice(0, 10);
+  const initial = date(51), corrected = date(77), year = Number(initial.slice(0, 4));
+  const first = "https://verified-e2e.example.test/first-fee";
+  const second = "https://verified-e2e.example.test/corrected-fee";
+  let source: number | undefined, cycle: number | undefined;
+  const publish = () => db.query(`
+    insert into public.cache_revisions(scope,revision,reason,updated_at) values ('catalogue',1,'test correction',now())
+    on conflict(scope) do update set revision=public.cache_revisions.revision+1,updated_at=now()`);
+  const check = async (fee: number | null, url: string | null, deadline: string | null) => {
+    await publish();
+    const list = await request.get(`/api/universities?search=${encodeURIComponent(fixture.verifiedUniversityName)}&view=expanded&sort=rank_asc`);
+    expect(list.status()).toBe(200);
+    const row = (await list.json()).universities.find((entry: { id: number }) => entry.id === school);
+    expect(row.cardSummary.programme.id).toBe(programme);
+    expect(row.cardSummary.programme.tuition?.amount ?? null).toBe(fee);
+    expect(row.cardSummary.programme.tuition?.sourceUrl ?? null).toBe(url);
+    expect(row.cardSummary.deadline?.date ?? null).toBe(deadline);
+    const detail = await request.get(`/api/universities/${school}`);
+    expect(detail.status()).toBe(200);
+    const selected = (await detail.json()).programs.find((entry: { id: number }) => entry.id === programme);
+    expect(selected.tuitionAmount).toBe(fee);
+    expect(selected.applicationDeadline).toBe(deadline);
+  };
+  const { rows: [before] } = await db.query("select annual_tuition,tuition_currency,tuition_period from programs where id=$1", [programme]);
+  try {
+    cycle = (await db.query(`insert into application_cycles(university_id,program_id,academic_year,cycle_year,intake,
+      application_type,deadline,verification_status,is_verified,is_estimated,source_url,last_verified_at)
+      values($1,$2,$3,$4,'Fall','Round 2',$5,'verified',true,false,$6,now() at time zone 'UTC') returning id`,
+      [school, programme, String(year), year, initial, fixture.fixturePublisherUrl])).rows[0].id;
+    source = (await db.query(`insert into sources(url,title,domain,source_type,is_official,is_verified)
+      values($1,'Tuition information','verified-e2e.example.test','tuition',true,true) returning id`, [first])).rows[0].id;
+    await db.query("insert into program_sources(program_id,source_id,source_type) values($1,$2,'tuition')", [programme, source]);
+    await db.query("update programs set annual_tuition=5200,tuition_currency='USD',tuition_period='year' where id=$1", [programme]);
+    await check(5200, first, initial);
+    await check(5200, first, initial); // A new revision may reuse unchanged evidence.
+    await db.query("update programs set annual_tuition=6300 where id=$1", [programme]);
+    await db.query("update sources set url=$1 where id=$2", [second, source]);
+    await db.query("update application_cycles set deadline=$1 where id=$2", [corrected, cycle]);
+    await check(6300, second, corrected);
+    await db.query("update sources set is_verified=false where id=$1", [source]);
+    await db.query("update application_cycles set is_active=false where id=$1", [cycle]);
+    await check(null, null, null);
+  } finally {
+    try {
+      if (cycle) await db.query("delete from application_cycles where id=$1", [cycle]);
+      if (source) {
+        await db.query("delete from program_sources where program_id=$1 and source_id=$2", [programme, source]);
+        await db.query("delete from sources where id=$1", [source]);
+      }
+      await db.query("update programs set annual_tuition=$1,tuition_currency=$2,tuition_period=$3 where id=$4",
+        [before.annual_tuition, before.tuition_currency, before.tuition_period, programme]);
+      await publish();
+    } finally { await db.end(); }
+  }
+});

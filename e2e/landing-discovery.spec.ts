@@ -100,6 +100,21 @@ test("search is idle until typing and a keyboard suggestion opens a real univers
   await expect(page).toHaveURL(new RegExp("/universities/" + fixtures.verifiedUniversityId + "$"));
 });
 
+test("featured campuses are searchable even if the network is down", async ({ page, baseURL }) => {
+  await page.route("**/api/universities?view=suggest*", route => route.abort());
+  const field = await searchPage(page, baseURL!);
+  await field.fill("M.I.T.");
+  const choice = page.getByRole("option", { name: /Massachusetts Institute of Technology/ });
+  await expect(choice).toHaveAttribute("href", "/universities/1");
+  await field.press("ArrowDown");
+  await expect(choice).toHaveAttribute("aria-selected", "true");
+  await field.fill("stanford");
+  await expect(choice).toBeHidden();
+  await expect(page.getByRole("option", { name: "Stanford University" })).toHaveAttribute("href", "/universities/3");
+  await field.fill("Stanford law");
+  await expect(page.getByRole("option", { name: "Stanford University" })).toBeHidden();
+});
+
 test("a failed suggestion never blocks the scholarship catalogue or loses the query", async ({ page, baseURL }) => {
   await page.setViewportSize({ width: 320, height: 780 });
   await page.route("**/api/universities?view=suggest*", route => route.fulfill({ status: 503, json: {} }));

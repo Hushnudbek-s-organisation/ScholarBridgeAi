@@ -54,7 +54,7 @@ import {
   type ResolvedUsdUniversityCosts,
 } from "@/lib/usdCosts";
 import type { StudentProfileData, UniversityData } from "@/lib/matching";
-import { clearProgrammeAliases } from "./catalogueProgrammeSearch.server";
+import { clearProgrammeAliases, preparedProgrammeRows } from "./catalogueProgrammeSearch.server";
 import { invalidateLocalizeMemo, localizeMemoStats } from "@/lib/localizeMemo";
 import { invalidateMatchMemo, matchMemoStats } from "@/lib/matchMemo";
 
@@ -240,6 +240,22 @@ async function loadUniversityProgrammes(universityIds: number[]) {
 
   try {
     if (universityIds.length > 0) {
+      const batches = await preparedProgrammeRows();
+      if (batches) {
+        for (const universityId of universityIds) {
+          const batch = batches.get(universityId);
+          if (!batch) continue;
+          const records: UniversityProgrammeIdentity[] = [];
+          const fields: string[] = [];
+          for (const [id, name, field, degreeLevel] of batch.titles) {
+            records.push({ id, universityId, name, degreeLevel, field });
+            if (field) fields.push(field);
+          }
+          programsByUni.set(universityId, records);
+          if (fields.length) programFieldsByUni.set(universityId, fields);
+        }
+        return { programsByUni, programFieldsByUni };
+      }
       const progRows = await db
         .select({ id:universityPrograms.id,universityId: universityPrograms.universityId,name:universityPrograms.name,degreeLevel:universityPrograms.degree, field: universityPrograms.field })
         .from(universityPrograms)
@@ -262,6 +278,17 @@ async function loadUniversityProgrammes(universityIds: number[]) {
 // typing on programme evidence, scholarship loading or personalised scoring.
 export async function getUniversityNameRows(): Promise<SchoolNameRow[]> {
   return revisionFencedCache(namesCache, ensureCatalogRevision, async () => {
+    // Use a settled, revision-checked snapshot if startup has finished.
+    // Do not wait for an in-flight programme load when someone starts typing.
+    const ready = universitiesCache.settledSingleton();
+    if (ready) {
+      const { unis } = await ready;
+      return unis.map(({ id, name, canonicalName, shortName, city, country, websiteUrl,
+        officialWebsiteUrl, universityType, programMajor, isActive }) => ({
+        id, name, canonicalName, shortName, city, country, websiteUrl,
+        officialWebsiteUrl, universityType, programMajor, isActive,
+      }));
+    }
     const u = universities;
     return db.select({
       id: u.id, name: u.name, canonicalName: u.canonicalName, shortName: u.shortName,
