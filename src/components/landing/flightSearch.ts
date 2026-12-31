@@ -106,13 +106,26 @@ export function mountFlightSearch(root: HTMLElement, signal: AbortSignal, labels
     ]);
   }
 
+  // Start with the campuses already on the page. While the request is in
+  // flight or offline, a matching photo and a matching suggestion lead to the
+  // same profile. The live list replaces this preview before keyboard selection.
+  const featured = Array.from(root.querySelectorAll<HTMLAnchorElement>(".campus-link"), link => {
+    const label = link.querySelector("strong")?.textContent?.trim() ?? "";
+    const id = Number(link.getAttribute("href")?.match(/^\/universities\/(\d+)$/)?.[1]);
+    const name = label === "MIT" ? "Massachusetts Institute of Technology (MIT)" : label;
+    return { name, id, words: name.toLowerCase().split(/[^a-z]+/).filter(Boolean) };
+  });
   function lookup() {
     cancelLookup();
     const query = input.value.trim();
     if (composing) return close();
     if (!query) return examples();
     // Keep both submit destinations available on slow/offline connections.
-    show(destinations([], query, labels()));
+    const terms = query.toLowerCase().replaceAll(".", "").split(/\s+/);
+    const preview = query.length >= 3 && terms.some(word => word.length >= 3 && word !== "university" && word !== "of")
+      ? featured.filter(row => terms.every(term => row.words.some(word => word.startsWith(term))))
+      : [];
+    show(destinations(preview, query, labels()));
     if (query.length < 2) return;
     timer = window.setTimeout(async () => {
       const current = new AbortController();
@@ -125,7 +138,7 @@ export function mountFlightSearch(root: HTMLElement, signal: AbortSignal, labels
         if (!response.ok) return;
         const { suggestions } = await response.json();
         if (request !== current || current.signal.aborted || active !== -1 || input.value.trim() !== query) return;
-        if (Array.isArray(suggestions) && suggestions.length) show(destinations(suggestions, query, labels()));
+        if (Array.isArray(suggestions)) show(destinations(suggestions, query, labels()));
       } catch {
         // No suggestions are required to submit the search.
       } finally {
